@@ -249,6 +249,130 @@ def part_T9d_determinism():
     check("T9d determinism", ok, "the two runs diverged")
 
 
+def part_T10a_field():
+    import globe_gpu as gq
+    p = small(n0=0)
+    cpu = gc.CpuGlobe(p)
+    gpu = gq.GpuGlobe(p, geom=cpu.geom)
+    ok = True
+    reason = ""
+    for t in range(100):
+        Lc = cpu.step()
+        Lg = gpu.step()
+        if Lc != Lg:
+            keys = sorted(set(Lc) | set(Lg))
+            diff = [k for k in keys if Lc.get(k) != Lg.get(k)]
+            ok = False
+            reason = f"step {t}: ledger keys differ {diff}"
+            break
+        Fc = cpu.get_field()
+        Fg = gpu.get_field()
+        if not np.array_equal(Fc, Fg):
+            idx = np.argwhere(Fc != Fg)
+            c, sq = int(idx[0][0]), int(idx[0][1])
+            ok = False
+            reason = f"step {t}: first differing field index (c={c}, sq={sq})"
+            break
+    check("T10a field", ok, reason)
+
+
+def part_T10_full():
+    import globe_gpu as gq
+    for beam in (1, 8):
+        p = small(sun_beam=beam)
+        cpu = gc.CpuGlobe(p)
+        gpu = gq.GpuGlobe(p, geom=cpu.geom)
+        ok = True
+        reason = ""
+        for t in range(200):
+            Lc = cpu.step()
+            Lg = gpu.step()
+            if Lc != Lg:
+                keys = sorted(set(Lc) | set(Lg))
+                diff = [k for k in keys if Lc.get(k) != Lg.get(k)]
+                ok = False
+                reason = f"beam {beam}, step {t}: ledger keys differ {diff}"
+                break
+            if not np.array_equal(cpu.get_parts(), gpu.get_parts()):
+                bad = np.argwhere(cpu.get_parts() != gpu.get_parts())
+                r, s = int(bad[0][0]), int(bad[0][1])
+                ok = False
+                reason = f"beam {beam}, step {t}: parts differ, first row {r} slot {s}"
+                break
+            if not np.array_equal(cpu.get_field(), gpu.get_field()):
+                idx = np.argwhere(cpu.get_field() != gpu.get_field())
+                c, sq = int(idx[0][0]), int(idx[0][1])
+                ok = False
+                reason = f"beam {beam}, step {t}: first differing field index (c={c}, sq={sq})"
+                break
+        check(f"T10 full beam={beam}", ok, reason)
+
+
+def part_T11_determinism():
+    import globe_gpu as gq
+    g1 = gq.GpuGlobe(small())
+    g2 = gq.GpuGlobe(small(), geom=g1.geom)
+    ok = True
+    reason = ""
+    for t in range(100):
+        L1 = g1.step()
+        L2 = g2.step()
+        if not (L1 == L2
+                and np.array_equal(g1.get_parts(), g2.get_parts())
+                and np.array_equal(g1.get_field(), g2.get_field())):
+            ok = False
+            reason = f"the two runs diverged at step {t}"
+            break
+    check("T11 determinism", ok, reason)
+
+
+def part_T12_crossing():
+    import globe_gpu as gq
+    p = small(n0=0, capacity=2000, sun_total=0.0, decay=0.0, absorb_r=0.0,
+             write_frac=0.0, c_basal=0.0, c_move=0.0, v_damp=1.0,
+             taxis_gain=0.0, noise=1.0, split_at=1000.0)
+    P = gc.blank_parts(p)
+    L = p.L
+    for j in range(2000):
+        f = j % 6
+        c = (j // 6) % 4
+        k = (j % 50) * 1000
+        u = L - 1 - k if c in (0, 1) else k
+        v = L - 1 - k if c in (0, 2) else k
+        vu = 46000 if c in (0, 1) else -46000
+        vv = 46000 if c in (0, 2) else -46000
+        gc.put_creature(P, p, j, f, u, v, Q, A0, A0, vu, vv)
+    cpu = gc.CpuGlobe(p)
+    gpu = gq.GpuGlobe(p, geom=cpu.geom)
+    cpu.set_parts(P.copy())
+    gpu.set_parts(P.copy())
+    ok = True
+    reason = ""
+    for t in range(100):
+        cpu.step()
+        gpu.step()
+        bad = None
+        for cls, g in (("cpu", cpu), ("gpu", gpu)):
+            P2 = g.get_parts()
+            alive = P2[gc.ROW_ALIVE] == 1
+            badmask = alive & ((P2[gc.ROW_PU] >= L) | (P2[gc.ROW_PV] >= L)
+                               | (P2[gc.ROW_FACE] > 5))
+            if np.any(badmask):
+                bad = (cls, int(np.flatnonzero(badmask)[0]))
+                break
+        if bad:
+            ok = False
+            reason = f"step {t}: {bad[0]} out of range, first bad slot {bad[1]}"
+            break
+        if not np.array_equal(gpu.get_parts(), cpu.get_parts()):
+            idx = np.argwhere(cpu.get_parts() != gpu.get_parts())
+            r, s = int(idx[0][0]), int(idx[0][1])
+            ok = False
+            reason = f"step {t}: parts differ, first row {r} slot {s}"
+            break
+    check("T12 crossing stress", ok, reason)
+
+
 PARTS = [
     ("T7_diffusion", part_T7_diffusion),
     ("T8_sun", part_T8_sun),
@@ -256,6 +380,10 @@ PARTS = [
     ("T9b_birth", part_T9b_birth),
     ("T9c_ledger", part_T9c_ledger),
     ("T9d_determinism", part_T9d_determinism),
+    ("T10a_field", part_T10a_field),
+    ("T10_full", part_T10_full),
+    ("T11_determinism", part_T11_determinism),
+    ("T12_crossing", part_T12_crossing),
 ]
 
 

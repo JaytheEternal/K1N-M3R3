@@ -1,7 +1,45 @@
 # Kinmere - compaction handoff (was "Neural Kimchi"; started 2026-12-04)
 
 ## >>> CURRENT STATE - READ FIRST (rewritten 12/8 8:50 PM EST; keep this block current at every checkpoint) <<<
-### NOW (12/9 02:53 PM EST) - J2 COMPLETE (code, tests, panel, labels, logs). Qwen4 loaded (recipe). Owner commit
+### NOW (12/9 03:13 PM EST) - J4 DONE: globe_gpu.py GpuGlobe ALL TESTS PASSED (GPU == CPU bit for bit); ASM copy
+  deleted; logged + scorecard. Owner commit J3+J4 pending -> push + anon 404. NEXT: G5 snap_globe.py (spec section 9)
+  = first globe picture (snapshot + PROGRESS row + send sheet.png); G6 budget run on the globe.
+### (earlier) NOW (12/9 ~03:10 PM EST) - J4-CC RUNNING (bg, label kinmere-J4-CC, brief briefs/brief-J4-CC.txt E1-E10).
+  NO J4a needed: Claude ASSEMBLED gpu/globe_gpu.py (454 lines) = FieldRig (test_field_globe 39-240, verbatim) +
+  GpuWorld (world_gpu 16-end, verbatim); copy kept as gpu/globe_gpu.ASM.py (delete after review). Qwen4 edits
+  GpuWorld -> GpuGlobe. AFTER: cmp test_globe.py TW (sha 34e3b686); git status = only globe_gpu.py; diff ASM vs
+  new = only E1-E10; grep 'CpuGlobe' in globe_gpu.py must be 0; T10a-T12 PASS -> after-run, scorecard, panel?,
+  Owner commit J3+J4, push, then G5 pictures (snap_globe.py) = FIRST GLOBE PICTURE for the Owner.
+### (earlier) NOW (12/9 ~03:10 PM EST) - Owner said START J4. PLAN (Claude, mapping done): template gpu/world_gpu.py (248 lines,
+  class GpuWorld; field via field_gpu.GpuField(p.field_params()) = FLAT field; n_cells = F*G*G line 34; particles.wgsl
+  path line 74; bind group lines 81-99; _write_pparams 113-116; step 167-232 (pg(name) helper); math_check 233-248).
+  The globe has NO field class (only J1's test rig FieldRig in test_field_globe.py drives field_globe.wgsl).
+  => SPLIT: J4a = class GlobeField in NEW gpu/globe_field_gpu.py modeled on FieldRig (+ field_gpu.GpuField interface
+  as world_gpu uses it: fields[c] buffers, step); J4b = Claude copies world_gpu.py -> globe_gpu.py, Qwen4 makes
+  targeted edits (GpuGlobe(p, geom=None), gg.build_geom like CpuGlobe, GlobeField, particles_globe.wgsl, bindings
+  9 nbr + 10 em, n_cells = F*S, PParams g=N gg=S l=L, gc.make_initial_parts, sun_K/sun_vector into GStep, 14-key
+  ledger = CpuGlobe's; ASSERT vmax16 <= 65536 and (227077*so16 >> 16) < L). Tests: python -B test_globe.py
+  (T10a-T12). Review: not a CpuGlobe wrapper. Read field_gpu.GpuField + world_gpu.step 167-232 before briefing.
+  MAPPED 3:12 PM: GpuWorld uses fld.device/.queue/.device_name (ONE device), fld.fields[c] (2 ping-pong buffers,
+  4*n_cells bytes), fld.cur (current after fld.step()), fld.step() -> dict t, sun_in, decay_out, overflow; bind groups
+  self.bg[c] per field buffer; step = fld.step() then ONE pass p_demand..s_birth, sum_parts, sum_field (cgx x cgy),
+  ledger from ptot_buf (12 u64). FieldRig (test_field_globe.py lines 39-240): __init__(p, geom) own device;
+  set_field/get_field; _step_bytes(sx,sy,sz,key,K); step(t, K) -> total/decay/sunin/overflow; hash. CPU sun:
+  sv = gc.sun_vector(p, t), K = self.K (CpuGlobe attr), key = fc.step_key(p.seed, t). J4a = Claude copies FieldRig
+  lines 39-240 (+ its imports/e() helper) into gpu/globe_field_gpu.py; Qwen4 edits it into class GlobeField(p, geom,
+  K) with GpuField's attributes + step() (no args) -> {t, sun_in, decay_out, overflow, total}; test = new small
+  test? (or go straight to J4b and use T10a). J4b as above.
+### (earlier) NOW (12/9 03:05 PM EST) - J3 DONE + reviewed + refrozen (test_globe.TW.py sha 34e3b686), scorecard + after-run
+  logged, .bak deleted. NEXT = J4 globe_gpu.py driver: self-contained brief (M4 driver template + 7a contract +
+  asserts vmax16 <= 65536, (227077*so16 >> 16) < L); review must confirm it is NOT a CpuGlobe wrapper.
+### (earlier) NOW (12/9 ~03:10 PM EST) - J3 RUNNING (bg, label kinmere-J3-TW, brief briefs/brief-J3-TW.txt): Qwen4 appends
+  T10a/T10/T11/T12 to gpu/test_globe.py (import globe_gpu INSIDE parts). EXPECTED: T7-T9 PASS + FAILS: 4
+  (No module named 'globe_gpu'). Backup gpu/test_globe.pre-J3.bak (= old TW.py sha 454235c2). THEN: check only
+  test_globe.py changed (git status), read the 4 parts vs spec 8c, refreeze test_globe.TW.py, after-run + scorecard,
+  delete the .bak (own file). Then J4 = globe_gpu.py driver brief (asserts vmax16 <= 65536, birth offset < L).
+### (earlier) NOW (12/9 03:01 PM EST) - J2 COMMITTED 2aedf2e + PUSHED (anon 404); globe_geom.py reverted (Owner OK).
+  The J2 commit-pending line below is DONE. Next = J3.
+### (earlier) NOW (12/9 02:53 PM EST) - J2 COMPLETE (code, tests, panel, labels, logs). Qwen4 loaded (recipe). Owner commit
   pending (J2 files: gpu/particles_globe.wgsl, gpu/test_cross_globe(.TW).py, briefs/brief-J2-*, reviews/J2/*,
   specs+gpu SPEC v0.2.4, notes). Then push + anon 404. SPEC TODO (for J4): driver asserts vmax16 <= 65536 and
   (227077*so16 >> 16) < L (cross() has 2 rounds). NEXT JOB: J3 = test writer appends T10a-T12 to test_globe.py

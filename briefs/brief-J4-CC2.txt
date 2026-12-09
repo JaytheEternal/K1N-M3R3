@@ -1,0 +1,14 @@
+ROLE: CODER, one-line fix. Edit ONLY gpu/globe_gpu.py. Your stop report was right about the cause: bindings 9 (nbr)
+and 10 (em) are read-only in particles_globe.wgsl. wgpu-py DOES have a read-only type: wgpu.BufferBindingType.read_only_storage
+(checked: it exists in this install). Replace exactly this line (line 294, inside the range(11) loop):
+            bt = wgpu.BufferBindingType.uniform if b < 2 else wgpu.BufferBindingType.storage
+with these lines (same indentation):
+            if b < 2:
+                bt = wgpu.BufferBindingType.uniform
+            elif b >= 9:
+                bt = wgpu.BufferBindingType.read_only_storage   # nbr, em: var<storage, read> in the shader
+            else:
+                bt = wgpu.BufferBindingType.storage
+Change nothing else. The ONLY command you may run is exactly: python -B test_globe.py
+Goal: "ALL TESTS PASSED". If a part still FAILS, do NOT edit anything else: report the FAIL lines (they quote the
+first differing step and row). Never edit test_globe.py. Reply with the last 8 lines printed.

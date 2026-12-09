@@ -1,0 +1,50 @@
+ROLE: CODER (Python GPU driver, TARGETED EDITS). gpu/globe_gpu.py (454 lines) was ASSEMBLED by Claude from two PROVEN
+pieces: class FieldRig (drives field_globe.wgsl; lines 18-220; DO NOT EDIT IT) and class GpuWorld (the flat-world M4
+driver, lines 222-454). Turn GpuWorld into the globe driver GpuGlobe with EXACTLY the edits below, each a small Edit.
+Edit ONLY gpu/globe_gpu.py. Do NOT read the spec, world_gpu.py, globe_cpu.py or the tests: everything is here. If the
+test shows a problem these edits do not cover, STOP and report it (quote the FAIL lines); never edit another file.
+The driver must RUN THE SHADERS: never create or call gc.CpuGlobe inside globe_gpu.py.
+
+FACTS: p = gc.GlobeParams with p.N, p.F, p.S (= 6*N*N), p.L (= N*65536), p.capacity, p.NROWS, p.seed, p.d16,
+p.field_init, p.Q, p.vmax16, p.so16 and the other M4 integers. Row numbers are the same as wc (ROW_E 4, ROW_ALIVE 5).
+FieldRig(p, geom) has .device, .queue, .device_name, .fields (2 buffers), .cur, .nbr_buf (S*4 u32 = 16*S bytes),
+set_field(arr), get_field() -> (F, S) uint32, step(t, K) -> dict with keys "total", "decay", "sunin", "overflow"
+(it uses gc.sun_vector(p, t) and fc.step_key(p.seed, t) itself and flips .cur at the end).
+
+E1. Lines 222-230: the class line becomes   class GpuGlobe:   with docstring
+    """GPU globe: FieldRig (field_globe.wgsl) for the field, particles_globe.wgsl for the creatures."""
+    and   def __init__(self, p, geom=None):   ; after "self.t = 0" add:
+        # cross() handles at most one cube edge per axis per round: keep moves and births under one face side
+        assert p.vmax16 <= 65536, "globe needs vmax <= 1.0 square per step"
+        assert (227077 * p.so16) >> 16 < p.L, "globe needs the largest birth offset below one face side"
+        self.geom = (gg.build_geom(p.N, d16=p.d16, init_amount=p.field_init * p.Q) if geom is None else geom)
+        self.K = gc.sun_K(p, self.geom)
+    and the line   self.fld = field_gpu.GpuField(p.field_params())   becomes   self.fld = FieldRig(p, self.geom)
+E2. Line 240   self.n_cells = p.F * p.G * p.G   becomes   self.n_cells = p.F * p.S
+E3. Right after the free_list_buf line (before "self._write_pparams()") add:
+        self.em_data = np.ascontiguousarray(self.geom["EM"], dtype=np.int32).ravel()   # 6*4*7 = 168 int32
+        self.em_size = 4 * self.em_data.size
+        self.em_buf = d.create_buffer_with_data(data=self.em_data, usage=wgpu.BufferUsage.STORAGE)
+E4. Line 280: "particles.wgsl" becomes "particles_globe.wgsl".
+E5. Line 285: range(9) becomes range(11) (bindings 9 nbr and 10 em are storage, read only is fine as storage).
+E6. In the bind group list, after   e(8, self.free_list_buf, self.free_list_size),   add
+                e(9, self.fld.nbr_buf, 16 * p.S),
+                e(10, self.em_buf, self.em_size),
+E7. _write_pparams: the first numbers   p.G, p.F, p.capacity, p.G * p.G,   become   p.N, p.F, p.capacity, p.S,
+E8. _recompute_total: int(self.fld.total()) becomes int(self.fld.get_field().sum(dtype=np.uint64))
+E9. reset: replace the line   self.fld.reset()   with:
+        f0 = np.zeros((self.p.F, self.p.S), dtype=np.uint32)
+        f0[0] = self.geom["init_q"].astype(np.uint32)
+        self.fld.cur = 0
+        self.fld.set_field(f0)
+    and wc.make_initial_parts(self.p) becomes gc.make_initial_parts(self.p)
+E10. step: the two lines   Lf = self.fld.step()   and   t = Lf["t"]   become
+        t = self.t
+        Lf = self.fld.step(t, self.K)
+     and everywhere in step(): Lf["sun_in"] becomes Lf["sunin"], Lf["decay_out"] becomes Lf["decay"] (3 places:
+     the "sun_in" and "decay_out" ledger entries and the "error" line). Keep everything else (it is proven).
+
+The ONLY command you may run is exactly: python -B test_globe.py
+(T7-T9 = CPU, T10a field only, T10 full creatures for 2 sun beams, T11 determinism, T12 2000 creatures crossing
+cube corners; every GPU step must equal the CPU bit for bit.) Goal: "ALL TESTS PASSED". Never edit test_globe.py.
+Reply with the last 8 lines printed.

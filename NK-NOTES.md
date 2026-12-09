@@ -509,3 +509,13 @@ This window shares the Twitch bot's memory folder: NEVER write Neural Kimchi mem
   the then-broken harness (gg.ROW_*); values match globe_cpu, nothing uses them now. Asked Owner: revert? LESSON:
   coder briefs must say 'edit ONLY <file>; if the test is broken, STOP and report' (J2-CC brief only said never
   edit the test).
+- 2026-12-09 03:01 PM EST: Owner said revert -> globe_geom.py restored (git checkout), crossing test ALL PASS.
+  Owner committed J2 2aedf2e; Claude pushed (984357d..2aedf2e), anonymous view 404 (private). NEXT: J3.
+- 2026-12-09 03:05 PM EST: J3 DONE: Qwen4 appended T10a-T12 (spec 8c) in 5 turns/105 s, only test_globe.py; T7-T9 PASS,
+  FAILS 4 = no globe_gpu (expected). Reviewed vs 8c: correct. Refrozen test_globe.TW.py sha 34e3b686. J4 REVIEW MUST:
+  T10-T12 would pass trivially if GpuGlobe wrapped CpuGlobe -> check globe_gpu.py runs the shaders (no gc.CpuGlobe
+  step calls); consider a guard test (spec v0.2.5, Owner decides).
+- 2026-12-09 03:13 PM EST: J4 DONE: gpu/globe_gpu.py class GpuGlobe passes test_globe.py ALL (T10a/T10/T11/T12):
+  THE GLOBE RUNS ON THE GPU, BIT-EXACT VS CPU. Claude assembled FieldRig + M4 driver (file copy), Qwen4 made 10
+  targeted edits + 1 fix (my brief bug: read-only bindings need read_only_storage). Driver asserts vmax16 <= 65536
+  and birth offset < L (from the J2 panel). No CpuGlobe in the driver. NEXT: Owner commits J3+J4; G5 snap_globe.

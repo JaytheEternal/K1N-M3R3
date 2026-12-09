@@ -1,0 +1,39 @@
+ROLE: TEST WRITER. Edit ONLY gpu/test_globe.py (275 lines; T7-T9 already pass). Do NOT edit any other file. If
+something outside test_globe.py seems broken, STOP and report it (quote the lines). Do NOT read the spec or other big
+files: everything you need is here. Write the 4 new part functions in ONE Edit, inserted right BEFORE the line
+"PARTS = [", then a second Edit that adds 4 entries at the end of the PARTS list.
+
+WHAT EXISTS in test_globe.py: imports numpy as np, field_cpu as fc, world_cpu as wc, globe_geom as gg, globe_cpu as gc;
+Q = 2 ** 20; A0 = np.array([65536, 0, 0, 0]); check(name, ok, reason="") prints PASS/FAIL and counts FAILS;
+small(**kw) -> gc.GlobeParams (N=16, F=4, n0=2000, capacity=4000, sun_total=30.0, day_steps=40, tilt_deg=23.4,
+year_days=2, seed=1, overridden by kw); main() runs every (name, fn) in PARTS and turns an exception into a FAIL.
+globe_cpu (gc): CpuGlobe(p) with .geom, step() -> dict (the ledger), get_parts()/set_parts(P) (uint32 array of shape
+(p.NROWS, p.capacity)), get_field()/set_field(f) (shape (F, S)); gc.blank_parts(p); gc.put_creature(parts, p, slot,
+face, u, v, e, a, w, vu=0, vv=0); row numbers gc.ROW_PU = 0, gc.ROW_PV = 1, gc.ROW_ALIVE = 5, gc.ROW_FACE = 6; p.L.
+globe_gpu (gq, written LATER by another job, does not exist yet): gq.GpuGlobe(p, geom=None) with the SAME methods.
+Put "import globe_gpu as gq" INSIDE each new part function (first line), never at the top of the file.
+
+THE 4 PARTS (spec 8c, exact):
+part_T10a_field: p = small(n0=0); cpu = gc.CpuGlobe(p); gpu = gq.GpuGlobe(p, geom=cpu.geom); 100 steps: ledgers
+   equal (dict ==) and get_field equal (np.array_equal) every step; on the first mismatch report the step, the ledger
+   keys that differ, and the first differing field index (c, sq). ONE check named "T10a field".
+part_T10_full: for beam in (1, 8): p = small(sun_beam=beam); same pairing, 200 steps: ledgers equal, get_field equal,
+   get_parts equal every step; on the first mismatch report beam, step + first differing parts row and slot (or field
+   index). ONE check per beam, named f"T10 full beam={beam}".
+part_T11_determinism: g1 = gq.GpuGlobe(small()); g2 = gq.GpuGlobe(small(), geom=g1.geom); 100 steps: ledgers, parts
+   and field identical every step. ONE check "T11 determinism".
+part_T12_crossing: p = small(n0=0, capacity=2000, sun_total=0.0, decay=0.0, absorb_r=0.0, write_frac=0.0,
+   c_basal=0.0, c_move=0.0, v_damp=1.0, taxis_gain=0.0, noise=1.0, split_at=1000.0); P = gc.blank_parts(p);
+   L = p.L; for j in range(2000): f = j % 6, c = (j // 6) % 4, k = (j % 50)*1000, u = L-1-k if c in (0, 1) else k,
+   v = L-1-k if c in (0, 2) else k, vu = 46000 if c in (0, 1) else -46000, vv = 46000 if c in (0, 2) else -46000;
+   gc.put_creature(P, p, j, f, u, v, Q, A0, A0, vu, vv). cpu = gc.CpuGlobe(p); gpu = gq.GpuGlobe(p, geom=cpu.geom);
+   cpu.set_parts(P.copy()); gpu.set_parts(P.copy()); 100 steps: after every step, on BOTH: for alive slots
+   (row ROW_ALIVE == 1) every pu, pv < L and face <= 5; and np.array_equal(gpu.get_parts(), cpu.get_parts()).
+   ONE check "T12 crossing stress"; on failure report the step, which class, and the first bad slot.
+PARTS gets: ("T10a_field", part_T10a_field), ("T10_full", part_T10_full), ("T11_determinism", part_T11_determinism),
+("T12_crossing", part_T12_crossing).
+
+The ONLY command you may run is exactly: python -B test_globe.py
+EXPECTED now (globe_gpu.py does not exist yet): T7-T9 all PASS and the 4 new parts each FAIL with
+"ModuleNotFoundError: No module named 'globe_gpu'", last line "FAILS: 4". That is SUCCESS for this job: do NOT create
+globe_gpu.py and do NOT try to make the new parts pass. Reply with the last 6 lines printed.
