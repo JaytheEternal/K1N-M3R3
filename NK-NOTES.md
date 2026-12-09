@@ -519,3 +519,7 @@ This window shares the Twitch bot's memory folder: NEVER write Neural Kimchi mem
   THE GLOBE RUNS ON THE GPU, BIT-EXACT VS CPU. Claude assembled FieldRig + M4 driver (file copy), Qwen4 made 10
   targeted edits + 1 fix (my brief bug: read-only bindings need read_only_storage). Driver asserts vmax16 <= 65536
   and birth offset < L (from the J2 panel). No CpuGlobe in the driver. NEXT: Owner commits J3+J4; G5 snap_globe.
+- 2026-12-09 03:22 PM EST: G5 FIRST GLOBE PICTURES sent (snaps/globe-gpu-N64 sheet.png + sheet_map.png). Checks:
+  sunlight = 166.7 x cos on every face (sim correct); map bug nn[..., k] -> fixed nn[..., k, :], map vs cos law 0.9999.
+  Finding: --cap 20000 is hit by step 100 (0 births/deaths after) -> food-rich world; G6/next pictures need more
+  capacity. My slip: first round-trip check re-typed the formula instead of calling render().

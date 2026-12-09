@@ -1,0 +1,33 @@
+ROLE: CODER. Write the NEW file gpu/snap_globe.py (pictures of the globe for the Owner), in ONE Write. You may read
+ONLY gpu/snap_world.py (100 lines, the proven flat-world picture tool: copy its style, its argparse, its step loop,
+its print line and its contact sheet). Do not read or edit any other file. Python 3.13, numpy, Pillow, math.
+
+FACTS: import globe_geom as gg, globe_cpu as gc (and globe_gpu as gq only when --world gpu).
+World: gc.GlobeParams(N=..., F=..., n0=..., capacity=..., seed=...); gc.CpuGlobe(p) or gq.GpuGlobe(p); both have
+.p, .geom, step() -> dict with "n_alive", "total_after", "error", "births", "deaths"; get_field() -> uint32 (F, S)
+with S = 6*N*N and square index sq = face*N*N + iu*N + iv; get_parts() -> uint32 (NROWS, capacity) with rows
+gc.ROW_PU 0, gc.ROW_PV 1, gc.ROW_ALIVE 5, gc.ROW_FACE 6; a creature's square is iu = pu >> 16, iv = pv >> 16.
+world.geom["aq"] = area of each square (S numbers); gg.FRAMES has shape (6, 3, 3): FRAMES[f, 0] = face normal n,
+FRAMES[f, 1] = e_u, FRAMES[f, 2] = e_v (unit vectors; z = north).
+
+render(world, view, pct) returns a PIL image (1 pixel per square; main() scales it with NEAREST like snap_world):
+  colours: for channel ch in 0..min(3, F)-1: v = field[ch] / aq (float64, amount PER AREA); lo = 1st percentile,
+  hi = pct percentile; colour = clip((v - lo) / (hi - lo) * 255, 0, 255) as uint8 into RGB channel ch (as snap_world).
+  view "net": canvas 3N tall x 4N wide, black. Face placement (column, row) in units of N: f3 (0,1), f0 (1,1),
+  f1 (2,1), f2 (3,1), f4 (1,0), f5 (1,2). Square (face, iu, iv) goes to pixel x = col*N + iu, y = row*N + (N-1-iv)
+  (u to the right, v UP). Creatures: same formula with their face/iu/iv, colour white.
+  view "map": canvas 2N tall x 4N wide. Pixel (x, y): lon = -pi + (x+0.5)*2*pi/(4N), lat = pi/2 - (y+0.5)*pi/(2N);
+  d = (cos lat cos lon, cos lat sin lon, sin lat); face = argmax over f of d . n_f; with n, e_u, e_v of that face:
+  alpha = arctan((d . e_u)/(d . n)), beta = arctan((d . e_v)/(d . n)); iu = floor((alpha + pi/4)/(pi/2) * N),
+  iv = same with beta, both clipped to 0..N-1; colour = that square's colour (do this vectorised with numpy for
+  all pixels at once). Creatures: direction p = gg.pos_to_dir(face, pu, pv, L) (L = N*65536; arrays OK) ->
+  lon = arctan2(p_y, p_x), lat = arcsin(p_z) -> x = floor((lon + pi)/(2*pi)*4N), y = floor((pi/2 - lat)/pi*2N),
+  clipped; colour white.
+main(): argparse like snap_world but --N (default 64) instead of --G, --world default "gpu", --n0 5000, --cap 20000,
+  --steps 600, --every 100, --scale 4 (cap the picture width at 1024 px), --seed 1, --pct 99.9, --out default
+  snaps/globe-<world>-N<N>. Remove the flat sun options. Every --every steps save step_XXXXXX_net.png and
+  step_XXXXXX_map.png and print the same line as snap_world. At the end make TWO contact sheets like snap_world's
+  (3 columns, 24 px caption strip "step=.. alive=.."): sheet.png from the net frames (each 480 x 360) and
+  sheet_map.png from the map frames (each 480 x 240). Print "done <out>".
+The ONLY command you may run is exactly: python -B snap_globe.py --N 32 --steps 200 --every 100
+Goal: it ends with "done snaps/globe-gpu-N32" and no error. Reply with the last 4 lines printed.

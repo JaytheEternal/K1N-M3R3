@@ -1,0 +1,14 @@
+ROLE: CODER, 3-line fix. Edit ONLY gpu/snap_globe.py. In render(), view "map", nn = gg.FRAMES[face] has shape
+(H, W, 3, 3) where nn[..., k, :] is the k-th VECTOR of the face (0 = n, 1 = e_u, 2 = e_v). The code uses nn[..., 0],
+nn[..., 1], nn[..., 2], which take a COLUMN (the x, y, z components), not the vectors. Claude measured it: at
+latitude 60 the lit area is shifted 50 degrees east (polar faces rotated; equator faces look fine only because
+their frames are symmetric). Replace exactly:
+    dn = (d * nn[..., 0]).sum(-1)
+    du = (d * nn[..., 1]).sum(-1)
+    dv = (d * nn[..., 2]).sum(-1)
+with:
+    dn = (d * nn[..., 0, :]).sum(-1)
+    du = (d * nn[..., 1, :]).sum(-1)
+    dv = (d * nn[..., 2, :]).sum(-1)
+Change nothing else. The ONLY command you may run is exactly: python -B snap_globe.py --N 32 --steps 200 --every 100
+Reply with the last 2 lines printed.

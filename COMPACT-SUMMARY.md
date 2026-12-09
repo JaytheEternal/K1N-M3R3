@@ -1,7 +1,16 @@
 # Kinmere - compaction handoff (was "Neural Kimchi"; started 2026-12-04)
 
 ## >>> CURRENT STATE - READ FIRST (rewritten 12/8 8:50 PM EST; keep this block current at every checkpoint) <<<
-### NOW (12/9 03:13 PM EST) - J4 DONE: globe_gpu.py GpuGlobe ALL TESTS PASSED (GPU == CPU bit for bit); ASM copy
+### NOW (12/9 03:22 PM EST) - G5 DONE: first globe pictures SENT (gpu/snaps/globe-gpu-N64/sheet*.png); map fixed
+  (G5-SNAP2) and proven vs cos law 0.9999. Population pinned at cap 20000 from step 100 (raise --cap). Owner commit
+  pending: gpu/snap_globe.py, briefs/brief-G5-*, notes (snaps/ = check .gitignore before adding pictures).
+  NEXT: G6 budget run on the globe (needs all LLMs unloaded = release GPU booking; Owner OK).
+### (earlier) NOW (12/9 ~03:15 PM EST) - J3+J4 committed 955b337 + PUSHED (anon 404). G5 RUNNING (bg, label kinmere-G5-SNAP,
+  brief briefs/brief-G5-SNAP.txt): Qwen4 writes gpu/snap_globe.py (net 4Nx3N + map 4Nx2N, amount/area colours,
+  creatures white; sheet.png + sheet_map.png). AFTER: check net faces line up (sun band continuous across edges),
+  then run N=64 600 steps --world gpu, LOOK at sheet.png/sheet_map.png, send to Owner (SendUserFile), snapshot +
+  PROGRESS row, after-run + scorecard, Owner commit. Then G6 budget run (all LLMs unloaded, Owner OK).
+### (earlier) NOW (12/9 03:13 PM EST) - J4 DONE: globe_gpu.py GpuGlobe ALL TESTS PASSED (GPU == CPU bit for bit); ASM copy
   deleted; logged + scorecard. Owner commit J3+J4 pending -> push + anon 404. NEXT: G5 snap_globe.py (spec section 9)
   = first globe picture (snapshot + PROGRESS row + send sheet.png); G6 budget run on the globe.
 ### (earlier) NOW (12/9 ~03:10 PM EST) - J4-CC RUNNING (bg, label kinmere-J4-CC, brief briefs/brief-J4-CC.txt E1-E10).
