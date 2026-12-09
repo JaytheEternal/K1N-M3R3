@@ -10,9 +10,12 @@ Updated 12/9 06:24 PM EST. USAGE: 5-hour <n>% at 6:20 PM (resets 7:20 PM), weekl
   reach Sunday before a Duet reset (2 left); local team builds; Claude lean.
 - v0.3 Phase A viewer DONE: gpu/viewer.py (Qwen4, 7 runs): live globe, keys, 4 toggle charts, zoom/pan (pointer
   fix 6:24 PM), any monitor (DPI, resizable, graphs right/bottom), sim thread. Snapshot 06 filed.
-- WAITING: Owner commit of the viewer batch (command given 6:24 PM) -> Claude pushes + anon 404 check.
-- NEXT (docket 7): SPHERE VIEW (Owner yes). Open: reddish tint; world tuning (population pinned at capacity).
-- GPU: KINMERE line ~7 PM (Owner OK); release with after-run -ReleaseBooking KINMERE when we stop (restore BOM).
+- 06:36 PM: Owner committed ce97de7 (viewer batch); pushed, anon 404. PAUSED until the 7:20 PM usage reset.
+- NEXT (docket 7): sphere camera keys (yaw/pitch) if Owner wants; Open: reddish tint; world tuning (population pinned at capacity).
+- GPU: KINMERE booking RE-MADE 6:38 PM to ~9 PM (Owner: keep working within the 5-hour limit; don't release early).
+- 6:41 PM SPHERE VIEW DONE (V3B-SPHERE; gpu/check_sphere.py = Claude's proof). Owner: 'exactly as I imagined'.
+- 6:48 PM V3B2-ROT DONE: drag rotates, auto-rotate until click (r), d = ground brightness (default 0.5). WAITING:
+  Owner live test + commit (command given 6:48 PM).
 - Owner keeps GPU tuning at defaults; never propose power/clock changes (docket).
 
 ## 2. HARD RULES (Owner)

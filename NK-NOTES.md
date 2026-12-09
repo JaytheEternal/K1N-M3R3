@@ -550,3 +550,9 @@ This window shares the Twitch bot's memory folder: NEVER write Neural Kimchi mem
 - 2026-12-09 06:24 PM EST: Owner live test: resize/move OK, zoom jumped -> 2 proven bugs fixed (V3A3-ZFIX), retested
   exact. Snapshot 06 = Owner's viewer screenshots. Owner keeps GPU tuning at defaults (fan curve 50% floor, 100% by
   ~68 C). Usage <n>% 5-hour at 6:20 PM (reset 7:20 PM), weekly <n>%.
+- 2026-12-09 06:36 PM EST: ce97de7 committed by Owner, pushed, anon 404. GPU booking released; paused for usage reset.
+- 2026-12-09 06:41 PM EST: Owner: 'why release the booking? keep working within the 5-hour limit' -> my slip (local
+  runs cost little Claude usage); re-booked to ~9 PM. SPHERE VIEW done first try (check_sphere.py by Claude: SPHERE OK;
+  net/map pixel-identical). Usage <n>% 5-hour at 6:37 PM. NEXT: Owner live test of V cycling, commit.
+- 2026-12-09 06:48 PM EST: Owner: sphere 'exactly as I imagined'; asked rotation + less bright ground -> V3B2-ROT done
+  first try (drag/auto-rotate/r/0; d ground 1/0.5/0.25, default 0.5; check_sphere extended by Claude). Owner test next.

@@ -1,0 +1,18 @@
+ROLE: CODER. Add a SPHERE view (the globe seen from space). Edit ONLY gpu/snap_globe.py and gpu/viewer.py (read both
+first). Do not edit check_sphere.py. The ONLY command you may run is exactly: python -B check_sphere.py  (goal: SPHERE OK)
+In snap_globe.py add three module functions and a third view in render():
+1. dir_to_square(d, N): d = (..., 3) unit directions -> square index face*N*N + ui*N + vi. MOVE the existing map-view
+   lookup into it unchanged (dots/argmax over gg.FRAMES[f,0] -> mface; nn = gg.FRAMES[mface]; dn, du, dv; alpha =
+   arctan(du/dn), beta = arctan(dv/dn); ui, vi = clip(floor((angle + pi/4)/(pi/2)*N), 0, N-1)), and make the map view
+   call it (the map picture must not change).
+2. sphere_camera(world) -> (c, r, u) numpy float64 unit vectors. The camera FOLLOWS THE SUN so the planet is seen turning:
+   sun = gc.sun_vector(world.p, world.t) normalised; az = atan2(sun[1], sun[0]) + radians(SPHERE_YAW); el =
+   radians(SPHERE_PITCH); c = (cos el cos az, cos el sin az, sin el); r = (-sin az, cos az, 0); u = cross(c, r).
+   Module constants SPHERE_YAW = 60.0, SPHERE_PITCH = 20.0 (degrees; day side, terminator and night all visible).
+3. sphere_dirs(D, c, r, u) -> (D, D, 3) float64: R = D/2 - 2; for pixel (y, x): X = (x + 0.5 - D/2)/R, Y = (D/2 -
+   (y + 0.5))/R; if X*X + Y*Y <= 1: Z = sqrt(1 - X*X - Y*Y), dir = X*r + Y*u + Z*c, else all three = nan.
+4. render(..., view="sphere"): D = 3*N*px; image starts black; inside the disk colour[dir_to_square(dirs, N)];
+   creatures: p = gg.pos_to_dir(cface, pu, pv, N*65536) (as the map view does); keep only (p @ c) > 0 (front side);
+   x = floor(D/2 + (p @ r)*R), y = floor(D/2 - (p @ u)*R), clip to 0..D-1, draw colr there (1 px like the map).
+In viewer.py: the v key cycles net -> map -> sphere -> net (toggle_view); help text "v net/map/sphere". Nothing else.
+Reply with the last line printed.

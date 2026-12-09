@@ -51,6 +51,10 @@ class Viewer:
         self.latest = None
         self.step_once = False
         self.zoom = 1.0          # 1.0 .. 16.0
+        self.yaw = sg.SPHERE_YAW        # sphere camera azimuth (degrees)
+        self.pitch = sg.SPHERE_PITCH    # sphere camera elevation (degrees)
+        self.auto_rotate = True         # slow sphere spin until a click
+        self.dim = 0.5                   # ground brightness multiplier
         self.cx = 0.5            # view centre, fraction of the frame width
         self.cy = 0.5            # view centre, fraction of the frame height
         self.shown_wh = (1, 1)   # size of the shown picture inside the label
@@ -93,7 +97,8 @@ class Viewer:
             self.speed = SPEEDS[self.speed_idx]
 
     def toggle_view(self):
-        self.view = "map" if self.view == "net" else "net"
+        order = ["net", "map", "sphere"]
+        self.view = order[(order.index(self.view) + 1) % len(order)]
 
     def toggle_hue(self):
         self.hue = "absolute" if self.hue == "relative" else "relative"
@@ -109,7 +114,8 @@ class Viewer:
             dt = time.perf_counter() - t0
             self.last_sps = (self.speed / dt) if dt > 0 else float("inf")
             self.SAMPLES.append((time.time(), self.last_sps))
-        frame = sg.render(self.world, self.view, self.pct, self.px, self.hue)
+        frame = sg.render(self.world, self.view, self.pct, self.px, self.hue,
+                          yaw=self.yaw, pitch=self.pitch, dim=self.dim)
         self.current_frame = frame
         return frame
 
@@ -120,7 +126,8 @@ class Viewer:
                 self.step_once = False
                 self.single_step()
                 frame = sg.render(self.world, self.view, self.pct,
-                                   self.px, self.hue)
+                                   self.px, self.hue, yaw=self.yaw,
+                                   pitch=self.pitch, dim=self.dim)
             else:
                 frame = self.tick()
             with self.lock:
@@ -270,9 +277,10 @@ def run_gui(v):
     help_lbl = tk.Label(
         root, anchor="w", font=("TkDefaultFont", 8),
         text=("keys: SPACE pause/resume | + / = faster, - slower | s one step (paused) | "
-              "v net/map | h hue relative/absolute | g show/hide graphs | "
+              "v net/map/sphere | h hue relative/absolute | g show/hide graphs | "
               "p save frame | q or Escape quit | "
-              "wheel/[ ] zoom | drag/arrows pan | 0 reset"))
+              "wheel/[ ] zoom | drag/arrows pan | 0 reset | "
+              "drag rotates sphere | r auto-rotate | d ground brightness"))
     help_lbl.pack(side="bottom", fill="x")
 
     main = tk.Frame(root)
@@ -332,12 +340,17 @@ def run_gui(v):
     def on_press(e):
         press[0] = e.x
         press[1] = e.y
+        v.auto_rotate = False
 
     def on_drag(e):
         dx = e.x - press[0]
         dy = e.y - press[1]
         press[0] = e.x
         press[1] = e.y
+        if v.view == "sphere" and v.zoom == 1.0:
+            v.yaw -= dx * 0.3
+            v.pitch = max(-89.0, min(89.0, v.pitch + dy * 0.3))
+            return
         sw, sh = v.shown_wh
         v.pan(-dx / sw, -dy / sh)
 
@@ -348,6 +361,8 @@ def run_gui(v):
     v.last_draw = time.monotonic()
 
     def loop():
+        if v.view == "sphere" and v.auto_rotate:
+            v.yaw = (v.yaw + 0.3) % 360
         with v.lock:
             frame = v.latest
         if frame is not None:
@@ -368,10 +383,13 @@ def run_gui(v):
             pic.configure(image=v.photo)
         L = v.ledger or {"n_alive": 0, "births": 0, "deaths": 0, "error": 0.0}
         pause = " | PAUSED" if v.paused else ""
+        extra = f" | ground x{v.dim:g}" if v.dim != 1.0 else ""
+        if v.view == "sphere" and v.auto_rotate:
+            extra += " | rotating"
         stats.configure(text=(f"step {v.step} | alive {int(L['n_alive'])} | "
                               f"steps/s {v.last_sps:.1f} | births {int(L['births'])} "
                               f"deaths {int(L['deaths'])} | energy error {L['error']:g} | "
-                              f"speed x{v.speed}{pause} | zoom x{v.zoom:.1f}"))
+                              f"speed x{v.speed}{pause} | zoom x{v.zoom:.1f}{extra}"))
         if v.show_graphs and time.monotonic() - v.last_draw >= 0.5:
             v.last_draw = time.monotonic()
             refresh_graphs()
@@ -417,6 +435,12 @@ def run_gui(v):
             v.pan(0.0, 0.1)
         elif k == "0":
             v.reset_view()
+            v.yaw = sg.SPHERE_YAW
+            v.pitch = sg.SPHERE_PITCH
+        elif k == "r":
+            v.auto_rotate = not v.auto_rotate
+        elif k == "d":
+            v.dim = {1.0: 0.5, 0.5: 0.25, 0.25: 1.0}[v.dim]
         elif k in ("q", "Escape"):
             on_close()
 
@@ -433,7 +457,8 @@ def run_headless(v, frames):
     last = None
     for _ in range(frames):
         last = v.tick()
-    ref = sg.render(v.world, v.view, v.pct, v.px, v.hue)
+    ref = sg.render(v.world, v.view, v.pct, v.px, v.hue,
+                    yaw=v.yaw, pitch=v.pitch, dim=v.dim)
     if not np.array_equal(np.asarray(last), np.asarray(ref)):
         print("HEADLESS FAIL frames differ")
         return 1

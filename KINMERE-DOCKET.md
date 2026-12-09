@@ -64,7 +64,10 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
   Owner's own screens: 2K primary (2560x1440) + 1080p secondary.
 - 12/9 Owner LIVE TEST of the viewer: works ('awesome'). Asked: ZOOM (mouse wheel + keys) -> job V3A-ZOOM; window
   title K1N-M3R3 (like the GitHub repo). IDEA (Owner decides): a 3D GLOBE view (sphere seen from space, turning)
-  so the planet's rotation is visible -> OWNER DECIDED 12/9: YES, add a sphere view as an extra viewpoint.
+  so the planet's rotation is visible -> OWNER DECIDED 12/9: YES -> DONE 12/9 6:41 PM (V cycles net/map/sphere;
+  camera follows the sun). 6:48 PM rotation (drag/auto/r) + ground dim (d) DONE. Owner: some LAG while spinning =
+  expected (every frame re-projects ~1M pixels in numpy on the CPU). Fix = Phase B GPU painter (or a cheaper
+  interim: draw the sphere at half resolution while it spins).
 - Viewer lag when moving the window: sim + drawing + window share ONE thread -> move the sim to a background
   thread in the responsive-layout job (V3A-2).
 - OPEN QUESTION (12/9): bright white square blocks = PROVEN crowds (235-518 creatures on one square, every channel

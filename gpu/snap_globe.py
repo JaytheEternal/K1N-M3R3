@@ -10,11 +10,61 @@ import globe_cpu as gc
 import globe_colors
 from PIL import Image, ImageDraw
 
+SPHERE_YAW = 60.0          # degrees; azimuth offset of the sphere camera
+SPHERE_PITCH = 20.0        # degrees; elevation of the sphere camera
 
-def render(world, view, pct, px, hue="relative"):
+
+def dir_to_square(d, N):
+    """Unit directions (..., 3) -> square index face*N*N + ui*N + vi."""
+    dots = np.stack([(d * gg.FRAMES[f, 0]).sum(-1) for f in range(6)], 0)
+    mface = np.argmax(dots, 0)
+    nn = gg.FRAMES[mface]
+    dn = (d * nn[..., 0, :]).sum(-1)
+    du = (d * nn[..., 1, :]).sum(-1)
+    dv = (d * nn[..., 2, :]).sum(-1)
+    alpha = np.arctan(du / dn)
+    beta = np.arctan(dv / dn)
+    ui = np.clip(np.floor((alpha + np.pi / 4) / (np.pi / 2) * N), 0, N - 1).astype(np.int64)
+    vi = np.clip(np.floor((beta + np.pi / 4) / (np.pi / 2) * N), 0, N - 1).astype(np.int64)
+    return mface * N * N + ui * N + vi
+
+
+def sphere_camera(world, yaw=None, pitch=None):
+    """(c, r, u) float64 unit vectors; the camera follows the sun.
+    yaw / pitch (degrees) override SPHERE_YAW / SPHERE_PITCH when given."""
+    if yaw is None:
+        yaw = SPHERE_YAW
+    if pitch is None:
+        pitch = SPHERE_PITCH
+    sun = gc.sun_vector(world.p, world.t)
+    sun = np.array(sun, dtype=np.float64)
+    sun /= np.linalg.norm(sun)
+    az = np.arctan2(sun[1], sun[0]) + np.radians(yaw)
+    el = np.radians(pitch)
+    c = np.array([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)])
+    r = np.array([-np.sin(az), np.cos(az), 0.0])
+    u = np.cross(c, r)
+    return c, r, u
+
+
+def sphere_dirs(D, c, r, u):
+    """(D, D, 3) float64 directions per pixel; nan outside the disk."""
+    R = D / 2 - 2
+    yy, xx = np.mgrid[0:D, 0:D]
+    X = (xx + 0.5 - D / 2) / R
+    Y = (D / 2 - (yy + 0.5)) / R
+    inside = X * X + Y * Y <= 1.0
+    Z = np.where(inside, np.sqrt(np.clip(1.0 - X * X - Y * Y, 0.0, 1.0)), 0.0)
+    dirs = X[..., None] * r + Y[..., None] * u + Z[..., None] * c
+    dirs[~inside] = np.nan
+    return dirs
+
+
+def render(world, view, pct, px, hue="relative", yaw=None, pitch=None, dim=1.0):
     """One frame picture: each square drawn as a px x px block; creature dots
     (1 x 1 px) coloured by diet genes (globe_colors.creature_rgb), clipped to
-    the canvas."""
+    the canvas. yaw / pitch orient the sphere camera; dim scales the ground
+    colours (1.0 = unchanged, creature dots never dimmed)."""
     N = world.p.N
     field = world.get_field()
     F = field.shape[0]
@@ -22,6 +72,8 @@ def render(world, view, pct, px, hue="relative"):
     sun = np.array(sun, dtype=np.float64)
     sun /= np.linalg.norm(sun)
     colour = globe_colors.square_rgb(field, world.geom, sun, pct)
+    if dim != 1.0:
+        colour = (colour.astype(np.float32) * dim).astype(np.uint8)
     P = world.get_parts()
     live = P[gc.ROW_ALIVE] == 1
     _, colr = globe_colors.creature_rgb(P, F, mode=hue)
@@ -49,6 +101,23 @@ def render(world, view, pct, px, hue="relative"):
         canvas[yy, xx] = colr
         return Image.fromarray(canvas)
 
+    if view == "sphere":
+        # globe seen from space; the camera follows the sun so the planet turns
+        D = 3 * N * px
+        R = D / 2 - 2
+        c, r, u = sphere_camera(world, yaw, pitch)
+        dirs = sphere_dirs(D, c, r, u)
+        img = np.zeros((D, D, 3), np.uint8)
+        inside = ~np.isnan(dirs[..., 0])
+        img[inside] = colour[dir_to_square(dirs[inside], N)]
+        p = gg.pos_to_dir(cface, pu, pv, N * 65536)
+        front = (p @ c) > 0
+        pf = p[front]
+        xf = np.clip(np.floor(D / 2 + (pf @ r) * R).astype(np.int64), 0, D - 1)
+        yf = np.clip(np.floor(D / 2 - (pf @ u) * R).astype(np.int64), 0, D - 1)
+        img[yf, xf] = colr[front]
+        return Image.fromarray(img)
+
     # view "map": equirectangular on the px-scaled pixel grid
     H, W = 2 * N * px, 4 * N * px
     xs = np.arange(W)
@@ -58,17 +127,7 @@ def render(world, view, pct, px, hue="relative"):
     cl = np.cos(lat)
     sl = np.broadcast_to(np.sin(lat), (H, W))
     d = np.stack([cl * np.cos(lon), cl * np.sin(lon), sl], -1)            # (H, W, 3)
-    dots = np.stack([(d * gg.FRAMES[f, 0]).sum(-1) for f in range(6)], 0)
-    mface = np.argmax(dots, 0)                                            # (H, W)
-    nn = gg.FRAMES[mface]                                                 # (H, W, 3, 3)
-    dn = (d * nn[..., 0, :]).sum(-1)
-    du = (d * nn[..., 1, :]).sum(-1)
-    dv = (d * nn[..., 2, :]).sum(-1)
-    alpha = np.arctan(du / dn)
-    beta = np.arctan(dv / dn)
-    ui = np.clip(np.floor((alpha + np.pi / 4) / (np.pi / 2) * N), 0, N - 1).astype(np.int64)
-    vi = np.clip(np.floor((beta + np.pi / 4) / (np.pi / 2) * N), 0, N - 1).astype(np.int64)
-    img = colour[mface * N * N + ui * N + vi]                             # (H, W, 3)
+    img = colour[dir_to_square(d, N)]                                     # (H, W, 3)
     p = gg.pos_to_dir(cface, pu, pv, N * 65536)
     clon = np.arctan2(p[..., 1], p[..., 0])
     clat = np.arcsin(np.clip(p[..., 2], -1.0, 1.0))

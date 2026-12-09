@@ -28,6 +28,8 @@ REVIEW = Claude reading the code).
 | 12/9 4:36-4:41 PM | viewer zoom + pan + K1N-M3R3 title | 2 | V3A-ZOOM: OK first try (headless + 3 zoom proofs) | 1 | 0 found | none | GOOD |
 | 12/9 4:44-4:55 PM | viewer responsive layout + background thread + DPI | 2 | V3A2-RESP OK first try; V3A2-FIX 5 t 15 s | 1 | 1 worker race (deque iterated while the sim thread appends; proven 19/2000 crashes) found by Claude review | none | GOOD |
 | 12/9 6:21-6:24 PM | viewer zoom-to-pointer fix (Owner-found) | 1 | V3A3-ZFIX 10 t 75 s OK | 1 | 0 new; the 2 bugs were from V3A-ZOOM (centre formula; mouse vs label) - Claude's brief tested only centre zoom | none | GOOD fix; V3A-ZOOM downgraded: untested path |
+| 12/9 6:38-6:41 PM | sphere view (globe from space, camera follows the sun) | 1 | V3B-SPHERE 16 t 195 s OK first try | 1 | 0 | none | EXCELLENT: refactor kept net+map pixel-identical |
+| 12/9 6:45-6:48 PM | sphere rotation + ground dim (Owner asks) | 1 | V3B2-ROT 18 t 91 s OK first try | 1 | 0 | none | EXCELLENT |
 
 ## Planned harder jobs (the push)
 J1 field_globe.wgsl (diff 4) -> J2 particles_globe.wgsl (diff 5, the hardest: crossing + exact sums on the GPU)

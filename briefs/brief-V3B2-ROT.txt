@@ -1,0 +1,19 @@
+ROLE: CODER. Owner asks: rotate the sphere (drag; slow auto-rotate until a click) and dim the ground so creatures stand
+out. Edit ONLY gpu/snap_globe.py and gpu/viewer.py (read both). Do not edit check_sphere.py.
+The ONLY command you may run is exactly: python -B check_sphere.py   (goal: the last line ends "ROTATE+DIM OK")
+snap_globe.py:
+1. sphere_camera(world, yaw=None, pitch=None): None -> SPHERE_YAW / SPHERE_PITCH (degrees); same maths as now.
+2. render(world, view, pct, px, hue="relative", yaw=None, pitch=None, dim=1.0): pass yaw, pitch to sphere_camera.
+   GROUND DIM: right after colour = globe_colors.square_rgb(...): if dim != 1.0: colour = (colour.astype(np.float32) *
+   dim).astype(np.uint8). Creature dot colours are NOT dimmed. Default arguments must give exactly today's pictures.
+viewer.py:
+3. Viewer state: self.yaw = sg.SPHERE_YAW, self.pitch = sg.SPHERE_PITCH, self.auto_rotate = True, self.dim = 0.5.
+   EVERY sg.render(...) call in viewer.py (worker, single step, headless reference) passes yaw=self.yaw (or v.yaw),
+   pitch=..., dim=... so the headless frame check still compares like with like.
+4. GUI loop: if v.view == "sphere" and v.auto_rotate: v.yaw = (v.yaw + 0.3) % 360 each GUI frame.
+5. Mouse: any left-button press sets v.auto_rotate = False. In the sphere view at zoom 1.0, left-drag ROTATES:
+   v.yaw -= dx * 0.3; v.pitch = clamp(v.pitch + dy * 0.3, -89, 89) (dx, dy in screen pixels). Otherwise drag pans
+   as now. Keys: r toggles auto_rotate; d cycles dim 1.0 -> 0.5 -> 0.25 -> 1.0; 0 also resets yaw/pitch to the
+   SPHERE_ defaults. Stats line adds "| ground x<dim>" and "| rotating" when auto_rotate in the sphere view. Help line
+   adds "drag rotates sphere | r auto-rotate | d ground brightness".
+Reply with the last line printed.
