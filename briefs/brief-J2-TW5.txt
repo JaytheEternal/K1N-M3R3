@@ -1,0 +1,17 @@
+ROLE: TEST WRITER, one small fix. Edit ONLY gpu/test_cross_globe.py, ONE Edit, change nothing else.
+In def points(), the forced-corner loop builds only 2 of the 4 corner types: "side" is used for BOTH a and b, so
+corners (a low, b high) and (a high, b low) are never forced. Replace exactly these 5 lines:
+        for c in range(4):
+            side = Lo if c < 2 else Hi
+            for x in side:
+                for y in side:
+                    f[i] = face
+with these 6 lines (same indentation):
+        for c in range(4):
+            side_a = Lo if c in (0, 1) else Hi   # corner c: a low for c 0/1, b low for c 0/2
+            side_b = Lo if c in (0, 2) else Hi
+            for x in side_a:
+                for y in side_b:
+                    f[i] = face
+The ONLY command you may run is exactly: python -B test_cross_globe.py
+Reply with the last 8 lines printed. If a part FAILS, do NOT change anything else: report the FAIL line.

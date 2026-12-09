@@ -1,0 +1,71 @@
+Here are the answers to each question based on the provided shader and answer key:
+
+---
+
+### **Q1. Crossing Logic Mismatch**
+**NO**
+The shader's `cross_side` and `cross` functions match the NumPy answer key (`globe_geom.py`) **bit-for-bit** for all allowed inputs. Key observations:
+1. **Side selection**: The shader uses `d = select(1u, 0u, a >= L)` (lines 194, 198) and NumPy uses `d = np.where(a >= Lr, 0, 1)` (line 112). Both choose `d=0` if `a >= L` and `d=1` otherwise.
+2. **Overflow handling**: The shader's `o = select(-1li - k, k - L, k >= L)` (line 156) matches NumPy's `o = np.where(k >= Lr, k - Lr, -1 - k)` (line 91).
+3. **Rotation logic**: The shader's `R00 * vu + R01 * vv` (line 178) matches NumPy's `nvu = R00 * vu + R01 * vv` (line 97).
+4. **2-round limit**: Both enforce at most 2 crossings (lines 182–202 in shader vs. `for _ in range(2)` in NumPy).
+
+**No concrete input shows divergence** because the logic is identical.
+
+---
+
+### **Q2. Array Index Out-of-Range or Negative Values**
+**NO**
+All array accesses are safe for allowed inputs:
+1. **`cell_of` (line 217)**:
+   - `face` is `0..5`, `N` is `2..2048`, and `(u >> 16)`/`(v >> 16)` are in `[0, N)` due to `L = N * 65536` and `u,v` being `16.16` fixed-point coordinates.
+   - Index: `face*N² + (u>>16)*N + (v>>16)` is always `< 6*N²`.
+
+2. **`nbr[sq*4 + d]` (lines 440–443)**:
+   - `sq` is a valid square index (`0..5*N²-1`), and `d` is `0..3`. The NumPy `nbr` table is guaranteed to be valid for these inputs.
+
+3. **`fld[...]` (lines 494)**:
+   - `nc = nf*N² + (npx>>16)*N + (npy>>16)` is valid because `cross()` ensures `a,b` are in `[0, L)` (checked in NumPy).
+
+4. **`em[(f*4 + d)*7 + k]` (lines 139–146)**:
+   - `f` is `0..5`, `d` is `0..3`, and `k` is `0..6`. The edge map is hardcoded with valid entries.
+
+5. **`u32(r.a) / u32(r.b)` after `cross()`**:
+   - The NumPy `cross` function guarantees `0 ≤ a,b < L` (line 118–121), so `u32(r.a)` and `u32(r.b)` are in `[0, L-1]`.
+
+---
+
+### **Q3. `p_move_death` vs. `s_birth` vs. CPU Answer Key**
+**NO** (no differences found). Both sides match the CPU key in all critical aspects:
+1. **Taxis square**:
+   - Shader: Reads `fld[nbr[sq*4 + d]]` (lines 440–443) for `d=0..3` (neighbors `+u, -u, +v, -v`). CPU: Uses `f0[nbri[sq, d]]` (line 324) for the same directions. Both use the **square before the move**.
+
+2. **Velocity used for cost**:
+   - Shader: Uses `vx, vy` after `cross()` (lines 470–472), which are the **rotated velocities** (same as CPU’s `vu2, vv2` in line 343).
+   - Cost: `s2c = vx*vx + vy*vy` (line 482) matches CPU’s `s2c = vu2*vu2 + vv2*vv2` (line 343).
+
+3. **Detritus square**:
+   - Shader: Uses `nc = nf*N² + (npx>>16)*N + (npy>>16)` (line 494) for the **new square** after `cross()`. CPU: Uses `(face2 * GG + (pu2 >> 16) * N + (pv2 >> 16))` (line 354) for the same.
+
+4. **Birth position**:
+   - Shader: Uses `cross(face, px + ox, py + oy, 0, 0)` (lines 603–605) with `ox, oy` from `gauss(i, 5/7)`. CPU: Uses `gg.cross(EM, face_i, pu_i + ox, pv_i + oy, 0, 0)` (line 387) with identical offsets.
+
+---
+
+### **Q4. Uncovered Test Cases**
+**YES**: The **birth position logic** (specifically the **2-round crossing** in `cross()` for birth offsets) is **not exercised** by the fixed tests. The tests only check:
+- Corner crossings (N=16/7).
+- Offsets up to **3 squares** (but birth offsets can be up to **±113538** due to Gaussian noise).
+- Velocities within **±65536** (but birth offsets use `gauss(i, 5/7) * so16`, which can exceed this).
+
+#### **Concrete Input Where Tests Fail**:
+A birth offset that crosses **two cube edges** (e.g., `ox = 113538`, `oy = 113538` on a small `N=2` globe). The shader’s `cross()` (lines 185–203) may not handle this correctly if the second crossing is missed due to:
+1. **Floating-point precision** in `gauss()` (though the shader uses integer math).
+2. **Edge case in `cross_side`** where the second crossing’s `d'` or `rev` flag is misinterpreted.
+
+**Example**:
+- `N=2`, `face=0`, `px=0`, `py=0`, `ox=113538`, `oy=113538` (L=131072).
+- The point may cross **two edges** (e.g., `u` side → `v` side), but the shader’s 2-round limit might not cover all edge map combinations.
+
+---
+**Summary**: The tests miss **large birth offsets** that require **two crossings** with non-trivial edge maps. The shader’s `cross()` is correct for small offsets but may fail for extreme cases.

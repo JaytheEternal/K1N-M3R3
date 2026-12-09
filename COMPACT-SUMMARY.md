@@ -1,7 +1,40 @@
 # Kinmere - compaction handoff (was "Neural Kimchi"; started 2026-12-04)
 
 ## >>> CURRENT STATE - READ FIRST (rewritten 12/8 8:50 PM EST; keep this block current at every checkpoint) <<<
-### NOW (12/9 05:43 AM EST) - newest first; this block SUPERSEDES older lines below where they differ
+### NOW (12/9 02:53 PM EST) - J2 COMPLETE (code, tests, panel, labels, logs). Qwen4 loaded (recipe). Owner commit
+  pending (J2 files: gpu/particles_globe.wgsl, gpu/test_cross_globe(.TW).py, briefs/brief-J2-*, reviews/J2/*,
+  specs+gpu SPEC v0.2.4, notes). Then push + anon 404. SPEC TODO (for J4): driver asserts vmax16 <= 65536 and
+  (227077*so16 >> 16) < L (cross() has 2 rounds). NEXT JOB: J3 = test writer appends T10a-T12 to test_globe.py
+  (spec 8c; self-contained brief; paste wgpu snippets), review + refreeze; then J4 driver (globe_gpu.py), G5 pictures.
+### (earlier) NOW (12/9 02:34 PM EST) - Unsloth MCP reconnected after an app restart (RULE for the Owner: start Unsloth BEFORE
+  Claude). Qwen4 loaded via MCP recipe. GPU booked 2:25-~5 PM (BOM restored: after-run's release had dropped it).
+  J2-TW5 corner fix DONE: all 4 corner types forced, ALL PASS, refrozen TW.py sha 6f12a0b1. J2 PANEL RUNNING (bg):
+  reviews/J2/run-panel.ps1 (build_prompts.py = changed shader parts + globe_geom 82-122 + globe_cpu 280-400; Q1 cross
+  math, Q2 ranges, Q3 CPU parity, Q4 untested code). NEXT: read review-*.txt, label claims by GPU/numpy test,
+  REVIEWER-FINDINGS.csv rows + REVIEWER-PERFORMANCE section, Claude review, RELOAD Qwen4 via MCP, scorecard J2-TW5,
+  commit command for Owner (J2), then J3 (tests T10a-T12, spec 8c).
+### (earlier) NOW (12/9 02:23 PM EST) - J2 steps (1)-(4) DONE: diff = E1-E10 exactly; harness refrozen (TW.py sha c8cf510d);
+  scorecard + after-run logged; booking RELEASED. LEFT: Owner starts Unsloth Studio -> re-book GPU line -> load Qwen4
+  via MCP recipe -> (a) tiny TW fix: forced corners in points() cover only (low,low)/(high,high) -> make c pick
+  a-side and b-side separately, refreeze; (b) J2 review panel (reviews/J2); (c) reload Qwen4; (d) Owner commit J2;
+  (e) J3 tests T10a-T12, J4 driver, G5 pictures.
+### NOW (12/9 02:21 PM EST) - Owner BACK; PC was shut down after the 5-hour limit and restarted. Unsloth Studio
+  NOT running (MCP ECONNREFUSED) -> local team offline until the Owner starts it; then load Qwen4 via MCP recipe.
+  GPU booking line (ours) is stale (said ~9:30 AM): re-book or release. 5-hour reset (<n>%), weekly <n>%.
+  The J2 steps below are still the plan; do (1)-(4) (reviews/logs) without the GPU first.
+### (earlier) NOW (12/9 06:35 AM EST) - OWNER AFK/SLEEPING since 6:19 AM: AFK protocols, brief messages, AVOID the 5-hour limit
+(93% at 6:18, resets 8:00 AM), pictures when applicable, handoff updated often. J1 committed+pushed 984357d.
+J2 STATE: gpu\particles_globe.wgsl = Claude's file copy of particles.wgsl + Qwen4's 10 edits (brief-J2-CC.txt, run
+  kinmere-J2-CC). gpu\test_cross_globe.py (Qwen4: J2-TW3 wrote it; J2-TW4 fixed invented wgpu calls + gg.ROW_* rows)
+  -> ALL TESTS PASSED 6:35 AM (J2a compile 13 entry points, J2b/J2c cross N=16/N=7, J2d 2-D dispatch, J2e range).
+  test_cross_globe.TW.py is STALE (copy from before TW4): re-freeze only AFTER the review.
+  AFTER 8 AM, in order: (1) read ALL of test_cross_globe.py (could it pass trivially? compares GPU vs gg.cross?);
+  (2) diff particles.wgsl particles_globe.wgsl = only E1-E10 of brief-J2-CC?; (3) re-freeze; (4) after-run.ps1 for
+  J2-TW3, J2-CC, J2-TW4 (+ scorecard rows: J2-TW try1/try2 = context failures, see NK-NOTES); (5) J2 panel
+  (reviews/J2, DeadLeagueBot method, Qwen4 --max-tokens 30000) then RELOAD Qwen4 via MCP recipe (UD-IQ2_XXS,
+  max_seq_length 65536, kv q8_0, device gpu); (6) commit command for the Owner; (7) J3 tests T10a-T12, J4 driver.
+  LESSONS 12/9: Qwen4 briefs self-contained (64K ctx); panel API auto-load broke the context (unproven: TW3 max 27K).
+### (previous) NOW (12/9 05:43 AM EST) - this block SUPERSEDES older lines below where they differ
 J1 DONE 5:08 AM (field_globe.wgsl bit-exact first try; panel + GPU labels logged; see NK-NOTES 05:43). Spec v0.2.4.
   NEXT: Owner commit + push -> J2: run brief-J2-TW (crossing harness, spec 8e) -> review + freeze -> J2 coder
   (particles_globe.wgsl from particles.wgsl + 7a + 8e; ONE TestCmd = python -B test_cross_globe.py) -> panel

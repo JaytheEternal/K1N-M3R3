@@ -1,0 +1,8 @@
+Q1. NO
+
+Q2. NO
+
+Q3. NO
+
+Q4. taxis, move, detritus, birth
+Input: A configuration where `nbr[0] = 1000000` (which exceeds $S$ when $N=16$, $S=1536$).

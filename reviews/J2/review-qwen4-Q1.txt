@@ -1,0 +1,47 @@
+## Q1 — NO
+
+I went through `cross_side` (lines 138–181) and `cross` (lines 185–204) line by line against `_cross_side` (82–100) and `cross` (103–121); I found no difference for any allowed input.
+
+**Index / entry order** — shader lines 139–146:
+```wgsl
+139  let base = (f * 4u + d) * 7u;
+140  let nf  = u32(em[base + 0u]);
+141  let dp  = em[base + 1u];
+142  let rev = em[base + 2u];
+143  let R00 = i64(em[base + 3u]);   ... 146 let R11 = i64(em[base + 6u]);
+```
+`em[(6,4,7)]` is row‑major, so `EM[f,d,k] → f*28 + d*7 + k`, and `(f*4+d)*7` is exactly that. All four R entries are signed `i32` converted to `i64` (sign‑preserving), matching numpy's int64 entries.
+
+**Side order / k,s** — lines 149–155 vs 88–90:
+```wgsl
+149  if (d == 2u) || (d == 3u) { k = b; s = a; } else { k = a; s = b; }
+```
+Same as `vside = (d==2)|(d==3)`; `k = where(vside,b,a)`; `s = where(vside,a,b)`.
+
+**`o` and `inward`** — lines 156–162 vs 91–92:
+```wgsl
+156  let o = select(-1li - k, k - L, k >= L);
+158  if (dp == 1) || (dp == 3) { inward = o; } else { inward = L - 1li - o; }
+```
+`select(t0,t1,cond)` = `where(cond,t1,t0)`, so this is `where(k>=L, k-L, -1-k)` and `where(dp∈{1,3}, o, L-1-o)` — argument order matches.
+
+**`along`** — lines 164–168 vs 93: `where(rev==1, L-1-s, s)` ✔.
+
+**na/nb swap and rotation** — lines 171–179 vs 94–98:
+```wgsl
+171  if (dp == 0) || (dp == 1) { na = inward; nb = along; } else { na = along; nb = inward; }
+178  let nvu = R00 * vu + R01 * vv;
+179  let nvv = R10 * vu + R11 * vv;
+```
+✔ identical, including `u_in = (dp==0)|(dp==1)`.
+
+**Choice of `d` and 2‑round limit** — lines 192–201 vs 109–117:
+```wgsl
+194  let d = select(1u, 0u, a >= L);
+198  let d = select(3u, 2u, b >= L);
+```
+`select(1,0,a>=L)` → 0 when `a>=L` (matches `where(a>=Lr,0,1)`); `select(3,2,b>=L)` → 2 when `b>=L` (matches `where(b>=Lr,2,3)`). The `if … else if …` makes the v‑side test apply only when the u‑side was not taken, exactly like numpy's `mu` then `mv = (~mu) & …`, and the loop runs twice just like `for _ in range(2)`. Also, with `|vx|,|vy| ≤ 65536 < L` (L ≥ 131072 for N ≥ 2), a single crossing always lands inside `[0,L)`, so the 2‑round cap is never the limiting factor for either implementation.
+
+Sanity check (N=2, L=131072, `em[0,0,:] = (1,0,0,1,0,0,1)`, input f=0, d=0, a=131072, b=5, vu=0, vv=0): both give f=1, a=131071 (`L-1-0`), b=5, vu=0, vv=0.
+
+No problem found — NO.

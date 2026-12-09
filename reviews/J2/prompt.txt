@@ -1,0 +1,497 @@
+You are a code REVIEWER. Below are the CHANGED parts of a WGSL compute shader, particles_globe.wgsl (wgpu on
+Vulkan, AMD GPU, extensions shader-int64 + shader-int64-atomic-all-ops). It moves creatures on a cube-sphere globe and
+must give the SAME integers, bit for bit, as a numpy answer key (globe_geom.cross and globe_cpu.py, also below).
+The globe: 6 cube faces of N x N squares, S = 6*N*N squares. A creature has a face (row ROW_FACE), a position (u, v)
+on that face in [0, L), L = N*65536 (16.16 fixed point, rows ROW_PX = u, ROW_PY = v) and a velocity (ROW_VX = vu,
+ROW_VY = vv). Its square is face*N*N + (u >> 16)*N + (v >> 16); the field index of channel c is c*S + square.
+What changed (the rest of the file is a proven flat-world shader and is not shown): cross_side/cross move a point that
+left its face onto the neighbouring face using the edge map em (6, 4, 7) = (nf, d', rev, R00, R01, R10, R11), at most
+2 rounds; taxis reads channel 0 of the 4 neighbour squares through the nbr table (S, 4) = (+u, -u, +v, -v); the move,
+the detritus square and the birth position go through cross(); cross_check is a test entry point.
+BY DESIGN (not bugs): integers only; wrapl is no longer used; the move cost uses the ROTATED velocity (as the CPU does);
+taxis uses the square BEFORE the move, detritus the square AFTER it; one thread per creature, no thread writes another
+creature's rows in p_move_death; pipelines use layout "auto"; the 2-D dispatch index is gid.y*(pgx*256)+gid.x.
+Allowed ranges: N 2..2048; |vu|, |vv| <= 65536 after the speed limit; birth offsets |ox|, |oy| <= 113538
+(gauss is within +-227077, so16 = 32768); em entries: nf 0..5, d' 0..3, rev 0/1, R entries -1/0/1.
+Answer EACH question separately. For each: say YES or NO, quote the exact shader line(s) with their numbers, and
+give a concrete input that shows the problem. If you find no problem, say NO and stop for that question.
+Do not suggest style changes.
+
+Q1. For an allowed input, can cross_side or cross give a different (face, a, b, vu, vv) than the numpy _cross_side / cross below (side order, the choice of d, select() argument order, i32 vs i64 compares, the 2-round limit)? Give the input and both results.
+
+Q2. Can any array index go out of range or be wrong: cell_of, nbr[sq*4+d], fld[...] in taxis and detritus, em[(f*4+d)*7+k], or can u32(r.a) / u32(r.b) be negative or >= L after cross() for an allowed input?
+
+Q3. Compare p_move_death and s_birth with the CPU answer key (globe_cpu.py lines below): is there any difference in which square taxis reads, which velocity is stored and used for the cost, which square gets the detritus, or which face/position the child gets? Quote both sides.
+
+Q4. The fixed tests run cross_check on 15,000 points (N=16 and N=7, all 4 corner types of every face, offsets up to 3 squares, velocities within +-65536, a 2-D dispatch). Which CHANGED code is NOT exercised by these tests (taxis, move, detritus, birth), and give one concrete input where it could be wrong without the tests noticing.
+
+SHADER particles_globe.wgsl, changed parts (line numbers on the left):
+  60  @group(0) @binding(1) var<uniform> PS: PStep;
+  61  @group(0) @binding(2) var<storage, read_write> fld: array<atomic<u32>>;       // CURRENT field buffer
+  62  @group(0) @binding(3) var<storage, read_write> parts: array<u32>;            // (NROWS, cap) row-major
+  63  @group(0) @binding(4) var<storage, read_write> demand: array<atomic<u64>>;   // F*G*G, zero between steps
+  64  @group(0) @binding(5) var<storage, read_write> T: PTot;
+  65  @group(0) @binding(6) var<storage, read_write> scan: array<vec2<u32>>;       // per slot: (split, free) local rank | flag<<31
+  66  @group(0) @binding(7) var<storage, read_write> blocks: array<vec2<u32>>;     // per block sums -> exclusive offsets; [n_blocks] = totals
+  67  @group(0) @binding(8) var<storage, read_write> free_list: array<u32>;        // free slots, lowest first
+  68  @group(0) @binding(9) var<storage, read> nbr: array<u32>;    // (S, 4): neighbour square of sq in direction d, index sq*4+d (+u, -u, +v, -v)
+  69  @group(0) @binding(10) var<storage, read> em: array<i32>;    // edge map (6, 4, 7): em[(f*4+d)*7 + k], k = nf, d', rev, R00, R01, R10, R11
+  70  
+  71  const M64: u64 = 4294967295lu;      // u32 max as u64
+  72  const VLIM: i64 = 1073741824li;     // 2^30 velocity clip
+  73  const FLAG: u32 = 2147483648u;      // bit 31
+  74  const LOW31: u32 = 2147483647u;
+  75  const ROW_PX: u32 = 0u;
+  76  const ROW_PY: u32 = 1u;
+  77  const ROW_VX: u32 = 2u;
+  78  const ROW_VY: u32 = 3u;
+  79  const ROW_E: u32 = 4u;
+  80  const ROW_ALIVE: u32 = 5u;
+  81  const ROW_FACE: u32 = 6u;           // cube face 0..5 (new on the globe)
+  82  const ROW_A: u32 = 7u;              // w rows start at ROW_A + F, gr rows at ROW_A + 2F
+  83  
+  84  var<workgroup> wa: array<u64, 256>;
+  85  var<workgroup> wv: array<vec2<u32>, 256>;
+  86  
+  87  // ------------------------------------------------------------------ helpers
+  88  
+  89  // PCG hash, same as field.wgsl and fc.pcg, bit for bit.
+  90  fn pcg(v: u32) -> u32 {
+...
+ 100  
+ 101  // wc.gauss: sum of four 16-bit pieces, centred and scaled; sigma ~ 65536, range -227069..227068.
+ 102  fn gauss(slot: u32, stream: u32) -> i64 {
+ 103      let a = h3(slot, stream);
+ 104      let b = h3(slot, stream + 1u);
+ 105      let s = i32((a & 65535u) + (a >> 16u) + (b & 65535u) + (b >> 16u));
+ 106      return i64(((s - 131070) * 1774) >> 10u);
+ 107  }
+ 108  
+ 109  fn ix(r: u32, i: u32) -> u32 {
+ 110      return r * PP.cap + i;
+ 111  }
+ 112  
+ 113  fn u2i(x: u32) -> i64 {
+ 114      return i64(u64(x));
+ 115  }
+ 116  
+ 117  fn vget(bits: u32) -> i64 {
+ 118      return i64(bitcast<i32>(bits));
+ 119  }
+ 120  
+ 121  fn vbits(v: i64) -> u32 {
+ 122      return bitcast<u32>(i32(v));
+ 123  }
+ 124  
+ 125  // np.mod(x, L): result in [0, L).
+ 126  fn wrapl(x: i64) -> u32 {
+ 127      let l = u2i(PP.l);
+ 128      var r = x % l;
+ 129      if (r < 0li) {
+ 130          r = r + l;
+ 131      }
+ 132      return u32(u64(r));
+ 133  }
+ 134  
+ 135  // One cube-edge crossing for a single point; mirrors the numpy answer key (_cross_side) bit for bit.
+ 136  struct CrossOut { f: u32, a: i64, b: i64, vu: i64, vv: i64 }
+ 137  
+ 138  fn cross_side(f: u32, d: u32, a: i64, b: i64, vu: i64, vv: i64, L: i64) -> CrossOut {
+ 139      let base = (f * 4u + d) * 7u;
+ 140      let nf = u32(em[base + 0u]);
+ 141      let dp = em[base + 1u];
+ 142      let rev = em[base + 2u];
+ 143      let R00 = i64(em[base + 3u]);
+ 144      let R01 = i64(em[base + 4u]);
+ 145      let R10 = i64(em[base + 5u]);
+ 146      let R11 = i64(em[base + 6u]);
+ 147      var k: i64;   // out coordinate
+ 148      var s: i64;   // along coordinate
+ 149      if (d == 2u) || (d == 3u) {
+ 150          k = b;    // v sides: out coord is b, along is a
+ 151          s = a;
+ 152      } else {
+ 153          k = a;
+ 154          s = b;
+ 155      }
+ 156      let o = select(-1li - k, k - L, k >= L);
+ 157      var inward: i64;
+ 158      if (dp == 1) || (dp == 3) {
+ 159          inward = o;
+ 160      } else {
+ 161          inward = L - 1li - o;
+ 162      }
+ 163      var along: i64;
+ 164      if (rev == 1) {
+ 165          along = L - 1li - s;
+ 166      } else {
+ 167          along = s;
+ 168      }
+ 169      var na: i64;
+ 170      var nb: i64;
+ 171      if (dp == 0) || (dp == 1) {   // inward axis is nf's u?
+ 172          na = inward;
+ 173          nb = along;
+ 174      } else {
+ 175          na = along;
+ 176          nb = inward;
+ 177      }
+ 178      let nvu = R00 * vu + R01 * vv;
+ 179      let nvv = R10 * vu + R11 * vv;
+ 180      return CrossOut(nf, na, nb, nvu, nvv);
+ 181  }
+ 182  
+ 183  // Cross cube edges: two rounds; a < 0 or a >= L crosses the u side (d = 0 if a >= L else 1),
+ 184  // else b < 0 or b >= L crosses the v side (d = 2 if b >= L else 3), else nothing this round.
+ 185  fn cross(f0: u32, a0: i64, b0: i64, vu0: i64, vv0: i64) -> CrossOut {
+ 186      let L = u2i(PP.l);
+ 187      var f = f0;
+ 188      var a = a0;
+ 189      var b = b0;
+ 190      var vu = vu0;
+ 191      var vv = vv0;
+ 192      for (var round = 0u; round < 2u; round = round + 1u) {
+ 193          if (a < 0li) || (a >= L) {
+ 194              let d = select(1u, 0u, a >= L);
+ 195              let r = cross_side(f, d, a, b, vu, vv, L);
+ 196              f = r.f; a = r.a; b = r.b; vu = r.vu; vv = r.vv;
+ 197          } else if (b < 0li) || (b >= L) {
+ 198              let d = select(3u, 2u, b >= L);
+ 199              let r = cross_side(f, d, a, b, vu, vv, L);
+ 200              f = r.f; a = r.a; b = r.b; vu = r.vu; vv = r.vv;
+ 201          }
+ 202      }
+ 203      return CrossOut(f, a, b, vu, vv);
+ 204  }
+ 205  
+ 206  fn slot_id(gid: vec3<u32>) -> u32 {
+ 207      return gid.y * (PP.pgx * 256u) + gid.x;
+ 208  }
+ 209  
+ 210  fn is_alive(i: u32) -> bool {
+ 211      if (i >= PP.cap) {
+ 212          return false;
+ 213      }
+ 214      return parts[ix(ROW_ALIVE, i)] == 1u;
+ 215  }
+ 216  
+ 217  fn cell_of(i: u32) -> u32 {
+ 218      return parts[ix(ROW_FACE, i)] * PP.g * PP.g + (parts[ix(ROW_PX, i)] >> 16u) * PP.g + (parts[ix(ROW_PY, i)] >> 16u);
+ 219  }
+ 220  
+...
+ 427  @compute @workgroup_size(256)
+ 428  fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
+ 429                  @builtin(local_invocation_index) li: u32) {
+ 430      let i = slot_id(gid);
+ 431      var paid: u64 = 0lu;
+ 432      var det: u64 = 0lu;
+ 433      var dead: u64 = 0lu;
+ 434      if (is_alive(i)) {
+ 435          let g = PP.g;
+ 436          let px = parts[ix(ROW_PX, i)];
+ 437          let py = parts[ix(ROW_PY, i)];
+ 438          let sq = cell_of(i);
+ 439          // channel 0 of the 4 neighbour squares (+u, -u, +v, -v) via the nbr table (crosses cube edges)
+ 440          let fxp = u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]]));
+ 441          let fxm = u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]]));
+ 442          let fyp = u2i(atomicLoad(&fld[nbr[sq * 4u + 2u]]));
+ 443          let fym = u2i(atomicLoad(&fld[nbr[sq * 4u + 3u]]));
+ 444          let tg = u2i(PP.tg16);
+ 445          let tx = ((fxp - fxm) * tg) >> 21u;
+ 446          let ty = ((fyp - fym) * tg) >> 21u;
+ 447          let vd = u2i(PP.vd16);
+ 448          let nz = u2i(PP.n16);
+ 449          var vx = ((vget(parts[ix(ROW_VX, i)]) * vd) >> 16u) + tx + ((gauss(i, 1u) * nz) >> 16u);
+ 450          var vy = ((vget(parts[ix(ROW_VY, i)]) * vd) >> 16u) + ty + ((gauss(i, 3u) * nz) >> 16u);
+ 451          if (vx > VLIM) {
+ 452              vx = VLIM;
+ 453          }
+ 454          if (vx < -VLIM) {
+ 455              vx = -VLIM;
+ 456          }
+ 457          if (vy > VLIM) {
+ 458              vy = VLIM;
+ 459          }
+ 460          if (vy < -VLIM) {
+ 461              vy = -VLIM;
+ 462          }
+ 463          let vm = u2i(PP.vmax16);
+ 464          let s2 = vx * vx + vy * vy;
+ 465          if (s2 > vm * vm) {
+ 466              let s = isqrt64(u64(s2));
+ 467              vx = scale_v(vx, vm, s);
+ 468              vy = scale_v(vy, vm, s);
+ 469          }
+ 470          let r = cross(parts[ix(ROW_FACE, i)], u2i(px) + vx, u2i(py) + vy, vx, vy);
+ 471          vx = r.vu;
+ 472          vy = r.vv;
+ 473          let npx = u32(r.a);
+ 474          let npy = u32(r.b);
+ 475          let nf = r.f;
+ 476          parts[ix(ROW_FACE, i)] = nf;
+ 477          parts[ix(ROW_PX, i)] = npx;
+ 478          parts[ix(ROW_PY, i)] = npy;
+ 479          parts[ix(ROW_VX, i)] = vbits(vx);
+ 480          parts[ix(ROW_VY, i)] = vbits(vy);
+ 481          // pay: basal + move cost on the FINAL velocity
+ 482          let s2c = u64(vx * vx + vy * vy);
+ 483          let cost = u64(PP.cb_q) + ((s2c * u64(PP.cm16)) >> 28u);
+ 484          var e = u64(parts[ix(ROW_E, i)]);
+ 485          var pay = cost;
+ 486          if (e < pay) {
+ 487              pay = e;
+ 488          }
+ 489          e = e - pay;
+ 490          paid = pay;
+ 491          if (e < u64(PP.death_q)) {
+ 492              // leftover energy -> detritus channel 1 at the NEW cell
+ 493              if (e != 0lu) {
+ 494                  let nc = nf * g * g + (npx >> 16u) * g + (npy >> 16u);
+ 495                  let old = atomicAdd(&fld[PP.gg + nc], u32(e));
+ 496                  if (u64(old) + e > M64) {
+ 497                      atomicOr(&T.overflow, 1lu);
+ 498                  }
+ 499              }
+ 500              det = e;
+ 501              dead = 1lu;
+ 502              e = 0lu;
+ 503              parts[ix(ROW_ALIVE, i)] = 0u;
+ 504          }
+ 505          parts[ix(ROW_E, i)] = u32(e);
+ 506      }
+ 507      let s_paid = reduce_add(li, paid);
+ 508      let s_det = reduce_add(li, det);
+ 509      let s_dead = reduce_add(li, dead);
+ 510      if (li == 0u) {
+ 511          atomicAdd(&T.metabolism, s_paid);
+ 512          atomicAdd(&T.detritus, s_det);
+ 513          atomicAdd(&T.deaths, s_dead);
+ 514      }
+ 515  }
+ 516  
+ 517  // ------------------------------------------------------------------ 8-9. SPLIT FLAGS + BIRTHS (prefix sum)
+ 518  
+ 519  // 8a. Per-block ranks: scan[i] = (rank among splitters, rank among free slots) inside the block, bit 31 = flag.
+...
+ 586  fn s_birth(@builtin(global_invocation_id) gid: vec3<u32>,
+ 587             @builtin(local_invocation_index) li: u32) {
+ 588      let i = slot_id(gid);
+ 589      var born: u64 = 0lu;
+ 590      if (i < PP.cap) {
+ 591          let sc = scan[i].x;
+ 592          if ((sc & FLAG) != 0u) {
+ 593              let k = (sc & LOW31) + blocks[i >> 8u].x;
+ 594              if (k < blocks[PP.n_blocks].y) {
+ 595                  let j = free_list[k];
+ 596                  let e = parts[ix(ROW_E, i)];
+ 597                  let ce = e >> 1u;
+ 598                  parts[ix(ROW_E, i)] = e - ce;
+ 599                  parts[ix(ROW_E, j)] = ce;
+ 600                  parts[ix(ROW_ALIVE, j)] = 1u;
+ 601                  parts[ix(ROW_VX, j)] = 0u;
+ 602                  parts[ix(ROW_VY, j)] = 0u;
+ 603                  let so = u2i(PP.so16);
+ 604                  let cr = cross(parts[ix(ROW_FACE, i)], u2i(parts[ix(ROW_PX, i)]) + ((gauss(i, 5u) * so) >> 16u),
+ 605                                 u2i(parts[ix(ROW_PY, i)]) + ((gauss(i, 7u) * so) >> 16u), 0li, 0li);
+ 606                  parts[ix(ROW_FACE, j)] = cr.f;
+ 607                  parts[ix(ROW_PX, j)] = u32(cr.a);
+ 608                  parts[ix(ROW_PY, j)] = u32(cr.b);
+ 609                  mutate_into(i, j, ROW_A, 16u);
+ 610                  mutate_into(i, j, ROW_A + PP.f, 144u);
+ 611                  born = 1lu;
+ 612              }
+ 613          }
+ 614      }
+ 615      let s = reduce_add(li, born);
+ 616      if (li == 0u) {
+ 617          atomicAdd(&T.births, s);
+ 618      }
+ 619  }
+ 620  
+ 621  // ------------------------------------------------------------------ 10. TOTALS
+ 622  
+...
+ 674  @compute @workgroup_size(256)
+ 675  fn cross_check(@builtin(global_invocation_id) gid: vec3<u32>) {
+ 676      let i = slot_id(gid);
+ 677      if (i >= PP.cap) {
+ 678          return;
+ 679      }
+ 680      let f = parts[ix(ROW_FACE, i)];
+ 681      let a = vget(parts[ix(ROW_PX, i)]);
+ 682      let b = vget(parts[ix(ROW_PY, i)]);
+ 683      let vu = vget(parts[ix(ROW_VX, i)]);
+ 684      let vv = vget(parts[ix(ROW_VY, i)]);
+ 685      let r = cross(f, a, b, vu, vv);
+ 686      parts[ix(ROW_FACE, i)] = r.f;
+ 687      parts[ix(ROW_PX, i)] = u32(r.a);
+ 688      parts[ix(ROW_PY, i)] = u32(r.b);
+ 689      parts[ix(ROW_VX, i)] = vbits(r.vu);
+ 690      parts[ix(ROW_VY, i)] = vbits(r.vv);
+
+ANSWER KEY globe_geom.py (crossing):
+  82  def _cross_side(EM, f, d, a, b, vu, vv, Lr, mask):
+  83      """One crossing round for the masked points (arrays broadcast to one shape)."""
+  84      nf = EM[f, d, 0]
+  85      dp = EM[f, d, 1]
+  86      rev = EM[f, d, 2]
+  87      R00, R01, R10, R11 = EM[f, d, 3], EM[f, d, 4], EM[f, d, 5], EM[f, d, 6]
+  88      vside = (d == 2) | (d == 3)                 # v sides: out coord is b, along is a
+  89      k = np.where(vside, b, a)                   # out coordinate
+  90      s = np.where(vside, a, b)                   # along coordinate
+  91      o = np.where(k >= Lr, k - Lr, -1 - k)       # overflow >= 0
+  92      inward = np.where((dp == 1) | (dp == 3), o, Lr - 1 - o)
+  93      along = np.where(rev == 1, Lr - 1 - s, s)
+  94      u_in = (dp == 0) | (dp == 1)                # inward axis is nf's u?
+  95      na = np.where(u_in, inward, along)
+  96      nb = np.where(u_in, along, inward)
+  97      nvu = R00 * vu + R01 * vv
+  98      nvv = R10 * vu + R11 * vv
+  99      return (np.where(mask, nf, f), np.where(mask, na, a), np.where(mask, nb, b),
+ 100              np.where(mask, nvu, vu), np.where(mask, nvv, vv))
+ 101  
+ 102  
+ 103  def cross(EM, f, a, b, vu, vv, Lr):
+ 104      """Crossing map: (f, a, b, vu, vv) int64 arrays of one shape; inputs copied, never modified."""
+ 105      f, a, b, vu, vv = np.broadcast_arrays(np.asarray(f, np.int64), np.asarray(a, np.int64),
+ 106                                            np.asarray(b, np.int64), np.asarray(vu, np.int64),
+ 107                                            np.asarray(vv, np.int64))
+ 108      f = np.array(f); a = np.array(a); b = np.array(b); vu = np.array(vu); vv = np.array(vv)
+ 109      for _ in range(2):                          # at most 2 crossings (cube corners)
+ 110          mu = (a < 0) | (a >= Lr)                # u side first
+ 111          if mu.any():
+ 112              d = np.where(a >= Lr, 0, 1)
+ 113              f, a, b, vu, vv = _cross_side(EM, f, d, a, b, vu, vv, Lr, mu)
+ 114          mv = (~mu) & ((b < 0) | (b >= Lr))      # then the v side
+ 115          if mv.any():
+ 116              d = np.where(b >= Lr, 2, 3)
+ 117              f, a, b, vu, vv = _cross_side(EM, f, d, a, b, vu, vv, Lr, mv)
+ 118      ok = (a >= 0) & (a < Lr) & (b >= 0) & (b < Lr)
+ 119      if not ok.all():
+ 120          i = int(np.flatnonzero(~ok)[0])
+ 121          raise AssertionError(f"cross out of range at {i}: f={f[i]} a={a[i]} b={b[i]} Lr={Lr}")
+ 122      return f, a, b, vu, vv
+
+ANSWER KEY globe_cpu.py (creature step: taxis, move, cost, death, births):
+ 280          alive = self.parts[ROW_ALIVE] == 1
+ 281          idx = np.flatnonzero(alive)  # ascending, alive slots only
+ 282          pu = self.parts[ROW_PU, idx].astype(np.int64)
+ 283          pv = self.parts[ROW_PV, idx].astype(np.int64)
+ 284          face = self.parts[ROW_FACE, idx].astype(np.int64)
+ 285          nbri = nbr.astype(np.int64)
+ 286          sq = face * GG + (pu >> 16) * N + (pv >> 16)
+ 287          cs = np.arange(F, dtype=np.int64)
+ 288          k = cs[:, None] * S + sq[None, :]  # (F, n)
+ 289  
+ 290          # ---- step 4: ABSORB
+ 291          e = self.parts[ROW_E, idx].astype(np.uint64)
+ 292          a = self.parts[ROW_A:ROW_A + F][:, idx].astype(np.uint64)
+ 293          fv = ff[k]
+ 294          req = (fv * (a * np.uint64(p.ar16))) >> np.uint64(32)
+ 295          demand = np.zeros(F * S, dtype=np.uint64)
+ 296          np.add.at(demand, k.ravel(), req.ravel())
+ 297          D = demand[k]
+ 298          gr = np.where(D <= fv, req, (req * fv) // np.maximum(D, 1))
+ 299          self.parts[ROW_GR:ROW_GR + F][:, idx] = gr.astype(np.uint32)
+ 300          gr_sum = gr.sum(axis=0)
+ 301          e_new = e + gr_sum
+ 302          if bool((e_new > M).any()):
+ 303              overflow = True
+ 304          e = e_new & np.uint64(M)
+ 305          absorbed = int(gr.sum())
+ 306          np.subtract.at(ff, k.ravel(), gr.ravel())
+ 307  
+ 308          # ---- step 5: WRITE
+ 309          amount = (e * np.uint64(p.wf16)) >> np.uint64(16)
+ 310          w = self.parts[ROW_W:ROW_W + F][:, idx].astype(np.uint64)
+ 311          wr = (amount[None, :] * w) >> np.uint64(16)
+ 312          e = e - wr.sum(axis=0)
+ 313          self.parts[ROW_E, idx] = e.astype(np.uint32)
+ 314          np.add.at(ff, k.ravel(), wr.ravel())
+ 315          written = int(wr.sum())
+ 316          if int(ff.max()) > M:
+ 317              overflow = True
+ 318          ff &= np.uint64(M)
+ 319  
+ 320          # ---- step 6: MOVE + PAY
+ 321          f0 = ff[:S].astype(np.int64)  # channel 0 as int64, AFTER steps 4-5
+ 322          vx = self.parts[ROW_VU, idx].view(np.int32).astype(np.int64)
+ 323          vy = self.parts[ROW_VV, idx].view(np.int32).astype(np.int64)
+ 324          tu = ((f0[nbri[sq, 0]] - f0[nbri[sq, 1]]) * p.tg16) >> 21
+ 325          tv = ((f0[nbri[sq, 2]] - f0[nbri[sq, 3]]) * p.tg16) >> 21
+ 326          vx1 = ((vx * p.vd16) >> 16) + tu + ((wc.gauss(idx, key, 1) * p.n16) >> 16)
+ 327          vy1 = ((vy * p.vd16) >> 16) + tv + ((wc.gauss(idx, key, 3) * p.n16) >> 16)
+ 328          vx1 = np.clip(vx1, -(2 ** 30), 2 ** 30)
+ 329          vy1 = np.clip(vy1, -(2 ** 30), 2 ** 30)
+ 330          s2 = vx1 * vx1 + vy1 * vy1
+ 331          over = s2 > p.vmax16 * p.vmax16
+ 332          s = wc.isqrt64(s2)
+ 333          ax = np.abs(vx1)
+ 334          ay = np.abs(vy1)
+ 335          vx1 = np.where(over, np.sign(vx1) * ((ax * p.vmax16) // np.maximum(s, 1)), vx1)
+ 336          vy1 = np.where(over, np.sign(vy1) * ((ay * p.vmax16) // np.maximum(s, 1)), vy1)
+ 337          face2, pu2, pv2, vu2, vv2 = gg.cross(EM, face, pu + vx1, pv + vy1, vx1, vy1, L)
+ 338          self.parts[ROW_FACE, idx] = face2.astype(np.uint32)
+ 339          self.parts[ROW_VU, idx] = vu2.astype(np.int32).view(np.uint32)
+ 340          self.parts[ROW_VV, idx] = vv2.astype(np.int32).view(np.uint32)
+ 341          self.parts[ROW_PU, idx] = pu2.astype(np.uint32)
+ 342          self.parts[ROW_PV, idx] = pv2.astype(np.uint32)
+ 343          s2c = vu2 * vu2 + vv2 * vv2  # FINAL (rotated) velocities
+ 344          cost = p.cb_q + ((s2c * p.cm16) >> 28)
+ 345          paid = np.minimum(cost.astype(np.uint64), e)
+ 346          e = e - paid
+ 347          self.parts[ROW_E, idx] = e.astype(np.uint32)
+ 348          metabolism_out = int(paid.sum())
+ 349  
+ 350          # ---- step 7: DEATH
+ 351          dq = np.uint64(p.death_q)
+ 352          dying = e < dq
+ 353          ed = e[dying]
+ 354          ncell = (face2 * GG + (pu2 >> 16) * N + (pv2 >> 16))[dying]  # NEW square
+ 355          np.add.at(ff, S + ncell, ed)
+ 356          detritus = int(ed.sum())
+ 357          deaths = int(dying.sum())
+ 358          self.parts[ROW_E, idx[dying]] = 0
+ 359          self.parts[ROW_ALIVE, idx[dying]] = 0
+ 360          if int(ff.max()) > M:
+ 361              overflow = True
+ 362          ff &= np.uint64(M)
+ 363          self.field = ff.reshape(F, S).astype(np.uint32)
+ 364  
+ 365          # ---- step 8: SPLIT FLAGS (all slots)
+ 366          alive2 = self.parts[ROW_ALIVE] == 1
+ 367          e_all = self.parts[ROW_E].astype(np.uint64)
+ 368          spl = np.flatnonzero(alive2 & (e_all >= np.uint64(p.split_q)))
+ 369          free = np.flatnonzero(~alive2)
+ 370          n_split = spl.size
+ 371          n_free = free.size
+ 372          nb = min(n_split, n_free)
+ 373  
+ 374          # ---- step 9: BIRTHS
+ 375          births = nb
+ 376          if nb > 0:
+ 377              i = spl[:nb]
+ 378              j = free[:nb]
+ 379              ei = e_all[i]
+ 380              ce = ei >> np.uint64(1)
+ 381              ei_new = ei - ce
+ 382              face_i = self.parts[ROW_FACE, i].astype(np.int64)
+ 383              pu_i = self.parts[ROW_PU, i].astype(np.int64)
+ 384              pv_i = self.parts[ROW_PV, i].astype(np.int64)
+ 385              ox = (wc.gauss(i, key, 5) * np.int64(p.so16)) >> 16
+ 386              oy = (wc.gauss(i, key, 7) * np.int64(p.so16)) >> 16
+ 387              cf, cu, cv, _, _ = gg.cross(EM, face_i, pu_i + ox, pv_i + oy, 0, 0, L)
+ 388              a_i = self.parts[ROW_A:ROW_A + F][:, i].astype(np.int64)
+ 389              w_i = self.parts[ROW_W:ROW_W + F][:, i].astype(np.int64)
+ 390              a_new = wc.mutate16(a_i, i, key, 16, p.ms16)
+ 391              w_new = wc.mutate16(w_i, i, key, 144, p.ms16)
+ 392              self.parts[ROW_E, i] = ei_new.astype(np.uint32)
+ 393              self.parts[ROW_E, j] = ce.astype(np.uint32)
+ 394              self.parts[ROW_ALIVE, j] = np.uint32(1)
+ 395              self.parts[ROW_FACE, j] = cf.astype(np.uint32)
+ 396              self.parts[ROW_VU, j] = np.uint32(0)
+ 397              self.parts[ROW_VV, j] = np.uint32(0)
+ 398              self.parts[ROW_PU, j] = cu.astype(np.uint32)
+ 399              self.parts[ROW_PV, j] = cv.astype(np.uint32)
+ 400              self.parts[ROW_A:ROW_A + F][:, j] = a_new.astype(np.uint32)

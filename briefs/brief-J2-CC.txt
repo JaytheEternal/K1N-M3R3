@@ -1,0 +1,86 @@
+ROLE: CODER (GPU shader, TARGETED EDITS). particles_globe.wgsl is right now an exact COPY of the proven flat-world
+creature shader particles.wgsl (Claude copied the file). Turn it into the globe version with EXACTLY the edits
+below, each a small Edit (old text -> new text). Do NOT rewrite the whole file. Do NOT read particles.wgsl, the
+spec or any big file: everything you need is in this brief. Read only the lines of particles_globe.wgsl you edit.
+
+GLOBE FACTS: 6 cube faces of N x N squares. A creature has a face (NEW row 6), a position (u, v) on that face in
+[0, L) with L = N*65536 (rows 0 and 1; they KEEP their names ROW_PX = u, ROW_PY = v), a velocity (rows 2 and 3,
+names ROW_VX = vu, ROW_VY = vv). The driver sets PP.g = N, PP.gg = S = 6*N*N (field index = c*PP.gg + square),
+PP.n_cells = F*S, PP.l = L. Square of a creature = face*N*N + (u >> 16)*N + (v >> 16).
+
+E1. First line of the file becomes:
+// Kinmere globe creatures (SPEC-G1-globe.md 7a + 8e): particles.wgsl adapted by the local team (Qwen4) 12/9.
+E2. The line   const ROW_A: u32 = 6u;              // w rows start at ROW_A + F, gr rows at ROW_A + 2F
+    becomes two lines:
+const ROW_FACE: u32 = 6u;           // cube face 0..5 (new on the globe)
+const ROW_A: u32 = 7u;              // w rows start at ROW_A + F, gr rows at ROW_A + 2F
+E3. After the line   @group(0) @binding(8) var<storage, read_write> free_list: array<u32>;   (keep its comment)
+    add:
+@group(0) @binding(9) var<storage, read> nbr: array<u32>;    // (S, 4): neighbour square of sq in direction d, index sq*4+d (+u, -u, +v, -v)
+@group(0) @binding(10) var<storage, read> em: array<i32>;    // edge map (6, 4, 7): em[(f*4+d)*7 + k], k = nf, d', rev, R00, R01, R10, R11
+E4. In fn cell_of, the line
+    return (parts[ix(ROW_PX, i)] >> 16u) * PP.g + (parts[ix(ROW_PY, i)] >> 16u);
+    becomes
+    return parts[ix(ROW_FACE, i)] * PP.g * PP.g + (parts[ix(ROW_PX, i)] >> 16u) * PP.g + (parts[ix(ROW_PY, i)] >> 16u);
+E5. Right after fn wrapl (keep wrapl), add a struct CrossOut { f: u32, a: i64, b: i64, vu: i64, vv: i64 } and
+    fn cross(f0: u32, a0: i64, b0: i64, vu0: i64, vv0: i64) -> CrossOut that does, for ONE point, exactly what this
+    numpy answer key does (i64 maths, L = u2i(PP.l)). Per point, in each of TWO rounds: if a < 0 or a >= L, cross
+    the u side (d = 0 if a >= L else 1); ELSE if b < 0 or b >= L, cross the v side (d = 2 if b >= L else 3);
+    otherwise nothing this round. A crossing reads em[(f*4+d)*7 + k] for k = 0..6 and then:
+        def _cross_side(EM, f, d, a, b, vu, vv, Lr, mask):
+            nf = EM[f, d, 0]; dp = EM[f, d, 1]; rev = EM[f, d, 2]
+            R00, R01, R10, R11 = EM[f, d, 3], EM[f, d, 4], EM[f, d, 5], EM[f, d, 6]
+            vside = (d == 2) | (d == 3)                 # v sides: out coord is b, along is a
+            k = np.where(vside, b, a)                   # out coordinate
+            s = np.where(vside, a, b)                   # along coordinate
+            o = np.where(k >= Lr, k - Lr, -1 - k)       # overflow >= 0
+            inward = np.where((dp == 1) | (dp == 3), o, Lr - 1 - o)
+            along = np.where(rev == 1, Lr - 1 - s, s)
+            u_in = (dp == 0) | (dp == 1)                # inward axis is nf's u?
+            na = np.where(u_in, inward, along)
+            nb = np.where(u_in, along, inward)
+            nvu = R00 * vu + R01 * vv
+            nvv = R10 * vu + R11 * vv
+            -> new (f, a, b, vu, vv) = (nf, na, nb, nvu, nvv)
+    Use WGSL select() or if/else; all of k, s, o, inward, along, na, nb, nvu, nvv are i64 (em values via i64(...)).
+E6. In fn p_move_death, the taxis. REPLACE these lines:
+        let cx = px >> 16u;   through   let fym = u2i(atomicLoad(&fld[cx * g + ym]));
+    (cx, cy, xm, xp, ym, yp and the four fld reads) WITH:
+        let sq = cell_of(i);
+        // channel 0 of the 4 neighbour squares (+u, -u, +v, -v) via the nbr table (crosses cube edges)
+        let fxp = u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]]));
+        let fxm = u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]]));
+        let fyp = u2i(atomicLoad(&fld[nbr[sq * 4u + 2u]]));
+        let fym = u2i(atomicLoad(&fld[nbr[sq * 4u + 3u]]));
+    Keep the comment line about channel 0 and keep "let g = PP.g;", px and py.
+E7. In fn p_move_death, REPLACE these six lines:
+        parts[ix(ROW_VX, i)] = vbits(vx);
+        parts[ix(ROW_VY, i)] = vbits(vy);
+        let npx = wrapl(u2i(px) + vx);
+        let npy = wrapl(u2i(py) + vy);
+        parts[ix(ROW_PX, i)] = npx;
+        parts[ix(ROW_PY, i)] = npy;
+    WITH: call cross(parts[ix(ROW_FACE, i)], u2i(px) + vx, u2i(py) + vy, vx, vy) into r; then vx = r.vu; vy = r.vv
+    (the cost below must use the ROTATED velocity, as the CPU does); let npx = u32(r.a); let npy = u32(r.b);
+    let nf = r.f; store parts ROW_FACE = nf, ROW_PX = npx, ROW_PY = npy, ROW_VX = vbits(vx), ROW_VY = vbits(vy).
+E8. In fn p_move_death (detritus), the line
+                let nc = (npx >> 16u) * g + (npy >> 16u);
+    becomes
+                let nc = nf * g * g + (npx >> 16u) * g + (npy >> 16u);
+E9. In fn s_birth, REPLACE the two lines that start   parts[ix(ROW_PX, j)] = wrapl(   and   parts[ix(ROW_PY, j)] = wrapl(
+    WITH: let cr = cross(parts[ix(ROW_FACE, i)], u2i(parts[ix(ROW_PX, i)]) + ((gauss(i, 5u) * so) >> 16u),
+    u2i(parts[ix(ROW_PY, i)]) + ((gauss(i, 7u) * so) >> 16u), 0li, 0li); then parts ROW_FACE of j = cr.f,
+    ROW_PX of j = u32(cr.a), ROW_PY of j = u32(cr.b). (The child's velocity stays 0, as before.)
+E10. At the END of the file add the test entry point:
+    @compute @workgroup_size(256) fn cross_check(@builtin(global_invocation_id) gid: vec3<u32>): i = slot_id(gid);
+    if (i >= PP.cap) return (there is no barrier in it); f = parts[ix(ROW_FACE, i)]; a = vget(parts[ix(ROW_PX, i)]);
+    b = vget(parts[ix(ROW_PY, i)]); vu = vget(parts[ix(ROW_VX, i)]); vv = vget(parts[ix(ROW_VY, i)]);
+    r = cross(f, a, b, vu, vv); write back ROW_FACE = r.f, ROW_PX = u32(r.a), ROW_PY = u32(r.b),
+    ROW_VX = vbits(r.vu), ROW_VY = vbits(r.vv). It must use ONLY bindings 0 (PP), 3 (parts) and 10 (em).
+
+64-BIT RULES (as in the file): u32 -> i64 only via u2i (through u64); i32 -> i64 is fine, i64(x); shift amounts
+are u32; literals 0li / 0lu; no 64-bit builtin functions.
+The ONLY command you may run is exactly: python -B test_cross_globe.py
+(It compiles ALL entry points, then runs cross_check on 15,000 points incl. every cube corner and compares with
+numpy bit for bit.) Goal: "ALL TESTS PASSED". Never edit test_cross_globe.py. If the test and this brief disagree,
+stop and report it (quote the lines). Reply with the last lines printed.

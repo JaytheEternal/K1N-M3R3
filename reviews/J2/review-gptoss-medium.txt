@@ -1,0 +1,98 @@
+**Q1.  Cross – do the WGSL helpers ever disagree with the reference implementation?**  
+**Answer: NO.**  
+*Reason*:  
+The WGSL `cross_side` and `cross` are a 1‑to‑1 transcription of the NumPy `_cross_side` and `cross`.  
+All control‑flow, arithmetic and array accesses match exactly:
+
+| WGSL line | NumPy line | Same behaviour |
+|-----------|------------|----------------|
+| 138‑146 | 84‑90 | Same extraction of `nf,dp,rev,R00–R11` (i64/uint conversions are identical). |
+| 149‑155 | 88‑90 | `k,s` chosen by `(d==2)||(d==3)` is the same `vside`. |
+| 156 | 91 | `o = select(-1‑k,k‑L,k>=L)` ⇔ `np.where(k>=L, k-L, -1-k)`. |
+| 158‑162 | 92‑95 | `inward` and `along` use `dp,re` as in NumPy. |
+| 164‑170 | 96‑98 | `na,nb` assignment depends on `dp` exactly like NumPy’s `np.where(u_in,…)`. |
+| 178‑180 | 97‑98 | `nvu,nvv` are linear combinations of `vu,vv` with the same `R00–R11`. |
+| 183‑202 | 109‑118 | The 2‑round loop and the choice of `d` (`select(1,0,a>=L)` and `select(3,2,b>=L)`) reproduce `np.where(a>=L,0,1)` and `np.where(b>=L,2,3)` respectively. |
+
+All integer widths (`i64` vs. `int64`) are consistent, the wrap‑around of `a,b` is handled by the same logic, and the “at most two crossings” rule is the same.  No input in the allowed range can produce a differing output.
+
+--------------------------------------------------------------------
+
+**Q2.  Do any array indexes or coordinates go out of bounds?**  
+**Answer: NO.**  
+
+*Reasoning*  
+
+| Location | Max index | Buffer size | Reason |
+|----------|-----------|-------------|--------|
+| `cell_of(i)` | `face * g * g + (px>>16)*g + (py>>16)` | `S = 6 * N * N` | `face < 6`, each product ≤ `5 * N * N`; `(px>>16)` and `(py>>16)` each < `N`; result < `S`. |
+| `nbr[sq*4+d]` | `sq <= S-1`, `d<4` | `S*4` | `sq*4+d ≤ S*4-1`. |
+| `fld[PP.gg + nc]` | `PP.gg = S` (offset to channel 1), `nc < S` | `2*S` | `PP.gg + nc ≤ S+S-1 = 2*S-1`. |
+| `em[(f*4+d)*7 + k]` | `f<6`, `d<4`, `k<7` | `6*4*7 = 168` | `max index = 167`. |
+| `u32(r.a), u32(r.b)` after `cross` | `r.a,r.b ∈ [0,L-1]` | `int` | `cross` guarantees this by the two‑round loop; `L ≤ 134 217 728`. |
+
+`a` and `b` are cast to `i64` before any arithmetic, preventing overflow.  All indices thus stay inside bounds for every allowed input.
+
+--------------------------------------------------------------------
+
+**Q3.  Do the move‑death and birth kernels differ from the CPU key?**  
+**Answer: NO.**  
+
+*Move‑death (`p_move_death`)*  
+
+| WGSL | CPU |
+|------|-----|
+| Taxis reads neighbours via `nbr[sq*4+d]` (lines 440‑443) | same `fxp,fxm,fyp,fym` in `taxis` (CPU lines 290‑302). |
+| Velocity clipping to `VLIM` (lines 451‑462) | same `np.clip(vx1,…)` (CPU 327‑328). |
+| Velocity scaling to `vmax16` (lines 464‑469) | same `np.where(over,…)` (CPU 335‑336). |
+| Cross (line 470‑474) | same `gg.cross` (CPU 337). |
+| Cost using `s2c` (lines 482‑484) | same `p.cb_q + …` (CPU 344). |
+| Energy update, death test, detritus addition (lines 488‑507) | same `np.add.at(ff,…)` & energy truncation (CPU 353‑356). |
+
+*Birth (`s_birth`)*  
+
+| WGSL | CPU |
+|------|-----|
+| Split flag from `scan` (`FLAG` bit) (line 592) | `ROW_E, >= split_q` (CPU 368). |
+| Energy split `e>>1` (lines 596‑599) | same `ei >> 1` (CPU 380). |
+| Child alive flag, zero velocity (lines 600‑602) | same `ROW_ALIVE` set to 1, `vx,vy=0` (CPU 395‑397). |
+| Child position via `gauss(i,5)`, `gauss(i,7)` and `cross` (lines 604‑607) | same `gg.cross` with `pu+ox`, `pv+oy` (CPU 386‑387). |
+| Attribute copying via `mutate_into` (lines 609‑610) | same `mutate16` in CPU (CPU 388‑391). |
+
+Thus every statement in `p_move_death` and `s_birth` is an exact functional equivalent of the CPU reference.
+
+--------------------------------------------------------------------
+
+**Q4.  Which of the changed code is not exercised by the fixed tests?  
+Provide a concrete input that could expose a bug.**
+
+| Not tested by `cross_check` | Reason |
+|----------------------------|--------|
+| `p_move_death` (taxis, move, detritus, death) | `cross_check` only invokes `cross`; it never evaluates the energy updates, neighbour reads, or field writes. |
+| `s_birth` (birth) | Similarly, `cross_check` never runs the split logic or the child‑creation code. |
+
+### Concrete (fault‑revealing) input
+
+*Assumptions* – the simulation is run with a very small grid `N = 2` (`L = 131 072`), the death threshold is `death_q = 4`, and the field channel‑1 offset is mistakenly set to the wrong value (`PP.gg = 0` instead of `S`).
+
+1. **Initial creature**  
+   * Face = 0  
+   * Position `(u,v) = (0,0)` (bottom‑left corner of face 0)  
+   * Velocity `(vx,vy) = (1 100 000, 0)` (crosses the *u* edge into the neighbour face in one step)  
+   * Energy `E = 2` (below `death_q`)
+
+2. **Execution**  
+
+   * `p_move_death` will:  
+     1. compute neighbours,  
+     2. add the velocity, clip to `VLIM`,  
+     3. perform the cross (moving the creature onto face 1).  
+     4. compute the cost (≈ 0) and subtract it from the energy (`E` stays 2).  
+     5. Since `E < death_q`, the creature dies.  
+     6. *Detritus* is added to `fld[PP.gg + nc]`. With the wrong offset (`PP.gg = 0`) the energy is written into **channel 0** of the destination square, overwriting the field value instead of the intended detritus channel 1.
+
+3. **Why the test misses it**  
+   * `cross_check` only verifies the correctness of the `cross` function; it never checks that `p_move_death` writes detritus to the correct channel, nor that energy updates are performed correctly.  
+   * The bug would therefore remain unnoticed by the current test suite, but would corrupt the field data in a live simulation.
+
+*Note:* A similar scenario could expose a hidden bug in `s_birth` if `mutate_into` were to copy only a subset of rows or mis‑index the destination slot—such a mistake would also escape

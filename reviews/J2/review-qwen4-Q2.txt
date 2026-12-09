@@ -1,0 +1,63 @@
+## Q2 — NO
+
+No array index can go out of range, and `u32(r.a)`/`u32(r.b)` cannot be negative or ≥ L for an allowed input. The reasoning for each site:
+
+**`em[(f*4+d)*7+k]` — lines 139–146, 194–199**
+
+```
+139      let base = (f * 4u + d) * 7u;
+140      let nf = u32(em[base + 0u]);
+...
+146      let R11 = i64(em[base + 6u]);
+```
+```
+194              let d = select(1u, 0u, a >= L);
+198              let d = select(3u, 2u, b >= L);
+```
+`d` is produced only by the two `select`s above, so `d ∈ {0,1,2,3}`; `f` is either the stored `ROW_FACE` or an `nf` taken from the table itself (line 140), which the spec restricts to 0..5. Max index = `(5*4+3)*7 + 6 = 167`, and `em` has `6*4*7 = 168` elements. No way to reach 168 or beyond.
+
+**`cell_of` / `nbr[sq*4+d]` — lines 217–219, 438–443**
+
+```
+218      return parts[ix(ROW_FACE, i)] * PP.g * PP.g + (parts[ix(ROW_PX, i)] >> 16u) * PP.g + (parts[ix(ROW_PY, i)] >> 16u);
+...
+440          let fxp = u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]]));
+441          let fxm = u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]]));
+442          let fyp = u2i(atomicLoad(&fld[nbr[sq * 4u + 2u]]));
+443          let fym = u2i(atomicLoad(&fld[nbr[sq * 4u + 3u]]));
+```
+This is the same expression as the key (`globe_cpu.py:286 sq = face*GG + (pu>>16)*N + (pv>>16)`), so `sq ∈ [0, S)`, `sq*4+3 ≤ 4S-1` (the nbr table is `(S,4)`), and the stored `ROW_FACE` is always an `nf` written by `cross` (line 476 `parts[ix(ROW_FACE, i)] = nf;`), i.e. 0..5. Note the guard `is_alive(i)` at line 434 already rejects `i >= PP.cap` before `cell_of(i)`.
+
+**`fld[...]` in taxis — line 61/440–443 layout**
+
+`fld[nbr[...]]` reads offset `square ∈ [0,S)` = channel 0, which is exactly the key's `f0 = ff[:S]` (`globe_cpu.py:321`) indexed by `nbri[sq,d]`. Consistent with the stated `c*S + square` layout.
+
+**detritus `fld[PP.gg + nc]` — lines 493–495**
+
+```
+494                  let nc = nf * g * g + (npx >> 16u) * g + (npy >> 16u);
+495                  let old = atomicAdd(&fld[PP.gg + nc], u32(e));
+```
+Same square formula as the key (`globe_cpu.py:354`), so `nc < S` and `PP.gg + nc < F*S`.
+
+**`u32(r.a)` / `u32(r.b)` (lines 473–474, 607–608, 687–688)**
+
+`cross` (lines 185–204) can only leave a coordinate out of range if the *incoming* overflow exceeds `L`:
+
+```
+156      let o = select(-1li - k, k - L, k >= L);
+158      if (dp == 1) || (dp == 3) {
+159          inward = o;
+160      } else {
+161          inward = L - 1li - o;
+162      }
+164      if (rev == 1) {
+165          along = L - 1li - s;
+166      } else {
+167          along = s;
+168      }
+```
+
+The only input to `cross` that is not already in `[0,L)` is `px + vx` (or `py + vy`, or the birth offset `+ox/oy`). With the allowed limits, `|vx| ≤ 65536` and `L = N*65536 ≥ 131072`, so any overflow gives `o = a - L ∈ [0, 65535]` or `o = -1 - a ∈ [0, 65535]`, hence both `inward` and `L-1-o` lie in `[0,L)`; likewise `|ox| ≤ 113538 < L`. The other coordinate is either left as the already-in-range `s`, or becomes `L-1-s` of an in-range `s`. Two rounds are enough: a `u`-side crossing always lands the `a`-coordinate in `[0,L)` (line 159/161), so the second round can only have to fix a `b` that was knocked out by `rev == 1` with `b ≥ L` (line 165) or vice-versa; a `v`-side crossing (lines 197–200) symmetrically fixes `a`. Concretely: `N = 2, L = 131072, face = 0, px = 131071, py = 5, vx = 65536` → `a = 196607`, `o = 65535`, still one crossing away from `[0, 2^17)`; there is no allowed input that pushes `o` past `L`.
+
+So `u32(r.a)`, `u32(r.b)` are always in `[0, L)`, and every derived index (`cell_of`, `nc`, `nbr[...]`, `fld[...]`, `em[...]`) is in range. No problem found for Q2.

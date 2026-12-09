@@ -1,0 +1,22 @@
+ROLE: TEST WRITER, fix run. Edit ONLY gpu/test_cross_globe.py (you may read it). It uses wgpu calls that DO NOT EXIST
+and row names globe_geom does not define. Fix exactly these, change nothing else:
+1. Lines 107-110 (encoder.compute_pass(...) and the submit) become, with YOUR bind group attribute name:
+        encoder = self.device.create_command_encoder()
+        cp = encoder.begin_compute_pass()
+        cp.set_pipeline(self.pipeline)
+        cp.set_bind_group(0, <your bind group attribute>)
+        cp.dispatch_workgroups(self.pgx, self.pgy, 1)
+        cp.end()
+        self.queue.submit([encoder.finish()])
+2. Line 112   raw = self.parts_buf.read_sync()   becomes   raw = self.queue.read_buffer(self.parts_buf)
+3. globe_geom has NO row constants: define at the top of the file (after the imports)
+   ROW_PU = 0; ROW_PV = 1; ROW_VU = 2; ROW_VV = 3; ROW_FACE = 6   and replace every gg.ROW_xxx with ROW_xxx.
+4. Check every other wgpu call in the file against this list of the ONLY ones that exist here:
+   gpu.request_adapter_sync, request_device_sync, device.create_buffer, device.create_buffer_with_data,
+   device.create_shader_module, device.create_compute_pipeline, pipeline.get_bind_group_layout,
+   device.create_bind_group, queue.write_buffer, queue.read_buffer, queue.submit, device.create_command_encoder,
+   encoder.begin_compute_pass, pass.set_pipeline, pass.set_bind_group, pass.dispatch_workgroups, pass.end,
+   encoder.finish, wgpu.BufferUsage.*. Fix any other call to use these.
+The ONLY command you may run is exactly: python -B test_cross_globe.py
+particles_globe.wgsl is now a real shader, so the test may pass or fail on the SHADER; your job is only that the
+test itself runs without Python errors. Reply with the last 8 lines printed.

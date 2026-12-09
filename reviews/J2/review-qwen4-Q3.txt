@@ -1,0 +1,98 @@
+## Q3 — NO (no difference in any of the four aspects)
+
+I checked each of the four items the question names against the answer key, and in every case the shader agrees.
+
+### 1. Which square taxis reads — NO difference
+
+Both read channel 0 of the **four neighbours of the pre‑move square**, with the same (+u, −u, +v, −v) order.
+
+Shader (lines 438, 440–446):
+```
+438          let sq = cell_of(i);
+440          let fxp = u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]]));
+441          let fxm = u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]]));
+442          let fyp = u2i(atomicLoad(&fld[nbr[sq * 4u + 2u]]));
+443          let fym = u2i(atomicLoad(&fld[nbr[sq * 4u + 3u]]));
+445          let tx = ((fxp - fxm) * tg) >> 21u;
+446          let ty = ((fyp - fym) * tg) >> 21u;
+```
+Key (lines 286, 321, 324–325):
+```
+286          sq = face * GG + (pu >> 16) * N + (pv >> 16)
+321          f0 = ff[:S].astype(np.int64)  # channel 0 as int64, AFTER steps 4-5
+324          tu = ((f0[nbri[sq, 0]] - f0[nbri[sq, 1]]) * p.tg16) >> 21
+325          tv = ((f0[nbri[sq, 2]] - f0[nbri[sq, 3]]) * p.tg16) >> 21
+```
+`sq` is taken from `ROW_PX/ROW_PY/ROW_FACE` at line 438, i.e. before `cross()` runs at line 470, exactly as the key does (the key's `sq`/`face`/`pu`/`pv` are read at 282–286, well before the move at 337).
+
+### 2. Which velocity is stored and used for the cost — NO difference
+
+Both store the **rotated** (post‑cross) velocity and use that same rotated velocity for the cost.
+
+Shader (lines 470–483):
+```
+470          let r = cross(parts[ix(ROW_FACE, i)], u2i(px) + vx, u2i(py) + vy, vx, vy);
+471          vx = r.vu;
+472          vy = r.vv;
+479          parts[ix(ROW_VX, i)] = vbits(vx);
+480          parts[ix(ROW_VY, i)] = vbits(vy);
+482          let s2c = u64(vx * vx + vy * vy);
+483          let cost = u64(PP.cb_q) + ((s2c * u64(PP.cm16)) >> 28u);
+```
+Key (lines 337–344):
+```
+337          face2, pu2, pv2, vu2, vv2 = gg.cross(EM, face, pu + vx1, pv + vy1, vx1, vy1, L)
+339          self.parts[ROW_VU, idx] = vu2.astype(np.int32).view(np.uint32)
+340          self.parts[ROW_VV, idx] = vv2.astype(np.int32).view(np.uint32)
+343          s2c = vu2 * vu2 + vv2 * vv2  # FINAL (rotated) velocities
+344          cost = p.cb_q + ((s2c * p.cm16) >> 28)
+```
+
+### 3. Which square gets the detritus — NO difference
+
+Both drop the leftover on **channel 1 of the NEW square** (post‑cross face/position).
+
+Shader (lines 491–499):
+```
+491          if (e < u64(PP.death_q)) {
+494              let nc = nf * g * g + (npx >> 16u) * g + (npy >> 16u);
+495              let old = atomicAdd(&fld[PP.gg + nc], u32(e));
+```
+Key (lines 351–355):
+```
+352          dying = e < dq
+354          ncell = (face2 * GG + (pu2 >> 16) * N + (pv2 >> 16))[dying]  # NEW square
+355          np.add.at(ff, S + ncell, ed)
+```
+(`PP.gg` is the channel‑1 base `S`; `nf/npx/npy` are `r.f/r.a/r.b` from line 470, i.e. `face2/pu2/pv2`.) The `if (e != 0lu)` guard at line 493 is a no‑op difference: the key's `add.at(..., ed)` with `ed == 0` also changes nothing and cannot overflow.
+
+### 4. Which face/position the child gets — NO difference
+
+Both birth from the **parent's post‑move** face/position, with the same gauss offsets and zero velocity.
+
+Shader (lines 603–608):
+```
+603          let so = u2i(PP.so16);
+604          let cr = cross(parts[ix(ROW_FACE, i)], u2i(parts[ix(ROW_PX, i)]) + ((gauss(i, 5u) * so) >> 16u),
+605                         u2i(parts[ix(ROW_PY, i)]) + ((gauss(i, 7u) * so) >> 16u), 0li, 0li);
+606          parts[ix(ROW_FACE, j)] = cr.f;
+607          parts[ix(ROW_PX, j)] = u32(cr.a);
+608          parts[ix(ROW_PY, j)] = u32(cr.b);
+```
+Key (lines 382–387, 395–399):
+```
+382          face_i = self.parts[ROW_FACE, i].astype(np.int64)
+383          pu_i = self.parts[ROW_PU, i].astype(np.int64)
+384          pv_i = self.parts[ROW_PV, i].astype(np.int64)
+385          ox = (wc.gauss(i, key, 5) * np.int64(p.so16)) >> 16
+386          oy = (wc.gauss(i, key, 7) * np.int64(p.so16)) >> 16
+387          cf, cu, cv, _, _ = gg.cross(EM, face_i, pu_i + ox, pv_i + oy, 0, 0, L)
+395          self.parts[ROW_FACE, j] = cf.astype(np.uint32)
+398          self.parts[ROW_PU, j] = cu.astype(np.uint32)
+399          self.parts[ROW_PV, j] = cv.astype(np.uint32)
+```
+`s_birth` runs after `p_move_death`, so `parts[ROW_FACE/ROW_PX/ROW_PY, i]` hold the moved values — the same values the key uses at 382–384.
+
+### Supporting check (the crossing map itself is also bit‑identical)
+
+Shader `cross_side` lines 139–180 vs key lines 84–98: same `k/s` selection (149–155 vs 88–90), same `o = select(-1-k, k-L, k>=L)` (156 vs 91), same `inward` (157–162 vs 92), same `along` (163–168 vs 93), same `na/nb` (169–177 vs 94–96), same `nvu/nvv` (178–179 vs 97–98). Loop order and directions: shader 192–201 (`d = select(1,0, a>=L)`, `d = select(3,2, b>=L)`, u‑side first, 2 rounds) vs key 109–117 (`where(a>=L,0,1)`, then `(~mu)&...`, `where(b>=L,2,3)`). So no difference hides in `cross()` either.

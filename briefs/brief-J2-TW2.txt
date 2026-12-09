@@ -1,0 +1,99 @@
+ROLE: TEST WRITER, SECOND TRY. Write gpu\test_cross_globe.py (a placeholder now). The first try ran out of
+CONTEXT (it read the whole spec and several big files). This time EVERYTHING you need is below:
+DO NOT read SPEC-G1-globe.md, test_field_globe.py, globe_geom.py or any other file. Write the WHOLE file in ONE
+write, following the section below exactly, then run it once. No extra helpers, no fallbacks.
+Do NOT create or edit particles_globe.wgsl (a placeholder on purpose: the shader is a later job).
+
+FACTS (checked): import globe_geom as gg; g = gg.build_geom(N) returns a dict; g["EM"] is an int numpy array of
+shape (6, 4, 7); gg.cross(EM, f, a, b, vu, vv, L) takes int64 arrays of one shape and returns the tuple
+(f, a, b, vu, vv) as int64 arrays. Row numbers: ROW_PU 0, ROW_PV 1, ROW_VU 2, ROW_VV 3, ROW_FACE 6.
+Traps: params = 24 uint32 = 96 bytes; positions/velocities go INTO parts as int32 bits
+(x.astype(np.int32).view(np.uint32)) and come back via .view(np.int32); parts is row-major (NROWS, cap): row r of
+slot i is at r*cap + i; em = EM.astype(np.int32).ravel() (168 values = 672 bytes); bind EXACTLY bindings 0, 3, 10
+(layout="auto"); np.array_equal for every array comparison (never a == b in a check); sizes are in BYTES.
+
+THE SECTION TO IMPLEMENT (from the spec):
+## 8e. J2 crossing harness (test_cross_globe.py; v0.2.4 12/9: judges particles_globe.wgsl's cross() ALONE)
+Contract addition (7a): particles_globe.wgsl has ONE more entry point, cross_check @workgroup_size(256), using
+EXACTLY bindings 0 (PP), 3 (parts), 10 (em): i = slot_id(gid); if i >= PP.cap return (no barrier in it);
+f = parts[ix(ROW_FACE, i)]; a = vget(parts[ix(ROW_PU, i)]); b = vget(parts[ix(ROW_PV, i)]) (positions given as
+i32 bits: they may be negative or >= L); vu = vget(parts[ix(ROW_VU, i)]); vv = vget(parts[ix(ROW_VV, i)]);
+apply cross() (the SAME function MOVE and BIRTH use); write back face, pu = u32 position, pv, vu = vbits, vv = vbits.
+cross() for ONE point = gg.cross/_cross_side: two rounds; in each round: if a < 0 or a >= L cross the u side
+(d = 0 if a >= L else 1); ELSE if b < 0 or b >= L cross the v side (d = 2 if b >= L else 3); a crossing reads
+em[(f*4+d)*7 + k], k = 0..6 = nf, d', rev, R00, R01, R10, R11, and applies _cross_side exactly (i64 maths).
+test_cross_globe.py (layout as test_field_globe.py; imports numpy, wgpu, globe_geom as gg; NOT globe_gpu):
+class CrossRig(N, cap, F=2, pgx=None): device as FieldRig; S = 6*N*N; L = N*65536; NROWS = 7 + 3*F;
+  pgx = min(ceil(cap/256), 65535) unless given, pgy = ceil(ceil(cap/256)/pgx);
+  params (UNIFORM|COPY_DST, 96 B) = 24 uint32: [N, F, cap, S, ceil(cap/256), pgx, F*S, 0, L, then 15 zeros];
+  parts (STORAGE|COPY_SRC|COPY_DST, 4*NROWS*cap B); em = gg.build_geom(N)["EM"] as int32 ravel (168 values,
+  STORAGE); pipeline layout="auto" entry "cross_check"; bind group 0 params, 3 parts, 10 em.
+  run(f, a, b, vu, vv) (int64 arrays of length cap): parts = zeros (NROWS, cap) uint32; rows ROW_FACE = f,
+  ROW_PU = a as int32 bits, ROW_PV = b as int32 bits, ROW_VU = vu as int32 bits, ROW_VV = vv as int32 bits
+  (x.astype(np.int32).view(np.uint32)); write; dispatch (pgx, pgy, 1); read back -> (face, pu, pv, vu, vv) as
+  int64 (positions from uint32, velocities via .view(np.int32)).
+points(N, n, seed): rng = np.random.default_rng(seed); L = N*65536; f = rng.integers(0, 6, n); a and b each
+  = rng.integers(-3*65536, L + 3*65536, n) (up to 3 squares past an edge: births reach that far); vu, vv =
+  rng.integers(-65536, 65537, n); then OVERWRITE the first 6*4*9 = 216 points with every face x every corner x
+  9 offset pairs (a, b) in {-1, -65536, -3*65536} for an outside low side, {L, L+65535, L+3*65536-1} for an
+  outside high side, combined as (a out, b out) at that corner; vu = 1000, vv = -2000 for these.
+Parts:
+ J2a compile: compile particles_globe.wgsl and create layout="auto" pipelines for ALL entry points: p_demand,
+   p_grant, p_apply, p_write, p_move_death, s_local, s_blocks, s_scatter, s_birth, sum_parts, sum_field,
+   math_check, cross_check: ONE check "J2a compile" = all 13 pipelines created; on failure report the first
+   entry point that failed and the error message.
+ J2b cross N=16: cap = 6000 (not a multiple of 256), points(16, 6000, 1); want = gg.cross(EM, f, a, b, vu, vv, L);
+   GPU run == want for all 5 outputs (one check; on mismatch report index, the inputs and both outputs).
+ J2c cross N=7: same with points(7, 3000, 2).
+ J2d 2-D dispatch: CrossRig(16, 6000, pgx=3) (rows of 3 workgroups, gid.y up to 7) with points(16, 6000, 3).
+ J2e in range: every GPU output has 0 <= pu, pv < L and face <= 5 (one check over the results J2b-J2d
+   kept in a module-level list; if any of them produced no result, FAIL with "no results").
+Expected while particles_globe.wgsl is a placeholder: every part fails -> "FAILS: 5".
+
+CODE TO COPY (from test_field_globe.py; same style):
+--- check() and the device request ---
+FAILS = 0
+
+
+def check(name, ok, reason=""):
+    global FAILS
+    if ok:
+        print(f"PASS {name}")
+    else:
+        print(f"FAIL {name}: {reason}")
+        FAILS += 1
+
+
+        adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance")
+        self.device_name = adapter.info["device"]
+        device = adapter.request_device_sync(
+            required_features=["shader-int64", "shader-int64-atomic-all-ops"],
+            required_limits={
+                "max-buffer-size": adapter.limits["max-buffer-size"],
+                "max-storage-buffer-binding-size": adapter.limits["max-storage-buffer-binding-size"],
+            },
+        )
+        self.device = device
+        self.queue = device.queue
+--- bind group helper ---
+        def e(binding, buf, size):
+            return {"binding": binding, "resource": {"buffer": buf, "offset": 0, "size": size}}
+--- main() ---
+def main():
+    for name, fn in PARTS:
+        t0 = time.perf_counter()
+        try:
+            fn()
+        except Exception as e:
+            check(name, False, f"{type(e).__name__}: {e}")
+        print(f"time {name} {time.perf_counter() - t0:.1f}s")
+    print("ALL TESTS PASSED" if FAILS == 0 else f"FAILS: {FAILS}")
+    sys.exit(0 if FAILS == 0 else 1)
+
+
+if __name__ == "__main__":
+    main()
+
+The ONLY command you may run is exactly: python -B test_cross_globe.py
+With the placeholder shader every part must fail -> it must end with "FAILS: 5".
+If the section is unclear, stop and report it (quote the lines). Reply "done" and the last line printed.

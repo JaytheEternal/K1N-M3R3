@@ -1,0 +1,62 @@
+## Q4 — YES (the crossing test covers only `cross()`; three of the four listed regions never run)
+
+**Why:** the test entry point is
+
+```wgsl
+675  fn cross_check(@builtin(global_invocation_id) gid: vec3<u32>) {
+...
+685      let r = cross(f, a, b, vu, vv);
+```
+
+`cross_check` reads FACE/PX/PY/VX/VY out of `parts`, calls `cross()` and writes the result back (686–690). It never touches `fld`, `nbr`, `gauss`, the speed limiter, `parts[ROW_ALIVE/ROW_E]`, `T`, or `free_list`. Therefore, of the changed code, **not exercised** is:
+
+**1. taxis — lines 438–446** (plus `cell_of`, 217–219):
+```wgsl
+440      let fxp = u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]]));
+441      let fxm = u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]]));
+442      let fyp = u2i(atomicLoad(&fld[nbr[sq * 4u + 2u]]));
+443      let fym = u2i(atomicLoad(&fld[nbr[sq * 4u + 3u]]));
+445      let tx = ((fxp - fxm) * tg) >> 21u;
+446      let ty = ((fyp - fym) * tg) >> 21u;
+```
+Nothing in `cross_check` reads `fld` or `nbr`, so the whole "read the 4 neighbours, order (+u,−u,+v,−v), sign, `>>21`, use the square **before** the move" logic is untested.
+
+**Concrete input (taxis):** N = 16, S = 1536, L = 1048576, `tg16 = 65536`, `n16 = 0`, `vd16 = 0` (creature at rest), field channel 0 zero everywhere **except** one cell: set `fld[17] = 100000`. Creature: `FACE = 0`, `PX = 65536`, `PY = 0` → `sq = 16`, neighbours `nbr[64..67] = (17, 15, 32, 0)`. Correct answer: `tx = (100000 − 0)*65536 >> 21 = 3125`, `ty = 0`, new position `(u,v) = (68661, 0)`. Equally "green": `tx = −3125` (direction/sign flipped) → `(62144, 0)`; or `tx = 0` if the `nbr` direction order were permuted (then the nonzero cell is read as a zero neighbour); or the value 3125 read from a *different* face's neighbour table. All four disagree with the numpy key, and `cross_check` passes every one of them because it never touches `fld`.
+
+**2. move — lines 449–480**, i.e. everything around the crossing, not the crossing itself:
+```wgsl
+449      var vx = ((vget(parts[ix(ROW_VX, i)]) * vd) >> 16u) + tx + ((gauss(i, 1u) * nz) >> 16u);
+450      var vy = ((vget(parts[ix(ROW_VY, i)]) * vd) >> 16u) + ty + ((gauss(i, 3u) * nz) >> 16u);
+451      if (vx > VLIM) { vx = VLIM; }
+...
+465      if (s2 > vm * vm) {
+470          let r = cross(parts[ix(ROW_FACE, i)], u2i(px) + vx, u2i(py) + vy, vx, vy);
+476      parts[ix(ROW_FACE, i)] = nf;
+477      parts[ix(ROW_PX, i)] = npx;
+478      parts[ix(ROW_PY, i)] = npy;
+```
+`cross_check` only ever feeds |v| ≤ 65536 straight in; the `vd16` scaling, the clip at ±2^30, the `isqrt64`/`scale_v` speed limit and the write‑back of the rotated velocity into `ROW_VX/ROW_VY` are unexercised (and note the move path feeds `cross` velocities up to `vmax16`, a magnitude no cross test uses).
+
+**3. detritus — lines 491–504:**
+```wgsl
+493      if (e != 0lu) {
+494          let nc = nf * g * g + (npx >> 16u) * g + (npy >> 16u);
+495          let old = atomicAdd(&fld[PP.gg + nc], u32(e));
+496          if (u64(old) + e > M64) { atomicOr(&T.overflow, 1lu); }
+```
+Untested: the detritus channel base `PP.gg`, the *new* square used for the deposit, and the overflow bit.
+
+**Concrete input (detritus):** N = 16, creature on `FACE = 0` at `PX = 983040, PY = 0` (old square 240) with `vx = +65536`, `vv = 0`, energy `e = 100` chosen so `e < PP.death_q`. Correct: it crosses the u‑edge to `FACE = 1`, `(u,v) = (0,0)`, so leftover energy goes to `fld[S + 256]`. A version that deposited at the **old** square (`fld[S + 240]`, i.e. computed `nc` from `px,py` or from `parts[ROW_FACE]` instead of `nf`) gives byte‑identical positions and velocity rows but a different field — invisible to `cross_check`.
+
+**4. birth — lines 603–608:**
+```wgsl
+603      let so = u2i(PP.so16);
+604      let cr = cross(parts[ix(ROW_FACE, i)], u2i(parts[ix(ROW_PX, i)]) + ((gauss(i, 5u) * so) >> 16u),
+605                     u2i(parts[ix(ROW_PY, i)]) + ((gauss(i, 7u) * so) >> 16u), 0li, 0li);
+606      parts[ix(ROW_FACE, j)] = cr.f;
+607      parts[ix(ROW_PX, j)] = u32(cr.a);
+608      parts[ix(ROW_PY, j)] = u32(cr.b);
+```
+Untested: the birth offset scaling (`>>16`), the stream numbers 5/7, the parent rows read (post‑move values), and the `j` slot writes. Here `cross` is reached with `vu = vv = 0`, a combination no cross test uses (with R entries ±1/0 the rotated velocity is trivially 0 either way, so even that is untested).
+
+**Summary of the answer:** `cross()` itself (lines 138–204) *is* exercised by `cross_check`; **taxis (438–446), the velocity construction/limiting and write‑back of move (449–480), detritus (491–504) and birth (603–608) are not** — and the taxis/detritus examples above are concrete states where any of those could be wrong and all 15,000 cross tests would still pass.

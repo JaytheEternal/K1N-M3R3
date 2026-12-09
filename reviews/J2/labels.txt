@@ -1,0 +1,3 @@
+L1 (Qwen4 Q4: move feeds cross speeds no test uses): spec vmax=1.0 -> vmax16 = 65536 ; tests use velocities within +-65536
+L2 (Ministral Q4: 2-edge birth offsets may fail) N=2: 20000 points, 8158 need two crossings; GPU == numpy: True; all inside [0,L): True
+L2 (Ministral Q4: 2-edge birth offsets may fail) N=3: 20000 points, 5833 need two crossings; GPU == numpy: True; all inside [0,L): True

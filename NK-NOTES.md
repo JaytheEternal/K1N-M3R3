@@ -490,3 +490,22 @@ This window shares the Twitch bot's memory folder: NEVER write Neural Kimchi mem
   (local), then Sonnet/Haiku or Claude, whichever costs less usage.
   OWNER: RX 6600 (old PC) NOT installed, may be dead (weak PSU). wgpu sees only the RX 7800 XT + the CPU's iGPU.
   J2 READY: spec v0.2.4 section 8e (cross_check entry point + crossing harness), brief-J2-TW.txt written.
+- 2026-12-09 06:19 AM EST: OWNER AFK (sleeping): AFK protocols; pictures when applicable; AVOID the 5-hour limit (<n>%, resets 8:00 AM);
+  hand work to local agents; keep messages brief. Plan: J2-TW3 running (Qwen4 reloaded via MCP recipe) -> quick check, copy
+  particles.wgsl -> particles_globe.wgsl, launch J2-CC (brief-J2-CC.txt) -> after 8 AM: review + freeze harness, J2 review.
+- 2026-12-09 02:23 PM EST: J2 REVIEWED (no GPU model needed). particles_globe.wgsl diff = exactly E1-E10, cost uses the
+  rotated velocity, no flat-grid leftovers. test_cross_globe.py refrozen as .TW.py (sha c8cf510d...). Low finding: the
+  forced-corner loop builds only 2 of 4 corner types; random points cover the mixed ones (29-61 per face, measured) ->
+  tiny TW fix later. Scorecard: harness MIXED (invented wgpu API), shader EXCELLENT (targeted edits, first try).
+  after-run logged J2-TW3/CC/TW4 + 2 lessons; GPU booking RELEASED (Unsloth down after the PC restart).
+- 2026-12-09 02:53 PM EST: J2 DONE + REVIEWED. TW5 corner fix (TW.py sha 6f12a0b1). Panel (Qwen4 x4 questions,
+  gpt-oss, gemma4, ministral): Q1-Q3 all NO = correct. Q4 coverage YES (taxis/move/detritus/birth untested until J3).
+  Labels (reviews/J2/labels.txt): ministral 2-edge birth claim FALSE on the GPU (13991 two-crossing points at N=2/3
+  bit-exact); gemma4 invalid input; Qwen4 found a REAL range issue: world_cpu allows vmax16 up to 2^20 (16 squares)
+  but cross() has 2 rounds -> J4 driver/spec must assert vmax16 <= 65536 and max birth offset
+  (227077*so16 >> 16) < L. Claude slip: review header gave the DEFAULT speed as the allowed range.
+  CSV +11 rows, REVIEWER-PERFORMANCE J2 section. Qwen4 reloaded via MCP recipe. NEXT: Owner commits J2; J3.
+  FOUND 2:55 PM: J2-CC coder ADDED 10 unused ROW_* constants to gpu/globe_geom.py (answer key) at 6:31 AM to unblock
+  the then-broken harness (gg.ROW_*); values match globe_cpu, nothing uses them now. Asked Owner: revert? LESSON:
+  coder briefs must say 'edit ONLY <file>; if the test is broken, STOP and report' (J2-CC brief only said never
+  edit the test).
