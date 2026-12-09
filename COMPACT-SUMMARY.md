@@ -1,13 +1,45 @@
 # Kinmere - compaction handoff (was "Neural Kimchi"; started 2026-12-04)
 
 ## >>> CURRENT STATE - READ FIRST (rewritten 12/8 8:50 PM EST; keep this block current at every checkpoint) <<<
+### NOW (12/9 04:37 AM EST) - this block SUPERSEDES older lines below where they differ
+PHASE: building the GLOBE (spec specs\SPEC-G1-globe.md v0.2.2 APPROVED; copy gpu\SPEC-G1-globe.md must stay identical).
+  Plan: G1 geometry DONE -> G2 globe_cpu.py DONE (4:36 AM, ALL 64 PASS) -> G3 WGSL BY THE LOCAL TEAM (Owner 12/9 4:01 AM
+  "push the local team"): J1 field_globe.wgsl + check_globe_wgsl.py (NEXT) -> J2 particles_globe.wgsl -> J3 test
+  writer appends T10a-T12 (spec 8c) -> J4 globe_gpu.py driver; contract = spec section 7a -> G5 snap_globe pictures
+  -> G6 globe budget. Claude = spec, read EVERY line, fallback only after the retry ladder (1-2 whole, 3 split, Claude).
+G2 RESULT: G2-CC 42 turns / 31 min; code right first time; the 4 T8 fails were MY spec bug ('brightest square' must
+  be per area: light/aq) - the coder diagnosed it with numbers and stopped. Spec v0.2.2 fixed; G2-TW3 1-line test fix
+  (30 s). Both logged (after-run.ps1) + scorecard row. Owner: "major win for Qwen4" (agreed, with caveats).
+  NEXT: one-line commit command for the Owner -> PUSH (standing OK) -> anonymous 404 check -> J1 brief + run.
+FROZEN TESTS: gpu\test_globe_geom.TW.py (sha 5738a0ad...), gpu\test_globe.TW.py (sha 454235c2... since 4:36 AM;
+  J3 will append T10a-T12 -> review + refreeze). Cleanup candidates (ask first): gpu\globe_geom.CC1.py,
+  gpu\world_cpu.CC1.py, gpu\snap_world.SNAP1.py.
+GPU: BOOKED KINMERE since 3:00 AM, line now says ~7:30 AM (our own line only; Qwen4 UD-IQ2_XXS loaded, reused).
+  GPU order (Owner 1:55 AM): Twitch bot first, KINMERE second, Finetune last. Release via after-run.ps1
+  -ReleaseBooking KINMERE + unload OUR Qwen4 only when the GPU jobs are done. Small GPU tests run fine with Qwen4
+  loaded (M4 proof); big perf/snapshot runs need ALL LLMs unloaded.
+SHARED TOOLS (Owner 12/9): after-run.ps1 after every run (-DryRun first once; done). Runbook section 0 SHARED FILES:
+  append own lines only; never touch runs.csv; never PS 5.1 Get-Content/Set-Content on shared files.
+GIT/GITHUB: local repo branch main, upstream origin = PRIVATE github.com/JaytheEternal/K1N-M3R3 (MIT, 'Jay the Eternal').
+  Commits: bd552e1 first, f2120ed licence, b78a557 merge (pushed 4:18 AM). Owner commits; Claude PUSHES after each
+  Owner commit (standing OK 4:20 AM) and checks anonymous view = 404. gh CLI: "/c/Program Files/GitHub CLI/gh.exe"
+  (Owner signed in 4:2x AM); About section set 4:27 AM. Ask before irreversible repo actions (delete / make public).
+OWNER DECISIONS 12/9: brain format = i8 (whole numbers); globe spec section 0 A-J approved; bonding proposals B1-B9
+  (specs\IDEA-bonds-eating.md) LIKED = direction, built after brains; public release later (clean history, README,
+  credit line, safety note, CITATION.cff idea).
+SCORECARD: Kinmere\LOCAL-TEAM-SCORECARD.md = one row per JOB (Owner wants the local team tracked + logged).
+USAGE 4:35 AM: 5-hour <n>%, weekly <n>% (reset #1 used 12/8 10:08 PM; 2 left by 12/15). Context compacted on request.
+MY SLIPS 12/9 (all fixed): stamps written before reading the clock (3x) -> ALWAYS read the clock in a SEPARATE step
+  first; spec hand-values off by one (3) + T7 D=0 (caught before use); notes wrongly said 'no git repo'.
+
 WHO/WHERE: KINMERE window. Work ONLY in <DEV-ROOT>\Documents\deepseek-harness\Kinmere (session cwd = bot folder
 for technical reasons only). Also read NK-NOTES.md (Project/Environment/Three-window rules/Decisions + Log tail) and
 Claude-Handoffs\THREE-WINDOW-PLAN.md. Kinmere memory = THIS file + NK-NOTES.md, NEVER the shared bot memory folder.
-HARD RULES: Owner decides + commits (never commit). Kinmere HAS a local git repo (.git made 12/7 11:35 PM, branch
-master, NO remote, empty until the Owner's first commit; needs safe.directory once). Claude gives a paste-ready one-line
+HARD RULES: Owner decides + commits (never commit). Kinmere git: see NOW block (branch main, private GitHub remote). Claude gives a paste-ready one-line
 commit command at every passing job. GitHub: PRIVATE repo github.com/JaytheEternal/K1N-M3R3 (remote origin,
-branch main, MIT 'Jay the Eternal'); push only on the Owner's go. Local models write ALL Python (Claude = specs +
+branch main, MIT 'Jay the Eternal'). STANDING (Owner 12/9 4:20 AM): Claude PUSHES after every Owner commit (then
+check anonymous view = 404). GitHub CLI installed 12/9 (signed in as JaytheEternal): "/c/Program Files/GitHub CLI/gh.exe";
+About section set 4:27 AM. Ask before irreversible repo actions (delete, make public). Local models write ALL Python (Claude = specs +
 WGSL + briefs + review). Never read .env/keys/credentials; never print a key. No downloads/installs/GPU model loads
 without OK -- EXCEPT MCP free-use tools studio_status, list_models, plan_load, load_model, unload_model, chat, cancel
 (anything else = ask every time). Never touch ACLs/admin/blocked folders (<UNSLOTH-DIR>, "DONT LOOK HERE"); never edit

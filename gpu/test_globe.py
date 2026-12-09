@@ -120,7 +120,7 @@ def part_T8_sun():
         dot = (nq * np.array(sv, dtype=np.int64)).sum(axis=1)
         check(f"T8 dark_half {tag}", bool(np.all(light[dot <= 0] == 0)),
               "light > 0 where nq.sv <= 0")
-        bi = int(np.argmax(light))
+        bi = int(np.argmax(light.astype(np.float64) / Gm["aq"].astype(np.float64)))
         angv = float(np.arctan2(np.linalg.norm(np.cross(centre[bi], u)),
                                 float(np.dot(centre[bi], u))))
         lim = 1.5 * (math.pi / 2) / N

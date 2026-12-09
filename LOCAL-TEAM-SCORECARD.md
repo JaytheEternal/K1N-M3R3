@@ -12,7 +12,7 @@ REVIEW = Claude reading the code).
 | 12/9 3:01-3:07 AM | G1 tests (test_globe_geom.py, 318 lines) | 2 | G1-TW: 8 t, 255 s, OK; G1-TW2: 4 t, 15 s, OK | 2 | 1: T2 compared shapes (S,4) vs (S,) (REVIEW) | found the bug, 1-line fix brief | GOOD: near line-for-line from the recipe |
 | 12/9 3:07-3:57 AM | G1 geometry (globe_geom.py, 229 lines: cube-sphere, edge map, crossing, tables) | 3 | G1-CC: 41 t (turn cap), 48 min, 8 FAILs; G1-CC2: 8 t, 31 s, ALL PASS | 2 | 1: transposed frame lookup in 2 places (TESTS showed it; worker could not find it in 41 turns; Claude found it in review) + debug prints left in (REVIEW) | found the bug, wrote the exact fix | MIXED: 95% right on the first run, but stuck on one subtle bug; with the bug named, fixed in 31 s |
 | 12/9 3:58-4:02 AM | G2 tests (test_globe.py, 275 lines) | 2 | G2-TW: 10 t, 180 s, OK; G2-TW2: 7 t, 15 s, OK | 2 | 1: per-face info line used channels not faces (REVIEW; info only) | 1-line fix brief | GOOD |
-| 12/9 4:02 AM- | G2 CPU answer key (globe_cpu.py: sun, diffusion, decay, creatures with crossing) | 3 | G2-CC: running | | | | |
+| 12/9 4:02-4:36 AM | G2 CPU answer key (globe_cpu.py, 427 lines: sun, diffusion, decay, creatures with crossing) | 3 | G2-CC: 42 t, 31 min, 60/64 PASS + correct report; G2-TW3 (test fix): 8 t, 30 s, ALL PASS | 1 (code) + 1 test fix | 1: SPEC bug, T8 'brightest square' ignored unequal square areas (the CODER found it, measured it, quoted the 4 spec lines, stopped) + 1 nit: diffusion vectorised over channels instead of the spec's loop (REVIEW; same result) | checked its claim (light/aq lands within 0.035 rad), fixed the spec, 1-line test fix brief | VERY GOOD: code right first time; it caught MY mistake instead of bending the code to pass |
 
 ## Planned harder jobs (the push)
 J1 field_globe.wgsl (diff 4) -> J2 particles_globe.wgsl (diff 5, the hardest: crossing + exact sums on the GPU)
@@ -23,3 +23,6 @@ Retry ladder: try 1-2 whole job, try 3 split into smaller jobs, then Claude take
 - Recipe-style briefs (exact names, numbers, formulas) give near line-for-line results.
 - Failure mode seen: a subtle numpy indexing bug the worker cannot locate by itself, even with failing tests; it
   spends its turns adding debug prints instead. Fix runs with the cause named are fast (15-31 s).
+- G2 (12/9 4:36 AM): first time the worker found a bug in CLAUDE's spec. It reported a spec/test contradiction with
+  measured numbers and did NOT edit the frozen test or fudge the code. Briefs that say "stop and report a spec
+  conflict" work.

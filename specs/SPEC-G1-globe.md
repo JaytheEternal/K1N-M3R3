@@ -1,6 +1,7 @@
 # SPEC G1: THE GLOBE (cube-sphere world) + PLANET SUN, in whole numbers (Kinmere v0.2, part 3)
 Written by Claude 2026-12-08 ~11:1x PM EST while the Owner is AFK. Status: v0.2 APPROVED by the Owner 2026-12-09 12:3x AM EST (section 0 A-J as written;
-brain format = i8 whole numbers). Python = local agents; .wgsl = Claude (never edited by workers).
+brain format = i8 whole numbers). Python AND .wgsl = local agents (Owner 12/9 4:01 AM; Claude specs + reviews).
+v0.2.2 (12/9 4:3x AM): T8 brightest check is per area (light/aq); found by the G2 coder.
 The flat world (M3/M4 files) is NOT changed: it stays as the proven reference. The globe gets its own files.
 Same three promises as M3/M4: 1. energy conserved EXACTLY (ledger error 0); 2. same start = bit-identical run;
 3. GPU == CPU answer key EXACTLY (np.array_equal on field AND creatures) after every step.
@@ -259,7 +260,7 @@ Geometry (G1): T1-T6 in test_globe_geom.py, exact recipe in section 8a.
 Field: T7 sum_d wself <= 65536; a uniform-concentration field (amount = round(2**28 * A_sq/Abar), big so the
 rounding is negligible) stays uniform (amount/area) within 1e-3 relative after 100 diffusion steps (sun off,
 decay 0); T8 sun: total within 2% of sun_total*Q (beam 1) for 8 sun directions incl.
-over a cube corner; dark half = 0; brightest square = the one nearest the sun vector; T9 ledger error 0 for 300
+over a cube corner; dark half = 0; brightest square PER AREA (largest light/aq) = the one nearest the sun vector; T9 ledger error 0 for 300
 CPU steps with sun + diffusion + decay + creatures crossing seams.
 GPU: T10 GPU == CPU bit-exact (field + creatures) every step for 200 steps at N=16, F=4, sun_beam 1 and 8,
 day_steps 40 (fast sweep), tilt 23.4, year_days 2; T11 two GPU runs identical; T12 crossing stress: 2,000 creatures
@@ -322,7 +323,8 @@ T8 sun: g = gc.CpuGlobe(small(N=32, n0=0)); sun_vector checks: sun_vector(p, 0) 
    moved WEST); for tilt 23.4, year_days 2, day_steps 40, t = 20: sz == round(32768*sin(radians(23.4)*sin(2*pi*20/80))).
    8 directions sv = round(32768*unit(d)) for d in (1,0,0), (0,1,0), (0,0,1), (0,0,-1), (1,1,1), (-1,1,-1), (1,1,0),
    (0.8,-0.3,0.52): light = gc.sun_light(p, g.geom, g.K, sv): |sum - 30*Q| <= 0.02*30*Q; light == 0 wherever
-   nq.sv <= 0; the brightest square's centre is within 1.5 squares (angle 1.5*(pi/2)/N) of unit(d). Same 8 with
+   nq.sv <= 0; the square with the largest light/aq (brightness PER AREA; v0.2.2 fix: raw light peaks on big
+   face-centre squares, up to 0.42 rad away) has its centre within 1.5 squares (angle 1.5*(pi/2)/N) of unit(d). Same 8 with
    sun_beam = 8 (new CpuGlobe): |sum - 30*Q| <= 0.05*30*Q.
 T9 creatures: (a) crossing units, each ONE step of gc.CpuGlobe(quiet()) after put_creature (e = Q, a = w = A0) into
    blank parts (set_parts), L = 16*65536, h = L//2:

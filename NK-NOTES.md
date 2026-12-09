@@ -435,3 +435,25 @@ This window shares the Twitch bot's memory folder: NEVER write Neural Kimchi mem
   = LICENSE only, credit 'Jay the Eternal'. Claude: remote origin added + fetched; local LICENSE set to the same name
   (byte-identical); local branch master -> main. Owner runs: add + commit (licence + notes) + merge origin/main
   --allow-unrelated-histories (identical LICENSE = no conflict); then Claude pushes main (Owner's go for setup).
+- 2026-12-09 04:18 AM EST: PUSHED (Owner: "Done, push it"): main b78a557 -> github.com/JaytheEternal/K1N-M3R3 (remote
+  main == local HEAD; still PRIVATE, anonymous 404). History: bd552e1 first commit -> f2120ed MIT licence -> b78a557
+  merge of GitHub's 80f8570 'Initial commit' (identical LICENSE). Upstream set (main tracks origin/main). From now on:
+  Owner commits at each passing job (Claude gives the command), Claude pushes only on the Owner's go.
+- 2026-12-09 04:20 AM EST: OWNER STANDING PERMISSION: "Yes you can push to the github each time" -> after EVERY Owner
+  commit, Claude pushes main to origin (private K1N-M3R3) without asking; check privacy (anonymous 404) after each.
+  About section: no gh/API here (Claude will not extract the stored GitHub credential for API calls) -> Claude wrote
+  description + topics for the Owner to paste (click steps). Update the description when the globe/brains land.
+- 2026-12-09 04:27 AM EST: Owner installed GitHub CLI 2.106.1 + signed in (account JaytheEternal, keyring; Claude never
+  saw the token). Call it by full path: /c/Program Files/GitHub CLI/gh.exe (bash) - not on the app's PATH yet.
+  Claude set the K1N-M3R3 About: description (342 chars, all claims true today) + 10 topics; read back OK; still
+  PRIVATE (anonymous 404). Rule: ask before anything irreversible (delete repo, make public).
+- 2026-12-09 04:29 AM EST: Owner asked to COMPACT. Handoff COMPACT-SUMMARY.md got a 'NOW (12/9 04:29 AM)' block at the
+  top (phase, in-flight G2-CC + its 8 finish steps, frozen tests, GPU booking, git/GitHub, decisions, scorecard,
+  usage, slips). Our GPU booking line extended to ~7:30 AM (own line only, BOM kept). G2-CC still running.
+- 2026-12-09 04:37 AM EST: G2 DONE. G2-CC (Qwen4) wrote gpu\globe_cpu.py (427 lines) in 42 turns / 31 min: 60/64 PASS;
+  the 4 FAILs (T8 'brightest square') were Claude's SPEC bug - raw light = cos*area peaks on the big face-centre
+  squares (up to 0.42 rad off); per area (light/aq) lands within 0.035 rad. The coder found it, quoted the spec lines,
+  measured the square sizes and STOPPED (did not touch the frozen test or bend the code). Spec -> v0.2.2 (both copies,
+  also line 3: .wgsl = local agents now). G2-TW3 1-line test fix (30 s) -> ALL TESTS PASSED; refrozen
+  gpu\test_globe.TW.py sha 454235c2.... Review nit: diffusion vectorised over channels (spec said loop; same result).
+  Logged: after-run.ps1 x2 (+ lesson: per-area checks on unequal grids), scorecard row 'VERY GOOD'.

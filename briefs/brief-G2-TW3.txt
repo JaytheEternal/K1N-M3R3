@@ -1,0 +1,9 @@
+ROLE: TEST WRITER, one small fix. Edit ONLY test_globe.py, ONLY this line inside part_T8_sun:
+        bi = int(np.argmax(light))
+becomes
+        bi = int(np.argmax(light.astype(np.float64) / Gm["aq"].astype(np.float64)))
+Reason (spec v0.2.2, section 8b T8): the check is the brightest square PER AREA. Raw light is cos * area, and the
+big face-centre squares win over the small squares that face the sun. Gm is already defined at the top of
+part_T8_sun (Gm = g.geom). Keep the same indentation (8 spaces). Change nothing else.
+The ONLY command you may run is exactly: python -B test_globe.py
+It must end with "FAILS: 0". Reply "done" and the last line printed.
