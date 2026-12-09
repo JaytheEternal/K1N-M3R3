@@ -1,0 +1,29 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the CODER. check_world_wgsl.py contains one line: "# PLACEHOLDER". Replace it (Edit tool) with a short
+Python script. Edit ONLY check_world_wgsl.py. NEVER edit particles.wgsl (another author owns it). Python 3.13,
+packages wgpu + numpy.
+
+The script (imports: os, sys, wgpu):
+1. code = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "particles.wgsl")).read()
+2. adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance"); print("device:", adapter.info["device"])
+3. device = adapter.request_device_sync(required_features=["shader-int64", "shader-int64-atomic-all-ops"])
+4. module = device.create_shader_module(code=code)
+5. An EXPLICIT layout (do NOT use layout="auto"):
+   entries = []
+   for b in range(9):
+       t = wgpu.BufferBindingType.uniform if b < 2 else wgpu.BufferBindingType.storage
+       entries.append({"binding": b, "visibility": wgpu.ShaderStage.COMPUTE, "buffer": {"type": t}})
+   bgl = device.create_bind_group_layout(entries=entries)
+   pl = device.create_pipeline_layout(bind_group_layouts=[bgl])
+6. For name in ["p_demand", "p_grant", "p_apply", "p_write", "p_move_death", "s_local", "s_blocks", "s_scatter",
+   "s_birth", "sum_parts", "sum_field", "math_check"]:
+   device.create_compute_pipeline(layout=pl, compute={"module": module, "entry_point": name}); print("pipeline", name, "OK")
+7. print("COMPILE OK")
+Wrap steps 4-6 in try/except Exception as e: print("COMPILE FAILED:", e) and sys.exit(1). Do not catch anything else.
+
+The ONLY command you may run is exactly: python -B check_world_wgsl.py
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+If it prints COMPILE OK: reply with one line. If it prints COMPILE FAILED with a shader error: do NOT change
+particles.wgsl; reply with the full error text. If the error is in YOUR Python (a name or argument), fix
+check_world_wgsl.py and run again.

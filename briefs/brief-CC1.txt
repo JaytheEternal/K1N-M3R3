@@ -1,0 +1,31 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the CODER. Write the simulation described in SPEC-v0-cpu-sim.md. Read the WHOLE spec first (about 100 lines).
+Then read test_nk_cpu.py (the fixed tests). NEVER edit test_nk_cpu.py or the spec.
+Edit ONLY nk_cpu.py and run.py. Each already exists and holds one line:
+    # code file - replace this line
+Replace that line with the whole file, using the Edit tool (old_string = that line).
+
+RULES:
+- Python 3.13, imports allowed: dataclasses, argparse, os, sys, math, numpy as np, and (in save_png only) from PIL import Image.
+- Follow spec section 3 EXACTLY, steps in that order. Vectorise steps 1-7 with numpy (no Python loop over particles).
+- Field index is field[c, ix, iy] with ix = floor(px) % G, iy = floor(py) % G (as int arrays).
+- Params is a @dataclass with the spec's defaults; World(params, seed) has attributes params, field, px, py, vx, vy, e, a, w,
+  alive, t, rng. n0 may be 0. Dead slots: e = 0, alive = False.
+- ABSORB without overdraw: flat index k = c*G*G + ix*G + iy for each (particle, channel); req_sum = zeros(F*G*G);
+  np.add.at(req_sum, k, req); avail = field.ravel()[k]; scale = where(req_sum[k] > avail, avail / req_sum[k] * (1 - 1e-12), 1.0);
+  granted = req * scale; subtract with np.add.at on a flat view; e += granted summed over channels. The (1 - 1e-12) keeps the
+  field from going a hair below 0 through rounding.
+- Costs: paid = minimum(cost, e). Never let e go below 0. Count metabolism_out = paid.sum() over alive particles only.
+- Death: remaining e goes to field[1, cell] (np.add.at), then e = 0, alive = False.
+- Split: loop over splitting particles in ascending index; child takes the lowest free slot (np.flatnonzero(~alive)); stop
+  when none is free. Child v = 0.
+- Ledger: total_before at the START of step(), total_after at the END; return the dict from spec section 4.
+- save_png: RGB image, size G x G (Image.fromarray of a uint8 array shaped (G, G, 3)); alive particles = white pixels.
+- run.py: argparse --steps (2000) --every (50) --out (frames) --seed (1); makes the out folder; every --every steps saves
+  <out>/step_NNNNNN.png (6 digits); every 100 steps prints one line:
+  t=<t> total=<total, 6 decimals> alive=<n> err=<error, .2e>. At the end prints "done".
+
+After editing, run exactly this command: python -B test_nk_cpu.py
+If it prints FAIL lines, fix nk_cpu.py (never the test) and run again.
+Reply AS SOON AS the command printed ALL TESTS PASSED: do not keep thinking. Your reply: one line.

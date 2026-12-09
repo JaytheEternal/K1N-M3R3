@@ -1,0 +1,64 @@
+start 09:03:12 PM
+=== big1024
+built world=gpu G=1024 F=32 cap=1048576 in 3.3 s
+step=250 alive=251490 sps=72.8 err=0 births=572 deaths=221
+step=500 alive=255676 sps=91.4 err=0 births=450 deaths=555
+step=750 alive=250196 sps=88.7 err=0 births=487 deaths=547
+step=1000 alive=253255 sps=91.4 err=0 births=521 deaths=505
+step=1250 alive=254364 sps=90.5 err=0 births=525 deaths=463
+step=1500 alive=254498 sps=94.5 err=0 births=488 deaths=505
+step=1750 alive=254848 sps=94.3 err=0 births=527 deaths=509
+step=2000 alive=254728 sps=89.4 err=0 births=488 deaths=515
+step=2250 alive=254991 sps=91.5 err=0 births=508 deaths=487
+step=2500 alive=255016 sps=92.6 err=0 births=506 deaths=506
+step=2750 alive=255025 sps=95.2 err=0 births=507 deaths=494
+step=3000 alive=255809 sps=94.5 err=0 births=493 deaths=485
+step=3250 alive=254748 sps=90.1 err=0 births=504 deaths=449
+step=3500 alive=255379 sps=92.2 err=0 births=512 deaths=508
+step=3750 alive=255837 sps=93.6 err=0 births=482 deaths=509
+step=4000 alive=255117 sps=96.0 err=0 births=470 deaths=483
+RESULT label=big1024 world=gpu G=1024 F=32 cap=1048576 sun_S=4000.0 sun_sigma=45.0 steps=4000 alive_end=255117 alive_max=328083 sps_last=96.0 sps_mean_last3=93.9 err_max=0 overflow=False births=2125608 deaths=2170491
+exit=0
+09:04:00 PM
+=== big768
+built world=gpu G=768 F=32 cap=1048576 in 3.0 s
+step=250 alive=251358 sps=109.9 err=0 births=638 deaths=251
+step=500 alive=254870 sps=174.5 err=0 births=485 deaths=546
+step=750 alive=249935 sps=186.2 err=0 births=542 deaths=503
+step=1000 alive=253145 sps=176.7 err=0 births=528 deaths=488
+step=1250 alive=254262 sps=184.7 err=0 births=473 deaths=491
+step=1500 alive=253875 sps=184.5 err=0 births=460 deaths=543
+step=1750 alive=254539 sps=179.2 err=0 births=491 deaths=530
+step=2000 alive=254807 sps=185.6 err=0 births=514 deaths=448
+step=2250 alive=255340 sps=176.9 err=0 births=475 deaths=508
+step=2500 alive=255008 sps=183.8 err=0 births=478 deaths=525
+step=2750 alive=254997 sps=185.9 err=0 births=485 deaths=457
+step=3000 alive=255989 sps=180.6 err=0 births=482 deaths=437
+step=3250 alive=254994 sps=186.3 err=0 births=475 deaths=482
+step=3500 alive=255446 sps=177.9 err=0 births=498 deaths=507
+step=3750 alive=255274 sps=184.8 err=0 births=518 deaths=504
+step=4000 alive=255186 sps=187.3 err=0 births=454 deaths=512
+RESULT label=big768 world=gpu G=768 F=32 cap=1048576 sun_S=4000.0 sun_sigma=45.0 steps=4000 alive_end=255186 alive_max=332912 sps_last=187.3 sps_mean_last3=183.4 err_max=0 overflow=False births=2119734 deaths=2164548
+exit=0
+09:04:26 PM
+=== big512
+built world=gpu G=512 F=32 cap=1048576 in 2.9 s
+step=250 alive=248890 sps=145.7 err=0 births=686 deaths=333
+step=500 alive=254325 sps=156.6 err=0 births=555 deaths=543
+step=750 alive=249688 sps=151.5 err=0 births=524 deaths=500
+step=1000 alive=252765 sps=164.5 err=0 births=518 deaths=512
+step=1250 alive=254066 sps=151.5 err=0 births=502 deaths=444
+step=1500 alive=253944 sps=160.1 err=0 births=509 deaths=522
+step=1750 alive=254743 sps=160.0 err=0 births=474 deaths=492
+step=2000 alive=254641 sps=150.6 err=0 births=542 deaths=498
+step=2250 alive=255033 sps=161.4 err=0 births=494 deaths=523
+step=2500 alive=255401 sps=153.1 err=0 births=489 deaths=510
+step=2750 alive=255074 sps=161.8 err=0 births=491 deaths=529
+step=3000 alive=255492 sps=161.1 err=0 births=501 deaths=495
+step=3250 alive=254885 sps=152.7 err=0 births=488 deaths=508
+step=3500 alive=255258 sps=164.2 err=0 births=468 deaths=538
+step=3750 alive=255291 sps=154.4 err=0 births=492 deaths=483
+step=4000 alive=254951 sps=160.5 err=0 births=464 deaths=429
+RESULT label=big512 world=gpu G=512 F=32 cap=1048576 sun_S=4000.0 sun_sigma=45.0 steps=4000 alive_end=254951 alive_max=335700 sps_last=160.5 sps_mean_last3=159.7 err_max=0 overflow=False births=2105298 deaths=2150347
+exit=0
+09:04:55 PM

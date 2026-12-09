@@ -1,0 +1,8 @@
+ROLE: TEST WRITER, one small fix. Edit ONLY test_globe_geom.py, ONLY line 95 (inside part_T2_symmetry):
+  bool(np.all(back == np.arange(S, dtype=nbr.dtype))),
+becomes
+  bool(np.all(back == np.arange(S, dtype=nbr.dtype)[:, None])),
+Reason: back has shape (S, 4); np.arange(S) has shape (S,), which cannot broadcast against (S, 4). [:, None] makes it
+(S, 1), exactly as part_T3_neighbours already does. Change nothing else.
+The ONLY command you may run is exactly: python -B test_globe_geom.py
+It must still end with "FAILS: <n>" (globe_geom.py is a placeholder). Reply "done" and the last line printed.

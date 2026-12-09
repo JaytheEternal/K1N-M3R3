@@ -1,0 +1,18 @@
+Work deliberately, but do not overthink.
+
+ROLE: CODER, one small fix. field_gpu.py is almost done. The tests fail with:
+  TypeError: _bind_group() takes 3 positional arguments but 4 were given
+because the 9 _bind_group(...) calls in GpuField.__init__ pass a 4th argument (types_sun / types_diff / types_hash) that
+the helper does not take. It is not needed: layout="auto" already builds the right layout.
+
+Do exactly this with the Edit tool, in field_gpu.py ONLY:
+1. Delete the three dict lines that start "types_sun = ", "types_diff = " and "types_hash = " (with their continuation lines).
+2. In the three _bind_group(...) calls inside the for loop, remove the trailing ", types_sun", ", types_diff" and
+   ", types_hash" so each call ends with "])" again.
+Change nothing else. NEVER edit field.wgsl, field_cpu.py, test_field.py or the spec.
+
+The ONLY command you may run is exactly: python -B test_field.py
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+The last GPU part uses a 2048 x 2048 x 4 world on the CPU too: it can take a minute or two. Never run --perf.
+If it prints FAIL lines that are not about _bind_group, stop and reply with those FAIL lines.
+Reply AS SOON AS it printed ALL TESTS PASSED: one line.

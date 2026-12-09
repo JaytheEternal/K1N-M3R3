@@ -1,0 +1,9 @@
+Work deliberately, but do not overthink.
+
+ROLE: TEST WRITER, one small fix. In test_field.py, function part_stamps, the stamps array has shape (P*P, W, W), so one
+stamp is st[phx * p.P + phy], NOT st[phx, phy]. Change exactly that one expression (inside the argmax line) with the
+Edit tool. Change nothing else. Edit ONLY test_field.py.
+
+Then run exactly: python -B test_field.py --cpu
+It still ends with "FAILS: <n>" (field_cpu.py is a placeholder): that is expected. It must not show a SyntaxError.
+Reply AS SOON AS it printed the FAILS line: one line.

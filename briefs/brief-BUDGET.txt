@@ -1,0 +1,52 @@
+Work deliberately, but do not overthink.
+
+ROLE: CODER. Write ONE new file: budget_world.py (it exists now as a "# PLACEHOLDER" file: replace its whole
+content). NEVER edit any other file. Python 3.13, numpy only (plus the project modules below).
+
+PURPOSE: a speed test of the Kinmere world. It runs the world for many steps and prints how many creatures are
+alive and how many steps per second the world runs at.
+
+Project modules you use (read them if you need to; do NOT change them):
+  import world_cpu as wc            -> wc.WorldParams(...) and wc.CpuWorld(params)
+  import world_gpu as wg            -> wg.GpuWorld(params)   (import it ONLY when --world gpu)
+  wc.WorldParams is a dataclass; the fields you set: G, F, n0, capacity, seed, sun_S, sun_sigma, sun_radius.
+  world.step() returns a dict; the keys you use: "n_alive", "error", "births", "deaths", "overflow".
+
+Command-line options (argparse):
+  --world      choices cpu|gpu, default gpu
+  --G          int,   default 1024
+  --F          int,   default 32
+  --n0         int,   default 300000
+  --cap        int,   default 1048576
+  --sun-S      float, default 200.0
+  --sun-sigma  float, default 10.0
+  --sun-radius float, default 30.0
+  --steps      int,   default 4000
+  --every      int,   default 250
+  --seed       int,   default 1
+  --label      str,   default "run"
+
+What main() does:
+ 1. Build params = wc.WorldParams(G=..., F=..., n0=..., capacity=args.cap, seed=..., sun_S=args.sun_S,
+    sun_sigma=args.sun_sigma, sun_radius=args.sun_radius). Time the world construction with
+    time.perf_counter() and print:  built world=<cpu|gpu> G=<G> F=<F> cap=<cap> in <seconds, 1 decimal> s
+ 2. Loop s = 1 .. steps: L = world.step(). Keep: err_max = max of abs(L["error"]); any_overflow = any
+    L["overflow"]; alive_max = max of L["n_alive"]; total births and total deaths (sums).
+ 3. Every `every` steps print one line (sps = steps per second over the LAST window of `every` steps, measured
+    with time.perf_counter(); the first window starts right after the world was built):
+      step=<s> alive=<n_alive> sps=<sps, 1 decimal> err=<L["error"]> births=<L["births"]> deaths=<L["deaths"]>
+    Remember every window's sps in a list.
+ 4. At the end print exactly one result line:
+      RESULT label=<label> world=<world> G=<G> F=<F> cap=<cap> sun_S=<sun_S> sun_sigma=<sun_sigma>
+      steps=<steps> alive_end=<last n_alive> alive_max=<alive_max> sps_last=<last window sps, 1 decimal>
+      sps_mean_last3=<mean of the last 3 window sps values (fewer if fewer windows), 1 decimal>
+      err_max=<err_max> overflow=<any_overflow> births=<total births> deaths=<total deaths>
+    (all on ONE line, single spaces between the fields).
+ 5. Put the code in functions (parse_args(), main()) with  if __name__ == "__main__": main()
+
+Do NOT read back the creature table (no get_parts / get_field calls): it is slow and not needed.
+
+The ONLY command you may run is exactly:
+python -B budget_world.py --world cpu --G 32 --F 4 --n0 200 --cap 1024 --sun-S 50 --sun-sigma 3 --steps 20 --every 10 --label test
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+It must print two step lines and one RESULT line with err_max=0. Reply AS SOON AS it did: one line.

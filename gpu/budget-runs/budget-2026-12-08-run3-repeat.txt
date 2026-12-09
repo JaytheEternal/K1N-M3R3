@@ -1,0 +1,6 @@
+start 09:05:19 PM
+=== rep512
+RESULT label=rep512 world=gpu G=512 F=32 cap=1048576 sun_S=4000.0 sun_sigma=45.0 steps=2000 alive_end=254641 alive_max=335700 sps_last=151.7 sps_mean_last3=156.6 err_max=0 overflow=False births=1114572 deaths=1159931
+=== rep768
+RESULT label=rep768 world=gpu G=768 F=32 cap=1048576 sun_S=4000.0 sun_sigma=45.0 steps=2000 alive_end=254807 alive_max=332912 sps_last=184.5 sps_mean_last3=182.1 err_max=0 overflow=False births=1129231 deaths=1174424
+end 09:05:51 PM

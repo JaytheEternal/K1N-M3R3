@@ -1,0 +1,14 @@
+Work deliberately, but do not overthink.
+
+ROLE: TEST WRITER, one fix in test_world.py (a spec slip, now corrected in section 7). Edit ONLY test_world.py.
+small() passes n0 and capacity itself AND in **kw, so quiet() (n0=0) and quiet(capacity=16) raise
+"TypeError: WorldParams() got multiple values for keyword argument 'n0'". Replace the body of small with:
+    d = dict(G=32, F=4, sun_sigma=3.0, sun_radius=8.0, n0=400, capacity=2048)
+    d.update(kw)
+    return wc.WorldParams(**d)
+Change nothing else.
+
+The ONLY command you may run is exactly: python -B test_world.py --cpu
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+After the fix no line may say "got multiple values". Other FAIL lines (NameError ROW_W etc.) are the coder's job:
+ignore them. Reply AS SOON AS it printed the FAILS or ALL TESTS PASSED line: one line.

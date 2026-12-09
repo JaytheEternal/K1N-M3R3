@@ -1,0 +1,16 @@
+Work deliberately, but do not overthink.
+
+ROLE: CODER, finish world_cpu.py (review found one slip; the rest follows the spec). Edit ONLY world_cpu.py.
+NEVER edit test_world.py, particles.wgsl, field_cpu.py, field_gpu.py or the spec.
+
+The names ROW_W and ROW_GR are used but never defined (the spec defines them as functions of F: row_w(F) = 6+F,
+row_gr(F) = 6+2F). Fix: in EACH of put_particle, make_initial_parts and CpuWorld.step, right after the line that sets
+F (F = p.F / F, G, L = ...), add:
+    ROW_W, ROW_GR = row_w(F), row_gr(F)
+Do NOT add module-level ROW_W / ROW_GR constants (they depend on F).
+
+The ONLY command you may run is exactly: python -B test_world.py --cpu
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+If FAIL lines remain, read SPEC-M4-particles-gpu.md section 4 for that step and fix world_cpu.py (never the test).
+If you believe a test contradicts the spec, stop and reply with that FAIL line and the spec line.
+Reply AS SOON AS it printed ALL TESTS PASSED: one line.

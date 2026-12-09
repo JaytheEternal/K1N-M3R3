@@ -1,0 +1,30 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the CODER. world_cpu.py contains one line: "# PLACEHOLDER". Replace it (Edit tool) with the integer CPU
+answer key described in SPEC-M4-particles-gpu.md sections 2, 3, 4 and 5 (read the WHOLE spec first).
+Edit ONLY world_cpu.py. NEVER edit test_world.py, particles.wgsl, field_cpu.py, field_gpu.py or the spec.
+
+It must contain: WorldParams (dataclass, defaults + derived names + asserts + field_params() EXACTLY as section 2),
+the row constants and row_w / row_gr (section 2), hash3, gauss, isqrt64, renorm16, mutate16, blank_parts,
+put_particle, make_initial_parts (section 3, formulas exactly), and class CpuWorld (section 5) whose step() follows
+section 4 steps 1-10 exactly, in that order. numpy + math only; import field_cpu as fc and USE fc.pcg, fc.step_key,
+fc.CpuField, fc.FieldParams (never copy them).
+
+Integer traps (numpy 2):
+- NEVER mix a uint64 array and an int64 array in one operation: numpy turns the result into float64. Convert first
+  (.astype(np.int64) or .astype(np.uint64)). Python int scalars are fine with either.
+- Energy / field / absorb / write math in np.uint64; velocity / position / gauss math in np.int64 (section 4 says which).
+- >> on int64 is a floor shift (what the spec wants). Division of possibly negative numbers is NOT used: the spec
+  divides absolute values, then puts the sign back.
+- Velocities are stored as int32 bits in uint32 rows: read P[ROW_VX].view(np.int32).astype(np.int64);
+  write back with vx.astype(np.int32).view(np.uint32).
+- fc.CpuField.step() REPLACES fld.field with a new array: read fld.field (or fld.get_field()) AFTER fld.step(), and
+  store the new field back with fld.set_field(...) at the end of step 7.
+- Only alive slots take part in steps 4-7 (idx = np.flatnonzero(alive == 1), ascending). Dead slots' rows are never
+  written except by a birth.
+
+The ONLY command you may run is exactly: python -B test_world.py --cpu
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+If it prints FAIL lines, fix world_cpu.py (never the test) and run again. If you believe a test contradicts the spec,
+stop and reply with that FAIL line and the spec line.
+Reply AS SOON AS it printed ALL TESTS PASSED: do not keep thinking. Your reply: one line.

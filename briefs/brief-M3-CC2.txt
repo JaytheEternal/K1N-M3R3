@@ -1,0 +1,20 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the CODER. field_gpu.py contains one line: "# PLACEHOLDER". Replace it (Edit tool) with class GpuField
+described in SPEC-M3-field-gpu.md sections 5 and 6 (read the whole spec first). It runs field.wgsl on the graphics card.
+Edit ONLY field_gpu.py. NEVER edit field.wgsl, field_cpu.py, test_field.py or the spec.
+
+- import field_cpu as fc and USE its helpers (fc.make_stamps, fc.sun_cell, fc.step_key, fc.FieldParams). Never copy them.
+- check_wgsl.py in this folder already compiles field.wgsl correctly: read it for the working device/pipeline calls.
+- wgpu calls: queue.write_buffer(buf, 0, numpy_array); device.create_buffer(size=..., usage=...);
+  device.create_buffer_with_data(data=..., usage=...); enc.clear_buffer(buf); enc.begin_compute_pass();
+  p.set_pipeline(..); p.set_bind_group(0, bind_group); p.dispatch_workgroups(x, y, 1); p.end();
+  device.queue.submit([enc.finish()]); device.queue.read_buffer(buf) -> bytes-like (np.frombuffer).
+- A bind group must list EXACTLY the bindings its entry point uses (section 6), or wgpu raises a validation error.
+- If a wgpu name differs, check with Bash (python -c "import wgpu; help(wgpu.GPUCommandEncoder.clear_buffer)") and adapt.
+
+Run exactly: python -B test_field.py
+(The last GPU part uses a 2048 x 2048 x 4 world on the CPU too: it can take a minute. Never run --perf.)
+If it prints FAIL lines, fix field_gpu.py (never the other files) and run again. If a FAIL looks like the shader itself
+is wrong (not your Python), stop and reply with the FAIL lines.
+Reply AS SOON AS it printed ALL TESTS PASSED: do not keep thinking. Your reply: one line.

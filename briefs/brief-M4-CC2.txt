@@ -1,0 +1,28 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the CODER. world_gpu.py contains one line: "# PLACEHOLDER". Replace it (Edit tool) with class GpuWorld
+described in SPEC-M4-particles-gpu.md sections 5 and 6 (read the WHOLE spec first). It runs the M3 field
+(field_gpu.GpuField) and then particles.wgsl on the graphics card.
+Edit ONLY world_gpu.py. NEVER edit particles.wgsl, world_cpu.py, field_cpu.py, field_gpu.py, test_world.py or the spec.
+
+- import world_cpu as wc, field_cpu as fc, field_gpu. USE wc.make_initial_parts, wc.WorldParams, fc.step_key and the
+  row constants; never copy them. self.fld = field_gpu.GpuField(p.field_params()); self.device = self.fld.device;
+  self.queue = self.fld.queue (ONE device for everything; never request a second adapter or device).
+- check_world_wgsl.py in this folder already builds the EXPLICIT layout and all 12 pipelines correctly: copy its
+  layout / pipeline calls. field_gpu.py shows working buffer, bind group, dispatch and read-back calls.
+- With an explicit layout every bind group must list ALL 9 bindings (0-8), each as
+  {"binding": b, "resource": {"buffer": buf, "offset": 0, "size": buf.size}}. Make TWO bind groups: binding 2 =
+  self.fld.fields[0] in one, self.fld.fields[1] in the other. In step(), AFTER self.fld.step(), use the one whose
+  binding 2 is self.fld.fields[self.fld.cur].
+- pparams = np.array([...24 values in the section 6 order...], dtype=np.uint32) (96 bytes). pstep = [key, t, 0, 0].
+- step(): ledger exactly as section 6 (Python ints, overflow bool); total_before = the kept total from before the step.
+- Buffer sizes / dispatch sizes / pass order EXACTLY as section 6. sum_field uses (cgx, cgy); s_blocks uses (1, 1, 1).
+- math_check(key): write pstep [key, 0, 0, 0], run ONLY the math_check pipeline (PG dispatch), read parts, return
+  rows 0 (as int32 via .view(np.int32)), 1 and 2 (uint32) as copies.
+
+The ONLY command you may run is exactly: python -B test_world.py
+(no python -c, no where, no help: every other command is refused and wastes a turn). It runs the CPU parts and then
+the GPU parts; part 23 uses 60000 particles on the CPU too, so it can take a minute. Never run --perf.
+If it prints FAIL lines, fix world_gpu.py (never the other files) and run again. If a FAIL looks like the shader
+itself is wrong (GPU and CPU differ although your Python follows the spec), stop and reply with the FAIL lines.
+Reply AS SOON AS it printed ALL TESTS PASSED: do not keep thinking. Your reply: one line.

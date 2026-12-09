@@ -1,0 +1,29 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the CODER. globe_cpu.py contains one line: "# PLACEHOLDER". Replace it (Edit tool) with the integer
+CPU answer key for the globe described in SPEC-G1-globe.md sections 2, 3b, 4 and 5 (read sections 0-5 and 8b FULLY
+first; 8b is what the tests check). Edit ONLY globe_cpu.py. NEVER edit test_globe.py, globe_geom.py, world_cpu.py,
+field_cpu.py, the spec or any other file.
+
+It must contain EXACTLY the section 3b names: GlobeParams, the ROW_* constants, row_w, row_gr, sun_vector,
+sun_light, sun_K, blank_parts, put_creature, make_initial_parts, class CpuGlobe. numpy + math only; import
+field_cpu as fc, world_cpu as wc, globe_geom as gg, and USE fc.pcg, fc.step_key, wc.hash3, wc.gauss, wc.isqrt64,
+wc.mutate16, wc.renorm16, gg.build_geom, gg.cross (never copy them).
+
+How: open world_cpu.py and copy the STRUCTURE of CpuWorld.step steps 4-10 (same variable names, same integer types,
+same order), changing ONLY what section 3b lists (square index, taxis via nbr, gg.cross in MOVE and BIRTH, the face
+row, the field shape (F, S)). Steps 1-3 (sun, diffusion, decay) are new: write them from section 3b.
+
+Integer traps (numpy 2):
+- NEVER mix a uint64 array and an int64 array in one operation: numpy turns the result into float64. Convert first.
+- Energy / field math in np.uint64; velocity / position / gauss / sun maths in np.int64.
+- Velocities are stored as int32 bits in uint32 rows: read P[ROW_VU].view(np.int32).astype(np.int64); write back
+  with v.astype(np.int32).view(np.uint32).
+- gg.cross returns int64 arrays; cast positions and faces to uint32 when storing.
+- Only alive slots take part in steps 4-7 (idx = np.flatnonzero(alive == 1), ascending).
+
+The ONLY command you may run is exactly: python -B test_globe.py
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+If it prints FAIL lines, fix globe_cpu.py (never the test) and run again. If you believe a test contradicts the spec,
+stop and reply with that FAIL line and the spec line.
+Reply AS SOON AS it printed ALL TESTS PASSED: do not keep thinking. Your reply: one line.

@@ -1,0 +1,36 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the TEST WRITER. test_globe.py contains one line: "# PLACEHOLDER". Replace it (Edit tool) with the fixed
+tests described in SPEC-G1-globe.md section 8b (read sections 2, 3a, 3b, 4, 5 and 8b of the spec FULLY first; 3a and
+3b define every name the tests call). Edit ONLY test_globe.py. Do not write globe_cpu.py (placeholder; another coder
+writes it). NEVER edit the spec, globe_geom.py, test_globe_geom.py or any other file. Use test_globe_geom.py (same
+folder) as the model for the layout: check(), one function per part, a PARTS list, run times, the final line, exit code.
+
+Rules:
+- Plain Python 3.13 + numpy, no pytest. At the top: import math, sys, time, numpy as np, import field_cpu as fc,
+  import world_cpu as wc, import globe_geom as gg, import globe_cpu as gc.
+- Parts, in this order: T7_diffusion, T8_sun, T9a_crossing, T9b_birth, T9c_ledger, T9d_determinism.
+- small(**kw): d = dict(N=16, F=4, n0=2000, capacity=4000, sun_total=30.0, day_steps=40, tilt_deg=23.4,
+  year_days=2, seed=1); d.update(kw); return gc.GlobeParams(**d).
+  quiet(**kw): d = dict(n0=0, D=0.0, decay=0.0, sun_total=0.0, absorb_r=0.0, write_frac=0.0, c_basal=0.0,
+  c_move=0.0, v_damp=1.0, taxis_gain=0.0, noise=0.0); d.update(kw); return small(**d).
+- Create every CpuGlobe INSIDE a part (never at import time), so a missing globe_cpu name fails a part, not the file.
+- Reading state: P = g.get_parts(); F = g.p.F; E = P[gc.ROW_E]; ALIVE = P[gc.ROW_ALIVE]; FACE = P[gc.ROW_FACE];
+  PU = P[gc.ROW_PU]; PV = P[gc.ROW_PV]; VU = P[gc.ROW_VU].view(np.int32); VV = P[gc.ROW_VV].view(np.int32).
+  Field: g.get_field() shape (F, S); geometry: g.geom (dict of section 3a); EM = g.geom["EM"]; L = g.p.L.
+  Ledger: Lg = g.step() (a dict). Abar = 4*pi/S.
+- T9a: for each case P = gc.blank_parts(p); gc.put_creature(P, p, 0, face, u, v, Q, A0, A0, vu, vv) with
+  A0 = [65536, 0, 0, 0] (length F = 4) and Q = 2**20; g.set_parts(P); g.step(); then read slot 0. Check names say
+  which case.
+- T9b: parent in slot 0; the child is slot 1 (the first dead slot). Compute the expected child with gg.cross exactly
+  as section 8b says (use np.array([...]) arguments; key = fc.step_key(1, 0)).
+- Random-free: T7-T9 use no rng.
+- Use EXACTLY the numbers of section 8b (sizes, 2**28, 2**30, 100, 200, 300, 50 steps, 1e-3, 0.02, 0.05, 1.5,
+  the 8 directions, and the T9a positions exactly as written: 900, 150, L-901, L-100, L-50, L-10, L-1).
+
+The ONLY command you may run is exactly: python -B test_globe.py
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+Correct NOW: every part FAILs because globe_cpu.py is still a placeholder (AttributeError). That is expected.
+What must NOT happen: a SyntaxError, a NameError of YOURS, or a crash before "FAILS:". Fix test_globe.py until it
+ends with "FAILS: <n>". Reply AS SOON AS it printed the FAILS line: do not keep thinking. Your reply: "done" and
+the last line printed.

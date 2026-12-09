@@ -1,0 +1,27 @@
+Work deliberately, but do not overthink.
+
+ROLE: CODER, one display fix in snap_world.py. Edit ONLY snap_world.py. NEVER edit any other file.
+
+Problem: render() scales each channel to its own 99th percentile. In a big world (G=1024) the sun and swarm cover
+far less than 1% of the cells, so the near-even background IS the top 1% and the whole picture turns almost white.
+
+Fix (contrast stretch), in render(), for each channel ch < min(3, F):
+    v  = f[ch].astype(np.float64)
+    lo = np.percentile(v, 1.0)
+    hi = np.percentile(v, args.pct)        # new option, see below
+    if hi > lo:
+        img[:, :, ch] = np.clip((v.T - lo) / (hi - lo) * 255.0, 0, 255).astype(np.uint8)
+(leave the channel black when hi <= lo). Pass pct into render() as a parameter (render(world, scale, pct)).
+
+New command-line option: --pct float [99.9]  (the upper percentile).
+
+Second change, sun options (so pictures can show a bigger sun). New command-line options:
+  --sun-S float [200.0]   --sun-sigma float [10.0]   --sun-radius float [30.0]
+Pass them into BOTH wc.WorldParams(...) calls (gpu and cpu) as sun_S=args.sun_S, sun_sigma=args.sun_sigma,
+sun_radius=args.sun_radius (these are existing WorldParams fields; the defaults equal today's values).
+
+Everything else (particle dots, sheet layout, captions, prints, file names) stays exactly as it is.
+
+The ONLY command you may run is exactly: python -B snap_world.py --steps 200 --every 100 --out snaps/test2
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+Reply AS SOON AS it printed "done snaps/test2": one line.

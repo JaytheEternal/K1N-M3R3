@@ -1,0 +1,19 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the TEST WRITER. test_field.py contains one line: "# PLACEHOLDER". Replace it (Edit tool) with the fixed
+tests described in SPEC-M3-field-gpu.md section 7 (read the whole spec first; sections 2-5 define what the tests call).
+Edit ONLY test_field.py. Do not write field_cpu.py or field_gpu.py (they are placeholders; another coder writes them).
+
+Rules:
+- Plain Python 3.13 + numpy, no pytest. import field_cpu as fc at the top. Import field_gpu ONLY inside the GPU parts.
+- argparse flags --cpu and --perf exactly as section 7 says.
+- One function per part (part_stamps, part_pcg, ... names of your choice), listed in a PARTS list in order 1-15.
+- A helper check(name, ok, reason="") prints "PASS <name>" or "FAIL <name>: <reason>" and counts fails.
+- Run every part inside try/except Exception as e -> FAIL <part name>: <e>. One failing part must not stop the others.
+- End: print "ALL TESTS PASSED" if no fails, else "FAILS: <n>".
+- Use the exact numbers in section 7 (599976, 100006, 10486, 2000, 123456789, seeds 3 and 4, sizes, step counts).
+
+Then run exactly: python -B test_field.py --cpu
+Correct NOW: every part FAILs because field_cpu.py is still a placeholder (AttributeError). That is expected.
+What must NOT happen: a SyntaxError or a crash before "FAILS:". Fix test_field.py until it ends with "FAILS: <n>".
+Reply AS SOON AS it printed the FAILS line: do not keep thinking. Your reply: "done" and the last line printed.

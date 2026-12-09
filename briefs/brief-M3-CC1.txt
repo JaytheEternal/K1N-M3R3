@@ -1,0 +1,14 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the CODER. field_cpu.py contains one line: "# PLACEHOLDER". Replace it (Edit tool) with the integer CPU
+answer key described in SPEC-M3-field-gpu.md sections 2, 3, 4 and 5 (read the whole spec first).
+Edit ONLY field_cpu.py. NEVER edit test_field.py, field.wgsl or the spec.
+
+It must contain: FieldParams (dataclass, defaults + derived names EXACTLY as section 2), pcg, step_key, sun_cell,
+make_stamps (section 3, formulas exactly), and class CpuField (section 5) whose step() follows section 4 exactly.
+numpy + math only. Do every hash/energy calculation in np.uint64 and use np.uint64(...) around constants; store the
+field as np.uint32. Ledger values are Python int (overflow is bool).
+
+Run exactly: python -B test_field.py --cpu
+If it prints FAIL lines, fix field_cpu.py (never the test) and run again.
+Reply AS SOON AS it printed ALL TESTS PASSED: do not keep thinking. Your reply: one line.

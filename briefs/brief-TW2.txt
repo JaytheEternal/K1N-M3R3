@@ -1,0 +1,27 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the TEST WRITER. test_nk_cpu.py already exists and works. ADD three new parts to it. Do not change any existing
+line except the PARTS list. Edit ONLY test_nk_cpu.py. Do not read other files except SPEC-v0-cpu-sim.md if you need it.
+Reuse the existing helpers quiet(), U, check(). Name the world variable wd.
+
+NEW PART FUNCTIONS (put them just above the PARTS list):
+15 part_velocity: wd = nk.World(quiet(), seed=1); i = wd.add_particle(10.5, 10.5, 1.0, U, U); wd.vx[i] = 0.5; wd.vy[i] = -0.2;
+   wd.step().
+   check "velocity kept" abs(wd.vx[i] - 0.45) <= 1e-12 and abs(wd.vy[i] + 0.18) <= 1e-12
+   check "moved by velocity" abs(wd.px[i] - 10.95) <= 1e-12 and abs(wd.py[i] - 10.32) <= 1e-12
+16 part_png_orientation: os.makedirs("_t", exist_ok=True); wd = nk.World(quiet(field_init=0.0), seed=1);
+   wd.field[0] = np.arange(32, dtype=float)[:, None] * np.ones((1, 32)); wd.add_particle(5.5, 20.5, 1.0, U, U);
+   p = os.path.join("_t", "orient.png"); nk.save_png(wd, p); im = Image.open(p).convert("RGB").
+   check "png x across" im.getpixel((31, 2))[0] == 255 and im.getpixel((0, 2))[0] == 0
+   check "png particle at x,y" im.getpixel((5, 20)) == (255, 255, 255)
+   check "png particle not swapped" im.getpixel((20, 5)) != (255, 255, 255)
+17 part_wrap_edge: wd = nk.World(quiet(), seed=1); i = wd.add_particle(0.0, 0.0, 1.0, U, U); wd.vx[i] = -1e-17; wd.step().
+   check "edge below G" 0.0 <= wd.px[i] < 32.0
+
+Then append to PARTS: ("velocity", part_velocity), ("png_orientation", part_png_orientation), ("wrap_edge", part_wrap_edge).
+
+THEN run exactly: python -B test_nk_cpu.py
+Correct now: it ends with "FAILS: <n>" where n is 2 or 3 (the code fix comes later; that is expected). The 49 old checks
+must still print PASS. If it prints a SyntaxError or an old check fails, fix the test file and run again.
+Reply AS SOON AS it printed the FAILS line: do not keep thinking. Your reply: "done", the FAIL names, and the last line printed.
+Then stop.

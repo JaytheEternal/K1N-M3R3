@@ -1,0 +1,26 @@
+You are a research assistant. Use ONLY the web search/fetch tool you have. Do NOT create, edit or delete any files. Do NOT run shell commands.
+
+Answer these 3 questions. Fetch at most 3 pages in total. For every fact give the URL it came from. If you cannot find something, write NOT FOUND - never guess.
+
+Q1 (source: pypi). Package "wgpu" (the Python WebGPU library, wgpu-py):
+ - latest version number and its release date
+ - which Python versions it supports
+ - does it run on Windows with AMD GPUs (Vulkan or DX12 backend)?
+
+Q2 (source: github, repo pygfx/wgpu-py). Does wgpu-py support:
+ - compute shaders written in WGSL
+ - storage buffers larger than 1 GB
+ - the "shader-f16" feature (16-bit floats in shaders)
+Quote the exact line from the README or docs that answers each point, or write NOT FOUND.
+
+Q3 (source: wikipedia or github). "Flow-Lenia" (a continuous cellular automaton, by Erwan Plantec and others):
+ - in 3-5 plain sentences, what does "mass conservation" mean in Flow-Lenia and why does it help life-like creatures form?
+ - does it let each creature carry its own rule parameters? one sentence.
+
+Reply format (plain ASCII, under 350 words):
+Q1: ...
+Q2: ...
+Q3: ...
+URLS: list every URL you fetched.
+
+Reply AS SOON AS you have the 3 answers: do not keep searching.

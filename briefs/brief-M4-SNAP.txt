@@ -1,0 +1,33 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the CODER. snap_world.py contains one line: "# PLACEHOLDER". Replace it (Edit tool) with a small
+snapshot tool for the Kinmere world (pictures for the Owner until a live viewer exists).
+Edit ONLY snap_world.py. NEVER edit any other file. Python 3.13, numpy, Pillow (from PIL import Image, ImageDraw).
+Read SPEC-M4-particles-gpu.md sections 2 and 5 first (WorldParams, the parts rows, get_field / get_parts).
+
+Command line (argparse), defaults in brackets:
+  --world cpu|gpu [cpu]   cpu: world = wc.CpuWorld(p); gpu: import world_gpu as wg INSIDE main, world = wg.GpuWorld(p)
+  --G [128] --F [4] --n0 [5000] --cap [20000] --steps [600] --every [100] --scale [4] --seed [1]
+  --out [snaps/<world>-G<G>]
+p = wc.WorldParams(G=args.G, F=args.F, n0=args.n0, capacity=args.cap, seed=args.seed) (all else default).
+
+Loop: for s in 1..steps: L = world.step(); every `every` steps (and never at step 0) save a frame and print
+  "step=<s> alive=<L['n_alive']> total=<L['total_after']> err=<L['error']> births=<L['births']> deaths=<L['deaths']>"
+Frame picture (function render(world) -> PIL Image):
+  f = world.get_field() (shape (F, G, G), uint32, index [channel, x, y]).
+  img = np.zeros((G, G, 3), np.uint8). For ch in 0, 1, 2 (only if ch < F): v = f[ch].astype(np.float64);
+  hi = np.percentile(v, 99); if hi > 0: img[:, :, ch] = np.clip(v.T / hi * 255.0, 0, 255).astype(np.uint8).
+  (.T because the picture is [row = y, column = x].)
+  Particles: P = world.get_parts(); live = P[wc.ROW_ALIVE] == 1; cx = P[wc.ROW_PX][live] >> 16;
+  cy = P[wc.ROW_PY][live] >> 16; img[cy, cx] = 255 (white dots).
+  Then Image.fromarray(img).resize((G * scale, G * scale), Image.NEAREST); if G * scale > 1024 use scale so the
+  side is at most 1024 (scale = max(1, 1024 // G)).
+Save each frame as <out>/step_<6-digit s>.png (os.makedirs(out, exist_ok=True)).
+At the end make <out>/sheet.png: all frames in a grid, 3 columns, each frame shrunk to 320 x 320 (Image.NEAREST),
+a 24-pixel black strip above each frame with white text "step=<s> alive=<n>" (ImageDraw.Draw(...).text((4, 4), ...),
+default font), black background. Print "done <out>" last.
+
+The ONLY command you may run is exactly: python -B snap_world.py --steps 200 --every 100 --out snaps/test
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+It must print two step= lines and "done snaps/test". If it fails because of YOUR code, fix snap_world.py and run again.
+If world_cpu itself raises, stop and reply with the error. Reply AS SOON AS it printed the done line: one line.

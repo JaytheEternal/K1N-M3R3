@@ -1,0 +1,30 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the CODER. globe_geom.py contains one line: "# PLACEHOLDER". Replace it (Edit tool) with the globe
+geometry builder described in SPEC-G1-globe.md sections 3 and 3a (read sections 0-3a and 8a FULLY first; 8a is what
+the tests check). Edit ONLY globe_geom.py. NEVER edit test_globe_geom.py, the spec or any other file.
+
+It must contain EXACTLY the section 3a names: FRAMES, side_axis, build_edge_map, cross, angles, pos_to_dir,
+build_geom, and the __main__ block. numpy + math only.
+
+Hints:
+- build_edge_map: for face f and side d, a = side_axis(f, d); nf = the face with np.array_equal(FRAMES[nf,0], a);
+  d' = the side of nf with np.array_equal(side_axis(nf, d'), FRAMES[f,0]). Along axes: t = FRAMES[f,2] if d in
+  {0,1} else FRAMES[f,1]; t' = FRAMES[nf,2] if d' in {0,1} else FRAMES[nf,1]; rev = 1 if t' == -t (assert t' == +-t).
+  Images: img(b) = b if b is +-t; if b == a then -FRAMES[f,0]; if b == -a then +FRAMES[f,0]. R[:,0] = (img(e_u).e_u',
+  img(e_u).e_v'), R[:,1] = (img(e_v).e_u', img(e_v).e_v') with e_u', e_v' = FRAMES[nf,1], FRAMES[nf,2].
+- cross: copy inputs with np.array(x, dtype=np.int64, copy=True) and np.broadcast_arrays; work with masks and
+  np.where; gather EM rows with EM[f, d] (int64). Two loop rounds, then assert range.
+- build_geom: build f, x, y index arrays for all S squares in sq order (np.indices((6, N, N)).reshape(3, -1)).
+  nbr: call cross ONCE on (S*4) points (velocity zeros); then sq = f*N*N + a*N + b. rdir: start from
+  [1, 0, 3, 2] per side; where the face changed, rdir = EM[f, d, 1] (the entry side d').
+  Areas with the C(X, Y) formula on boundary tangents. Edge length Le from the side's 2 corners, de from the 2
+  centres, Ce = Le/de; then symmetrise: where t = nbr[s,d] < s, Ce[s,d] = Ce[t, rdir[s,d]].
+  Integer tables with np.rint(...).astype(dtype).
+- Keys, dtypes and shapes EXACTLY as section 3a. Vectorised numpy: no Python loops over squares.
+
+The ONLY command you may run is exactly: python -B test_globe_geom.py
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+If it prints FAIL lines, fix globe_geom.py (never the test) and run again. If you believe a test contradicts the
+spec, stop and reply with that FAIL line and the spec line.
+Reply AS SOON AS it printed ALL TESTS PASSED: do not keep thinking. Your reply: one line.

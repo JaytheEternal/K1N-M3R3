@@ -1,0 +1,7 @@
+ROLE: TEST WRITER, one small fix. Edit ONLY test_globe.py, ONLY this line inside part_T9c_ledger:
+    per = [int(np.count_nonzero((ALIVE == 1) & (FACE == f))) for f in range(F)]
+becomes
+    per = [int(np.count_nonzero((ALIVE == 1) & (FACE == f))) for f in range(6)]
+Reason: it counts creatures per FACE (6 faces), not per channel F. Change nothing else.
+The ONLY command you may run is exactly: python -B test_globe.py
+It must still end with "FAILS: <n>" (globe_cpu.py is a placeholder). Reply "done" and the last line printed.

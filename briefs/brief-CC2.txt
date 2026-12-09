@@ -1,0 +1,16 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the CODER. nk_cpu.py works but has 3 small bugs, now caught by new tests in test_nk_cpu.py. Fix ONLY nk_cpu.py,
+with the Edit tool. NEVER edit test_nk_cpu.py or the spec. Change nothing else in nk_cpu.py.
+
+FIX 1 (World.step, step 6 MOVE): the new velocities vx, vy are computed but never stored. Right after the speed cap
+(after "vy *= cap"), store them: self.vx[m] = vx and self.vy[m] = vy.
+FIX 2 (World.step, step 6 MOVE): after self.px[m] = (self.px[m] + vx) % G and the same for py, a value can equal G through
+float rounding. Make such values 0.0 (for example: px_new = (self.px[m] + vx) % G; px_new[px_new >= G] = 0.0;
+self.px[m] = px_new; same for py).
+FIX 3 (save_png): image pixel (x, y) must show field[c, x, y], so x runs across. Use the transposed channel:
+img[:, :, ch] = np.clip(f.T / p99 * 255.0, 0, 255).astype(np.uint8). Keep the particle line img[ay, ax] = 255 as it is.
+
+After editing, run exactly this command: python -B test_nk_cpu.py
+If it prints FAIL lines, fix nk_cpu.py (never the test) and run again.
+Reply AS SOON AS the command printed ALL TESTS PASSED: do not keep thinking. Your reply: one line.

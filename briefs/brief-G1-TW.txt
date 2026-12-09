@@ -1,0 +1,33 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the TEST WRITER. test_globe_geom.py contains one line: "# PLACEHOLDER". Replace it (Edit tool) with the
+fixed tests described in SPEC-G1-globe.md section 8a (read sections 3, 3a and 8a of the spec FULLY first; section 3a
+defines every name the tests call). Edit ONLY test_globe_geom.py. Do not write globe_geom.py (placeholder; another
+coder writes it). NEVER edit the spec or any other file. Use test_world.py (same folder) as the model for the layout:
+check(), one function per part, a PARTS list, the final line, the exit code.
+
+Rules:
+- Plain Python 3.13 + numpy, no pytest. At the top: import math, sys, time, numpy as np, import globe_geom as gg.
+- Parts, in this order: T1_areas, T2_symmetry, T3_neighbours, T4_edge_map, T5_continuation, T6_poles_net, T6b_tables.
+- A helper check(name, ok, reason="") prints "PASS <name>" or "FAIL <name>: <reason>" and counts fails. Put the N
+  value in check names that run for two sizes (example: "T2 nbr back-link N=320").
+- geom(N): cache = {} at module level; if N not in cache: cache[N] = gg.build_geom(N); return cache[N]. Call it
+  INSIDE the parts (never at import time), so a missing globe_geom function fails a part, not the whole file.
+- Run every part inside try/except Exception as e -> check(<part name>, False, f"{type(e).__name__}: {e}"). One failing
+  part must not stop the others. End: print "ALL TESTS PASSED" if no fails, else "FAILS: <n>";
+  sys.exit(0 if no fails else 1). Also print each part's run time: "time <part> <seconds:.1f>s".
+- Use EXACTLY the numbers in section 8a (sizes 16 and 320, U = 65536, seeds 3 and 5, 20000 / 2000 / 5000 points,
+  1e-9, 1.39, 1.43, 0.5, 1.6, 1e-12, 1e-3, 0.8, 1.2, 2, 1.5, 2**28).
+- Vectorise with numpy: no Python loops over squares or points (loops over the 6 faces, 4 sides, 24 EM entries or
+  the 2 sizes are fine). Random draws: rng.integers(low, high, size) (high is EXCLUSIVE: for a closed range
+  [lo, hi] use rng.integers(lo, hi + 1, size)). Build per-point arrays with np.where on d.
+- Square index: sq = f*N*N + x*N + y. For T2 interior squares build f, x, y with np.meshgrid / np.indices.
+- Angle between unit-vector rows: np.arctan2(np.linalg.norm(np.cross(p, q), axis=-1), np.sum(p*q, axis=-1)).
+- gg.cross returns a tuple of 5 int64 arrays (f, a, b, vu, vv). gg.FRAMES is int64 (6, 3, 3).
+
+The ONLY command you may run is exactly: python -B test_globe_geom.py
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+Correct NOW: every part FAILs because globe_geom.py is still a placeholder (AttributeError). That is expected.
+What must NOT happen: a SyntaxError, a NameError of YOURS, or a crash before "FAILS:". Fix test_globe_geom.py until
+it ends with "FAILS: <n>". Reply AS SOON AS it printed the FAILS line: do not keep thinking. Your reply: "done" and
+the last line printed.

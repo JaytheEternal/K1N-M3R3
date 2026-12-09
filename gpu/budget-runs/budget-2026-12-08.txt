@@ -1,0 +1,106 @@
+start 09:02:36 PM
+=== big1024
+Traceback (most recent call last):
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\budget_world.py", line 88, in <module>
+    main()
+    ~~~~^^
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\budget_world.py", line 38, in main
+    world = wg.GpuWorld(params)
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\world_gpu.py", line 24, in __init__
+    self.fld = field_gpu.GpuField(p.field_params())
+                                  ~~~~~~~~~~~~~~^^
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\world_cpu.py", line 81, in field_params
+    return fc.FieldParams(G=self.G, F=self.F, Q=self.Q, D=self.D, decay=self.decay,
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                           sun_S=self.sun_S, sun_sigma=self.sun_sigma,
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                           sun_radius=self.sun_radius, sun_omega=self.sun_omega,
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                           sun_phases=self.sun_phases, field_init=self.field_init,
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                           seed=self.seed)
+                           ^^^^^^^^^^^^^^^
+  File "<string>", line 15, in __init__
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\field_cpu.py", line 88, in __post_init__
+    assert 0 <= self.S_q < 2 ** 32
+           ^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+exit=1
+09:02:37 PM
+=== big768
+Traceback (most recent call last):
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\budget_world.py", line 88, in <module>
+    main()
+    ~~~~^^
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\budget_world.py", line 38, in main
+    world = wg.GpuWorld(params)
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\world_gpu.py", line 24, in __init__
+    self.fld = field_gpu.GpuField(p.field_params())
+                                  ~~~~~~~~~~~~~~^^
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\world_cpu.py", line 81, in field_params
+    return fc.FieldParams(G=self.G, F=self.F, Q=self.Q, D=self.D, decay=self.decay,
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                           sun_S=self.sun_S, sun_sigma=self.sun_sigma,
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                           sun_radius=self.sun_radius, sun_omega=self.sun_omega,
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                           sun_phases=self.sun_phases, field_init=self.field_init,
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                           seed=self.seed)
+                           ^^^^^^^^^^^^^^^
+  File "<string>", line 15, in __init__
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\field_cpu.py", line 88, in __post_init__
+    assert 0 <= self.S_q < 2 ** 32
+           ^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+exit=1
+09:02:37 PM
+=== big512
+Traceback (most recent call last):
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\budget_world.py", line 88, in <module>
+    main()
+    ~~~~^^
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\budget_world.py", line 38, in main
+    world = wg.GpuWorld(params)
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\world_gpu.py", line 24, in __init__
+    self.fld = field_gpu.GpuField(p.field_params())
+                                  ~~~~~~~~~~~~~~^^
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\world_cpu.py", line 81, in field_params
+    return fc.FieldParams(G=self.G, F=self.F, Q=self.Q, D=self.D, decay=self.decay,
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                           sun_S=self.sun_S, sun_sigma=self.sun_sigma,
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                           sun_radius=self.sun_radius, sun_omega=self.sun_omega,
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                           sun_phases=self.sun_phases, field_init=self.field_init,
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                           seed=self.seed)
+                           ^^^^^^^^^^^^^^^
+  File "<string>", line 15, in __init__
+  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\field_cpu.py", line 88, in __post_init__
+    assert 0 <= self.S_q < 2 ** 32
+           ^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError
+exit=1
+09:02:38 PM
+=== base1024
+built world=gpu G=1024 F=32 cap=1048576 in 5.5 s
+step=250 alive=12414 sps=109.9 err=0 births=58 deaths=65
+step=500 alive=12031 sps=383.2 err=0 births=52 deaths=46
+step=750 alive=12060 sps=383.2 err=0 births=42 deaths=51
+step=1000 alive=12037 sps=380.3 err=0 births=39 deaths=55
+step=1250 alive=12067 sps=375.7 err=0 births=61 deaths=53
+step=1500 alive=12056 sps=375.2 err=0 births=54 deaths=60
+step=1750 alive=12132 sps=378.2 err=0 births=56 deaths=60
+step=2000 alive=12037 sps=384.9 err=0 births=42 deaths=70
+step=2250 alive=11997 sps=382.3 err=0 births=47 deaths=44
+step=2500 alive=12073 sps=382.1 err=0 births=55 deaths=72
+step=2750 alive=12097 sps=381.5 err=0 births=45 deaths=53
+step=3000 alive=12111 sps=386.8 err=0 births=62 deaths=37
+step=3250 alive=12099 sps=385.0 err=0 births=64 deaths=60
+step=3500 alive=12087 sps=381.9 err=0 births=55 deaths=59
+step=3750 alive=12026 sps=384.7 err=0 births=52 deaths=53
+step=4000 alive=12070 sps=385.4 err=0 births=61 deaths=49
+RESULT label=base1024 world=gpu G=1024 F=32 cap=1048576 sun_S=200.0 sun_sigma=10.0 steps=4000 alive_end=12070 alive_max=300125 sps_last=385.4 sps_mean_last3=384.0 err_max=0 overflow=False births=218821 deaths=506751
+exit=0
+09:02:56 PM

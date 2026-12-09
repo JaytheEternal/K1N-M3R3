@@ -1,0 +1,213 @@
+# Kinmere - compaction handoff (was "Neural Kimchi"; started 2026-12-04)
+
+## >>> CURRENT STATE - READ FIRST (rewritten 12/8 8:50 PM EST; keep this block current at every checkpoint) <<<
+WHO/WHERE: KINMERE window. Work ONLY in <DEV-ROOT>\Documents\deepseek-harness\Kinmere (session cwd = bot folder
+for technical reasons only). Also read NK-NOTES.md (Project/Environment/Three-window rules/Decisions + Log tail) and
+Claude-Handoffs\THREE-WINDOW-PLAN.md. Kinmere memory = THIS file + NK-NOTES.md, NEVER the shared bot memory folder.
+HARD RULES: Owner decides + commits (never commit). Kinmere HAS a local git repo (.git made 12/7 11:35 PM, branch
+master, NO remote, empty until the Owner's first commit; needs safe.directory once). Claude gives a paste-ready one-line
+commit command at every passing job. Local models write ALL Python (Claude = specs +
+WGSL + briefs + review). Never read .env/keys/credentials; never print a key. No downloads/installs/GPU model loads
+without OK -- EXCEPT MCP free-use tools studio_status, list_models, plan_load, load_model, unload_model, chat, cancel
+(anything else = ask every time). Never touch ACLs/admin/blocked folders (<UNSLOTH-DIR>, "DONT LOOK HERE"); never edit
+the bot repo or the fine-tune project. Stamp times from the clock (EST). Owner is not a coder: paste-ready commands /
+numbered clicks. Every technical result = table technical | value | plain English. Report own slips openly.
+Explanatory style (Insight blocks). Effort: xhigh for WGSL, high OK for worker phases (say when it should change).
+GPU: one booking at a time in Claude-Handoffs\GPU-BOOKING.md (UTF-8 BOM; line format
+"window | model | since (EST) | expected end | why"); studio_status + read the file before any load/worker/wgpu run;
+delete our line when done; never unload another window's model; wgpu sim runs need ALL LLMs unloaded.
+OWNER STANDING (12/8 ~6:05-6:13 AM): (1) AFK protocols (no commits, design decisions wait, usage numbers in
+reports, quiet during runs, remind that the AFK go-ahead was used) -> ENDED 12/8 5:57 PM: Owner awake/present.
+  USAGE RULE (Owner 12/8 5:57 PM): the WEEKLY limit is the one that matters; the 5-hour limit doesn't, as long as
+  every window works within it (work up to it, don't stop early at 87-90%). 3 account resets exist for the weekly
+  (use by 12/15); 12/7-12/8 was a trial of how costly 2-3 windows working at once are. (2) Keep TAKING + SENDING
+  SCIENCE PARTNERSHIP (Owner 12/8 6:10 PM): Owner describes how they understand the real world; Claude translates
+  it into the sim with ACCURATE physics/science (correct facts gently, explain in plain English). Owner welcomes this.
+snapshots of the CA until the live viewer exists (very excited): every milestone -> snap_world.py ->
+Kinmere\snapshots\NN_date_milestone\ + a row in snapshots\PROGRESS.md (look at the picture before describing it) +
+SendUserFile the sheet.png (status proactive). (3) Update this handoff + NK-NOTES log frequently, detailed.
+WORKER RECIPE (proven 12/8 6:02 AM): alias -Model qwen4-64k is BROKEN (model_not_found, "served <synthetic>").
+Instead: MCP load_model model unsloth/Qwen4-35B-A3B-GGUF, variant UD-IQ2_XXS, max_seq_length 65536,
+kv_cache_type q8_0, kind llm, device gpu; then run (Bash, run_in_background):
+  cd gpu; powershell -NoProfile -ExecutionPolicy Bypass -File "<DEV-ROOT>\Documents\coder-bench\prompts\run-local-agent.ps1"
+  -PromptFile <brief> -WorkDir "...\Kinmere\gpu" -Label kinmere-M4-XX -Role coder -TestCmd "<exact cmd>"
+  -Model "unsloth/Qwen4-35B-A3B-GGUF" -MaxTurns N -StallMinutes N -MaxMinutes N
+Workers have Read/Edit/Bash only: Claude creates the "# PLACEHOLDER" file first. Brief must say the ONLY command
+allowed is the TestCmd (no python -c). Results: DSH Outputs\local-agent\<label>.json (BOM: utf-8-sig).
+After each run: tracker row in coder-bench\prompts\LOCAL-AGENT-PROMPT-LOG.md + NK-NOTES log line.
+MILESTONES: v0.1 CPU float sim DONE (12/7). M2 GPU probe DONE. M3 field kernel DONE 12/8 5:07 AM (bit-exact,
+639.5 steps/s @1024x1024x32). M4 particles on GPU = IN PROGRESS (spec v1.0 APPROVED). Then v0.3 viewer +
+pause/speed -> v0.4 snapshots/rewind -> layers.
+M4 STATUS 7:11 AM (M4 DONE): particles.wgsl (Claude, 11 kernels + math_check) COMPILE OK first try (CHK2, checker
+gpu\check_world_wgsl.py by Qwen4). GPU was booked 6:01-7:10 AM; Qwen4 loaded 6:02-7:08 AM (both released).
+DONE 6:20 AM: TW + TW2 -> test_world.py (578 lines, Claude read all, 3 fixes) FROZEN as gpu\test_world.TW.py
+  (before trusting any later result: cmp test_world.py test_world.TW.py must say identical).
+DONE 6:50 AM: CC1 = world_cpu.py OVERTIME (30 min); Claude read all 397 lines = logic matches spec. Causes: MY
+  SPEC SLIP (small() double-passed n0/capacity -> TypeError; spec line 179 fixed 6:5x, both copies identical; REPORT
+  TO OWNER) + coder's undefined ROW_W/ROW_GR. TW3 (6:53, 60 s) fixed small() only; REFROZEN test_world.TW.py 6:54.
+  Baseline before CC1b: gpu\world_cpu.CC1.py.
+DONE ~6:55 AM: CC1b PASS -> world_cpu.py ALL TESTS PASSED (--cpu, 79 checks). CPU reference DONE.
+DONE ~6:56 AM: SNAP PASS (snap_world.py, 91 lines, read) + CPU snapshot -> snapshots\02_2026-12-08_M4-cpu-integer (PROGRESS row 02, sheet SENT). Steps 2-3 below DONE.
+DONE 7:07 AM: CC2 PASS FIRST TRY -> world_gpu.py (248 lines, Claude read all, real GPU path). python -B
+  test_world.py = ALL 24 PARTS PASS (118 checks), GPU == CPU bit for bit. Qwen4 UNLOADED by us ~7:08 AM.
+DONE 7:08 AM: --perf = 69.6 steps/s at 1024x1024x32 + particles, ledger 0 (M3 field-only was 639.5 -> profile later).
+DONE 7:09 AM: GPU snapshot -> snapshots\03_2026-12-08_M4-gpu-1024 (PROGRESS row 03, frame 450 + sheet SENT).
+  err 0; die-off 262k -> 7.5k -> steady ~12k (sun fixed size in cells). Picture WASHED OUT (tool flaw).
+*** M4 DONE 7:10 AM. GPU FREE: Qwen4 unloaded 7:08, our booking line removed 7:10. NOTHING COMMITTED (Owner commits;
+  Kinmere has no git repo yet). STOPPED at 5-hour <n>%. ***
+NEXT (Owner present since 12/8 5:57 PM; act on the Owner's go):
+  A. SNAP2 = briefs\brief-M4-SNAP2.txt (contrast stretch 1st..99.9th pct, --pct). Needs GPU booking + Qwen4 load
+     (recipe above). Claude reads the diff, deletes gpu\snaps\test2, re-renders snapshot 03 (or 03b) and resends.
+  B. OWNER DECIDED 12/8 5:57 PM: ONE BIG SUN THAT GROWS WITH THE WORLD (not several suns). Owner's long-term interest:
+     simulate EARTH'S NATURAL ENVIRONMENTAL CONDITIONS (fits the planned "sun flavours / seasons / tides" layers).
+     FACT: each sun stamp sums to S_q = sun_S*Q = TOTAL light per step, fixed; so a bigger sigma alone only spreads
+     the same light. Big Sun = scale sigma + radius by G/128 AND sun_S by (G/128)^2 (same brightness per cell, 64x
+     the light at G=1024 -> ~800k particles fed -> capacity must rise to 1,048,576: 102 rows x 4 B = 428 MB, fine).
+     Sun is a CPU-built integer stamp table (field_cpu.py sun_stamps) -> NO WGSL change; at G=1024 R=240, W=481,
+     64 stamps = 59 MB. vmax = 1 cell/step: orbit pace question asked (same pace = omega*128/G, or same angle).
+     Still open: perf profiling (69.6 steps/s measured with only ~8k alive; real speed at ~800k unknown).
+     6:10 PM OWNER: wants EARTH-LIKE ROTATION interacting with the sun. Claude proposed: sun_mode = spot (today's
+     sun, scaled; proven) | planet (day side sweeps east-west, light = cos of sun height, latitude = north-south,
+     equator brightest; seasons = tilt 23.4 deg later; Coriolis only with a future winds/currents layer). Ledger
+     stays exact (one lit half = fixed total light/step; light precomputed as integers on CPU like today's stamps).
+     OPEN for the spec: doughnut map vs poles (mirror latitudes, no core change | real pole edges, core change).
+     6:17 PM OWNER leans REAL POLES NOW. Claude recommends WORLD MAP (cylinder, poles = edges, equal-area rows,
+     ~pi:1 wide) over TRUE GLOBE (cube-sphere, 3-5x work). Spot-sun scaling step dropped. Next = spec on go.
+     (Lesson: sed 'a' with backslash-newlines joins lines in Git Bash; use Edit for multi-line inserts.)
+     6:28 PM Claude's honest double-check answer (Owner asked "are you certain?"): NOT certain. Map flaws = no pole
+     crossing; distances distort with latitude (60 deg: E-W step half as long; >60 deg = 13.4% of surface, >70 deg =
+     6%); full correction near the poles is unstable = the "POLE PROBLEM" (why NOAA moved to the FV3 cubed sphere,
+     2019). Globe wins for future winds/ocean currents + polar ecosystems. Cost map ~8-<n>% weekly vs globe ~25-<n>%.
+  >>> 8:48 PM OWNER LEANS TRUE GLOBE ("better template to build on for the future"; wants polar ecosystems to be
+     able to DEVELOP ON THEIR OWN; "we have the resets for a reason"). Owner's worry: is the population big enough to
+     fill a globe, and do size/shape limit how many creatures we can have? CLAUDE'S ANSWER (given 8:5x PM):
+     - TERMS: the Owner says "cells" for the living things (= our particles/creatures); Claude says "squares" for
+       grid cells. Use "creatures" vs "squares" with the Owner from now on.
+     - SHAPE does NOT limit population: a globe and a map with the same number of squares hold the same number of
+       creatures. Population is set by (1) total sunlight per step (a setting), (2) creature slots (GPU memory:
+       ~408 B per creature at F=32 -> 1M = 428 MB), (3) SPEED (steps/s; squares and creatures both cost time).
+     - Design target (NK-NOTES 12/7): 250-400k creatures. At ~300k, the regions beyond 60 deg (13.4% of the surface,
+       ~40% of equator light on average) would hold roughly ~15k creatures = about TODAY'S WHOLE WORLD -> polar life
+       is a real population, enough to evolve -> the globe's fair poles matter.
+     - Smaller world != more creatures by itself; it frees speed. Real budget is unknown: perf 69.6 steps/s was
+       measured with only ~8k alive.
+     - PROPOSED NEXT (cheap pilot first, per experiment-cost rule): BUDGET TEST on today's flat world = raise sunlight
+       so ~300k creatures live (capacity 1,048,576), measure steps/s at full population, try 2-3 world sizes. ~<n>%
+       weekly, a small worker job (snap/perf options for sun_S, sun_sigma, capacity). Result picks the globe's size
+       (e.g. 6 faces x 384^2 or 512^2 squares). THEN the "World shape (cube-sphere globe) + Planet sun" spec.
+     - Cube-sphere facts for the spec: 6 square faces, equiangular -> squares nearly equal everywhere (within ~30%;
+       per-square area table corrects it); seams + 8 corners need neighbour/rotation tables; halo-exchange diffusion
+       (symmetric integer flux keeps the ledger exact); particles crossing a seam rotate position+velocity frames;
+       sun = per-square integer light table from 3D position (exact, like today's stamps); viewer = unfold cube or
+       reproject to a world map. Globe needs xhigh effort for WGSL; seam logic is hard for local workers.
+     Owner has NOT yet given the final go on globe vs map or on the budget test. Ask first after compaction.
+  C. Then v0.3 = live viewer + pause/speed (Owner's version order). World shape comes BEFORE the viewer.
+  Cleanup candidates (ask first): gpu\world_cpu.CC1.py baseline copy.
+KEY M4 FACTS: fixed-point pos/vel (1/65536 cell); integer gauss (4 x 16-bit sum); fair-share absorb req*fv//D;
+births = k-th splitter -> k-th lowest free slot via prefix sum (s_local/s_blocks/s_scatter/s_birth); death below
+death_q -> detritus channel 1; a/w sum to 65536; move cost uses FINAL velocity (spec wording fixed at v1.0);
+explicit 9-binding layout shared by all particle kernels; GpuWorld reuses GpuField's device; use only Lf t/sun_in/
+decay_out/overflow from the field step.
+*** 12/8 8:55 PM: OWNER GO = BUDGET TEST + SNAP2 (see NK-NOTES 8:55 PM entry for the exact plan). NEW USAGE RULE:
+  the weekly <n>% stop does NOT apply while resets exist: work to <n>% weekly, THEN the Owner uses a reset; don't burn
+  all resets in 1-2 days; current pacing OK. Briefs ready: briefs\brief-BUDGET.txt + brief-M4-SNAP2.txt (extended).
+  Waiting for the bot window's GPU booking (8:14 -> ~9:30 PM) to clear. ***
+*** 12/8 9:07 PM: BUDGET TEST DONE + SNAP2 DONE (details: NK-NOTES 8:59-9:07 PM entry). ~255k creatures at
+  sun_S 4000/sigma 45: 1024^2 ~94 steps/s, 768^2 ~183, 512^2 ~158 (slower than 768, repeated = real); base 12k at
+  1024^2 = 384 steps/s. err 0 everywhere. LIGHT CEILING: S_q < 2^32 -> sun_S <= ~4095 -> ~262k creatures max today
+  (globe spec must widen it). Snapshot 04 sent (PROGRESS row 04). GPU released 9:06, bot window told. Qwen4 unloaded.
+  9:16 PM OWNER CHOSE GLOBE SIZE 6 x 320^2 (sizes stay settings for bigger GPUs). Owner wants REAL brain-cost data
+  early -> Claude proposed a BRAIN COST PROBE before the globe spec (see NK-NOTES 9:1x PM); waiting for the go.
+  OLD NEXT: Owner picks globe size (candidate 6 x 320^2 = 614,400 squares ~= 768^2) + final go -> write the globe spec
+  ("World shape (cube-sphere) + Planet sun"), xhigh effort. Cleanup candidates (ask): world_cpu.CC1.py, snap_world.SNAP1.py. ***
+*** 12/8 10:11 PM: BRAIN COST PROBE DONE (Owner go 9:2x PM; details + full table: NK-NOTES 10:04-10:11 PM entry).
+  gpu\brain_probe.wgsl (Claude) + gpu\brain_probe.py (worker, PASS 1st try). 9/9 checks PASS (i8 exact). At 255k
+  creatures, ~10k-number brain alone: f32 19.5 ms (51 steps/s), f16 9.9 ms (101), i8 5.3 ms (189) = memory-bandwidth
+  bound (~520 GB/s). With the world (~5.5 ms): ~40 / ~65 / ~93 steps/s. Claude recommends i8 10k brains (fast +
+  bit-exact); memory scales with SLOTS -> capacity ~1.5x population. GPU released 10:11 (bot window told).
+  NEXT: Owner picks the brain number format (asked), then the GLOBE SPEC (6 x 320^2, Planet sun, wider light
+  total), xhigh effort; real brains come after the globe (senses depend on the world's geometry). ***
+*** 12/8 11:05 PM OWNER AFK (relayed by bot window): AFK protocol (no commits, design waits as proposals, quiet
+  during runs, usage in reports; GPU only via GPU-BOOKING.md). 11:12 PM: GLOBE SPEC DRAFT v0.1 DONE =
+  specs\SPEC-G1-globe.md (+ gpu\ copy, identical). Section 0 A-J waits for the Owner (incl. MY CORRECTION: squares
+  differ up to ~1.41x in area, not ~30%). Phone push sent 11:1x PM (brain format + spec OK). NOTHING BUILT.
+  ON THE OWNER'S OK: G1 = globe_geom.py (test-writer brief for T1-T6, then coder brief), GPU booking + Qwen4 recipe.
+  Effort: xhigh for G3 WGSL; high OK for G1/G2 worker phases. ***
+*** 12/9 12:3x AM EST: OWNER BACK. APPROVED: brain format = i8 whole numbers; GLOBE SPEC section 0 A-J as
+  written (spec now v0.2 APPROVED, both copies identical). Owner asked (via Claude Sonnet): are parent-child bonds
+  enough for real multicellular bodies? + sharing/messages, parasite children/parents, trait gain from eating (also
+  body eats body). Answer + proposals B1-B9 = specs\IDEA-bonds-eating.md (waits for the Owner). Next: G1 on go. ***
+*** 12/9 01:34 AM: Owner GO for G1 + likes B1-B9. Spec v0.2.1 (3a interface, 8a G1 tests). Briefs G1-TW/CC ready,
+  placeholders made. WAITING for GPU. ORDER (Owner 1:55 AM): bot (Batch L) first, KINMERE second, Finetune last ->
+  G1 starts only after the bot's booking line appeared AND is gone. Then: book, Qwen4 recipe, TW -> read+freeze -> CC. ***
+*** 12/9 03:58 AM: G1 DONE (globe_geom.py ALL PASS; frozen tests test_globe_geom.TW.py sha 5738a0ad...). Spec v0.2.1
+  has 3b (globe_cpu interface) + 8b (G2 tests). Briefs G2-TW/CC ready. G2-TW RUNNING 03:58 AM (GPU booked KINMERE
+  since 3:00). Post-run: after-run.ps1 (-DryRun first; -ReleaseBooking KINMERE at the end). ***
+*** 12/9 04:03 AM: OWNER: PUSH THE LOCAL TEAM on hard parts + track/log it. -> G3 WGSL now = LOCAL TEAM (J1 field_globe,
+  J2 particles_globe, J3 tests T10-T12, J4 globe_gpu.py); contract = spec section 7a, tests = 8c. Claude = spec, review,
+  takeover only after the retry ladder. SCORECARD = Kinmere\LOCAL-TEAM-SCORECARD.md: ADD A ROW AFTER EVERY JOB.
+  G2 tests frozen (test_globe.TW.py sha 558a0721...). G2-CC (globe_cpu.py) RUNNING since 4:02 AM. ***
+USAGE 12/8 10:08 PM: OWNER USED RESET #1 -> 5-hour <n>%, WEEKLY <n>% (resets Sun 11 PM). 2 resets left (use by 12/15). Rule: work to <n>% weekly, then a reset. Was 5:57 PM weekly <n>% (Tuesday! resets Sun ~11 PM EST). Pro, one shared pool.
+  WEEKLY is what matters (see USAGE RULE above). Worker runs cost little; my reading costs.
+
+## (older header lines below = history)
+
+## UPDATE 12/8 12:00 AM EST: PROJECT IS NOW "KINMERE" (said/styled "KIN-meer"); folder renamed to
+## <DEV-ROOT>\Documents\deepseek-harness\Kinmere. "Neural Kimchi" = Fraser's project (inspiration, credit line only).
+## Version order, toggleable layers, biome rule, rewind: see NK-NOTES.md log (12/7 11:38 PM onward).
+## 12/8 1:04 AM: M2 DONE (wgpu 0.33.0; 7800 XT/Vulkan; 2 GiB buffers; 502 GB/s; int64 atomics). GPU unbooked.
+## Next = M3 first WGSL kernel (diffuse+decay vs CPU answer key), effort xhigh suggested. Nothing committed; no git repo.
+## 12/8 2:08 AM: M3 IN PROGRESS (Owner said go; effort xhigh). GPU BOOKED (our line), Qwen4 loaded. Done: field.wgsl
+## (Claude) compiles; test_field.py (frozen, copy test_field.TW.py); field_cpu.py 21/21 PASS. Running: CC2 field_gpu.py.
+## Exact next steps: NK-NOTES.md log entry "1:51-2:08 AM". Owner wants technical + plain-English tables in every report.
+## 12/8 2:13 AM: *** PAUSED (Owner order via bot window: live beta ARAM stream, bot first). *** GPU FREE: our Qwen4
+## unloaded, booking removed. field_gpu.py fix applied (CC3, stopped) but GPU tests NOT rerun. Resume only on the
+## Owner's go in this chat: steps in NK-NOTES.md log entry "2:13 AM ... PAUSED".
+## 12/8 5:07 AM: *** M3 DONE *** (Owner's go 4:5x AM + AFK go-ahead). ALL 15 test parts PASS: GPU == CPU bit for bit,
+## energy error 0, deterministic; 639.5 steps/s at 1024x1024x32. GPU unbooked. Next = M4 particles (Owner decides).
+## 12/8 7:10 AM: *** M4 DONE *** (see CURRENT STATE block). 6:11 AM: M4 RUNNING (AFK protocols; Owner wants snapshots sent each milestone). particles.wgsl COMPILE OK;
+## GPU BOOKED + Qwen4 loaded (repo id + variant UD-IQ2_XXS; alias qwen4-64k is broken). See NK-NOTES log 5:53-6:11 AM.
+## 12/8 5:38 AM: M4 SPEC DRAFT written (specs\SPEC-M4-particles-gpu.md, copy in gpu\); waits for Owner OK on its
+## section 0 (fixed-point positions etc.). Then: Claude particles.wgsl -> workers. See NK-NOTES log 5:2x AM.
+
+## UPDATE 12/7 (read this first; older sections below are history)
+- Window now runs ON THE HOST (GPU here). VM no longer used. Paths: <DEV-ROOT>\Documents\...
+- Notes/memory for this project = NK-NOTES.md (this folder). Runbook = Claude-Handoffs\ENVIRONMENT-RUNBOOK-V2.md.
+- Local agents = Unsloth workers (run-local-agent.ps1); DSH overlays + fix-host-ip + switcher below are OBSOLETE.
+- Python 3.13.17 on host; numpy + wgpu not installed. GPU shared with local LLMs (Qwen4 ~15 GB loaded at 6:38 PM).
+- Proposal waiting for the Owner: PLAN-PROPOSAL-2026-12-07.md (M0 install, M1 CPU sim + energy test, M2 GPU probe, M3 first WGSL kernel).
+- 11:10 PM: Owner OK'd M0 + M1. M0 = global `python -m pip install numpy pillow` (Owner runs it). M1 spec done:
+  specs\SPEC-v0-cpu-sim.md. Next = GPU booking -> test-writer worker -> coder worker. See NK-NOTES.md log.
+- 11:30 PM: M0 + M1 DONE (uncommitted): cpu-sim\ nk_cpu.py + run.py + 17-part tests ALL PASS; energy ledger exact
+  (~2e-12 abs); 1000 steps = 8 s; frames in cpu-sim\frames. GPU freed. Next: M2 GPU probe (wgpu install) -> M3 WGSL.
+
+## What this project is
+Side project (Twitch bot stays priority). Goal: SEE a Fraser Price-style "Neural Kimchi" sim run on the Owner's own PC; may be released later for other non-coders. Owner is not a coder: paste-ready steps only.
+
+Mechanics (from Fraser's X posts): particles at continuous positions over a GxG field, F channels per cell (his: 1k x 1k x 32). No direct particle contact: read/absorb/write the field. Energy per particle; everything costs energy; 0 = death. Sunlight = moving Gaussian sources injecting energy. Chemistry = mutated per-particle rule: what absorbing the field does (energy +/-, push/pull velocity), a tradeoff. NN per particle (1k-30k params, now RNN): inputs = field values/grads at evolved ranges; outputs = split gate + child energy, write gate + F-dim unit "aim" + write energy. Child gets mutated chemistry + NN arch/params. His scale: 400k x 10k = 4B; 2M = 40B; 3M = 60B at 16 steps/s (multi-GPU).
+
+## Decisions so far
+- Hardware: RX 7800 XT 16 GB, 7500X3D, 16 GB RAM. This VM has NO GPU. Target ~250-400k particles x <=10k params (~his 4B run fits).
+- Stack: Python + wgpu-py (WGSL compute shaders, Vulkan/DX12). No CUDA/JAX/ROCm/WSL/GPU passthrough. Owner OK if not worse (it isn't; and portable for release).
+- VM = workshop (code + small CPU tests); host = GPU runs via the host Claude-Project window. Ollama won't conflict (Owner's call).
+- Code split: local agents do most Python (CPU reference sim, tests, tools); Haiku/Sonnet subagents for mechanical jobs; Opus = spec + WGSL core + review. CPU sim = answer key for GPU version.
+- Design ideas noted (from 12/3 critiques): terrain = read-only field channels (walls/viscosity/minerals), sunlight "flavours" per region, day/night/seasons, optional parent-child bonds with energy sharing (real bodies), gene transfer on absorb (later).
+- Key design rules: strict energy accounting (conservation check first), unit-norm chemistry, energy cost per NN param, weights laid out k*N+i for coalesced reads.
+- Budget: undecided share; bot first. Weekly was <n>% on 12/4 (90% = no new Claude-heavy work).
+
+## Research setup (done 12/4)
+- NEW overlay `DSH Outputs\headless-overlays\team-small-web-research.yml`: qwen3.5:9b lead + up to 4 children on SMALL, our #19 webtool MCP only, built-in tool-web + shell OFF, one model (no co-load OK needed). Verified with --dump-config. Runbook TODO line updated (backup .bak-2026-12-04).
+- Cross-family check = separate gemma4 notools run on the summary afterwards.
+- Webtool sources: wikipedia, stackexchange, github, marginalia, pypi, npm only (no arXiv/blogs).
+- First prompt ready (solo-sized, 3 questions: wgpu-py version/Python/AMD; compute+>1GB buffers+shader-f16; Flow-Lenia mass conservation): `research\nk-research-1-prompt.txt`. Could be widened into a team prompt (one question group per child).
+- Run recipe: fix-host-ip.ps1 first -> switcher to SMALL -> prompt_lint -> run-dsh.ps1 (-Role research, EMPTY -WorkDir, run_in_background) + watchdog Monitor -> record row. See Claude-Handoffs\ENVIRONMENT-RUNBOOK.md.
+
+## Research results (12/4)
+- nk-research-1 (qwen3.5:9b, 16K): FAIL, ran out of context after 30 calls. Lesson: seed exact URLs + use the 100K model.
+- nk-research-2 (qwen3.5-100k, overlay team-small-web-research-100k.yml, switcher BIG): PASS. Results: research\nk-research-2-results.md
+  (wgpu 0.33.0, Py 3.11+, Win DX12/Vulkan OK, WGSL compute YES, shader-f16 YES, >1GB buffers = check adapter.limits on host).
+- Webtool problems: pypi robots.txt block, arXiv SSL CERTIFICATE_VERIFY_FAILED, marginalia 429. Q3 (Flow-Lenia) still open.
+
+## Next
+1. Q3 Flow-Lenia when the webtool arXiv SSL bug is fixed (or via Wikipedia/GitHub).
+2. Write the v0 spec (CPU NumPy, ~5k particles, 128^2 field, energy conservation first).

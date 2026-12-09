@@ -1,0 +1,76 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the CODER. probe.py contains one line: "# PLACEHOLDER". Replace that line (Edit tool) with a Python script
+that checks what this computer's graphics card allows, using the wgpu package (already installed, plus numpy).
+Edit ONLY probe.py. Python 3.13. No other packages.
+
+wgpu-py API to use (sync versions):
+- wgpu.__version__ ; wgpu.gpu.enumerate_adapters_sync() -> list of adapters ; a.info (a dict)
+- adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance")
+- adapter.features (set of strings) ; adapter.limits (dict; keys are kebab-case like "max-buffer-size")
+- device = adapter.request_device_sync(required_limits={...})
+- device.create_buffer_with_data(data=numpy_array, usage=...) ; device.create_buffer(size=..., usage=...)
+  usage flags: wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
+- module = device.create_shader_module(code=WGSL_STRING)
+- pipeline = device.create_compute_pipeline(layout="auto", compute={"module": module, "entry_point": "main"})
+- bind = device.create_bind_group(layout=pipeline.get_bind_group_layout(0),
+         entries=[{"binding": 0, "resource": {"buffer": buf, "offset": 0, "size": buf.size}}, ...])
+- enc = device.create_command_encoder(); p = enc.begin_compute_pass(); p.set_pipeline(pipeline);
+  p.set_bind_group(0, bind); p.dispatch_workgroups(x, y, 1); p.end(); device.queue.submit([enc.finish()])
+- device.queue.read_buffer(buf) or device.queue.read_buffer(buf, offset, size) -> bytes-like; use np.frombuffer.
+If a name or key differs in this wgpu version, check it with Bash (e.g. python -c "import wgpu; print(dir(wgpu.gpu))")
+and adapt. Never invent results.
+
+THE SCRIPT (argparse flag --big, default off):
+1. Print "wgpu version: <v>". For every adapter from enumerate_adapters_sync() print "adapter: <info dict>".
+2. Request the high-performance adapter; print "chosen: <info dict>".
+3. Print "features: <sorted list>". Then one line per limit, sorted by key: "limit <key> = <value>".
+4. Request the device with required_limits = {"max-buffer-size": <adapter's value>,
+   "max-storage-buffer-binding-size": <adapter's value>}.
+5. SMALL TEST (always): n = 1048576; data = np.arange(n, dtype=np.float32); one buffer from data (STORAGE|COPY_SRC);
+   shader ADD_ONE below; dispatch_workgroups(n // 256, 1, 1); read back as float32; it must equal data + 1 exactly.
+   Print "small test: PASS" or "small test: FAIL".
+6. BIG TEST (only with --big): size = min(2**31, max-buffer-size, max-storage-buffer-binding-size), rounded down to a
+   multiple of 4. create_buffer(size=size, usage=STORAGE|COPY_SRC); shader MARK_ENDS; dispatch_workgroups(1, 1, 1).
+   Read the first 4 bytes (offset 0) and the last 4 bytes (offset size-4) as uint32: must be 777 and 12345.
+   Print "big buffer <size/2**30 with 2 decimals> GiB: PASS" or FAIL.
+7. BANDWIDTH (only with --big): n = 67108864 float32 values. Buffer a from np.ones(n, float32) (STORAGE), buffer b
+   = create_buffer(size=4*n, usage=STORAGE|COPY_SRC); shader COPY (binding 0 = a, binding 1 = b).
+   Warm-up: one dispatch_workgroups(512, 512, 1), submit, read_buffer(b, 0, 4).
+   Then t0 = time.perf_counter(); ONE encoder with 50 separate compute passes, each dispatch_workgroups(512, 512, 1);
+   submit; read_buffer(b, 0, 4) (this waits for the GPU); t = elapsed seconds.
+   Print "bandwidth: <50 * 2 * 4 * n / t / 1e9 with 1 decimal> GB/s". Also check b[0] == 2.0 (read 4 bytes).
+8. Last line: "PROBE OK" if every test that ran passed, else "PROBE FAILED".
+
+WGSL SHADERS (copy EXACTLY as Python triple-quoted strings):
+ADD_ONE = """
+@group(0) @binding(0) var<storage, read_write> d: array<f32>;
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = gid.x;
+    if (i < arrayLength(&d)) { d[i] = d[i] + 1.0; }
+}
+"""
+MARK_ENDS = """
+@group(0) @binding(0) var<storage, read_write> big: array<u32>;
+@compute @workgroup_size(1)
+fn main() {
+    let n = arrayLength(&big);
+    big[0] = 777u;
+    big[n - 1u] = 12345u;
+}
+"""
+COPY = """
+@group(0) @binding(0) var<storage, read> a: array<f32>;
+@group(0) @binding(1) var<storage, read_write> b: array<f32>;
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = gid.x + gid.y * 131072u;
+    if (i < arrayLength(&b)) { b[i] = a[i] * 2.0; }
+}
+"""
+
+After editing, run exactly: python -B probe.py
+(Without --big: the graphics card is mostly busy right now, so only the small test runs. Never run --big.)
+It must end with "PROBE OK". If it errors or prints FAIL, fix probe.py and run again.
+Reply AS SOON AS it printed PROBE OK: do not keep thinking. Your reply: one line.

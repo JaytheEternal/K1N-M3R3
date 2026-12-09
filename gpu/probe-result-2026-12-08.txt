@@ -1,0 +1,49 @@
+﻿wgpu version: 0.33.0
+adapter: <GPUAdapterInfo dict with vendor='AMD proprietary driver', architecture='', device='AMD  Radeon RX 7800 XT', description='26.11.2 (LLPC)', stackgroup_min_size=4, stackgroup_max_size=128, vendor_id=4098, device_id=29822, adapter_type='DiscreteGPU', backend_type='Vulkan'>
+adapter: <GPUAdapterInfo dict with vendor='AMD proprietary driver', architecture='', device='AMD Radeon(TM) Graphics', description='26.Q3 (AMD proprietary shader compiler)', stackgroup_min_size=4, stackgroup_max_size=128, vendor_id=4098, device_id=5710, adapter_type='IntegratedGPU', backend_type='Vulkan'>
+adapter: <GPUAdapterInfo dict with vendor='32.0.32029.2010', architecture='', device='AMD  Radeon RX 7800 XT', description='', stackgroup_min_size=4, stackgroup_max_size=128, vendor_id=4098, device_id=29822, adapter_type='DiscreteGPU', backend_type='D3D12'>
+adapter: <GPUAdapterInfo dict with vendor='32.0.21045.1000', architecture='', device='AMD Radeon(TM) Graphics', description='', stackgroup_min_size=4, stackgroup_max_size=128, vendor_id=4098, device_id=5710, adapter_type='IntegratedGPU', backend_type='D3D12'>
+adapter: <GPUAdapterInfo dict with vendor='10.0.26100.9818', architecture='', device='Microsoft Basic Render Driver', description='', stackgroup_min_size=4, stackgroup_max_size=128, vendor_id=5140, device_id=140, adapter_type='CPU', backend_type='D3D12'>
+adapter: <GPUAdapterInfo dict with vendor='', architecture='', device='AMD  Radeon RX 7800 XT', description='4.6.0 Compatibility Profile Context 26.11.2.261114', stackgroup_min_size=4, stackgroup_max_size=128, vendor_id=0, device_id=0, adapter_type='Unknown', backend_type='OpenGL'>
+chosen: <GPUAdapterInfo dict with vendor='AMD proprietary driver', architecture='', device='AMD  Radeon RX 7800 XT', description='26.11.2 (LLPC)', stackgroup_min_size=4, stackgroup_max_size=128, vendor_id=4098, device_id=29822, adapter_type='DiscreteGPU', backend_type='Vulkan'>
+features: ['acceleration-structure-binding-array', 'address-mode-clamp-to-border', 'address-mode-clamp-to-zero', 'bgra8unorm-storage', 'buffer-binding-array', 'clear-texture', 'clip-distances', 'conservative-rasterization', 'cooperative-matrix', 'depth-clip-control', 'depth32float-stencil8', 'dual-source-blending', 'float32-blendable', 'float32-filterable', 'immediates', 'indirect-first-instance', 'mappable-primary-buffers', 'memory-decoration-coherent', 'memory-decoration-volatile', 'multi-draw-indirect-count', 'multisample-array', 'multiview', 'partially-bound-binding-array', 'pipeline-cache', 'pipeline-statistics-query', 'polygon-mode-line', 'polygon-mode-point', 'primitive-index', 'ray-query', 'rg11b10ufloat-renderable', 'sampled-texture-and-storage-buffer-array-non-uniform-indexing', 'selective-multiview', 'shader-barycentrics', 'shader-draw-index', 'shader-early-depth-test', 'shader-f16', 'shader-f64', 'shader-float32-atomic', 'shader-i16', 'shader-int64', 'shader-int64-atomic-all-ops', 'shader-int64-atomic-min-max', 'shader-per-vertex', 'storage-resource-binding-array', 'storage-texture-array-non-uniform-indexing', 'subgroup', 'subgroup-barrier', 'subgroup-vertex', 'texture-adapter-specific-format-features', 'texture-atomic', 'texture-binding-array', 'texture-compression-bc', 'texture-compression-bc-sliced-3d', 'texture-format-nv12', 'texture-format-p010', 'texture-format16bit-norm', 'texture-int64-atomic', 'timestamp-query', 'timestamp-query-inside-encoders', 'timestamp-query-inside-passes', 'vertex-writable-storage']
+limit max-bind-groups = 8
+limit max-bind-groups-plus-vertex-buffers = 0
+limit max-binding-array-elements-per-shader-stage = 4294967295
+limit max-binding-array-sampler-elements-per-shader-stage = 4294967295
+limit max-bindings-per-bind-group = 4294967295
+limit max-buffer-size = 2147483648
+limit max-color-attachment-bytes-per-sample = 128
+limit max-color-attachments = 8
+limit max-compute-invocations-per-workgroup = 1024
+limit max-compute-workgroup-size-x = 1024
+limit max-compute-workgroup-size-y = 1024
+limit max-compute-workgroup-size-z = 1024
+limit max-compute-workgroup-storage-size = 32768
+limit max-compute-workgroups-per-dimension = 65535
+limit max-dynamic-storage-buffers-per-pipeline-layout = 8
+limit max-dynamic-uniform-buffers-per-pipeline-layout = 8
+limit max-immediate-size = 256
+limit max-inter-stage-shader-variables = 31
+limit max-multiview-view-count = 6
+limit max-non-sampler-bindings = 4294967295
+limit max-sampled-textures-per-shader-stage = 429391871
+limit max-samplers-per-shader-stage = 429391872
+limit max-storage-buffer-binding-size = 2147483644
+limit max-storage-buffers-per-shader-stage = 429391872
+limit max-storage-textures-per-shader-stage = 429391872
+limit max-texture-array-layers = 8192
+limit max-texture-dimension-1d = 16384
+limit max-texture-dimension-2d = 16384
+limit max-texture-dimension-3d = 8192
+limit max-uniform-buffer-binding-size = 2147483647
+limit max-uniform-buffers-per-shader-stage = 429391872
+limit max-vertex-attributes = 64
+limit max-vertex-buffer-array-stride = 16380
+limit max-vertex-buffers = 16
+limit min-storage-buffer-offset-alignment = 32
+limit min-uniform-buffer-offset-alignment = 32
+small test: PASS
+big buffer 2.00 GiB: PASS
+bandwidth: 502.3 GB/s
+PROBE OK

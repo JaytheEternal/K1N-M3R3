@@ -1,0 +1,14 @@
+Work deliberately, but do not overthink.
+
+ROLE: TEST WRITER, three small fixes in test_world.py (review found them). Edit ONLY test_world.py, with the Edit tool.
+1. In part_absorb_share: only slots 0-99 hold particles, and only channel 0 is absorbed. Replace
+     bool(np.all(e == 1048680))   with   bool(np.all(e[:100] == 1048680))
+     bool(np.all(gr == 104))      with   bool(np.all(gr[0, :100] == 104))
+2. In part_cpu_ledger AND part_gpu_ledger: replace   L["overflow"] is True   with   bool(L["overflow"])
+   (so numpy's bool also counts). Leave part_gpu_overflow's  Lg["overflow"] is True  unchanged.
+Change nothing else.
+
+The ONLY command you may run is exactly: python -B test_world.py --cpu
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+It must still end with "FAILS: 16" (world_cpu.py is still a placeholder). Reply AS SOON AS it printed the FAILS
+line: one line.

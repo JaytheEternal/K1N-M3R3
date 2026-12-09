@@ -1,0 +1,95 @@
+Work deliberately, but do not overthink.
+
+ROLE: CODER. Write ONE new file: brain_probe.py (it exists now as a "# PLACEHOLDER" file: replace its whole content).
+NEVER edit any other file. NEVER edit brain_probe.wgsl: if the WGSL fails to compile, STOP and reply with the exact
+error text. Python 3.13, numpy + wgpu (wgpu-py) only.
+
+PURPOSE: measure how fast the GPU runs fake creature brains. brain_probe.wgsl (read it first, fully) holds the
+GPU code and documents the exact weight layout. This script builds the buffers, runs the kernels, checks the GPU
+answers against a numpy reference (--check), and times them (default).
+
+1. TEMPLATE. Read brain_probe.wgsl (same folder as this script: os.path.dirname(os.path.abspath(__file__))) and
+   replace the 4 tokens __I__ __H__ __O__ __PK__ with str(int) values, then device.create_shader_module(code=...).
+   Modes: "f32" -> PK=1, "f16" -> PK=2, "i8" -> PK=4.  I = --I (default 64), O = --O (default 40).
+   Validate before compiling: I <= 64, H <= 64, O <= 64, I % PK == 0, H % PK == 0 (else raise ValueError).
+
+2. LAYOUT (Python must compute exactly the same numbers as the WGSL consts):
+     OFF_WIN = 0;  OFF_WHH = (I//PK)*H;  OFF_WOUT = OFF_WHH + (H//PK)*H;  OFF_BH = OFF_WOUT + (H//PK)*O
+     OFF_BO = OFF_BH + H;  BW_RAW = OFF_BO + O;  BW = ((BW_RAW + 63)//64)*64          (all in u32 words)
+     params = I*H + H*H + H*O + H + O        (the brain's number count, for printing)
+
+3. DEVICE (copy the style of field_gpu.py lines 24-30, but with NO required_features):
+     adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance")
+     device = adapter.request_device_sync(required_limits={
+         "max-buffer-size": adapter.limits["max-buffer-size"],
+         "max-storage-buffer-binding-size": adapter.limits["max-storage-buffer-binding-size"]})
+   Create the device ONCE and reuse it for every mode/H.
+
+4. CHUNKS. One weights buffer holds at most max_bytes = min(adapter.limits["max-buffer-size"],
+   adapter.limits["max-storage-buffer-binding-size"]) bytes. per_chunk = max_bytes // (BW*4); if --chunk > 0 use
+   min(per_chunk, --chunk). Chunks cover creatures [base, base+n_chunk) in order, last one may be smaller.
+
+5. BUFFERS (usage flags: STORAGE | COPY_SRC | COPY_DST for all storage buffers; UNIFORM | COPY_DST for params):
+     W_k   : one per chunk, n_chunk*BW*4 bytes
+     X     : n*I*4 bytes        HS : n*H*4 bytes        OUT: max(n*O, 8)*4 bytes
+     params: 16 bytes = np.array([n_chunk, base, seed, n_words], np.uint32), one per chunk with
+             n_words = n_chunk*BW; plus one "inputs" params = [0, 0, seed, n*I].
+   EXPLICIT bind group layout (like world_gpu.py does): binding 0 = uniform buffer, bindings 1..4 = storage
+   buffers (type storage = read_write), all visibility COMPUTE. One pipeline layout; 5 compute pipelines from it:
+   layout_info, init_brain, init_inputs, brain_step_float, brain_step_int.
+   Bind group per chunk k: (0 params_k, 1 W_k, 2 X, 3 HS, 4 OUT). Bind group "inputs": (0 inputs params, 1 W_0,
+   2 X, 3 HS, 4 OUT).
+
+6. DISPATCH SIZES.
+     thread-per-word kernels (init_brain, init_inputs; 256 threads per workgroup):
+       wg = ceil(n_words/256); x = min(wg, 32768); y = ceil(wg/x); dispatch_workgroups(x, y, 1)
+     brain_step_* (one workgroup per creature): x = min(n_chunk, 32768); y = ceil(n_chunk/x)
+     layout_info: dispatch_workgroups(1, 1, 1) with the "inputs" bind group.
+   The step kernel is brain_step_float for f32/f16 and brain_step_int for i8.
+
+7. SETUP per (mode, H), in this order:
+   a. run layout_info; read OUT words 0..6 (device.queue.read_buffer(OUT, 0, 28) -> np.frombuffer(..., np.uint32))
+      and compare with Python (BW, OFF_WIN, OFF_WHH, OFF_WOUT, OFF_BH, OFF_BO, BW_RAW); if different: print both and
+      raise RuntimeError. Print: LAYOUT OK mode=<mode> H=<H> BW=<BW> chunks=<number> per_chunk=<n per chunk>
+   b. run init_inputs (inputs bind group);  c. run init_brain for every chunk (its bind group);
+   d. clear HS to zeros (command_encoder.clear_buffer(HS)).
+   One "brain step" = ONE command encoder, ONE compute pass, set_pipeline(step kernel), then for every chunk:
+   set_bind_group(0, bg_k) + dispatch; end pass; device.queue.submit([encoder.finish()]).
+
+8. --check MODE (correctness, small): n = 1000, chunk forced to 300 (so 4 chunks), 2 brain steps, for every
+   mode in --modes and every H in --H. Then read back all W_k (concatenate -> blocks of shape (n, BW), uint32),
+   X (n, I), HS (n, H), OUT (n, O), and compute the numpy reference:
+     decode(words, rows, cols): words has shape (n, (rows//PK)*cols) uint32; make it contiguous (np.ascontiguousarray)
+       PK=1: words.view(np.float32).reshape(n, rows, cols).astype(np.float64)
+       PK=2: words.view(np.float16).reshape(n, rows//2, cols, 2).transpose(0,1,3,2).reshape(n, rows, cols).astype(np.float64)
+       PK=4: words.view(np.int8).reshape(n, rows//4, cols, 4).transpose(0,1,3,2).reshape(n, rows, cols).astype(np.int64)
+     Win  = decode(blocks[:, OFF_WIN:OFF_WHH],  I, H)
+     Whh  = decode(blocks[:, OFF_WHH:OFF_WOUT], H, H)
+     Wout = decode(blocks[:, OFF_WOUT:OFF_BH],  H, O)
+     float modes: bh = blocks[:, OFF_BH:OFF_BO] viewed as float32 (to float64); bo = blocks[:, OFF_BO:BW_RAW] same;
+                  x = X viewed as float32 (float64); act(a) = np.tanh(np.clip(a, -15, 15))
+     i8 mode:     bh, bo, x viewed as int32 then astype(np.int64); act(a) = np.clip(a >> 9, -127, 127)
+     h = zeros (n, H); repeat 2 times:
+         h_new = act(bh + einsum('nk,nkj->nj', x, Win) + einsum('nk,nkj->nj', h, Whh))
+         out   = act(bo + einsum('nk,nkj->nj', h_new, Wout));  h = h_new
+     GPU HS (viewed as float32 / int32) must equal h, GPU OUT must equal out:
+       float modes: max absolute difference <= 1e-3;  i8: exactly equal.
+     Print: CHECK mode=<mode> H=<H> n=1000 maxdiff=<value> PASS   (or FAIL)
+   At the end print ALL CHECKS PASSED (exit code 0) or SOME CHECKS FAILED (exit code 1).
+
+9. DEFAULT MODE (timing): for every mode and H: setup (step 7), then --warmup brain steps, then sync
+   (device.queue.read_buffer(OUT, 0, 256)), then t0 = time.perf_counter(), run --steps brain steps (one submit
+   each), sync the same way, t1. ms = (t1-t0)*1000/steps. weight_bytes = n*BW*4.
+   Print ONE line:
+   RESULT mode=<mode> H=<H> params=<params> n=<n> chunks=<k> weights_MB=<weight_bytes/1e6, 0 decimals>
+          ms_per_step=<ms, 2 decimals> GB_per_s=<weight_bytes/1e9/(ms/1000), 1 decimal> brain_steps_per_s=<1000/ms, 1 decimal>
+   (one line, single spaces). Then call .destroy() on every buffer of this (mode, H) before the next one, so the
+   GPU memory is freed (the biggest case needs ~10 GB).
+
+10. OPTIONS (argparse): --modes [default "f32,f16,i8"]  --H [default "8,32,60"] (comma lists)  --I 64  --O 40
+    --n 255000  --steps 50  --warmup 5  --seed 1  --chunk 0  --check (flag).
+    Put the code in functions; if __name__ == "__main__": main().
+
+The ONLY command you may run is exactly: python -B brain_probe.py --check
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+It must print 9 CHECK lines with PASS and ALL CHECKS PASSED. Reply AS SOON AS it did: one line.

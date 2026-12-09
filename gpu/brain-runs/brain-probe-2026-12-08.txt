@@ -1,0 +1,43 @@
+start 10:10:50 PM
+=== CHECK (Claude rerun)
+LAYOUT OK mode=f32 H=8 BW=960 chunks=4 per_chunk=300
+CHECK mode=f32 H=8 n=1000 maxdiff=3.0168721026901935e-07 PASS
+LAYOUT OK mode=f32 H=32 BW=4480 chunks=4 per_chunk=300
+CHECK mode=f32 H=32 n=1000 maxdiff=4.1434542830121046e-07 PASS
+LAYOUT OK mode=f32 H=60 BW=9984 chunks=4 per_chunk=300
+CHECK mode=f32 H=60 n=1000 maxdiff=5.547030549335474e-07 PASS
+LAYOUT OK mode=f16 H=8 BW=512 chunks=4 per_chunk=300
+CHECK mode=f16 H=8 n=1000 maxdiff=3.4480548916082654e-07 PASS
+LAYOUT OK mode=f16 H=32 BW=2304 chunks=4 per_chunk=300
+CHECK mode=f16 H=32 n=1000 maxdiff=4.846962791682508e-07 PASS
+LAYOUT OK mode=f16 H=60 BW=5056 chunks=4 per_chunk=300
+CHECK mode=f16 H=60 n=1000 maxdiff=5.382899364025917e-07 PASS
+LAYOUT OK mode=i8 H=8 BW=320 chunks=4 per_chunk=300
+CHECK mode=i8 H=8 n=1000 maxdiff=0 PASS
+LAYOUT OK mode=i8 H=32 BW=1216 chunks=4 per_chunk=300
+CHECK mode=i8 H=32 n=1000 maxdiff=0 PASS
+LAYOUT OK mode=i8 H=60 BW=2560 chunks=4 per_chunk=300
+CHECK mode=i8 H=60 n=1000 maxdiff=0 PASS
+ALL CHECKS PASSED
+exit=0
+=== TIMING n=255000
+LAYOUT OK mode=f32 H=8 BW=960 chunks=1 per_chunk=559240
+RESULT mode=f32 H=8 params=944 n=255000 chunks=1 weights_MB=979 ms_per_step=3.26 GB_per_s=300.2 brain_steps_per_s=306.5
+LAYOUT OK mode=f32 H=32 BW=4480 chunks=3 per_chunk=119837
+RESULT mode=f32 H=32 params=4424 n=255000 chunks=3 weights_MB=4570 ms_per_step=9.30 GB_per_s=491.2 brain_steps_per_s=107.5
+LAYOUT OK mode=f32 H=60 BW=9984 chunks=5 per_chunk=53773
+RESULT mode=f32 H=60 params=9940 n=255000 chunks=5 weights_MB=10184 ms_per_step=19.46 GB_per_s=523.2 brain_steps_per_s=51.4
+LAYOUT OK mode=f16 H=8 BW=512 chunks=1 per_chunk=1048575
+RESULT mode=f16 H=8 params=944 n=255000 chunks=1 weights_MB=522 ms_per_step=1.79 GB_per_s=292.5 brain_steps_per_s=560.1
+LAYOUT OK mode=f16 H=32 BW=2304 chunks=2 per_chunk=233016
+RESULT mode=f16 H=32 params=4424 n=255000 chunks=2 weights_MB=2350 ms_per_step=4.94 GB_per_s=475.5 brain_steps_per_s=202.3
+LAYOUT OK mode=f16 H=60 BW=5056 chunks=3 per_chunk=106184
+RESULT mode=f16 H=60 params=9940 n=255000 chunks=3 weights_MB=5157 ms_per_step=9.95 GB_per_s=518.1 brain_steps_per_s=100.5
+LAYOUT OK mode=i8 H=8 BW=320 chunks=1 per_chunk=1677721
+RESULT mode=i8 H=8 params=944 n=255000 chunks=1 weights_MB=326 ms_per_step=1.11 GB_per_s=293.0 brain_steps_per_s=897.6
+LAYOUT OK mode=i8 H=32 BW=1216 chunks=1 per_chunk=441505
+RESULT mode=i8 H=32 params=4424 n=255000 chunks=1 weights_MB=1240 ms_per_step=2.68 GB_per_s=462.5 brain_steps_per_s=372.9
+LAYOUT OK mode=i8 H=60 BW=2560 chunks=2 per_chunk=209715
+RESULT mode=i8 H=60 params=9940 n=255000 chunks=2 weights_MB=2611 ms_per_step=5.30 GB_per_s=492.8 brain_steps_per_s=188.7
+exit=0
+end 10:11:02 PM

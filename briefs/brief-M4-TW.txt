@@ -1,0 +1,55 @@
+Work deliberately, but do not overthink. Make a brief plan, then execute it.
+
+ROLE: you are the TEST WRITER. test_world.py contains one line: "# PLACEHOLDER". Replace it (Edit tool) with the fixed
+tests described in SPEC-M4-particles-gpu.md section 7 (read the WHOLE spec first; sections 2-5 define every name the
+tests call). Edit ONLY test_world.py. Do not write world_cpu.py or world_gpu.py (placeholders; another coder writes
+them). NEVER edit particles.wgsl, field_cpu.py, field_gpu.py or the spec. Use test_field.py (same folder) as the
+model for the layout: check(), one function per part, a PARTS list, argparse, the final line, the exit code.
+
+Rules:
+- Plain Python 3.13 + numpy, no pytest. At the top: import argparse, math, sys, time, numpy as np,
+  import field_cpu as fc, import world_cpu as wc. Import world_gpu ONLY inside the GPU parts (import world_gpu as wg).
+- argparse flags --cpu (parts 1-16 only) and --perf (also the perf part) exactly as section 7 says. Default = 1-24.
+- A helper check(name, ok, reason="") prints "PASS <name>" or "FAIL <name>: <reason>" and counts fails.
+- Run every part inside try/except Exception as e -> FAIL <part name>: <type name>: <e>. One failing part must not
+  stop the others. End: print "ALL TESTS PASSED" if no fails, else "FAILS: <n>"; sys.exit(0 if no fails else 1).
+- Use EXACTLY the numbers in section 7 (86, 1048680, 104, 125000, 250000, 500000, 393216, 2097149, 985658, 62918,
+  10486 + 262144, 1572864, [0, 1, 2, 3, 4, 5, 9], 10000, seeds 5 and 6, 987654321, 2**32 - 100, sizes, step counts).
+- small() and quiet() exactly as section 7 (quiet: build the dict of overrides, update it with kw, then call small).
+  A0 = [65536, 0, 0, 0]. Q = 2**20.
+- Reading particle state: P = w.get_parts(); F = w.p.F; E = P[wc.ROW_E]; ALIVE = P[wc.ROW_ALIVE];
+  PX = P[wc.ROW_PX]; PY = P[wc.ROW_PY]; VX = P[wc.ROW_VX].view(np.int32); VY = P[wc.ROW_VY].view(np.int32);
+  a rows = P[wc.ROW_A:wc.ROW_A + F]; w rows = P[wc.row_w(F):wc.row_w(F) + F]; gr rows = P[wc.row_gr(F):wc.row_gr(F) + F].
+  Field: w.get_field()[channel, x, y]. Ledger: L = w.step() (a dict; compare ledgers with ==).
+- UNIT SETUPS (parts 7-14) must be reusable by part 20: write ONE helper
+    def make_unit(cls, params, particles):
+        w = cls(params); P = wc.blank_parts(params)
+        for d in particles: wc.put_particle(P, params, d["slot"], d["x"], d["y"], d["e"], d.get("a", A0),
+                                            d.get("w", A0), d.get("vx", 0), d.get("vy", 0))
+        w.set_parts(P); return w
+  and one function per setup, setup_absorb_share(cls), setup_write(cls), setup_move(cls), setup_cost(cls),
+  setup_death(cls), setup_split(cls), setup_split_order(cls), setup_full(cls), each returning the world (setup_full
+  just returns cls(quiet(n0=50, capacity=50, e_init=3.0))). "A particle at cell (x, y)" = x*65536, y*65536; no cell
+  given = cell (10, 10). Parts 7-14 call setup_*(wc.CpuWorld), take ONE step, then check. Part 20 calls every setup
+  with wc.CpuWorld AND wg.GpuWorld, steps each once, and checks ledgers equal, get_parts equal (np.array_equal),
+  get_field equal, with the setup name in each check name.
+- Part 24 (gpu_overflow): for BOTH classes: w = make_unit(cls, quiet(absorb_r=1.0), [one particle at cell (3, 3),
+  e = 2**32 - 100]); f = w.get_field(); f[0, 3, 3] = 1000; w.set_field(f); L = w.step(). Check the two ledgers
+  are equal and L["overflow"] is True.
+- Part 17 reference (vectorised numpy is fine): cap = 2048; i = np.arange(cap, dtype=np.uint64);
+  g_ref = wc.gauss(np.arange(cap), 987654321, 1); n = (fc.pcg(i) << np.uint64(22)) | i;
+  r_ref = [math.isqrt(int(x)) for x in n]; d = fc.pcg(i ^ np.uint64(0x5bd1e995)) | np.uint64(1);
+  q_ref = (n // d) & np.uint64(fc.M). Compare with (gg, r, q) = g.math_check(987654321) (gg int32, r and q uint32).
+- Part 18: on the first mismatch report the step number and the first differing parts row index.
+- Part 22: rng = np.random.default_rng(7); P = rng.integers(0, 2**32, size=(p.NROWS, p.capacity), dtype=np.uint64)
+  .astype(np.uint32); P[wc.ROW_ALIVE] = rng.integers(0, 2, p.capacity); P[wc.ROW_E][P[wc.ROW_ALIVE] == 0] = 0;
+  field = rng.integers(0, 2**20, size=(p.F, p.G, p.G)).astype(np.uint32). set both, get both back equal; total()
+  == int(field.sum(dtype=np.uint64)) + int(P[wc.ROW_E][P[wc.ROW_ALIVE] == 1].sum(dtype=np.uint64)).
+- Part 6 prints one info line: "info cpu_ledger: births <total> deaths <total>". Perf prints the line in section 7.
+
+The ONLY command you may run is exactly: python -B test_world.py --cpu
+(no python -c, no where, no help: every other command is refused and wastes a turn).
+Correct NOW: every part FAILs because world_cpu.py is still a placeholder (AttributeError). That is expected.
+What must NOT happen: a SyntaxError, a NameError of YOURS, or a crash before "FAILS:". Fix test_world.py until it
+ends with "FAILS: <n>". Reply AS SOON AS it printed the FAILS line: do not keep thinking. Your reply: "done" and
+the last line printed.
