@@ -1,7 +1,13 @@
 # Kinmere - compaction handoff (was "Neural Kimchi"; started 2026-12-04)
 
 ## >>> CURRENT STATE - READ FIRST (rewritten 12/8 8:50 PM EST; keep this block current at every checkpoint) <<<
-### NOW (12/9 04:37 AM EST) - this block SUPERSEDES older lines below where they differ
+### NOW (12/9 05:43 AM EST) - newest first; this block SUPERSEDES older lines below where they differ
+J1 DONE 5:08 AM (field_globe.wgsl bit-exact first try; panel + GPU labels logged; see NK-NOTES 05:43). Spec v0.2.4.
+  NEXT: Owner commit + push -> J2: run brief-J2-TW (crossing harness, spec 8e) -> review + freeze -> J2 coder
+  (particles_globe.wgsl from particles.wgsl + 7a + 8e; ONE TestCmd = python -B test_cross_globe.py) -> panel
+  (reviews/J2, same method; Qwen4 --max-tokens 30000) -> J3 tests T10a-T12 -> J4 globe_gpu.py driver.
+  Frozen: gpu\test_field_globe.TW.py (sha 6f8b5c38...). OWNER RULE 5:37 AM: proof is the only evidence.
+### (previous) NOW (12/9 04:37 AM EST)
 PHASE: building the GLOBE (spec specs\SPEC-G1-globe.md v0.2.2 APPROVED; copy gpu\SPEC-G1-globe.md must stay identical).
   Plan: G1 geometry DONE -> G2 globe_cpu.py DONE (4:36 AM, ALL 64 PASS) -> G3 WGSL BY THE LOCAL TEAM (Owner 12/9 4:01 AM
   "push the local team"): J1 field_globe.wgsl + check_globe_wgsl.py (NEXT) -> J2 particles_globe.wgsl -> J3 test

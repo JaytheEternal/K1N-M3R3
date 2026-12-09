@@ -1,0 +1,12 @@
+ROLE: CODER, five small edits in reviews\J1\label_checks.py ONLY. Reason: at N=2 a sun beam of 256 rounds every
+square's light to 0, so gc.CpuGlobe divides by zero in sun_K; cases L2 and L3 must use N=16 instead.
+1. line 19:   def run_case(tag, claim, beam, K, nq0=None):
+   becomes    def run_case(tag, claim, beam, K, nq0=None, N=2):
+2. line 20:       p = T.params(N=2, F=2, D=0.0, decay=0.0, sun_beam=beam)
+   becomes        p = T.params(N=N, F=2, D=0.0, decay=0.0, sun_beam=beam)
+3. line 72: add the argument N=16 at the end of the run_case("L2", ...) call: ..., (32769, 0, 0), N=16)
+4. line 73:     pK = T.params(N=2, F=2, D=0.0, decay=0.0, sun_beam=256)
+   becomes      pK = T.params(N=16, F=2, D=0.0, decay=0.0, sun_beam=256)
+5. line 74: add the argument N=16 at the end of the run_case("L3", ...) call: ..., (32769, 0, 0), N=16)
+Change nothing else. The ONLY command you may run is exactly: python -B label_checks.py
+Reply with everything it printed.

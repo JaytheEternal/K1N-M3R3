@@ -1,0 +1,29 @@
+**YES — there is a real divergence, and the tests are blind to it.**
+
+**Exact lines (only these two touch the 2‑D dispatch index; the `if` bodies are otherwise identical):**
+
+```
+   67  let sq = gid.y * (P.sgx * 256u) + gid.x;          // sun_planet
+   ...
+  108  let i = gid.y * (P.groups_x * 256u) + gid.x;     // diffuse_decay_globe
+```
+
+`groups_x` / `sgx` are the number of x‑*workgroups*, i.e. the x‑granularity of the dispatch. The shader multiplies that by `256u`, which is the **local invocation count of the workgroup**, and then adds `gid.x`. Those are two different scales. For a single row (`gid.y == 0`) the factor is irrelevant, which is why every fixed test passes — but for `gid.y ≥ 1` the mapping collapses: the entire dispatch is squeezed into the block that belongs to `gid.y == 0`.
+
+**Concrete input outside the test set**
+
+* N = 108, F = 4, `sgx = 400` (S = 6·108² = 77 760), beam = 4, one step, sun vector = (32768, 0, 0).
+* Driver dispatch: x = 400 workgroups, y = 1.
+
+Shader (gid.y ≥ 1):
+
+```
+i(gid.y=1) = 1*102400 + 0 = 102400   →   sq = 102400 / 108 = 948, rem = 16
+i(gid.y=1, gid.x=1) = 102401         →   sq = 948, rem = 17
+```
+
+Every workgroup in row 1 writes into squares 948…983 — the same squares row 0 wrote to. Result: (a) a data race inside `sun_planet` (two different invocations both do `src[sq] = u32(v & U32_MAX)` on the same `sq`, line 86), (b) `src[sq]` for sq ≥ 400 is never written at all, so those squares receive **zero** sunlight instead of `K·c^beam·aq >> 27`.
+
+CPU (`globe_cpu.py` lines 248–258) iterates over every square and adds `light[sq]` to `ch0[sq]` for **all** S squares, so squares ≥ 400 do get light while the shader leaves them at their previous value. The field therefore differs bit‑for‑bit from the answer key.
+
+(Trigger is even easier with F ≥ 2: N = 18, F = 4 → n_vals = 23 328, `groups_x = 92`, same collapse; no overflow or large K needed, so this is not the K‑split case — `let K = u64(S.k_lo) | (u64(S.k_hi) << 32u);` on line 79 is fine.)

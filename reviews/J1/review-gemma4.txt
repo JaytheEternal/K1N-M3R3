@@ -1,0 +1,13 @@
+Q1. YES
+Line 77: `cb = (cb * c) >> 15u;`
+Input: `N=2, F=2, beam=256, K=2^40, S.sx=32768, S.sy=0, S.sz=0, nq[0]=32768, aq[0]=5000`.
+In this case, `dot` is $32768^2$, and `c` is $32768$. However, if `dot` is slightly larger, `c` becomes $> 32768$. For example, if `nq[0]=32769`, then `c=32769`. Because `cb` is multiplied by `c` and shifted by 15 in each of the 255 iterations, `cb` grows exponentially. For large `beam` values, `cb` will exceed the 64-bit limit of `i64`. Since Python handles arbitrary-precision integers, the results will differ.
+
+Q2. NO
+
+Q3. NO
+
+Q4. YES
+Line 80: `light = (K * u64(cb) * u64(aq[sq])) >> 27u;`
+Input: `N=2, F=2, beam=1, K=2^40, aq[0]=5000, nq[0]=32768, S.sx=32768, S.sy=0, S.sz=0`.
+In this case, $K \cdot cb \cdot aq$ exceeds $2^{64}-1$. Python will calculate the full product before shifting, whereas the WGSL shader will truncate the product to 64 bits before the shift, leading to a different `light` value and thus a different `T.sunin` and `src` field.

@@ -1,0 +1,17 @@
+ROLE: TEST WRITER. Write gpu\test_field_globe.py EXACTLY per SPEC-G1-globe.md section 8d (read all of 8d first).
+It is a fixed test that judges a GPU shader (field_globe.wgsl) against the numpy answer key globe_cpu.py, bit for bit.
+Read these for patterns (do NOT edit them):
+- field_gpu.py: the wgpu pattern to copy for FieldRig (device request, buffers, layout="auto" pipelines, bind groups
+  with an "e(binding, buf, size)" helper, clear_buffer(totals), one compute pass, read_buffer).
+- test_globe.py: the file layout to copy (check(), PARTS list, main() with try/except per part, timing lines,
+  "ALL TESTS PASSED" / "FAILS: n", exit code).
+- globe_cpu.py: GlobeParams, CpuGlobe (step() returns the ledger dict), sun_vector, sun_light.
+Write ONLY test_field_globe.py (it is a placeholder now). Do NOT create or edit field_globe.wgsl (it is a
+placeholder on purpose: the shader is a later job).
+Traps: the step uniform is 32 bytes = 3 int32 then 5 uint32 (pack with two np.array(...).tobytes() joined);
+K can exceed 32 bits in general, so split it as K & 0xFFFFFFFF and K >> 32; bind EXACTLY the bindings listed in 8d
+for each entry point (layout="auto" rejects extra or missing ones); the field buffer layout is (F, S) flattened.
+The ONLY command you may run is exactly: python -B test_field_globe.py
+With the placeholder shader every part must fail when the shader is compiled, so it must end with "FAILS: 5".
+If section 8d is unclear or contradicts the other files, stop and report it (quote the lines). Reply "done" and the
+last line printed.

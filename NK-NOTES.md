@@ -457,3 +457,36 @@ This window shares the Twitch bot's memory folder: NEVER write Neural Kimchi mem
   also line 3: .wgsl = local agents now). G2-TW3 1-line test fix (30 s) -> ALL TESTS PASSED; refrozen
   gpu\test_globe.TW.py sha 454235c2.... Review nit: diffusion vectorised over channels (spec said loop; same result).
   Logged: after-run.ps1 x2 (+ lesson: per-area checks on unequal grids), scorecard row 'VERY GOOD'.
+- 2026-12-09 04:45 AM EST: Owner commit faf94cb (G2) PUSHED, anonymous view 404 (private). J1 started:
+  spec v0.2.3 adds section 8d = field-only GPU harness test_field_globe.py (judges field_globe.wgsl bit for bit vs
+  CpuGlobe with n0=0, before the driver exists; parts J1a hash, J1b beam 1+8 x100 steps, J1c N=7 F=3 tail guards,
+  J1d overflow parity, J1e diffusion-only). J1-TW (Qwen4 test writer) running; brief-J1-CC ready.
+  OWNER 12/9 ~4:40 AM: use the local REVIEW models before Claude's review (also feeds the Finetune reviewer data).
+  DeadLeagueBot's Qwen4 review method (asked at the Owner's request): header = what the change does + WHY of design
+  choices; ONE narrow question per call; code/diff only, no tests; rules: YES/NO, quote the line, concrete breaking
+  input, no style. review_call.py, default reasoning, --max-tokens 12000 --timeout 1800. Other families get the
+  all-questions prompt (gpt-oss-64k --reasoning-effort medium --max-tokens 12000). Example prompts:
+  local-agent-pilot\bK\reviewK3\prompt-Q1.txt + run-panel.ps1. Track record: REVIEWER-PERFORMANCE.md (Qwen4 ~62%).
+  MY SLIP: wrote 'v0.2.3 (4:5x AM)' in the spec without reading the clock (it was 4:4x); fixed.
+- 2026-12-09 05:37 AM EST: OWNER PRINCIPLE (standing): "proof is the only evidence, AI claims, human claims even,
+  arent anything until they are proven." -> every review claim (reviewer, Claude, Owner) gets a test or a run
+  before it counts; when Claude disagrees with a claim, Claude TESTS it rather than overruling it.
+  Owner asked: can the CPU add simulation power to raise the population ceiling? Answer given: not used today (CPU
+  only drives the GPU + runs the numpy answer key); a CPU share would add at most ~10% (DDR5 ~60-70 GB/s vs the
+  card's ~520 GB/s measured; the sim is memory-bandwidth bound) at a high cost (bit-exact split world, creatures
+  crossing CPU/GPU every step over PCIe, lockstep waits). Real levers: food (sun), VRAM per creature (i8 brains),
+  and GPU idle time from per-step syncs (measure in G6; batch ledger readbacks if it matters). RAM = good for cold
+  data (lineage/brain archive, snapshots, stats) off the step path.
+- 2026-12-09 05:43 AM EST: J1 DONE. field_globe.wgsl (Qwen4, 155 lines) bit-exact FIRST TRY on the frozen harness
+  test_field_globe.py (sha 6f8b5c38...; harness had 2 bugs fixed before freezing: binding size 4*S vs 16*S by the
+  worker, array == from Claude's spec shorthand). Claude blind review (reviews\J1\claude-review.md): no bugs.
+  PANEL (DeadLeagueBot method): gpt-oss 4/4 correct; Qwen4 3 correct + 1 false (Q1/Q4 needed 30000 tokens);
+  Gemma 2 false; Ministral 3 false. ALL YES claims DISPROVED BY GPU RUNS (label_checks.py L1-L4; L4 also proves the
+  2-D dispatch path that no test covered). 12 rows appended to coder-bench REVIEWER-FINDINGS.csv (103-114) +
+  REVIEWER-PERFORMANCE.md section. Label script: try 1 FAILED (21 turns, unasked helpers), try 2 OK in 45 s with a
+  whole-file recipe; my recipe bug (beam 256 at N=2 -> sun_K divides by 0) fixed by LBL3.
+  OPEN (G2 robustness, low): gc.sun_K raises ZeroDivisionError when no square gets light (huge beam on a tiny grid).
+  OWNER 12/9 5:4x AM retry ladder (confirmed = my notes): tries 1-2 whole job (local), try 3 = split into pieces
+  (local), then Sonnet/Haiku or Claude, whichever costs less usage.
+  OWNER: RX 6600 (old PC) NOT installed, may be dead (weak PSU). wgpu sees only the RX 7800 XT + the CPU's iGPU.
+  J2 READY: spec v0.2.4 section 8e (cross_check entry point + crossing harness), brief-J2-TW.txt written.

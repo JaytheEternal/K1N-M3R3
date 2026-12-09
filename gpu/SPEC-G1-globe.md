@@ -2,6 +2,8 @@
 Written by Claude 2026-12-08 ~11:1x PM EST while the Owner is AFK. Status: v0.2 APPROVED by the Owner 2026-12-09 12:3x AM EST (section 0 A-J as written;
 brain format = i8 whole numbers). Python AND .wgsl = local agents (Owner 12/9 4:01 AM; Claude specs + reviews).
 v0.2.2 (12/9 4:3x AM): T8 brightest check is per area (light/aq); found by the G2 coder.
+v0.2.3 (12/9 4:4x AM): section 8d = field-only GPU harness that judges J1 (field_globe.wgsl) alone.
+v0.2.4 (12/9 5:33 AM): section 8e = cross_check entry point + crossing harness that judges J2's cross() alone.
 The flat world (M3/M4 files) is NOT changed: it stays as the proven reference. The globe gets its own files.
 Same three promises as M3/M4: 1. energy conserved EXACTLY (ledger error 0); 2. same start = bit-identical run;
 3. GPU == CPU answer key EXACTLY (np.array_equal on field AND creatures) after every step.
@@ -354,6 +356,91 @@ T12 crossing stress: p = small(n0=0, capacity=2000, sun_total=0.0, decay=0.0, ab
    v = L-1-k if c in (0, 2) else k, vu = 46000 if c in (0, 1) else -46000, vv = 46000 if c in (0, 2) else -46000;
    gc.put_creature(P, p, j, f, u, v, Q, A0, A0, vu, vv). Both classes from the same P (set_parts), 100 steps: after
    every step, on BOTH: every alive pu, pv < L and face <= 5; and GPU get_parts == CPU get_parts.
+
+## 8d. J1 field-shader harness (test_field_globe.py; v0.2.3 12/9: judges field_globe.wgsl ALONE, before the driver)
+Same layout as test_globe.py (check(), PARTS, main with try/except per part, "ALL TESTS PASSED" / "FAILS: n",
+exit 0/1). Imports: math, sys, time, numpy, wgpu, field_cpu as fc, globe_cpu as gc. NEVER globe_gpu or test_globe.
+class FieldRig(p, geom): the field_gpu.GpuField pattern (same device request: features shader-int64 +
+  shader-int64-atomic-all-ops, limits max-buffer-size + max-storage-buffer-binding-size) for field_globe.wgsl.
+  S = p.S; n_vals = p.F*S; ng = ceil(n_vals/256); groups_x = min(ng, 65535); groups_y = ceil(ng/groups_x);
+  sg = ceil(S/256); sgx = min(sg, 65535); sgy = ceil(sg/sgx).
+  Buffers: params (UNIFORM|COPY_DST, 32 B) = uint32 [p.N, p.F, S, p.dk, p.sun_beam, groups_x, n_vals, sgx];
+  step (UNIFORM|COPY_DST, 32 B, written before each dispatch); two field buffers (STORAGE|COPY_SRC|COPY_DST,
+  4*n_vals B) + self.cur = 0; tables via create_buffer_with_data (STORAGE): nbr, wself, win = geom[...] as uint32
+  ravel (S*4 values = 16*S bytes each; binding size too), nq = geom["nq"] as int32 ravel (S*3), aq as uint32 (S); totals (STORAGE|COPY_SRC|COPY_DST, 32 B).
+  Pipelines (layout="auto"): sun_planet, diffuse_decay_globe, hash_check. Bind groups for c in (0, 1)
+  (src = fields[c], dst = fields[1-c]) with EXACTLY these bindings (the shader must use exactly these):
+    sun_planet: 0 params, 1 step, 2 src, 7 nq, 8 aq, 9 totals;
+    diffuse_decay_globe: 0 params, 1 step, 2 src, 3 dst, 4 nbr, 5 wself, 6 win, 9 totals;
+    hash_check: 0 params, 1 step, 3 dst.
+  set_field(arr) -> write np.ascontiguousarray(arr, uint32) into fields[cur]; get_field() -> read fields[cur] as a
+  (F, S) uint32 copy.
+  step(t, K): sx, sy, sz = gc.sun_vector(p, t); key = fc.step_key(p.seed, t); step bytes =
+    np.array([sx, sy, sz], np.int32).tobytes() + np.array([key, K & 0xFFFFFFFF, K >> 32, 0, 0], np.uint32).tobytes();
+    encoder: clear_buffer(totals); ONE compute pass: sun_planet (bind group cur) dispatch (sgx, sgy, 1), then
+    diffuse_decay_globe (bind group cur) dispatch (groups_x, groups_y, 1); submit; read totals as 4 uint64
+    (total, decay, sunin, overflow); cur = 1 - cur; return {"total", "decay", "sunin": ints, "overflow": bool}.
+  hash(key): step bytes with sx = sy = sz = 0, key, K = 0; hash_check (bind group cur) dispatch (groups_x,
+    groups_y, 1); read fields[1 - cur] -> uint32 (n_vals,).
+params(**kw) = gc.GlobeParams(**{"N": 16, "F": 4, "n0": 0, "capacity": 1, "sun_total": 30.0, "sun_beam": 1,
+  "day_steps": 40, "tilt_deg": 23.4, "year_days": 2, "seed": 1, **kw}).
+run_pair(p, steps, tag): cpu = gc.CpuGlobe(p); rig = FieldRig(p, cpu.geom); rig.set_field(cpu.get_field());
+  check(f"{tag} upload", np.array_equal(rig.get_field(), cpu.get_field())); then for t in range(steps): L = cpu.step();
+  G = rig.step(t, cpu.K); compare G["sunin"] == L["sun_in"], G["decay"] == L["decay_out"],
+  G["total"] == L["total_after"], G["overflow"] == L["overflow"], np.array_equal(rig.get_field(), cpu.get_field()).
+  ONE check f"{tag} {steps} steps"; on the first mismatch stop and report the step, each differing key with both
+  values, and the first differing field index as (c, sq) with both values. Returns (cpu, rig).
+Parts:
+ J1a hash: p = params(); cpu = gc.CpuGlobe(p); rig = FieldRig(p, cpu.geom); for key in (0, 12345, 0xDEADBEEF):
+   rig.hash(key) == fc.pcg(np.arange(n_vals, dtype=np.uint64) ^ np.uint64(key)).astype(np.uint32) (one check per
+   key; report the first differing index and both values).
+ J1b field: for beam in (1, 8): run_pair(params(sun_beam=beam), 100, f"J1b beam={beam}").
+ J1c odd size: run_pair(params(N=7, F=3, sun_beam=2), 30, "J1c N=7 F=3") (n_vals = 882 is not a multiple of 256:
+   tests the tail guards).
+ J1d overflow: p = params(); cpu = gc.CpuGlobe(p); rig = FieldRig(p, cpu.geom); f = cpu.get_field();
+   light = gc.sun_light(p, cpu.geom, cpu.K, gc.sun_vector(p, 0)); sq0 = int(np.argmax(light));
+   f[0, sq0] = 2**32 - 5; cpu.set_field(f); rig.set_field(f); L = cpu.step(); G = rig.step(0, cpu.K):
+   checks L["overflow"] is True, G["overflow"] is True, np.array_equal(rig.get_field(), cpu.get_field()).
+ J1e diffusion only: p = params(sun_total=0.0, decay=0.0); start = int(CpuGlobe(p).get_field().sum(dtype=uint64));
+   run_pair(p, 50, "J1e") plus, every step, G["sunin"] == 0, G["decay"] == 0, G["total"] == start (one extra check).
+Expected while field_globe.wgsl is a placeholder: every part fails at FieldRig creation -> "FAILS: 5".
+
+## 8e. J2 crossing harness (test_cross_globe.py; v0.2.4 12/9: judges particles_globe.wgsl's cross() ALONE)
+Contract addition (7a): particles_globe.wgsl has ONE more entry point, cross_check @workgroup_size(256), using
+EXACTLY bindings 0 (PP), 3 (parts), 10 (em): i = slot_id(gid); if i >= PP.cap return (no barrier in it);
+f = parts[ix(ROW_FACE, i)]; a = vget(parts[ix(ROW_PU, i)]); b = vget(parts[ix(ROW_PV, i)]) (positions given as
+i32 bits: they may be negative or >= L); vu = vget(parts[ix(ROW_VU, i)]); vv = vget(parts[ix(ROW_VV, i)]);
+apply cross() (the SAME function MOVE and BIRTH use); write back face, pu = u32 position, pv, vu = vbits, vv = vbits.
+cross() for ONE point = gg.cross/_cross_side: two rounds; in each round: if a < 0 or a >= L cross the u side
+(d = 0 if a >= L else 1); ELSE if b < 0 or b >= L cross the v side (d = 2 if b >= L else 3); a crossing reads
+em[(f*4+d)*7 + k], k = 0..6 = nf, d', rev, R00, R01, R10, R11, and applies _cross_side exactly (i64 maths).
+test_cross_globe.py (layout as test_field_globe.py; imports numpy, wgpu, globe_geom as gg; NOT globe_gpu):
+class CrossRig(N, cap, F=2, pgx=None): device as FieldRig; S = 6*N*N; L = N*65536; NROWS = 7 + 3*F;
+  pgx = min(ceil(cap/256), 65535) unless given, pgy = ceil(ceil(cap/256)/pgx);
+  params (UNIFORM|COPY_DST, 96 B) = 24 uint32: [N, F, cap, S, ceil(cap/256), pgx, F*S, 0, L, then 15 zeros];
+  parts (STORAGE|COPY_SRC|COPY_DST, 4*NROWS*cap B); em = gg.build_geom(N)["EM"] as int32 ravel (168 values,
+  STORAGE); pipeline layout="auto" entry "cross_check"; bind group 0 params, 3 parts, 10 em.
+  run(f, a, b, vu, vv) (int64 arrays of length cap): parts = zeros (NROWS, cap) uint32; rows ROW_FACE = f,
+  ROW_PU = a as int32 bits, ROW_PV = b as int32 bits, ROW_VU = vu as int32 bits, ROW_VV = vv as int32 bits
+  (x.astype(np.int32).view(np.uint32)); write; dispatch (pgx, pgy, 1); read back -> (face, pu, pv, vu, vv) as
+  int64 (positions from uint32, velocities via .view(np.int32)).
+points(N, n, seed): rng = np.random.default_rng(seed); L = N*65536; f = rng.integers(0, 6, n); a and b each
+  = rng.integers(-3*65536, L + 3*65536, n) (up to 3 squares past an edge: births reach that far); vu, vv =
+  rng.integers(-65536, 65537, n); then OVERWRITE the first 6*4*9 = 216 points with every face x every corner x
+  9 offset pairs (a, b) in {-1, -65536, -3*65536} for an outside low side, {L, L+65535, L+3*65536-1} for an
+  outside high side, combined as (a out, b out) at that corner; vu = 1000, vv = -2000 for these.
+Parts:
+ J2a compile: compile particles_globe.wgsl and create layout="auto" pipelines for ALL entry points: p_demand,
+   p_grant, p_apply, p_write, p_move_death, s_local, s_blocks, s_scatter, s_birth, sum_parts, sum_field,
+   math_check, cross_check: ONE check "J2a compile" = all 13 pipelines created; on failure report the first
+   entry point that failed and the error message.
+ J2b cross N=16: cap = 6000 (not a multiple of 256), points(16, 6000, 1); want = gg.cross(EM, f, a, b, vu, vv, L);
+   GPU run == want for all 5 outputs (one check; on mismatch report index, the inputs and both outputs).
+ J2c cross N=7: same with points(7, 3000, 2).
+ J2d 2-D dispatch: CrossRig(16, 6000, pgx=3) (rows of 3 workgroups, gid.y up to 7) with points(16, 6000, 3).
+ J2e in range: every GPU output has 0 <= pu, pv < L and face <= 5 (one check over the results J2b-J2d
+   kept in a module-level list; if any of them produced no result, FAIL with "no results").
+Expected while particles_globe.wgsl is a placeholder: every part fails -> "FAILS: 5".
 
 ## 9. Pictures (snap_globe.py)
 --view net: 4N wide x 3N tall; middle row left to right f3 | f0 | f1 | f2 (west to east), f4 (north) above f0,

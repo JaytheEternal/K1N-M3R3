@@ -1,0 +1,66 @@
+## Q3. Races / barriers / workgroup sums — **NO**, no problem found.
+
+**Why, with the exact lines:**
+
+**1. No thread reads what another thread writes in the same dispatch.**
+
+`sun_planet` — the only read/write is on `src`, and it is index-private:
+
+```
+67      let sq = gid.y * (P.sgx * 256u) + gid.x;
+82          let v = u64(src[sq]) + light;
+86          src[sq] = u32(v & U32_MAX);
+```
+
+`(gid.x, gid.y)` → `sq` is a bijection (line 67 is the documented `gid.y*(groups_x*256)+gid.x` mapping), so exactly one thread per `sq`, and it is the only thread touching `src[sq]`.
+
+`diffuse_decay_globe` — reads and writes different buffers, and every write index is unique:
+
+```
+108      let i = gid.y * (P.groups_x * 256u) + gid.x;
+115          let g0 = u64(src[i]);
+120              fin = fin + ((u64(src[base + nbr[sq * 4u + d]]) * u64(win[sq * 4u + d])) >> 16u);
+130          dst[i] = u32(keep);
+```
+
+All gathers (115, 120) come from `src`, all scatters (130) go to `dst`, one thread per `i` — the gather side of the send-based diffusion is exactly why the CPU version is also order-independent (answer key lines 266–267). `T.overflow`/`T.total`/`T.decay`/`T.sunin` are `atomic` (30–35, 84, 97, 124, 143–144), so even the concurrent `atomicOr` on overflow is well defined.
+
+**2. No barrier is skipped or reached by only some threads.**
+
+Every barrier is unconditionally reached by all 256 invocations of the workgroup — there is no early `return` and no barrier inside a branch:
+
+```
+88      wsum[li] = light;
+89      workgroupBarrier();
+...
+132      wsum[li] = keep;
+133      wout[li] = outq;
+134      workgroupBarrier();
+```
+
+and in both reduction loops the barrier is outside the `if (li < st)`:
+
+```
+90          for (var st = 128u; st > 0u; st = st >> 1u) {
+91              if (li < st) {
+92                  wsum[li] = wsum[li] + wsum[li + st];
+93              }
+94              workgroupBarrier();
+95          }
+```
+(lines 135–141 have the identical shape for `wsum`/`wout`). The store at 88 / 132–133 happens before the first barrier, so idle threads (`sq >= P.s` at 69, `i >= P.n_vals` at 111) still participate with `light = 0`, `keep = 0`, `outq = 0` (initialised at 68, 109, 110). The final `if (li == 0u)` at 96 / 142 needs no extra barrier because the last loop-iteration barrier at 94 / 140 has already published `wsum[0]`/`wout[0]`.
+
+**3. No workgroup sum picks up a value it should not.**
+
+Sun total: the reduction spans 256 → 1 by halving `st` (90), and every contribution is `light` for a real square or 0, i.e. exactly the CPU's `light.sum()` over `S` entries (answer key line 249).
+
+Decay/keep totals: `keep`/`outq` are zero for out-of-range lanes, so
+
+```
+143          atomicAdd(&T.total, wsum[0]);
+144          atomicAdd(&T.decay, wout[0]);
+```
+
+sum exactly `i < P.n_vals` = `F*S` values, matching `(new - out)` and `out.sum()` (answer key lines 277–278). One `atomicAdd` per workgroup per quantity (guarded by `li == 0u`), so no double counting and no value added twice.
+
+**Conclusion: NO.** No concrete input exists that exhibits a race, a partial barrier, or a mis-summed workgroup total under the stated design (in-place sun on `src`, `src`/`dst` ping-pong, driver clearing `Totals`, two dispatches ordered in one pass).

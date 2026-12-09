@@ -1,0 +1,43 @@
+**Q2 — NO**
+
+No out-of-bounds access and no wrong index. Every memory touch is inside a bounds guard, and every index expression matches the stated layouts.
+
+Exact lines:
+
+```wgsl
+67      let sq = gid.y * (P.sgx * 256u) + gid.x;
+69      if (sq < P.s) {
+70          let dot = i64(nq[sq * 3u]) * i64(S.sx)
+71                  + i64(nq[sq * 3u + 1u]) * i64(S.sy)
+72                  + i64(nq[sq * 3u + 2u]) * i64(S.sz);
+80              light = (K * u64(cb) * u64(aq[sq])) >> 27u;
+82          let v = u64(src[sq]) + light;
+86          src[sq] = u32(v & U32_MAX);
+```
+```wgsl
+108      let i = gid.y * (P.groups_x * 256u) + gid.x;
+111      if (i < P.n_vals) {
+112          let c = i / P.s;
+113          let sq = i - c * P.s;
+114          let base = c * P.s;
+115          let g0 = u64(src[i]);
+119              fout = fout + ((g0 * u64(wself[sq * 4u + d])) >> 16u);
+120              fin = fin + ((u64(src[base + nbr[sq * 4u + d]]) * u64(win[sq * 4u + d])) >> 16u);
+130          dst[i] = u32(keep);
+```
+```wgsl
+151      let i = gid.y * (P.groups_x * 256u) + gid.x;
+152      if (i < P.n_vals) {
+153          dst[i] = pcg(i ^ S.key);
+```
+
+Why nothing escapes:
+
+- `nq[sq*3 .. sq*3+2]` with `sq < S` reaches at most `3S-1`, i.e. the last element of the `(S,3)` array; `aq[sq]`, `src[sq]` likewise within `(S,)`/`(F*S,)`.
+- `nbr/wself/win[sq*4+d]` with `d < 4` and `sq < S` reaches at most `4S-1`, the last element of the `(S,4)` arrays; `base + nbr[...] = c*S + nbr[sq*4+d] <= (F-1)*S + (S-1) < F*S`, so `src[base+nbr]` and `dst[i]` stay inside the `F*S` buffer.
+- The partly filled final workgroup is covered by the same guards (`sq < P.s` at line 69, `i < P.n_vals` at lines 111 and 152); the idle threads never index anything (`light = 0lu` at line 68, `keep = outq = 0lu` at lines 109-110) and still reach the barrier at lines 89/134.
+- The 2-D index is contiguous and complete: `i = gid.y*(groups_x*256) + gid.x` is a bijection onto `[0, groups_y*groups_x*256)`, so for `gid.y > 0` the whole buffer is still covered exactly once and clipped by the guard.
+- The u32 index arithmetic does not wrap at the largest allowed size: `S = 6*2048*2048 = 25165824`, `n_vals = 64*S = 1610612736 < 2^32`, `groups_x*256 = 1610612992 < 2^32`, and `gid.y*(groups_x*256) <= 1610612736 + 255 < 2^32`. The same holds for `sgx` and `S`.
+- The one thing the guards cannot check is the *contents* of `nbr` (`nbr[sq*4+d] < S`) — but that is data validity, not an index-formula error, and the CPU key does the same gather with the same values.
+
+No problem found for Q2.

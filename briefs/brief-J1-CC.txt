@@ -1,0 +1,50 @@
+ROLE: CODER (GPU shader job). Write TWO new files in this folder: field_globe.wgsl and check_globe_wgsl.py.
+field_globe.wgsl is a WGSL compute shader for the globe's food field: the GPU twin of globe_cpu.py steps 1-3
+(sun, diffusion, decay). It must give the SAME integers as globe_cpu.py, bit for bit.
+
+READ FIRST (do not edit any of them):
+- SPEC-G1-globe.md: section 7a (the GPU CONTRACT, field_globe.wgsl part), section 4 (planet sun maths),
+  section 5 steps 1-3, section 8d (the fixed test that judges you: it shows exactly how the shader is called).
+- field.wgsl: the proven flat-world field shader. COPY ITS STYLE: pcg(), Totals, U32_MAX, workgroup arrays, the
+  tree sum then ONE atomicAdd per workgroup, 2-D index i = gid.y * (groups_x * 256u) + gid.x, the overflow flag.
+- globe_cpu.py: sun_light()/_cb() (lines 109-147) and CpuGlobe.step() steps 1-3 (lines 246-278) = the answer key.
+- check_wgsl.py: the template for check_globe_wgsl.py.
+
+CONTRACT (from 7a and 8d; exact):
+- struct GParams { n, f, s, dk, beam, groups_x, n_vals, sgx: u32 }  (s = S squares; n_vals = F*S)
+- struct GStep { sx: i32, sy: i32, sz: i32, key: u32, k_lo: u32, k_hi: u32, pad0: u32, pad1: u32 }
+- struct Totals { total, decay, sunin, overflow: atomic<u64> }
+- bindings: 0 uniform GParams; 1 uniform GStep; 2 src rw array<u32>; 3 dst rw array<u32>; 4 nbr read array<u32>;
+  5 wself read array<u32>; 6 win read array<u32>; 7 nq read array<i32>; 8 aq read array<u32>; 9 T rw Totals.
+- Each entry point must use EXACTLY these bindings (the test uses layout="auto"; a function an entry point calls
+  counts as a use): sun_planet 0,1,2,7,8,9; diffuse_decay_globe 0,1,2,3,4,5,6,9; hash_check 0,1,3.
+
+ENTRY POINTS (all @workgroup_size(256)):
+1. sun_planet: one thread per square, sq = gid.y * (P.sgx * 256u) + gid.x. Work only if sq < P.s, but NEVER
+   return early (a workgroupBarrier follows). Per square, integers only:
+   dot = nq[sq*3]*sx + nq[sq*3+1]*sy + nq[sq*3+2]*sz in i64; light = 0 if dot <= 0, else c = dot >> 15,
+   cb = c, then (beam - 1) times cb = (cb * c) >> 15, light = (K * cb * aq[sq]) >> 27 in u64 with
+   K = u64(k_lo) | (u64(k_hi) << 32u). Then channel 0: v = u64(src[sq]) + light; overflow flag if v > U32_MAX;
+   src[sq] = u32(v & U32_MAX) (as field.wgsl sun_add). Every thread puts its light (0 if out of range) in the
+   workgroup array; tree sum; thread 0 does atomicAdd(&T.sunin, sum).
+2. diffuse_decay_globe: one thread per value, i < P.n_vals: c = i / P.s; sq = i - c * P.s; base = c * P.s;
+   out = sum over d = 0..3 of ((u64(src[i]) * u64(wself[sq*4+d])) >> 16)   <- floor EACH direction, then add
+   inn = sum over d = 0..3 of ((u64(src[base + nbr[sq*4+d]]) * u64(win[sq*4+d])) >> 16)
+   nf = u64(src[i]) - out + inn; then overflow flag, mask, decay with pcg(i ^ key), dst[i], and the total/decay
+   workgroup sums EXACTLY as field.wgsl diffuse_decay.
+3. hash_check: exactly as field.wgsl, but the bound is P.n_vals.
+
+64-BIT RULES (proven in particles.wgsl): u32 -> i64 only through u64, i64(u64(x)); i32 -> i64 is fine, i64(x);
+shift amounts are u32 (>> 15u); literals 0lu (u64), 0li (i64); no 64-bit builtin functions.
+
+check_globe_wgsl.py: like check_wgsl.py (same device request), but compile field_globe.wgsl entry points
+[sun_planet, diffuse_decay_globe, hash_check] and, ONLY if particles_globe.wgsl exists in this folder, its entry
+points [p_demand, p_grant, p_apply, p_write, p_move_death, s_local, s_blocks, s_scatter, s_birth, sum_parts,
+sum_field, math_check]; layout="auto" for each; print "pipeline <name> OK" each, then "COMPILE OK"; on any error
+print "COMPILE FAILED: <error>" and exit 1.
+
+The ONLY commands you may run are exactly: python -B check_globe_wgsl.py   and   python -B test_field_globe.py
+Goal: test_field_globe.py ends with "ALL TESTS PASSED". Never edit test_field_globe.py or any file listed above.
+If the test and the spec disagree, stop and report it (quote the lines); do not bend the code to pass.
+Start field_globe.wgsl with: // Kinmere globe field (SPEC-G1-globe.md 7a). Written by the local team (Qwen4) 12/9.
+Reply with the last lines of both commands.

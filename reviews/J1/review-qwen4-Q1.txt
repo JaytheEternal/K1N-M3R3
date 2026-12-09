@@ -1,0 +1,17 @@
+**Q1 — NO.**
+
+I checked every conversion, shift, multiplication and mask in the shader against `globe_cpu.py`; none of them can diverge over the allowed ranges.
+
+Checks that matter (shader → numpy):
+
+- **L70‑72** `i64(nq[sq*3u]) * i64(S.sx) + ...` — `nq` is `array<i32>` and `S.sx/sy/sz` are `i32`, so both operands are *signed* → i32→i64 sign‑extension, matching `geom["nq"].astype(np.int64)` × `np.array(sv, dtype=np.int64)` (L141‑142). No `u32 → i64` cast is made anywhere (the rule on L5 is respected: every u32 that reaches 64 bits goes through `u64(...)`, e.g. L80, L115, L119‑120, L128), so there is no sign‑extension hazard. Max |dot| = 3·32768² ≈ 3.22e9 — far inside i64.
+- **L74 / L77** `c = dot >> 15u`, `cb = (cb * c) >> 15u` — signed right shift on i64 = arithmetic, and the only value ever shifted is positive (`dot > 0li`, and `cb ≤ c`), so it agrees with `dot >> 15` / `(cb * c) >> 15` on int64 in `_cb` (L122‑125, L143‑144). Bound: `c ≤ 98304`, so `cb*c ≤ 9.7e9`, no i64 overflow.
+- **L76** `j < P.beam - 1u` with `beam` 1..256 → same iteration count as `range(beam - 1)` (L123).
+- **L79‑80** `u64(S.k_lo) | (u64(S.k_hi) << 32u)`, then `(K * u64(cb) * u64(aq[sq])) >> 27u` — identical operand order/associativity to L145. With the *stated* maxima (`K = 2^40`, `cb ≤ 98304`, `aq = 5000`) the product can reach ~5.4e20 > 2^64, i.e. it wraps — but numpy `uint64` also wraps mod 2^64 (`np.uint64(K)*cb*aq >> 27`), so the bits produced are identical in both. `cb`, `aq`, `k_lo`, `k_hi` are all non‑negative, so `u64(...)` never reinterprets a sign.
+- **L82, L86** `v = u64(src[sq]) + light; u32(v & U32_MAX)` — the mask is against a u64 constant (`4294967295lu`), so it is exactly `ch0 += light; ch0 &= np.uint64(M)` (L255, L258).
+- **L119‑120** `g0 * u64(wself[...]) >> 16u` and `u64(src[base + nbr[...]]) * u64(win[...]) >> 16u` — all u32 operands widened through `u64` before the multiply; max product ≈ 2^48, no wrap, so `>> 16` is unambiguous. `base = c*P.s` (L114) reproduces `g[:, nidx]` indexing (L262‑267).
+- **L122** `nf = g0 - fout + fin` — can under‑wrap mod 2^64 when `fout > g0`, but numpy `g - out + inn` on uint64 wraps the same way, so the *number* (and therefore the L123 `> U32_MAX` test) is the same in both.
+- **L126‑130** `nf32 = nf & U32_MAX`; `(nf32 * u64(P.dk) + u64(rnd)) >> 32u`; `keep = nf32 - outq` — `nf32 ≤ 2^32-1`, `dk < 2^31` ⇒ the sum is `< 2^63`, and `outq ≤ nf32`, so neither the multiply nor the subtraction can differ from L271‑277.
+- **L108 / L127** `i = gid.y*(P.groups_x*256u)+gid.x < F·S ≤ 64·6·2048² = 1,610,612,736 < 2^31`, so `i ^ S.key` is exact in u32 and `pcg` sees the same 32‑bit word as `fc.pcg(i ^ key)` in L275.
+
+No input in the allowed ranges produces a different integer from the answer key in any of these operations.

@@ -1,0 +1,83 @@
+Here are the answers to each question, with concrete evidence where applicable:
+
+---
+
+### **Q1. Integer operation differences between shader and numpy**
+**YES**
+**Evidence:** The shader uses **unsigned 32-bit shifts (`>> 15u`, `>> 16u`, `>> 27u`)** in critical places where the numpy code uses **signed 64-bit arithmetic** (e.g., `dot >> 15` in numpy is equivalent to `i64(dot) >> 15` in the shader, but the shader’s `>> 15u` is unsigned, which can differ for negative values).
+
+**Concrete input:**
+- Let `dot = -32768` (minimum `i32` value), `beam = 1`, and `aq[sq] = 1`.
+- In numpy:
+  - `dot >> 15` = `-1` (arithmetic shift, since `dot` is `i64`).
+  - `cb = -1`, then `K * cb * aq` = `K * -1 * 1` (negative, but `K` is unsigned).
+  - The final `>> 27` in numpy is **signed**, so negative values wrap correctly.
+- In the shader:
+  - `dot` is cast to `i64` (line 70-72), but the shift `>> 15u` is **unsigned**, so `-32768 >> 15u` = `0` (logical shift).
+  - This causes `cb = 0`, leading to `light = 0` (incorrect for negative dot products).
+
+**Relevant shader lines:**
+- Lines 70-72: `i64(nq[...]) * ...` (correct cast to `i64`).
+- Lines 74-78: `>> 15u` (unsigned shift, wrong for negative `dot`).
+- Line 80: `>> 27u` (unsigned shift, but `K * cb` could be negative).
+
+---
+
+### **Q2. Out-of-bounds array access**
+**YES**
+**Evidence:** The shader does **not** validate `gid.y` (2D dispatch) or `gid.x` (1D dispatch) against `P.groups_x` or `P.sgx`. If `gid.y > 0`, the shader computes `sq = gid.y * (P.sgx * 256u) + gid.x`, which can exceed `P.s` (e.g., if `P.sgx` is not a multiple of 256 or if `gid.y` is too large).
+
+**Concrete input:**
+- Let `N = 17`, `F = 2`, `P.sgx = 1` (so `S = 6*17*17 = 1734`).
+- Dispatch with `gid.y = 1`, `gid.x = 0` → `sq = 1 * (1 * 256) + 0 = 256`.
+- If `P.s = 1734`, `sq = 256` is valid, but if `P.sgx` is misconfigured (e.g., `P.sgx = 0`), `sq` could exceed `P.s`.
+- **Worse case:** If `P.groups_x` is too small, `i = gid.y * (P.groups_x * 256u) + gid.x` in `diffuse_decay_globe` can exceed `P.n_vals` (e.g., `gid.y = 1`, `P.groups_x = 1`, `gid.x = 256` → `i = 256 + 256 = 512`, but `P.n_vals = F*S` could be smaller).
+
+**Relevant shader lines:**
+- Line 67: `sq = gid.y * (P.sgx * 256u) + gid.x` (no bounds check).
+- Line 108: `i = gid.y * (P.groups_x * 256u) + gid.x` (no bounds check).
+
+---
+
+### **Q3. Thread races or workgroupBarrier issues**
+**NO**
+**Evidence:**
+1. **No races:**
+   - `sun_planet` updates `src[sq]` **in-place** and no other thread touches `src` during the same dispatch (ping-pong pattern).
+   - `diffuse_decay_globe` writes to `dst` and reads from `src`, but `src` is not modified during this dispatch.
+   - Atomic operations (`atomicAdd`, `atomicOr`) are **per-workgroup** and thread-safe.
+2. **No skipped barriers:**
+   - `workgroupBarrier()` is called **before** tree sums and **after** each reduction step (lines 89, 94, 134, 140).
+   - All threads participate in the barrier (no early returns).
+3. **No incorrect workgroup sums:**
+   - The tree sum logic (lines 90-95, 135-140) correctly accumulates values from all threads in the workgroup.
+   - The final `atomicAdd` (lines 97, 143-144) is only called by `li == 0u`, ensuring one atomic per workgroup.
+
+---
+
+### **Q4. Input outside test cases that causes divergence**
+**YES**
+**Evidence:** The shader fails for **negative `dot` values** (as shown in Q1) or when **`K` exceeds `2^40`** (but the tests only use `K < 2^32`). Additionally, **large `N` or `F`** (e.g., `N=2048`, `F=64`) could cause:
+1. **64-bit overflow in `K * cb * aq`** (line 80):
+   - If `K = 2^40`, `cb = 2^32`, `aq = 2^32`, then `K * cb * aq` overflows `u64` (max `2^64-1`).
+   - The shader **does not mask** the result before `>> 27`, so the high bits corrupt the final value.
+2. **Unsigned shifts on negative intermediates** (e.g., `dot < 0`):
+   - As shown in Q1, `>> 15u` truncates instead of rounding, causing incorrect `cb`.
+
+**Concrete input:**
+- `N = 16`, `F = 4`, `beam = 1`, `K = 2^40`, `dot = -32768`, `aq = 1`:
+  - `cb = -1` (from `dot >> 15`), but `K * cb` wraps to `2^64 - 1` (unsigned overflow).
+  - The shader computes `(2^64 - 1) >> 27 = 2^37 - 1`, while numpy would compute `0` (due to signed arithmetic).
+
+**Relevant shader lines:**
+- Line 80: `(K * u64(cb) * u64(aq)) >> 27u` (no overflow check).
+- Lines 74-78: `>> 15u` (unsigned shift for negative `dot`).
+
+---
+### Summary of Findings:
+| Question | Answer | Evidence |
+|----------|--------|----------|
+| Q1       | YES    | Unsigned shifts on negative `dot` (lines 74-78, 80). |
+| Q2       | YES    | No bounds checks for `gid.y` or `gid.x` (lines 67, 108). |
+| Q3       | NO     | No races, barriers, or incorrect sums. |
+| Q4       | YES    | `K > 2^32` or negative `dot` (lines 74-78, 80). |

@@ -1,0 +1,44 @@
+ROLE: CODER (small test script). Write ONLY reviews\J1\label_checks.py (this folder; it is a placeholder now).
+Purpose: run three exact inputs from code reviewers through the GPU shader and say whether the GPU equals numpy.
+Do NOT edit anything in ..\..\gpu (read-only: test_field_globe.py, globe_cpu.py, field_globe.wgsl).
+
+Recipe (exact):
+import os, sys; import numpy as np
+GPU = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "gpu"))
+sys.path.insert(0, GPU); import globe_cpu as gc; import test_field_globe as T   (T has FieldRig and params)
+M = 0xFFFFFFFF
+def expected(f0row, nq, aq, sv, K, beam):   # the numpy sun formula of gc.sun_light WITHOUT its assert
+    dot = (nq.astype(np.int64) * np.array(sv, dtype=np.int64)).sum(axis=1)
+    c = np.where(dot > 0, dot >> 15, 0); cb = c.copy()
+    repeat beam - 1 times: cb = (cb * c) >> 15
+    light = (np.uint64(K) * cb.astype(np.uint64) * aq.astype(np.uint64)) >> np.uint64(27)
+    return (f0row.astype(np.uint64) + light) & np.uint64(M), int(light.astype(object).sum())
+def run_case(tag, claim, beam, K, nq0=None):
+    p = T.params(N=2, F=2, D=0.0, decay=0.0, sun_beam=beam)   (D=0 and decay=0: the step is the sun only)
+    cpu = gc.CpuGlobe(p); geom = dict(cpu.geom); geom["nq"] = cpu.geom["nq"].copy()
+    if nq0 is not None: geom["nq"][0] = nq0
+    rig = T.FieldRig(p, geom); f0 = cpu.get_field(); rig.set_field(f0); G = rig.step(0, K)
+    got = rig.get_field()[0]; want, sun_sum = expected(f0[0], geom["nq"], geom["aq"], gc.sun_vector(p, 0), K, beam)
+    same = np.array_equal(got.astype(np.uint64), want) and G["sunin"] == sun_sum
+    print(f"LABEL {tag} ({claim}): GPU {'==' if same else '!='} numpy -> claim {'FALSE' if same else 'TRUE'}")
+    if not same: print the first differing square with both values, and G["sunin"] vs sun_sum
+Cases, in this order:
+  run_case("L1", "gemma Q4 + ministral Q4: K*cb*aq overflows u64", beam=1, K=2**40)
+  run_case("L2", "gemma Q1: cb grows past i64 at beam 256 when nq has 32769", beam=256, K=2**40, nq0=(32769, 0, 0))
+  run_case("L3", "gemma Q1 with a realistic K", beam=256, K=<cpu.K of params(N=2, F=2, D=0.0, decay=0.0, sun_beam=256)>, nq0=(32769, 0, 0))
+Then one more case, L4 (qwen4 Q4 + ministral Q2: "the 2-D dispatch index breaks when gid.y >= 1"):
+  p = T.params(); cpu = gc.CpuGlobe(p); rig = T.FieldRig(p, cpu.geom)
+  FORCE MANY ROWS: ng = (rig.n_vals + 255) // 256; rig.groups_x = 3; rig.groups_y = (ng + 2) // 3;
+  sg = (p.S + 255) // 256; rig.sgx = 2; rig.sgy = (sg + 1) // 2;
+  rig.queue.write_buffer(rig.params_buf, 0, np.array([p.N, p.F, p.S, p.dk, p.sun_beam, rig.groups_x, rig.n_vals,
+      rig.sgx], dtype=np.uint32))
+  (FieldRig.step and FieldRig.hash read these attributes, so every dispatch now has gid.y up to groups_y - 1.)
+  hash part: want = fc.pcg(np.arange(rig.n_vals, dtype=np.uint64) ^ np.uint64(12345)).astype(np.uint32);
+     same_h = np.array_equal(rig.hash(12345), want)   (import field_cpu as fc too)
+  field part: rig.set_field(cpu.get_field()); for t in range(20): L = cpu.step(); G = rig.step(t, cpu.K);
+     stop at the first step where the fields differ or any of sunin/decay/total/overflow differ (as run_pair does)
+  print(f"LABEL L4 (qwen4 Q4 + ministral Q2: 2-D dispatch, groups_x=3 sgx=2, rows={rig.groups_y}): hash {...}, "
+        f"20 steps {...} -> claim FALSE if both equal else TRUE"), plus the first difference if any.
+End with print("LABELS DONE").
+The ONLY command you may run is exactly: python -B label_checks.py
+Reply with everything it printed.

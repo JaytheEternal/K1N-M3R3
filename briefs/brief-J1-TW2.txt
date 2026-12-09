@@ -1,0 +1,19 @@
+ROLE: TEST WRITER, three small fixes. Edit ONLY test_field_globe.py, ONLY these three lines:
+1. In FieldRig.__init__:
+        nbr_size = 4 * S
+   becomes
+        nbr_size = 16 * S   # (S, 4) uint32 = 16*S bytes
+   Reason: nbr, wself and win hold S*4 uint32 values each, so their binding size is 16*S bytes (4*S showed the
+   shader only the first quarter of each table).
+2. In run_pair:
+    check(f"{tag} upload", rig.get_field() == cpu.get_field(),
+   becomes
+    check(f"{tag} upload", np.array_equal(rig.get_field(), cpu.get_field()),
+3. In part_J1d_overflow:
+    check("J1d overflow_field", rig.get_field() == cpu.get_field(),
+   becomes
+    check("J1d overflow_field", np.array_equal(rig.get_field(), cpu.get_field()),
+   Reason (2 and 3): == on two arrays gives an array, and "if ok:" on an array raises ValueError.
+Keep the indentation. Change nothing else.
+The ONLY command you may run is exactly: python -B test_field_globe.py
+It must still end with "FAILS: 5" (field_globe.wgsl is a placeholder). Reply "done" and the last line printed.

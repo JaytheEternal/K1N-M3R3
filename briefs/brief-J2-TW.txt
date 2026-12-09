@@ -1,0 +1,17 @@
+ROLE: TEST WRITER. Write gpu\test_cross_globe.py EXACTLY per SPEC-G1-globe.md section 8e (read all of 8e first).
+It is a fixed test that judges one GPU function, cross() in particles_globe.wgsl (moving across cube edges), bit
+for bit against the numpy answer key globe_geom.cross(), through the test entry point cross_check.
+Read for patterns (do NOT edit them): test_field_globe.py (copy its layout and its device request: check(), PARTS,
+main() with try/except per part, timing lines, "ALL TESTS PASSED" / "FAILS: n", exit code; the bind group helper
+e(binding, buf, size)); globe_geom.py (cross(), build_geom()["EM"]).
+Write ONLY test_cross_globe.py (it is a placeholder now). Do NOT create or edit particles_globe.wgsl (it is a
+placeholder on purpose: the shader is a later job).
+Traps: params is 24 uint32 = 96 bytes; positions and velocities go INTO the parts buffer as int32 bits
+(x.astype(np.int32).view(np.uint32)) and come back the same way (.view(np.int32)); parts is row-major
+(NROWS, cap): row r of slot i is at r*cap + i; ROW_PU 0, ROW_PV 1, ROW_VU 2, ROW_VV 3, ROW_FACE 6; the em buffer
+is EM.astype(np.int32).ravel() (168 values = 672 bytes); bind EXACTLY bindings 0, 3, 10 (layout="auto");
+use np.array_equal for every array comparison (never a == b in a check); buffer sizes are in BYTES.
+The ONLY command you may run is exactly: python -B test_cross_globe.py
+With the placeholder shader every part must fail -> it must end with "FAILS: 5".
+If section 8e is unclear or contradicts the other files, stop and report it (quote the lines). Reply "done" and the
+last line printed.

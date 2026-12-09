@@ -1,0 +1,256 @@
+You are a code REVIEWER. Below is a NEW WGSL compute shader, field_globe.wgsl (wgpu on Vulkan, AMD GPU,
+extensions shader-int64 + shader-int64-atomic-all-ops). It is the GPU twin of a numpy answer key (globe_cpu.py,
+also below) and must produce the SAME integers, bit for bit.
+What it does: the world is a cube-sphere of S = 6*N*N squares and F food channels; field index i = c*S + sq.
+Each step: (1) sun_planet adds sunlight to channel 0 of every square (fixed point: light = (K * cos^beam * area)
+>> 27); (2) diffuse_decay_globe: every value sends floor(f * wself[sq*4+d] >> 16) toward each of its 4 neighbours
+(each direction floored separately) and receives floor(f_neighbour * win[sq*4+d] >> 16); then decay removes
+(nf * dk + random) >> 32 (stochastic rounding); (3) hash_check is a test helper.
+BY DESIGN (not bugs): integers only, no floats, so the result never depends on thread order; win[sq,d] is a
+precomputed copy of the neighbour's own wself for the direction pointing back, so sent == received exactly;
+sun_planet updates src IN PLACE with one thread per square and no other thread touches that square in that
+dispatch; src/dst ping-pong between steps; the driver clears Totals before each step, then runs sun_planet and
+diffuse_decay_globe as two dispatches in ONE compute pass; pipelines use layout "auto"; the workgroup totals are
+tree sums followed by ONE 64-bit atomicAdd per workgroup; the 2-D dispatch index is gid.y*(groups_x*256)+gid.x.
+Allowed ranges: N 2..2048, F 2..64, beam 1..256, field values 0..2^32-1, wself/win entries 0..65536 (each row
+sums to <= 65536), dk < 2^31, K up to 2^40, nq = unit normal * 32768 (int32), aq about 3000..5000.
+Answer EACH question separately. For each: say YES or NO, quote the exact shader line(s) with their numbers, and
+give a concrete input that shows the problem. If you find no problem, say NO and stop for that question.
+Do not suggest style changes.
+
+Q4. The fixed tests cover: hash at 3 keys; N=16 F=4 beam 1 and beam 8 for 100 steps; N=7 F=3 beam 2 for 30 steps; one step that overflows a square; 50 diffusion-only steps (no sun, no decay). All sizes there use one dispatch row (gid.y = 0) and K < 2^32. Which input OUTSIDE these tests would make the shader differ from numpy?
+
+SHADER field_globe.wgsl (line numbers on the left):
+   1  // Kinmere globe field (SPEC-G1-globe.md 7a). Written by the local team (Qwen4) 12/9.
+   2  // Cube-sphere globe food field: the GPU twin of globe_cpu.py steps 1-3 (sun, diffusion, decay).
+   3  // Integer math only (u32 / u64 / i64), workgroup tree sums then ONE 64-bit atomic per workgroup,
+   4  // 2-D dispatch index i = gid.y * (groups_x * 256u) + gid.x. Results equal globe_cpu.py bit for bit.
+   5  // 64-bit rules (particles.wgsl): u32 -> i64 only through u64; i32 -> i64 is fine, i64(x);
+   6  // shift amounts are u32; literals 0lu (u64), 0li (i64); no 64-bit builtin functions.
+   7  
+   8  struct GParams {
+   9      n: u32,         // face side N
+  10      f: u32,         // channels F
+  11      s: u32,         // S = 6*N*N squares
+  12      dk: u32,        // decay as a fraction of 2^32 (< 2^31)
+  13      beam: u32,      // sun beam setting k (1..256)
+  14      groups_x: u32,  // workgroups along x for n_vals
+  15      n_vals: u32,    // F*S
+  16      sgx: u32,       // workgroups along x for S
+  17  }
+  18  
+  19  struct GStep {
+  20      sx: i32,        // sun vector x (32768-scaled)
+  21      sy: i32,        // sun vector y
+  22      sz: i32,        // sun vector z
+  23      key: u32,       // per-step random key (fc.step_key)
+  24      k_lo: u32,      // low 32 bits of K
+  25      k_hi: u32,      // high 32 bits of K (K = k_lo | k_hi << 32)
+  26      pad0: u32,
+  27      pad1: u32,
+  28  }
+  29  
+  30  struct Totals {
+  31      total: atomic<u64>,     // field sum after the step
+  32      decay: atomic<u64>,     // quanta removed by decay
+  33      sunin: atomic<u64>,     // quanta added by the sun
+  34      overflow: atomic<u64>,  // nonzero if any value went above u32 max
+  35  }
+  36  
+  37  @group(0) @binding(0) var<uniform> P: GParams;
+  38  @group(0) @binding(1) var<uniform> S: GStep;
+  39  @group(0) @binding(2) var<storage, read_write> src: array<u32>;
+  40  @group(0) @binding(3) var<storage, read_write> dst: array<u32>;
+  41  @group(0) @binding(4) var<storage, read> nbr: array<u32>;     // (S, 4), index sq*4+d
+  42  @group(0) @binding(5) var<storage, read> wself: array<u32>;   // (S, 4)
+  43  @group(0) @binding(6) var<storage, read> win: array<u32>;     // (S, 4)
+  44  @group(0) @binding(7) var<storage, read> nq: array<i32>;      // (S, 3)
+  45  @group(0) @binding(8) var<storage, read> aq: array<u32>;      // (S,)
+  46  @group(0) @binding(9) var<storage, read_write> T: Totals;
+  47  
+  48  const U32_MAX: u64 = 4294967295lu;
+  49  
+  50  var<workgroup> wsum: array<u64, 256>;
+  51  var<workgroup> wout: array<u64, 256>;
+  52  
+  53  // PCG hash (Jarzynski & Olano 2020). Same as pcg() in field_cpu.py, bit for bit.
+  54  fn pcg(v: u32) -> u32 {
+  55      let s = v * 747796405u + 2891336453u;
+  56      let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+  57      return (w >> 22u) ^ w;
+  58  }
+  59  
+  60  // 1. SUN (globe_cpu.py sun_light/_cb + step 1): one thread per square, sq < S.
+  61  // Integer only: dot in i64, cos^beam in i64, light = (K * cb * aq) >> 27 in u64.
+  62  // Channel 0 of the square is src[sq]. Never return early: the tree-sum barrier below
+  63  // must be hit by every thread of the workgroup (idle threads add light = 0).
+  64  @compute @workgroup_size(256)
+  65  fn sun_planet(@builtin(global_invocation_id) gid: vec3<u32>,
+  66                @builtin(local_invocation_index) li: u32) {
+  67      let sq = gid.y * (P.sgx * 256u) + gid.x;
+  68      var light: u64 = 0lu;
+  69      if (sq < P.s) {
+  70          let dot = i64(nq[sq * 3u]) * i64(S.sx)
+  71                  + i64(nq[sq * 3u + 1u]) * i64(S.sy)
+  72                  + i64(nq[sq * 3u + 2u]) * i64(S.sz);
+  73          if (dot > 0li) {
+  74              let c = dot >> 15u;
+  75              var cb: i64 = c;
+  76              for (var j = 0u; j < P.beam - 1u; j = j + 1u) {
+  77                  cb = (cb * c) >> 15u;
+  78              }
+  79              let K = u64(S.k_lo) | (u64(S.k_hi) << 32u);
+  80              light = (K * u64(cb) * u64(aq[sq])) >> 27u;
+  81          }
+  82          let v = u64(src[sq]) + light;
+  83          if (v > U32_MAX) {
+  84              atomicOr(&T.overflow, 1lu);
+  85          }
+  86          src[sq] = u32(v & U32_MAX);
+  87      }
+  88      wsum[li] = light;
+  89      workgroupBarrier();
+  90      for (var st = 128u; st > 0u; st = st >> 1u) {
+  91          if (li < st) {
+  92              wsum[li] = wsum[li] + wsum[li + st];
+  93          }
+  94          workgroupBarrier();
+  95      }
+  96      if (li == 0u) {
+  97          atomicAdd(&T.sunin, wsum[0]);
+  98      }
+  99  }
+ 100  
+ 101  // 2+3. DIFFUSE (gather, send-based, every channel) then DECAY with stochastic rounding
+ 102  // (globe_cpu.py step() steps 2-3, exactly as field.wgsl diffuse_decay). One thread per
+ 103  // field value i < n_vals; i = c*S + sq. Writes the next field to dst and adds the
+ 104  // totals (workgroup tree sum, then one 64-bit atomic per workgroup).
+ 105  @compute @workgroup_size(256)
+ 106  fn diffuse_decay_globe(@builtin(global_invocation_id) gid: vec3<u32>,
+ 107                         @builtin(local_invocation_index) li: u32) {
+ 108      let i = gid.y * (P.groups_x * 256u) + gid.x;
+ 109      var keep: u64 = 0lu;
+ 110      var outq: u64 = 0lu;
+ 111      if (i < P.n_vals) {
+ 112          let c = i / P.s;
+ 113          let sq = i - c * P.s;
+ 114          let base = c * P.s;
+ 115          let g0 = u64(src[i]);
+ 116          var fout: u64 = 0lu;
+ 117          var fin: u64 = 0lu;
+ 118          for (var d = 0u; d < 4u; d = d + 1u) {
+ 119              fout = fout + ((g0 * u64(wself[sq * 4u + d])) >> 16u);
+ 120              fin = fin + ((u64(src[base + nbr[sq * 4u + d]]) * u64(win[sq * 4u + d])) >> 16u);
+ 121          }
+ 122          let nf = g0 - fout + fin;
+ 123          if (nf > U32_MAX) {
+ 124              atomicOr(&T.overflow, 1lu);
+ 125          }
+ 126          let nf32 = nf & U32_MAX;
+ 127          let rnd = pcg(i ^ S.key);
+ 128          outq = (nf32 * u64(P.dk) + u64(rnd)) >> 32u;
+ 129          keep = nf32 - outq;
+ 130          dst[i] = u32(keep);
+ 131      }
+ 132      wsum[li] = keep;
+ 133      wout[li] = outq;
+ 134      workgroupBarrier();
+ 135      for (var st = 128u; st > 0u; st = st >> 1u) {
+ 136          if (li < st) {
+ 137              wsum[li] = wsum[li] + wsum[li + st];
+ 138              wout[li] = wout[li] + wout[li + st];
+ 139          }
+ 140          workgroupBarrier();
+ 141      }
+ 142      if (li == 0u) {
+ 143          atomicAdd(&T.total, wsum[0]);
+ 144          atomicAdd(&T.decay, wout[0]);
+ 145      }
+ 146  }
+ 147  
+ 148  // Test helper: dst[i] = pcg(i ^ key), so the CPU can check the GPU hash bit for bit.
+ 149  @compute @workgroup_size(256)
+ 150  fn hash_check(@builtin(global_invocation_id) gid: vec3<u32>) {
+ 151      let i = gid.y * (P.groups_x * 256u) + gid.x;
+ 152      if (i < P.n_vals) {
+ 153          dst[i] = pcg(i ^ S.key);
+ 154      }
+ 155  }
+
+ANSWER KEY globe_cpu.py (sun helpers):
+ 107  # ---------------------------------------------------------------- section 4: the planet sun
+ 108  
+ 109  def sun_vector(p, t):
+ 110      """Sun direction as 3 Python ints (scaled by 32768). The spot moves WEST."""
+ 111      spin = 2.0 * math.pi * (t % p.day_steps) / p.day_steps
+ 112      year_steps = p.year_days * p.day_steps
+ 113      decl = math.radians(p.tilt_deg) * math.sin(2.0 * math.pi * (t % year_steps) / year_steps)
+ 114      sx = math.cos(decl) * math.cos(-spin)
+ 115      sy = math.cos(decl) * math.sin(-spin)
+ 116      sz = math.sin(decl)
+ 117      return (int(round(32768 * sx)), int(round(32768 * sy)), int(round(32768 * sz)))
+ 118  
+ 119  
+ 120  def _cb(c, beam):
+ 121      """cos^beam fixed point: cb = c, then cb = (cb * c) >> 15, beam-1 more times."""
+ 122      cb = c.copy()
+ 123      for _ in range(beam - 1):
+ 124          cb = (cb * c) >> 15
+ 125      return cb
+ 126  
+ 127  
+ 128  def sun_K(p, geom):
+ 129      """Fixed integer gain K so the total light matches sun_total * Q (t = 0 sun vector)."""
+ 130      nq = geom["nq"].astype(np.int64)
+ 131      dot = (nq * np.array((32768, 0, 0), dtype=np.int64)).sum(axis=1)
+ 132      cb0 = _cb(np.where(dot > 0, dot >> 15, 0), p.sun_beam)
+ 133      denom = int((cb0 * geom["aq"].astype(np.int64)).sum())
+ 134      if p.sun_total == 0.0:
+ 135          return 0
+ 136      return int(round(p.sun_total * p.Q * 2 ** 27 / denom))
+ 137  
+ 138  
+ 139  def sun_light(p, geom, K, sv):
+ 140      """Per-square light as np.uint64 (S,). int64 maths, 0 where dot <= 0."""
+ 141      nq = geom["nq"].astype(np.int64)
+ 142      dot = (nq * np.array(sv, dtype=np.int64)).sum(axis=1)
+ 143      c = np.where(dot > 0, dot >> 15, 0)
+ 144      cb = _cb(c, p.sun_beam)
+ 145      light = (np.uint64(K) * cb.astype(np.uint64) * geom["aq"].astype(np.uint64)) >> np.uint64(27)
+ 146      assert int(light.max()) < 2 ** 32
+ 147      return light
+
+ANSWER KEY globe_cpu.py (CpuGlobe.step steps 1-3):
+ 246          # ---- step 1: SUN
+ 247          sv = sun_vector(p, t)
+ 248          light = sun_light(p, self.geom, self.K, sv)
+ 249          sun_in = int(light.sum())
+ 250          key = fc.step_key(p.seed, t)
+ 251          self.t = t + 1
+ 252          overflow = False
+ 253          ff = self.field.astype(np.uint64).ravel()  # index c*S + sq
+ 254          ch0 = ff[:S]
+ 255          ch0 += light
+ 256          if int(ch0.max()) > M:
+ 257              overflow = True
+ 258          ch0 &= np.uint64(M)
+ 259  
+ 260          # ---- step 2: DIFFUSE (send based, every channel)
+ 261          nbr = self.geom["nbr"]
+ 262          nidx = nbr.ravel().astype(np.int64)
+ 263          wself = self.geom["wself"].astype(np.uint64)  # (S, 4)
+ 264          win = self.geom["win"].astype(np.uint64)      # (S, 4)
+ 265          g = ff.reshape(F, S)
+ 266          out = ((g[:, :, None] * wself[None, :, :]) >> np.uint64(16)).sum(axis=2)
+ 267          inn = ((g[:, nidx].reshape(F, S, 4) * win[None, :, :]) >> np.uint64(16)).sum(axis=2)
+ 268          new = g - out + inn
+ 269          if int(new.max()) > M:
+ 270              overflow = True
+ 271          new &= np.uint64(M)
+ 272  
+ 273          # ---- step 3: DECAY (stochastic rounding, exactly M3)
+ 274          i = np.arange(F * S, dtype=np.uint64).reshape(F, S)
+ 275          r = fc.pcg(i ^ np.uint64(key))
+ 276          out = (new * np.uint64(p.dk) + r) >> np.uint64(32)
+ 277          ff = (new - out).ravel()
+ 278          decay_out = int(out.sum())

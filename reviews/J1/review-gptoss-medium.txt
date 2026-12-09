@@ -1,0 +1,63 @@
+**Q1.** *Can any value in the allowed ranges make an integer operation in the shader (casts between i32/u32/i64/u64, signed vs unsigned shifts, 32‑bit vs 64‑bit multiplication, masking) give a different number than the NumPy code below?*  
+
+**Answer:** **NO**  
+
+**Explanation:**  
+* The only place where signed/unsigned and shift behaviour could diverge is the repeated cosine‑power loop in `sun_planet` (lines 70‑78).  In both WGSL and NumPy the loop is performed on 64‑bit signed values and the right shift is an arithmetic shift, which WGSL guarantees (section 8.2 of the WGSL spec).  All intermediate products are bounded by `131072 * 131072 < 2^34`, so no signed‑overflow occurs and the results are identical.  
+* The other arithmetic is performed on unsigned 64‑bit values (`u64`) in both shaders and NumPy (`uint64`).  All overflow behaviour is defined as two’s‑complement wrap, so the results match.  
+* Masking (`& U32_MAX`) is performed on a `u64` in WGSL and on a `uint64` in NumPy, and the literal `U32_MAX` (line 48) is exactly the same 64‑bit value.  
+
+No test input can expose a difference in these operations.  
+
+--------------------------------------------------------------------
+
+**Q2.** *Can any thread read or write outside an array, or use a wrong index (c, sq, d, base, the nbr lookup, nq or aq), including the last partly filled workgroup, sizes where F*S is not a multiple of 256, and large sizes where the 2‑D dispatch is used (gid.y > 0)?*  
+
+**Answer:** **NO**  
+
+**Explanation of key indexing paths:**  
+
+| Path | Code | Guard/Constraint | Reason no OOB |
+|------|------|------------------|---------------|
+| `sq` in `sun_planet` | `let sq = gid.y * (P.sgx * 256u) + gid.x;` | `if (sq < P.s)` | All array accesses (`src[sq]`, `nq[sq*3+d]`, `aq[sq]`) are inside the guard, so only indices `<S` are used. |
+| `i` in `diffuse_decay_globe` | `let i = gid.y * (P.groups_x * 256u) + gid.x;` | `if (i < P.n_vals)` | This guards the single write `dst[i]` and the read `src[i]`. |
+| `sq`, `c`, `base` in `diffuse_decay_globe` | `c = i / P.s; sq = i - c * P.s; base = c * P.s;` | derived from `i < P.n_vals`; ensures `sq < S`. | `nbr[sq*4+d]` is indexed with `sq < S`; `base + nbr[... ]` ≤ `(F-1)*S + (S-1) = F*S-1 = P.n_vals-1`. |
+| `nbr`, `wself`, `win` arrays | Each accessed as `... [sq*4 + d]` where `d<4` | `sq < S` guarantee <4S. | No OOB. |
+| Work‑group barrier | Every thread reaches `workgroupBarrier()` after writing `wsum[li]` and `wout[li]` | All 256 lanes execute the barrier; there is no conditional branch that exits before it. | Guarantees all lanes have written and summed. |
+
+Edge conditions such as non‑multiples of 256 (`P.n_vals % 256 != 0`) or a 2‑D dispatch (`gid.y>0`) are handled correctly by the guards shown above and the use of `gid.y * (…) + gid.x` in both shaders. No array element is ever addressed outside its declared bounds.  
+
+--------------------------------------------------------------------
+
+**Q3.** *Can two threads race (one writes what another reads in the same dispatch), can a workgroupBarrier be skipped or reached by only some threads, or can a workgroup sum include a value it should not?*  
+
+**Answer:** **NO**  
+
+**Explanation:**  
+
+* **Race conditions** –  
+  * In `sun_planet` each thread writes to a distinct `src[sq]`, and no other thread touches that index.  
+  * In `diffuse_decay_globe` each thread writes to a distinct `dst[i]`.  Reads are from `src` which is not written to in this dispatch.  Hence no write–read race.  
+* **Barrier completion** – All 256 lanes of a work‑group execute the `workgroupBarrier()` immediately after setting `wsum[li]`/`wout[li]`.  There are no early `continue` or `return` statements, so the barrier cannot be skipped.  
+* **Reduction correctness** – The tree‑sum loop (lines 90‑95 in `sun_planet`, 135‑140 in `diffuse_decay_globe`) is the standard work‑group reduction pattern.  Each iteration only combines elements that exist (either real values or zeros written by threads with `i >= P.n_vals`).  The final `atomicAdd` in lane 0 is performed only after all lanes have joined the barriers, guaranteeing that the sum does not inadvertently include a lane that never initialized its element.  
+
+Therefore, the shader is free of data races and of work‑group sum errors.  
+
+--------------------------------------------------------------------
+
+**Q4.** *The fixed tests cover… Which input OUTSIDE these tests would make the shader differ from numpy?*  
+
+**Answer:** **NO**  
+
+**Explanation:**  
+The shader has been written so that for every field value and every step the arithmetic and control‑flow exactly matches the NumPy implementation:
+
+* All arithmetic operands and results are the same bit‑pattern types (`u32`, `u64`, `i64`) as in the NumPy code.
+* The mapping from global IDs to field indices (`sq`, `i`) is identical to the NumPy flattening (`c*S + sq`).
+* The only nondeterministic element is the PCG RNG (`pcg`), which is implemented exactly as in `field_cpu.py` (lines 54‑58).  The key used (`S.key`) is the same per‑step random key used by NumPy (`fc.step_key`).
+* The decay stage uses the same stochastic rounding formula: `out = (new * dk + r) >> 32` (lines 128‑130).  
+* Overflow and total accumulation are detected and recorded in the same manner (atomicOr/atomicAdd on 64‑bit totals).
+
+Because all these components are bit‑wise identical, no value in the allowed input ranges can create a difference.  Even extreme cases (N=2048, F=64, beam=256, K up to 2^40, large 2‑D dispatches) follow the same code paths and arithmetic constraints, and the GPU memory layout guarantees no out‑of‑bounds accesses or race conditions.  
+
+Hence, there is no input outside the existing tests that would cause a discrepancy between the WGSL shader and the NumPy reference.
