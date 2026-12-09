@@ -1,0 +1,36 @@
+ROLE: CODER. Write the NEW file gpu/viewer.py (the Kinmere live viewer, Phase A) in ONE Write. You may read ONLY
+gpu/snap_globe.py (its render() makes the picture). Edit no other file. Python 3.13: tkinter, PIL (Image, ImageTk),
+numpy, time, argparse, collections; import globe_cpu as gc, snap_globe as sg, and globe_gpu (for --world gpu).
+
+FACTS: sg.render(world, view, pct, px, hue="relative") -> PIL image (view "net" = 4N*px wide x 3N*px tall; "map" =
+4N*px x 2N*px). World = gc.CpuGlobe(p) or globe_gpu.GpuGlobe(p), p = gc.GlobeParams(N=, F=, n0=, capacity=, seed=).
+world.step() -> dict with keys t, total_before, sun_in, decay_out, metabolism_out, total_after, error, overflow,
+absorbed, written, detritus, births, deaths, n_alive.
+
+ARGUMENTS: --world gpu|cpu (default gpu), --N 64, --F 4, --n0 5000, --cap 200000, --seed 1, --pct 99.9,
+--px 0 (0 = choose automatically), --headless (flag), --frames 5 (headless only), --out snaps/viewer_last.png.
+
+CLASS Viewer (one per run):
+- state: world, step counter, paused (False), speed = steps per frame from SPEEDS = [1, 2, 4, 8, 16, 32, 64] (start 1),
+  view "net"/"map", hue "relative"/"absolute", show_graphs (True), and HISTORY = collections.deque(maxlen=3000) of
+  per-step tuples (t, n_alive, births, deaths, sun_in, decay_out, metabolism_out, error) plus a deque of
+  (time, steps/s) samples.
+- tick(): if not paused: run `speed` world.step() calls (append each ledger to HISTORY); measure steps per second;
+  then frame = sg.render(world, view, pct, px, hue). Return the frame.
+- px auto: screen w, h (tk winfo_screenwidth/height; headless: 1920 x 1080); graph panel width 520 when shown;
+  px = max(1, min((w - 560) // (4*N), (h - 200) // (3*N))).
+WINDOW (not headless): title "Kinmere live viewer"; left = picture (a Label with ImageTk.PhotoImage, keep a reference);
+right = graph panel (a tk Canvas 520 wide) with FOUR small line charts stacked, each with a title and min/max labels:
+  1 "creatures alive", 2 "births (green) vs deaths (red) per step", 3 "energy per step: sun in (yellow), decay out
+  (brown), metabolism out (blue)", 4 "speed (steps/s)". Draw them from HISTORY with canvas lines (no matplotlib),
+  last 3000 points, redraw at most every 0.5 s. Bottom: a stats line "step .. | alive .. | steps/s .. | births ..
+  deaths .. | energy error .. | speed x.. | PAUSED" and a help line with the keys.
+KEYS: SPACE pause/resume; + or = faster, - slower (through SPEEDS); s one step while paused; v net<->map; h hue
+relative<->absolute; g show/hide the graph panel (pack_forget / pack); p save the current frame as
+snapshots/viewer_<step>.png (create the folder); q or Escape quit. Schedule ticks with root.after(1, loop).
+HEADLESS (--headless): no tk window at all. Build the Viewer, run --frames ticks, then check: (a) the last frame equals
+sg.render(world, view, pct, px, hue) called again on the same state (np.array_equal of the two images as arrays),
+(b) len(HISTORY) == frames (speed 1), (c) every HISTORY error == 0. Save the frame to --out and print
+"HEADLESS OK frames=<k> px=<px> steps_per_s=<x>" (or "HEADLESS FAIL <reason>" and exit 1).
+The ONLY command you may run is exactly: python -B viewer.py --headless --frames 5 --N 32
+Goal: it prints HEADLESS OK. Reply with the last 2 lines printed.

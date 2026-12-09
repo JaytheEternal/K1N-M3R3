@@ -1,0 +1,27 @@
+ROLE: CODER, small fixes. Edit ONLY gpu/viewer.py (read it). The Owner found that wheel-zoom jumps away from the
+mouse. Claude proved two bugs:
+1. zoom_at(): the new centre is wrong. Replace the two lines
+       self.cx = (px - fx * cw1) / W + 0.5       # keep px_ under the mouse
+       self.cy = (py - fy * ch1) / H + 0.5
+   with
+       self.cx = (px - fx * cw1 + cw1 / 2) / W   # keep the point under the mouse
+       self.cy = (py - fy * ch1 + ch1 / 2) / H
+2. The shown picture is scaled and CENTRED inside the label (black margins), but on_wheel and on_drag measure the
+   mouse against the whole label. In loop(), after the resize, store v.shown_wh = (shown.width, shown.height)
+   (initialise self.shown_wh = (1, 1) in Viewer.__init__). In on_wheel: sw, sh = v.shown_wh; lw, lh = label width,
+   height; fx = (e.x - (lw - sw) / 2) / sw; fy = (e.y - (lh - sh) / 2) / sh; clamp both to 0..1; then zoom_at as now.
+   In on_drag: pan by -dx / sw, -dy / sh (instead of the label size).
+3. HEADLESS: add check (h) after the zoom checks, exactly:
+       W, H = v.current_frame.size
+       def under(fx, fy):
+           m = 0.5 / v.zoom; cx = max(m, min(1 - m, v.cx)); cy = max(m, min(1 - m, v.cy))
+           return ((cx - 0.5 / v.zoom + fx / v.zoom) * W, (cy - 0.5 / v.zoom + fy / v.zoom) * H)
+       for fx, fy in ((0.3, 0.6), (0.8, 0.2), (0.5, 0.5)):
+           v.zoom, v.cx, v.cy = 2.0, 0.4, 0.55
+           a = under(fx, fy); v.zoom_at(1.25, fx, fy); b = under(fx, fy)
+           if abs(a[0] - b[0]) > 1 or abs(a[1] - b[1]) > 1:
+               print("HEADLESS FAIL zoom pointer"); sys.exit(1)
+       v.reset_view()
+   (import sys if it is not imported.)
+Change nothing else. The ONLY command you may run is exactly: python -B viewer.py --headless --frames 5 --N 32
+Goal: HEADLESS OK. Reply with the last line printed.

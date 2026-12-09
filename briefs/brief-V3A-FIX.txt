@@ -1,0 +1,12 @@
+ROLE: CODER, 4 small fixes. Edit ONLY gpu/viewer.py (read it). Claude reviewed run_gui() and found:
+1. FROZEN PICTURE: in loop(), when v.photo already exists with the same size, the new frame is never copied into it,
+   so the window keeps showing frame 1. Fix: keep the existing "create PhotoImage when None or size changed" branch,
+   and add an else branch: v.photo.paste(v.current_frame).
+2. ESCAPE: on_key uses e.char first, but Escape has e.char == "\x1b", so "Escape" never matches. Fix: at the top of
+   on_key: if e.keysym == "Escape": root.destroy(); return.
+3. SNAPSHOT FOLDER: 'p' must save into the PROJECT snapshots folder, not gpu/snapshots. Use
+   folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "snapshots"); os.makedirs(folder,
+   exist_ok=True); save as os.path.join(folder, f"viewer_{v.step}.png").
+4. PAUSED CPU USE: at the end of loop() schedule the next call with root.after(50 if v.paused else 1, loop).
+Change nothing else. The ONLY command you may run is exactly: python -B viewer.py --headless --frames 5 --N 32
+Goal: HEADLESS OK. Reply with the last line printed.

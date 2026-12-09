@@ -1,0 +1,25 @@
+ROLE: CODER. Edit ONLY gpu/viewer.py (read it). Make the viewer fit ANY monitor and stay smooth. Keep every existing
+feature, key, the zoom/pan maths and the headless checks; change nothing outside what is listed.
+1. DPI AWARE (Windows, crisp at 150%/200% scaling): at the very start of run_gui, before tk.Tk():
+   try: import ctypes; ctypes.windll.shcore.SetProcessDpiAwareness(2)  except Exception: pass
+2. SIM IN A BACKGROUND THREAD (fixes the lag when moving the window): the GUI thread must NEVER call world methods.
+   Add to Viewer: self.lock = threading.Lock(), self.running = True, self.latest = None (latest rendered frame), and
+   worker(): while self.running: frame = self.tick() (tick already respects paused); with self.lock: self.latest =
+   frame; if paused: time.sleep(0.05). Start it in run_gui with threading.Thread(target=v.worker, daemon=True).
+   The GUI loop() only reads v.latest under the lock (skip the frame if None), applies v.view_of(), shows it, updates
+   stats/graphs, and reschedules itself every 33 ms (about 30 frames per second). Quit ('q'/Escape/window close via
+   root.protocol("WM_DELETE_WINDOW", ...)) sets v.running = False before root.destroy(). Keys keep changing the
+   Viewer's simple attributes (paused, speed, view, hue, zoom...); s (one step while paused) sets a flag
+   self.step_once = True that the worker handles (one step + render).
+3. RESIZABLE + FITS ANY SCREEN: root.minsize(800, 500). The picture label fills its area; on every frame, scale the
+   zoomed image to fit the label's CURRENT size keeping the aspect ratio (Image.NEAREST; at least 1x1) so dragging
+   the window edge resizes the globe live. Initial window size = 90% of the screen width and height (centred), not
+   bigger than the screen.
+4. GRAPHS BESIDE OR BELOW: if the window is wider than 1.3 x its height, the graph panel is on the right (as now,
+   width = 28% of the window); otherwise it goes below the picture (height = 30% of the window). Re-check on window
+   resize (<Configure> on root, at most every 0.3 s) and re-pack when the side changes; charts redraw to the canvas's
+   current size (use canvas.winfo_width/height instead of fixed 520).
+5. HEADLESS: keep the existing checks and add (g): v.running = True; start the worker thread; sleep 2 s; v.running =
+   False; join it (timeout 5 s); it must have stopped and len(HISTORY) must have grown; else "HEADLESS FAIL thread".
+The ONLY command you may run is exactly: python -B viewer.py --headless --frames 5 --N 32
+Goal: HEADLESS OK. Reply with the last line printed.

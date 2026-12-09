@@ -535,3 +535,18 @@ This window shares the Twitch bot's memory folder: NEVER write Neural Kimchi mem
   G5d fix (Qwen4, 15 s), measured gone. Snapshot 05 filed (snapshots/05_2026-12-09_globe-gpu-N64, 14 png, 8.2 MB)
   + PROGRESS row + sent. Relative hue = confetti (no families yet; creatures mix a lot). Slip: PROGRESS stamp
   written as 3:58 before reading the clock (fixed to 3:53).
+- 2026-12-09 03:58 PM EST: Owner committed 260cb01 (G6 + nature map + docket + archive + snapshot 05); pushed, anon
+  404. Owner: periodic memory restructure/audit = standard workflow (rule added); colour feedback in docket 7.
+  v0.3 viewer PROPOSAL written: specs/PROPOSAL-v0.3-viewer.md (Phase A tkinter + numpy colours, no install;
+  Phase B GPU painter shader copying only the 3 MB picture). Waiting for Owner decisions 1-3.
+- 2026-12-09 04:32 PM EST: v0.3 Phase A viewer.py DONE by Qwen4 (+ 4-fix run after Claude's review: frozen picture,
+  Escape, snapshot folder, paused CPU). Headless OK (frame == snap_globe render, err 0). Owner's 2K + 1080p screens;
+  any-monitor support = docket release requirement -> follow-up V3A-2. NEXT: Owner live test (launch steps given).
+- 2026-12-09 04:42 PM EST: Owner live test of viewer PASSED. Zoom/pan/title job V3A-ZOOM OK (headless + zoom proofs).
+  Owner: sphere view = YES (docket). Artifact question: white blocks = proven crowds (hotspot feedback); red blobs
+  unexplained after 2 disproved hypotheses (families, detritus halos) -> docket open question. Lag = one thread.
+- 2026-12-09 04:55 PM EST: V3A2 responsive viewer DONE (DPI, background sim thread, resizable, graphs right/bottom)
+  + race fix (proven). Headless OK. Owner declined GPU power tinkering (docket). NEXT: Owner live test, commit.
+- 2026-12-09 06:24 PM EST: Owner live test: resize/move OK, zoom jumped -> 2 proven bugs fixed (V3A3-ZFIX), retested
+  exact. Snapshot 06 = Owner's viewer screenshots. Owner keeps GPU tuning at defaults (fan curve 50% floor, 100% by
+  ~68 C). Usage <n>% 5-hour at 6:20 PM (reset 7:20 PM), weekly <n>%.

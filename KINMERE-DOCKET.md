@@ -54,16 +54,39 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
 - NOW: nature map (Owner chose option A 12/9): night/day shading, green food, brown detritus, blue chemicals,
   creatures as small dots (hue = diet genes so kin match, brightness = energy), legend. Colour code in a reusable
   module so the v0.3 live viewer uses the same look.
+- 12/9 relative hue + 1-px dots DONE (snapshot 05). Owner feedback: creatures are hard to tell from the ground with
+  the new hues; a variety of colours (like the Neural-Kimchi images) is wanted; tune colours as key sim parts arrive.
 - LATER: colony colour per bonded group (section 3).
+- v0.3 viewer (Owner 12/9): Phase A tkinter viewer now (auto-fit to the screen it starts on; toggleable graphs);
+  Phase B GPU painter only if needed. RELEASE REQUIREMENT (Owner 12/9): the viewer must fit ANY monitor before we
+  ship: resizable window that rescales the picture live, graphs beside OR below by window shape, minimum size for
+  small laptops (1366x768), crisp on 4K / Windows display scaling (DPI aware), any monitor in a multi-screen setup.
+  Owner's own screens: 2K primary (2560x1440) + 1080p secondary.
+- 12/9 Owner LIVE TEST of the viewer: works ('awesome'). Asked: ZOOM (mouse wheel + keys) -> job V3A-ZOOM; window
+  title K1N-M3R3 (like the GitHub repo). IDEA (Owner decides): a 3D GLOBE view (sphere seen from space, turning)
+  so the planet's rotation is visible -> OWNER DECIDED 12/9: YES, add a sphere view as an extra viewpoint.
+- Viewer lag when moving the window: sim + drawing + window share ONE thread -> move the sim to a background
+  thread in the responsive-layout job (V3A-2).
+- OPEN QUESTION (12/9): bright white square blocks = PROVEN crowds (235-518 creatures on one square, every channel
+  30-100x higher: a feeding hotspot feedback loop). Reddish round blobs (screenshot step 7188) = UNEXPLAINED: kin
+  colour clusters DISPROVED (hue spread = random), detritus halos DISPROVED (halo is grey-blue, detritus only 1.4x).
+  12/9 Owner zoom x4.8 (snapshot 06): the soft patches are BLOCKY at square size = ground colour, not creature dots;
+  consistent with the measured brighter grey-blue halos (all channels up) around crowds. Reddish tint: still open.
 
 ## 8. Speed + scale
 - Measured 12/9 (G6): globe N=418 (1,048,344 squares), F=32: ~225k creatures at 91-93 steps/s, ledger error 0.
 - Flat world 12/8: ~255k at 94-183 steps/s. Memory-bandwidth bound; adding the CPU would give <= ~10% (not worth it).
+
+- IDEA (12/9, Owner asked about long runs + GPU cooling): the sim is memory-bandwidth bound, so a lower GPU
+  power limit (Adrenalin Tuning, Owner's setting) should cost little speed -> TEST: G6 budget at 100% vs -15% power,
+  compare steps/s + temperature -> OWNER DECLINED 12/9 (no GPU power tinkering, past bad experience; fan curve already set). Do not propose again. Viewer 'cool mode' (optional steps/s cap). AI frame generation: NOT wanted (it
+  invents frames; also cannot apply to a tkinter/compute app).
 
 ## 9. Open items + housekeeping
 - Low: gc.sun_K divides by zero when no square gets light.
 - Proposed (spec v0.2.5, Owner decides): guard test that GpuGlobe never wraps CpuGlobe.
 - Picture defaults: raise --cap (population pinned at 20,000 in the first pictures).
 - Cleanup candidates (ask first): gpu/globe_geom.CC1.py, gpu/world_cpu.CC1.py, gpu/snap_world.SNAP1.py.
+- Release: package as K1N-M3R3.exe (own driver profile in Adrenalin/NVIDIA/Intel apps; easier for users).
 - Open decisions: Flow-Lenia research (mass conservation, nice-to-have); public release later (clean history,
   README); final project name.

@@ -6,16 +6,14 @@ HOW TO UPDATE: REPLACE section 1 (never stack a second NOW block); add durable r
 step-by-step history in NK-NOTES.md (log lines), not here. Read the clock in a separate step before any timestamp.
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/9 03:53 PM EST. Owner present. Weekly usage ~<n>%+ (check get_usage); 2 resets left (use by 12/15).
-- DONE today: G2, J1-J4 (globe on GPU bit-exact), G5 pictures, G6 budget (~225k at 91-93 steps/s, err 0),
-  KINMERE-DOCKET.md, memory restructure (this file), nature map (globe_colors.py) + relative hue + 1-px dots,
-  snapshot 05 filed + PROGRESS row + sent.
-- Commits pushed: J1 984357d, J2 2aedf2e, J3+J4 955b337, G5 9a8b7fa (anon view 404 each time).
-- NOT committed: gpu/budget_globe.py, gpu/globe_colors.py, gpu/snap_globe.py, reviews/G6-budget.txt, briefs (G6,
-  G5b, G5c, G5d), KINMERE-DOCKET.md, archive/, snapshots/05 + PROGRESS.md, notes/scorecard -> commit command given.
-- Open (Owner decides): world tuning (population pinned at capacity; food-rich defaults); relative hue shows
-  confetti until families diverge. Next on the docket: v0.3 live viewer (reuse globe_colors.py).
-- GPU: KINMERE booking line (~5 PM) in Claude-Handoffs/GPU-BOOKING.md; Qwen4 loaded via the recipe.
+Updated 12/9 06:24 PM EST. USAGE: 5-hour <n>% at 6:20 PM (resets 7:20 PM), weekly <n>% (resets Sun 11 PM). PACE:
+  reach Sunday before a Duet reset (2 left); local team builds; Claude lean.
+- v0.3 Phase A viewer DONE: gpu/viewer.py (Qwen4, 7 runs): live globe, keys, 4 toggle charts, zoom/pan (pointer
+  fix 6:24 PM), any monitor (DPI, resizable, graphs right/bottom), sim thread. Snapshot 06 filed.
+- WAITING: Owner commit of the viewer batch (command given 6:24 PM) -> Claude pushes + anon 404 check.
+- NEXT (docket 7): SPHERE VIEW (Owner yes). Open: reddish tint; world tuning (population pinned at capacity).
+- GPU: KINMERE line ~7 PM (Owner OK); release with after-run -ReleaseBooking KINMERE when we stop (restore BOM).
+- Owner keeps GPU tuning at defaults; never propose power/clock changes (docket).
 
 ## 2. HARD RULES (Owner)
 - Work ONLY in <DEV-ROOT>\Documents\deepseek-harness\Kinmere (session cwd is the bot folder for technical reasons).
@@ -39,6 +37,8 @@ Updated 12/9 03:53 PM EST. Owner present. Weekly usage ~<n>%+ (check get_usage);
 - Usage: the WEEKLY limit matters; the 5-hour one only for not stopping work. Delegate to the local team.
 - Science partnership: translate the Owner's real-world ideas into accurate sim physics; correct facts gently.
 - Snapshots: every milestone -> snapshots/NN_date_milestone/ + row in snapshots/PROGRESS.md + SendUserFile sheet.
+- STANDARD WORKFLOW (Owner 12/9): every so often restructure this memory + audit that procedures are still followed
+  (the project has no end date and is complex). Propose one at quiet moments.
 - Owner setup note: start Unsloth Studio BEFORE Claude (the MCP link connects only at session start).
 
 ## 3. RECIPES

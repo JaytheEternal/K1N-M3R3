@@ -1,0 +1,7 @@
+ROLE: CODER, one-line fix. Edit ONLY gpu/viewer.py. In draw_graphs, the line
+    sps = [s[1] for s in v.SAMPLES]
+loops over a deque that the sim thread appends to at the same time ("deque mutated during iteration" crash).
+Change it to:
+    sps = [s[1] for s in list(v.SAMPLES)]
+Change nothing else. The ONLY command you may run is exactly: python -B viewer.py --headless --frames 5 --N 32
+Goal: HEADLESS OK. Reply with the last line printed.
