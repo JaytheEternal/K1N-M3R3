@@ -417,3 +417,21 @@ This window shares the Twitch bot's memory folder: NEVER write Neural Kimchi mem
   said 'no git repo' = WRONG (my slip). git refuses it: 'dubious ownership' (folder owner differs). Read-only look via
   git -c safe.directory (no setting changed). Claude wrote .gitignore (__pycache__/, *.pyc). Owner runs: safe.directory
   once + first commit; then a one-line commit at each passing job (Claude gives the command). Never pushed anywhere.
+- 2026-12-09 04:11 AM EST: Owner ran the 3 commands: safe.directory OK, add OK (132 files staged), commit FAILED (no
+  commit): git user.name/email are set ONLY in the bot repo's local config, not globally -> Kinmere had no identity.
+  Fix given: copy name + email from the bot repo into Kinmere's local config (Claude never sees the email), then
+  rerun the commit. Owner asked: public GitHub repo when finished? (GitHub now connected to Claude.) Claude's advice:
+  private GitHub repo soon = off-PC backup; public at a release point (e.g. live viewer or first brains), clean
+  public history like the bot repo (dev notes/briefs with local paths stay private), README + credit line (Neural
+  Kimchi) + safety note + Owner picks a licence; every push only on the Owner's explicit go.
+- 2026-12-09 04:14 AM EST: FIRST COMMIT bd552e1 (Owner; identity copied from the bot repo). Owner: private GitHub
+  repo NOW (backup while the team works), MIT licence ("real researchers ... use, and edit the code as they see fit,
+  and we will be credited"). No gh CLI / GitHub tools in this session; bot repo pushes via HTTPS + Git Credential
+  Manager (<USER>). Plan: Owner creates EMPTY private repo JaytheEternal/Kinmere on github.com (no README/licence/
+  gitignore) -> Owner commits LICENSE -> Claude adds remote + pushes master (Owner's explicit go 4:1x AM). Claude wrote
+  LICENSE (MIT, 'Copyright (c) 2026 JaytheEternal': Owner may swap in another name). Secret scan of tracked files clean.
+- 2026-12-09 04:17 AM EST: Owner made the GitHub repo https://github.com/JaytheEternal/K1N-M3R3 (stylised name; code/
+  folder/package stay 'kinmere'). PRIVATE (anonymous view = 404). GitHub added its own first commit 80f8570 on 'main'
+  = LICENSE only, credit 'Jay the Eternal'. Claude: remote origin added + fetched; local LICENSE set to the same name
+  (byte-identical); local branch master -> main. Owner runs: add + commit (licence + notes) + merge origin/main
+  --allow-unrelated-histories (identical LICENSE = no conflict); then Claude pushes main (Owner's go for setup).

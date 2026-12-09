@@ -6,7 +6,8 @@ for technical reasons only). Also read NK-NOTES.md (Project/Environment/Three-wi
 Claude-Handoffs\THREE-WINDOW-PLAN.md. Kinmere memory = THIS file + NK-NOTES.md, NEVER the shared bot memory folder.
 HARD RULES: Owner decides + commits (never commit). Kinmere HAS a local git repo (.git made 12/7 11:35 PM, branch
 master, NO remote, empty until the Owner's first commit; needs safe.directory once). Claude gives a paste-ready one-line
-commit command at every passing job. Local models write ALL Python (Claude = specs +
+commit command at every passing job. GitHub: PRIVATE repo github.com/JaytheEternal/K1N-M3R3 (remote origin,
+branch main, MIT 'Jay the Eternal'); push only on the Owner's go. Local models write ALL Python (Claude = specs +
 WGSL + briefs + review). Never read .env/keys/credentials; never print a key. No downloads/installs/GPU model loads
 without OK -- EXCEPT MCP free-use tools studio_status, list_models, plan_load, load_model, unload_model, chat, cancel
 (anything else = ask every time). Never touch ACLs/admin/blocked folders (<UNSLOTH-DIR>, "DONT LOOK HERE"); never edit
