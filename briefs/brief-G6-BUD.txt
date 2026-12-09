@@ -1,0 +1,12 @@
+ROLE: CODER. Write the NEW file gpu/budget_globe.py in ONE Write: the globe version of gpu/budget_world.py (88 lines;
+read it, it is the only file you may read). Keep its structure, its timing, its per-"every" print line and its final
+RESULT line; change only what the globe needs:
+- import globe_cpu as gc (not world_cpu); the world is gc.CpuGlobe(p) or, for --world gpu, globe_gpu.GpuGlobe(p)
+  (import globe_gpu inside main only when needed), with p = gc.GlobeParams(N=args.N, F=args.F, n0=args.n0,
+  capacity=args.cap, seed=args.seed).
+- arguments: --world (default gpu), --N (default 418: 6*418*418 = 1,048,344 squares, the same as the flat 1024x1024),
+  --F 32, --n0 300000, --cap 1048576, --steps 4000, --every 250, --seed 1, --label run. REMOVE --G and the three flat
+  sun options (the globe has its own sun defaults). Print N and S = 6*N*N where budget_world printed G.
+- step() returns the same ledger keys as the flat world (n_alive, error, births, deaths, ...).
+The ONLY command you may run is exactly: python -B budget_globe.py --N 32 --F 4 --n0 2000 --cap 8000 --steps 200 --every 100 --label smoke
+Goal: it prints the RESULT line with no error. Reply with the last 3 lines printed.

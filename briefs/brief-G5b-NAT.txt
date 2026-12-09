@@ -1,0 +1,37 @@
+ROLE: CODER. Two files: write the NEW module gpu/globe_colors.py (ONE Write), then edit gpu/snap_globe.py to use it.
+You may read ONLY gpu/snap_globe.py (159 lines). Edit no other file. numpy + math only in globe_colors.py (no PIL):
+it must stay reusable by a future live viewer that draws every frame.
+
+FACTS: field = world.get_field() uint32 (F, S); geom = world.geom with geom["aq"] (S areas) and geom["nq"] (S*3 int32,
+unit normal * 32768, reshape (S, 3)); parts = world.get_parts() uint32 (NROWS, capacity); rows: ROW_PU 0, ROW_PV 1,
+ROW_E 4 (energy), ROW_ALIVE 5, ROW_FACE 6, affinity rows ROW_A = 7 .. 7+F-1 (read them as .view(np.int32)).
+Sun: gc.sun_vector(world.p, world.t) -> 3 ints (direction to the sun); normalise it to a unit vector.
+
+globe_colors.py, three functions + one list:
+1. square_rgb(field, geom, sun_dir, pct=99.5) -> uint8 (S, 3). Per square, all float64 then clip 0..255:
+   s = clip(nq . sun_dir, 0, 1) (nq = geom["nq"].reshape(-1, 3) / 32768);  base = (12, 16, 40) + s * (40, 40, 28)
+   (night navy -> soft day). stretch(x) = clip((x - p1) / (pP - p1), 0, 1) with p1 = 1st and pP = pct percentile of x
+   (0 if pP <= p1). food = stretch(field[0] / aq) -> add (0, 190, 40) * food. detritus = stretch(field[1] / aq) ->
+   add (170, 90, 20) * detritus. chem = stretch(sum of field[2:] / aq) (skip if F <= 2) -> add (20, 40, 190) * chem.
+2. creature_rgb(parts, F, group=None) -> (idx, uint8 (n, 3)) for alive slots idx (ROW_ALIVE == 1), in slot order.
+   Hue from diet genes so relatives match: a = affinity rows (F, n) as float64; x = sum_c a[c]*cos(2*pi*c/F),
+   y = sum_c a[c]*sin(2*pi*c/F); hue = (atan2(y, x) / (2*pi)) % 1. If group is not None (array of group ids, for
+   future bonded bodies), hue = (group * 0.61803398875) % 1 instead. Saturation 0.85. Value from energy:
+   le = log1p(E); lo, hi = 5th and 99th percentiles of le; value = 0.45 + 0.55 * clip((le - lo) / (hi - lo), 0, 1)
+   (0.75 if hi <= lo). Convert HSV -> RGB with numpy (vectorised, standard 6-sector formula).
+3. LEGEND = [("night", (12,16,40)), ("day", (52,56,68)), ("food", (0,190,40)), ("detritus", (170,90,20)),
+   ("chemicals", (20,40,190)), ("creature hue = diet genes, brightness = energy", (255,255,255))].
+
+snap_globe.py changes (keep both views, all arguments, the step loop, sheets and prints):
+- new argument --px (default 4): pixels per square. Default --cap becomes 200000 (was 20000: the population was pinned).
+- render(world, view, pct, px): background colour per square = globe_colors.square_rgb(field, geom, sun, pct) (sun from
+  gc.sun_vector(world.p, world.t) normalised); draw each square as a px x px block (np.repeat on both axes for the net;
+  for the map compute the pixel grid at 4N*px x 2N*px directly with the existing map maths). Creatures: colours from
+  globe_colors.creature_rgb(parts, F); net position x = (col*N + iu)*px + ((pu & 65535) * (px - 1) >> 16), y = (row*N +
+  N-1-iv)*px + (((65535 - (pv & 65535)) * (px - 1)) >> 16); map position = existing lon/lat formula on the px-scaled grid;
+  each creature = a 2 x 2 dot (clip to the canvas). Remove the old white dots and the old colour code.
+- contact sheets: keep sizes, and add under the caption a 16 px legend strip drawn from globe_colors.LEGEND (small colour
+  box + name). main() no longer upscales by --scale for the saved frames (px does it); keep the 1024-px width cap by
+  lowering px if 4N*px > 2048.
+The ONLY command you may run is exactly: python -B snap_globe.py --N 32 --steps 200 --every 100
+Goal: no error, ends with "done snaps/globe-gpu-N32". Reply with the last 3 lines printed.

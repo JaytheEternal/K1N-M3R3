@@ -1,0 +1,10 @@
+ROLE: CODER, 2-line fix. Edit ONLY gpu/snap_globe.py. Claude's earlier brief gave a dot offset made for 2x2 dots
+((px - 1)), so with 1-pixel dots the last pixel row/column of every square is never used and the picture shows a grid.
+Replace exactly these two lines (lines 45-46):
+        x = (ccol * N + cu) * px + ((pu & 65535) * (px - 1) >> 16)
+        y = (crow * N + N - 1 - cv) * px + (((65535 - (pv & 65535)) * (px - 1)) >> 16)
+with:
+        x = (ccol * N + cu) * px + ((pu & 65535) * px >> 16)
+        y = (crow * N + N - 1 - cv) * px + (((65535 - (pv & 65535)) * px) >> 16)
+Change nothing else. The ONLY command you may run is exactly: python -B snap_globe.py --N 32 --steps 200 --every 100
+Reply with the last line printed.

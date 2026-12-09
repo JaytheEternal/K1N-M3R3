@@ -523,3 +523,15 @@ This window shares the Twitch bot's memory folder: NEVER write Neural Kimchi mem
   sunlight = 166.7 x cos on every face (sim correct); map bug nn[..., k] -> fixed nn[..., k, :], map vs cos law 0.9999.
   Finding: --cap 20000 is hit by step 100 (0 births/deaths after) -> food-rich world; G6/next pictures need more
   capacity. My slip: first round-trip check re-typed the formula instead of calling render().
+- 2026-12-09 03:35 PM EST: G6 GLOBE BUDGET (reviews/G6-budget.txt): N=418 (S 1,048,344 = flat 1024^2), F=32, n0 300k,
+  cap 1M, 4000 steps: ~225k creatures steady (births ~= deaths), 91-93 steps/s, ledger err 0 every step, no
+  overflow; die-off 300k -> 62k by step 250, then recovery. Flat 12/8: ~255k at 94-183 steps/s -> globe about
+  the flat world's slow end (spec predicted 1.2-1.5x slower field). Qwen4 reloaded (MCP recipe) after.
+- 2026-12-09 03:51 PM EST: MEMORY RESTRUCTURED (Owner asked): COMPACT-SUMMARY.md 368 -> 94 lines, fixed sections
+  (1 NOW replaced not stacked, 2 rules, 3 recipes, 4 files/frozen tests, 5 lessons, 6 pointers); old file kept whole
+  as archive/COMPACT-SUMMARY.ARCHIVE-2026-12-09.md. Found a missed standing order: globe pictures not yet filed in
+  snapshots/ + PROGRESS.md (owed). Slip: wrote ~03:55 before reading the clock (fixed to 03:51).
+- 2026-12-09 03:53 PM EST: G5c relative hue + 1-px dots (Qwen4) -> grid artefact from MY brief's (px-1) offset ->
+  G5d fix (Qwen4, 15 s), measured gone. Snapshot 05 filed (snapshots/05_2026-12-09_globe-gpu-N64, 14 png, 8.2 MB)
+  + PROGRESS row + sent. Relative hue = confetti (no families yet; creatures mix a lot). Slip: PROGRESS stamp
+  written as 3:58 before reading the clock (fixed to 3:53).

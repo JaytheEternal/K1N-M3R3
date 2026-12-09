@@ -1,0 +1,18 @@
+built world=gpu N=418 S=1048344 F=32 cap=1048576 in 5.7 s
+step=250 alive=62260 sps=93.2 err=0 births=766 deaths=19
+step=500 alive=283469 sps=108.1 err=0 births=513 deaths=155
+step=750 alive=250071 sps=77.7 err=0 births=113 deaths=467
+step=1000 alive=215831 sps=92.1 err=0 births=184 deaths=208
+step=1250 alive=216550 sps=96.9 err=0 births=182 deaths=174
+step=1500 alive=219839 sps=95.4 err=0 births=176 deaths=188
+step=1750 alive=222534 sps=95.1 err=0 births=194 deaths=173
+step=2000 alive=224081 sps=93.5 err=0 births=169 deaths=172
+step=2250 alive=225984 sps=91.2 err=0 births=184 deaths=184
+step=2500 alive=224707 sps=91.0 err=0 births=178 deaths=207
+step=2750 alive=224991 sps=91.5 err=0 births=200 deaths=172
+step=3000 alive=223902 sps=91.5 err=0 births=158 deaths=180
+step=3250 alive=224331 sps=92.0 err=0 births=198 deaths=193
+step=3500 alive=225473 sps=91.5 err=0 births=180 deaths=156
+step=3750 alive=225339 sps=90.8 err=0 births=180 deaths=171
+step=4000 alive=225330 sps=91.5 err=0 births=200 deaths=184
+RESULT label=G6 world=gpu N=418 S=1048344 F=32 cap=1048576 steps=4000 alive_end=225330 alive_max=300000 sps_last=91.5 sps_mean_last3=91.3 err_max=0 overflow=False births=912869 deaths=987539

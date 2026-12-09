@@ -1,0 +1,14 @@
+ROLE: CODER, small change in TWO files: gpu/globe_colors.py and gpu/snap_globe.py (read only these two; edit no other).
+A. globe_colors.creature_rgb gets a new argument mode="relative" (keep "absolute" = today's hue). In "relative" mode
+   the hue shows SMALL genetic differences, because all creatures start with the same diet genes:
+     x, y = the same per-creature sums as now (sum_c a[c]*cos(2*pi*c/F), sum_c a[c]*sin(2*pi*c/F));
+     mx, my = mean of x and of y over the alive creatures; d = arctan2(x*my - y*mx, x*mx + y*my)  (each creature's
+     angle relative to the population's average diet, in -pi..pi, no wrap problem near the average);
+     r = rank of d among the alive creatures (np.argsort(np.argsort(d))), hue = 0.85 * r / max(n - 1, 1)
+     (relatives have nearly equal d -> nearly equal hue; 0.85 keeps the two ends from both looking red).
+   If mx == my == 0 use the absolute hue. group (bonded bodies, future) still overrides both modes.
+   LEGEND: change the creature entry text to "creature hue = diet genes (relative), brightness = energy".
+B. snap_globe.py: new argument --hue {relative,absolute} (default relative), passed to creature_rgb; creatures are drawn
+   as ONE pixel (1 x 1) instead of 2 x 2, in both views, so the ground colours stay visible.
+Change nothing else. The ONLY command you may run is exactly: python -B snap_globe.py --N 32 --steps 200 --every 100
+Goal: no error, ends with "done snaps/globe-gpu-N32". Reply with the last 2 lines printed.
