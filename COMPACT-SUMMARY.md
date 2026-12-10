@@ -8,20 +8,41 @@ step-by-step history in NK-NOTES.md (log lines), not here. TIMESTAMPS: never typ
   placeholder literally in rule text: --fill replaces EVERY copy in the file, 12/9 10:09 PM slip). Rule since 12/9 9:31 PM (3 slips 12/9).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/9 10:09 PM (post-compaction). Owner present. Effort HIGH. Pace usage to Sunday, 2 Duet resets left.
-- MEMORY CHECK DONE: the move did NOT take effect here. After compaction this session still loaded the BOT memory
-  index (its record lives under the Twitch-Bot-Project key; moving the working folder does not move the session).
-  -> Fallback agreed: Owner starts a FRESH session in the Kinmere folder after the P5c commit; it reads this file.
-  Kinmere memory slot: <HOME>/.claude/projects/<PROJECT-MEMORY>/memory
-  New session's first job: confirm its memory block is the Kinmere slot (2 lines), report to the Owner.
-- Pushed up to 4d60e1a (P5a+P5b). GitHub Contributors 'claude' (co-author line; cache delay): look again 12/10.
-- P5c DONE + PROVEN: try 1 (36 t, max turns) wired it right but tied dots to the symbol toggle to pass Claude's
-  too-tight 2% limit; try 2 P5c2-FIX (9 t, 30 s) = quoted edits: dots always on, check (i) = ground exact + dots-on
-  <= 10% (measured 1.6/7.4/6.2% net/map/sphere). Headless gpu+cpu OK; glyphs/shapes/painter/sphere proofs OK.
-  NEXT: Owner live test (zoom in -> symbols; c toggles; legend line) + commit (cmd WITH co-author line) + push;
-  then P5d bench (zoom x8/x16 with shapes, N=64 + N=418; target <= 30 ms/picture; Qwen4 UNLOADED for N=418).
-- UNCOMMITTED until the Owner commits: gpu/viewer.py, briefs P5c + P5c2, RELEASE-IDEAS.md, docket, notes, scorecard,
-  this file.
+Updated 12/9 10:17 PM: HANDOFF TO A FRESH SESSION (Owner starts it himself in the Kinmere folder, as claude-dev).
+  Effort HIGH. Usage: pace to Sunday's reset (weekly ~<n>% at 9:47 PM), 2 Duet resets left.
+- WHY a fresh session: the old session was started from DeadLeagueBot, so its memory stayed the BOT index even after
+  detaching + moving its folder (checked after compaction 12/9 10:07 PM). A session STARTED in the Kinmere folder gets
+  the Kinmere memory slot: <HOME>/.claude/projects/<PROJECT-MEMORY>/memory
+  FIRST JOB of the new session: look at the memory block in context. Kinmere slot = MEMORY.md with 2 lines
+  ('KIN-mere memory home' + 'Owner profile'); the bot index (DeadLeagueBot flags, Twitch items) must be ABSENT.
+  Report the result to the Owner in a table. If the bot index still shows, tell the Owner; do not use it.
+- REPO: clean, pushed up to 2099f4f (P5c), anon view 404 (web + API). Contributors box 'claude': look again 12/10.
+- v0.3C creature symbols: P5a/P5b/P5c DONE, proven, committed. Owner live test 12/9: looks great, but a MASS --
+  ~8 creatures per ground square (200,000 alive = cap on N=64), symbols up to 0.45 x square wide cover the ground
+  ~3 layers deep, so the clusters (ground colours) are hidden.
+- OWNER DECISIONS 12/9 ~10:20 PM (do these next, in this order unless the Owner says otherwise):
+  1. P5e SYMBOL SIZE: radius factor 0.45 -> 0.20 (r = min(24, s * 0.20 * (0.5 + 0.5 t))) and symbols start at
+     s >= 12 screen px (was 6). Owner: "we can change again if we dont like it". Steps: update the spec (D3 + P5b
+     formula, dated), brief Qwen4 with QUOTED old -> new edits in gpu/paint_globe.wgsl (find the 0.45 and the 6.0
+     threshold; maybe painter.py), then Claude updates the proofs that hard-code 0.45 / 6 (check_glyphs.py: its
+     fixtures use S_PX = 24, still >= 12; check its r maths) -- run gall/wall/p1-p3/sphere + viewer headless gpu+cpu;
+     Owner live test; commit.
+  2. POPULATION (Owner's original vision): the world STARTS with the lowest possible number of creatures and fills up
+     naturally; raise the cap to ~450,000. Needs a short spec first (Owner approves): (a) 'lowest possible' = the
+     smallest n0 that survives reliably -> MEASURE it over several seeds (proof, not a guess); (b) cap 450k: check
+     GPU memory (parts buffer bytes = cap x row bytes) and speed (G6: ~225k at ~92 steps/s on N=418; measure 450k);
+     (c) viewer + bench defaults (viewer today: --cap 200000 --n0 5000 --N 64). Note N=64 has only 24,576 squares:
+     450k there = ~18 per square, so the cap goes with the bigger world (N=418) -- ask the Owner which world size.
+  3. P5d BENCH (from the spec): zoom x8/x16 with shapes, N=64 + N=418, target <= 30 ms/picture; Qwen4 UNLOADED for
+     N=418.
+- GPU: Qwen4 still LOADED (UD-IQ2_XXS recipe). Booking KINMERE until ~10:45 PM in Claude-Handoffs/GPU-BOOKING.md
+  (bot queued after): extend it if P5e starts, else release it (after-run.ps1 -ReleaseBooking KINMERE).
+- Last slips 12/9 (owned): P5c brief used a guessed 2% limit -> worker tied dots to the symbol toggle to pass
+  (lesson: measure a pass/fail bar before writing it); stamp.py --fill also replaced a literal placeholder inside
+  the rule text (fixed; reworded). The Fine-tune window's handoff finetune-handoff-2026-12-08-0615.md also holds a
+  literal placeholder -- tell the Owner, do not edit it (not ours).
+- RULES ON TRIAL (report used/helped/confused at the next memory audit): stamp.py (helped; one --fill slip),
+  Qwen3.8 proof writer (not used yet), co-author line (used on 2099f4f), junk delete (not needed today).
 - NEW 12/9 decisions (all in section 2 / files): Team Sylas credit + co-author line; Qwen3.8 = proof writer from the
   next sizeable proof; stamp.py for ALL timestamps; memory first; no Projects feature; junk delete OK; rules on trial;
   Owner is he/him (Kinmere memory slot owner-profile.md); RELEASE-IDEAS.md (exe: PyInstaller one-folder + Inno Setup
@@ -31,7 +52,7 @@ Updated 12/9 10:09 PM (post-compaction). Owner present. Effort HIGH. Pace usage 
 - Science (docket 7): clusters = WAVE; baseline before brains.
 
 ## 2. HARD RULES (Owner)
-- Work ONLY in <DEV-ROOT>\Documents\deepseek-harness\Kinmere (session cwd is the bot folder for technical reasons).
+- Work ONLY in <DEV-ROOT>\Documents\deepseek-harness\Kinmere (from 12/9 the session itself starts here).
   Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared bot memory folder.
 - The Owner decides everything and COMMITS (Claude never commits). Claude gives a paste-ready commit command at each
   passing job, then PUSHES after every Owner commit and checks the anonymous view = 404 (private repo
