@@ -49,7 +49,7 @@ class Viewer:
                         if self.painter_name == "gpu" else None)
         self.last_render_ms = 0.0
         self.step = 0
-        self.paused = False
+        self.paused = True       # Owner 12/9: start paused (SPACE starts the sim)
         self.speed_idx = DEFAULT_LEVEL
         self.speed, self.rate_cap = LEVELS[DEFAULT_LEVEL]
         self.last_step_t = 0.0                      # perf_counter time of the last stepping
@@ -537,6 +537,10 @@ def run_gui(v):
 # ---------------------------------------------------------------- headless
 
 def run_headless(v, frames):
+    if not v.paused:
+        print("HEADLESS FAIL viewer did not start paused")
+        return 1
+    v.paused = False   # the self-test runs the sim
     v.shapes = False   # old picture comparisons are for plain dots
     last = None
     ms = []

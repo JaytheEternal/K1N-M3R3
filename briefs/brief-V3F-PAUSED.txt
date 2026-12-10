@@ -1,0 +1,35 @@
+KINMERE job V3F-PAUSED (try 2). Edit ONE file only: viewer.py in YOUR WORK FOLDER. Its full path is
+<KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/viewer.py
+(or just 'viewer.py'). Try 1 failed only because it read <KINMERE>/gpu/viewer.py, which is OUTSIDE your work
+folder and is refused. Never use that path. Do NOT edit any other file.
+If something else looks broken, STOP and report; do not fix it.
+
+WHY (Owner 12/9): the viewer must START PAUSED, so the Owner can watch the world grow from 5 creatures (today it is
+at step ~177 before he can press SPACE). The headless self-test must still run the sim, so it un-pauses itself.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly:  python -B viewer.py --headless --frames 5 --N 32 --n0 5000 --painter gpu
+  Any other command is refused and wastes a turn.
+- Make exactly the 2 Edits below (old text -> new text, copy them exactly, keep the indentation shown). Use Grep /
+  small Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the test prints a line starting "HEADLESS OK" containing "painter=gpu". Then stop.
+
+=== EDIT 1 (in Viewer.__init__) ===
+OLD:
+        self.paused = False
+NEW:
+        self.paused = True       # Owner 12/9: start paused (SPACE starts the sim)
+
+=== EDIT 2 (first lines of run_headless) ===
+OLD:
+def run_headless(v, frames):
+    v.shapes = False   # old picture comparisons are for plain dots
+NEW:
+def run_headless(v, frames):
+    if not v.paused:
+        print("HEADLESS FAIL viewer did not start paused")
+        return 1
+    v.paused = False   # the self-test runs the sim
+    v.shapes = False   # old picture comparisons are for plain dots
+
+After the 2 edits, run the test once. Expected: "HEADLESS OK frames=5 ... painter=gpu ...".
