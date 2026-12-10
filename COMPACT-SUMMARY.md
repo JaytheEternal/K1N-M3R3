@@ -8,37 +8,43 @@ step-by-step history in NK-NOTES.md (log lines), not here. TIMESTAMPS: never typ
   placeholder literally in rule text: --fill replaces EVERY copy in the file, 12/9 10:09 PM slip). Rule since 12/9 9:31 PM (3 slips 12/9).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/9 10:24 PM: FRESH KINMERE-FOLDER SESSION running. Effort HIGH. Usage: pace to Sunday's reset.
-- MEMORY CHECK 12/9 10:2x PM: OK (Kinmere slot MEMORY.md = 2 lines, bot index absent). Fresh-session move SOLVED.
-- WORKTREE: this session works in Kinmere/.claude/worktrees/kinmere-fresh-session-e13eb4 (branch
-  claude/kinmere-fresh-session-e13eb4, started from main 9c2a9a1). Owner commits THERE (git -C <worktree>), then Claude
-  fast-forwards main (git -C Kinmere merge --ff-only <branch>) and pushes main + anon 404 check. Until then the main
-  folder's COMPACT-SUMMARY/NK-NOTES are one step behind: read the worktree copies.
-- REPO: pushed up to 9c2a9a1 (handoff), anon view 404 (web + API). Contributors box 'claude': look again 12/10.
-- P5e SYMBOL SIZE: DONE + proven, NOT committed. paint_globe.wgsl s >= 12.0 + factor 0.20 (Qwen4, first try);
-  check_glyphs.py rebuilt by Claude (x16 main window, x8 g1, g5 boundary 9/12 px, g6 non-empty guard), proved first;
-  all regressions OK. Spec D3/P5b/P5e updated. NEXT: Owner live test -> commit -> Claude ff main + push.
-  Side effect (told Owner): outline shows from ~15-30 px squares, centre dot from ~25-50 px (zoom more to see them).
-- V3D SLOW SPEEDS (12/9 10:42 PM): DONE + proven (1/2/5/10/20 steps/s below x1; real steps/s), NOT committed; commit with P5e.
-- CAP-FREE MEASURE 12/9: ~250-260k creatures at ANY N (sun_total is a planet TOTAL) -> 450k needs a ~1.75x brighter sun
-  (Owner decision); bigger N = same creatures, thinner (N=128 2.7/sq, N=256 0.65, N=418 0.24). Owner leans big globe.
-- 11:00 PM: 730f39d (P5e+V3D) pushed. Population spec v0.3D APPROVED + V3E-POP built (viewer N=128, n0 5, cap 450k,
-  --sun 6000), NOT committed. Headless regression now needs --N 32 --n0 5000. Items 2 below = DONE except P5d bench.
-- 12/9 11:14 PM: fc8ad9b pushed. P5d bench DONE (all <= 30 ms) -> v0.3C COMPLETE, not committed. Qwen4 loaded, booking ~12:15 AM.
-- OWNER DECISIONS still queued (12/9 ~10:20 PM, in order):
-  2. POPULATION: world STARTS with the lowest possible n0 and fills up; cap ~450,000. Short spec first (Owner approves):
-     (a) measure the smallest n0 that survives reliably over several seeds (proof, not a guess); (b) cap 450k: GPU memory
-     (parts bytes = cap x row bytes) + speed (G6: ~225k at ~92 sps on N=418; measure 450k); (c) viewer + bench
-     defaults (viewer today --cap 200000 --n0 5000 --N 64; N=64 has 24,576 squares -> 450k = ~18 per square, so the
-     cap goes with N=418 -> ASK the Owner which world size). Big sim runs need ALL LLMs unloaded.
-  3. P5d BENCH: zoom x8/x16 with shapes, N=64 + N=418, target <= 30 ms/picture; Qwen4 UNLOADED for N=418.
-- GPU: Qwen4 LOADED (recipe). Booking KINMERE to ~11:15 PM (own line only); release (after-run.ps1 -ReleaseBooking
-  KINMERE) when P5 GPU work stops. Bot window queued after us.
-- Owed note: the Fine-tune window's handoff finetune-handoff-2026-12-08-0615.md holds a literal stamp placeholder --
-  tell the Owner, do not edit it (not ours).
-- RULES ON TRIAL (report used/helped/confused at the next memory audit): stamp.py (used 12/9 10:2x PM: helped),
-  Qwen3.8 proof writer (not used: P5e proof was a small update, Claude did it per handoff), co-author line, junk delete.
-- Science (docket 7): clusters = WAVE; baseline before brains.
+Updated 12/9 11:28 PM: PRE-COMPACTION HANDOFF. After compaction the Owner sets effort MEDIUM; the LOCAL TEAM does the work
+(lean Claude usage: 5-hour ~<n>%+, resets ~12:20 AM; weekly ~<n>%, resets Sun 11 PM).
+- WHERE: this session runs in the WORKTREE <KINMERE>/.claude/worktrees/
+  kinmere-fresh-session-e13eb4 (branch claude/kinmere-fresh-session-e13eb4). Owner commits there with
+  git -C "<worktree>" add -A; git -C "<worktree>" commit -m "..." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+  then Claude: cd Kinmere (main checkout) -> git merge --ff-only claude/kinmere-fresh-session-e13eb4 -> git push
+  origin main -> curl anon web+API = 404. Owner uses his MAIN Windows account (safe.directory added for both folders;
+  commit author 'Sylas' comes from the repo config). Viewer launch for him:
+  cd "<worktree>\gpu"; python -B viewer.py
+- REPO: main == origin/main == b3825cc (P5d), anon 404. Uncommitted now: SPEC-v0.3E + docket/notes/summary edits.
+- DONE TONIGHT (all proven, committed, pushed): P5e smaller symbols (730f39d); V3D slow speeds 1/2/5/10/20 steps/s +
+  REAL steps/s (730f39d); v0.3D population: N=128, n0=5, cap 450k, --sun 6000 (65a7eb0); V3F start PAUSED (fc8ad9b);
+  P5d bench all <= 30 ms (b3825cc). Owner live tests: all 'awesome/perfect'.
+- MEASURED FACTS: sun_total is a planet TOTAL -> population ~65 per sun unit at ANY N (sun 6000 -> ~391k at N=128);
+  n0=5 lowest that never died (25/25 seeds); growth 5 -> 100k in ~70 steps. Cap 16M builds on the GPU (72 B/creature);
+  only limit = world_cpu.py:77 assert cap <= 16M (answer-key file, frozen tests). Worlds 'leak' = Python reference
+  loops: plain replace dies at world 119; del + gc.collect() -> 150 OK.
+- NEXT (Owner order, APPROVED 12/9 11:28 PM): SPEC v0.3E viewer controls (specs/SPEC-v0.3E-viewer-controls.md, D1-D6):
+  V3G1 rebuild path (worker thread rebuilds; drop old world+painter refs, gc.collect(); keep old world on error;
+  starts paused) -> V3G2 'New world' panel on key n (N, start, cap, sun, seed; memory estimate) -> V3G3 Windows-style
+  MENU BAR mirroring every key with checkboxes/radios (Owner's accessibility idea; same method for key + menu; vars
+  kept in sync). Proof: 150 rebuilds through the real path (CAN fail: plain dies at 119) + headless + Owner live test.
+  THEN v0.4 save/load + rewind.
+- BRIEF RULES LEARNED TONIGHT: give the worker the FULL worktree path and forbid Kinmere/gpu/... (V3F try 1 lost);
+  headless regression must name its world: python -B viewer.py --headless --frames 5 --N 32 --n0 5000 --painter gpu|cpu
+  (default world fails the zoom-symbol check by design); re-measure every existing test on new defaults BEFORE briefing;
+  a proof must be able to fail on the old code.
+- PROOF FILES: gpu/check_glyphs.py (P5e: x16/x8 windows, 9/12 px boundary), check_shapes wall, check_painter p1-p3,
+  check_sphere, bench_painter --sizes owner|all (all = Qwen4 UNLOADED). Scratch measuring scripts in the session
+  scratchpad (capfree/sunsweep/n0sweep/leak/rates.py) - rewrite if lost.
+- GPU: Qwen4 LOADED (recipe). Booking KINMERE to ~1:30 AM (own line only; bot window queued after). Release with
+  after-run.ps1 -ReleaseBooking KINMERE when the local-team work stops.
+- OPEN: mouse pointer vanishes over the globe centre (Owner pause test: SPACE, then d -- not answered yet); Fine-tune
+  window handoff finetune-handoff-2026-12-08-0615.md holds a literal stamp placeholder (tell Owner, not ours);
+  contributors box 'claude' look 12/10; docket 'full control' later items: live sun change, raise 16M cap, save/load.
+- RULES ON TRIAL (report at next memory audit): stamp.py used all night (helped); Qwen3.8 proof writer not used (all
+  proofs were small updates); co-author line used on every commit (helped); junk delete not needed.
 
 ## 2. HARD RULES (Owner)
 - Work ONLY in <DEV-ROOT>\Documents\deepseek-harness\Kinmere (from 12/9 the session itself starts here).
