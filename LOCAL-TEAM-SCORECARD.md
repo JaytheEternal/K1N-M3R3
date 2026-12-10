@@ -30,6 +30,13 @@ REVIEW = Claude reading the code).
 | 12/9 6:21-6:24 PM | viewer zoom-to-pointer fix (Owner-found) | 1 | V3A3-ZFIX 10 t 75 s OK | 1 | 0 new; the 2 bugs were from V3A-ZOOM (centre formula; mouse vs label) - Claude's brief tested only centre zoom | none | GOOD fix; V3A-ZOOM downgraded: untested path |
 | 12/9 6:38-6:41 PM | sphere view (globe from space, camera follows the sun) | 1 | V3B-SPHERE 16 t 195 s OK first try | 1 | 0 | none | EXCELLENT: refactor kept net+map pixel-identical |
 | 12/9 6:45-6:48 PM | sphere rotation + ground dim (Owner asks) | 1 | V3B2-ROT 18 t 91 s OK first try | 1 | 0 | none | EXCELLENT |
+| 12/9 6:53-7:02 PM | painter facts sheet (research, verbatim quotes) | 2 | FACTS: write failed (one huge Write), false 'no permission'; FACTS2: 21 t 300 s OK | 2 | 0 invented quotes in 213 lines; section C paraphrased (not verbatim) | none | GOOD after split; try 1 misreport |
+| 12/9 7:22-7:29 PM | cluster tracker (migration vs wave) | 2 | T1-TRACK ran (MIXED, wrong); T1-FIX 7 t 30 s -> WAVE | 1 | 2 worker (flatnonzero on -1 markers; non-mutual links double-count) found by Claude review | none | GOOD after fix |
+| 12/9 7:30-7:32 PM | painter P1: GPU square colours | 1 | P1-SQ 15 t 105 s OK first try, worst diff 0 | 1 | 0 | none | EXCELLENT |
+| 12/9 7:33-7:34 PM | net-view ground transposed (found by Claude while writing the P2 spec) | 1 | NETFIX 6 t 15 s OK | 1 | 1 old bug (G5-era net block layout; Claude's G5 briefs never tested ground vs dots) | none | GOOD fix; Claude slip owned |
+| 12/9 7:35-7:40 PM | painter P2: GPU ground pictures (3 views) | 1 | P2-PIX 36 t 345 s OK first try (6 tool errors self-fixed) | 1 | 0 | none | EXCELLENT: net/map exact, sphere 0.004% |
+| 12/9 7:41-7:54 PM | painter P3: GPU creature dots (rank LUT) | 2 | P3-DOTS 41 t 570 s exit 1 (max turns; work correct); P3-CLEAN 8 t 45 s OK | 2 | 0 worker; 1 CLAUDE proof bug (overlap pixels counted as colour errors) | none | EXCELLENT code; failure was Claude's proof |
+| 12/9 7:55-8:17 PM | painter P4: wire into viewer + refresh cache + bench | 5 | P4-WIRE stalled (64K context overflow, stopped); split: P4a 11 t OK, P4b 21 t exit 1 (code right), P4b2 13 t max turns (edits right), P4c 5 t OK | 5 | 1 worker (P4-WIRE partial edit name clash, fixed in P4a); 1 CLAUDE brief bug (P4b check compared cached frame vs fresh render) | none | GOOD once split; both late failures = test/turn plumbing, not code |
 
 ## Planned harder jobs (the push)
 J1 field_globe.wgsl (diff 4) -> J2 particles_globe.wgsl (diff 5, the hardest: crossing + exact sums on the GPU)

@@ -1,0 +1,19 @@
+== track_clusters: N=64 F=4 crowd>=100 frames=20 every=8 start=300 ==
+device: AMD  Radeon RX 7800 XT
+
+crowd squares by step:
+  t=    300:  139 crowds
+
+crowds per frame: min=139 median=229 max=277 (frames with >=1 crowd: 20)
+
+tracks: 655   window = 152 steps
+track lifetime (steps): median=24 p90=136 max=152
+long tracks (>=10 frames): 182
+mean angular speed of long tracks: 0.05 deg / 100 steps
+sun angular speed over the window: 8.37 deg / 100 steps
+long-track speed / sun speed:      0.01
+mean dot(crowd, sun) at track START: 0.831   at track END: 0.821
+bookkeeping: crowd-frames 4465 == 4465 OK
+long-track fraction (p90 lifetime / window): 0.895
+
+VERDICT: MIXED

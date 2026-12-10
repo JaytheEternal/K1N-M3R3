@@ -13,6 +13,7 @@ from PIL import Image, ImageTk
 
 import globe_cpu as gc
 import snap_globe as sg
+import painter
 
 SPEEDS = [1, 2, 4, 8, 16, 32, 64]
 
@@ -31,6 +32,18 @@ class Viewer:
         self.params = gc.GlobeParams(N=args.N, F=args.F, n0=args.n0,
                                      capacity=args.cap, seed=args.seed)
         self.world = make_world(args.world, self.params)
+        # Painter selection: explicit --painter, else gpu for a gpu world,
+        # cpu otherwise. The gpu painter requires a gpu world.
+        self.painter_name = args.painter if args.painter else (
+            "gpu" if args.world == "gpu" else "cpu")
+        if self.painter_name == "gpu" and args.world != "gpu":
+            print("--painter gpu requires --world gpu; using cpu painter",
+                  file=sys.stderr)
+            self.painter_name = "cpu"
+        refresh = 1 if getattr(args, "headless", False) else 30
+        self.painter = (painter.GpuPainter(self.world, refresh=refresh)
+                        if self.painter_name == "gpu" else None)
+        self.last_render_ms = 0.0
         self.step = 0
         self.paused = False
         self.speed = SPEEDS[0]
@@ -106,6 +119,26 @@ class Viewer:
     def toggle_graphs(self):
         self.show_graphs = not self.show_graphs
 
+    def render_frame(self):
+        """Render one frame; gpu uses painter.GpuPainter, cpu uses sg.render."""
+        t0 = time.perf_counter()
+        if self.painter_name == "gpu":
+            sun = np.array(gc.sun_vector(self.world.p, self.world.t), float)
+            n = float(np.linalg.norm(sun))
+            if n > 0.0:
+                sun = sun / n
+            arr = self.painter.paint(self.view, self.px, sun,
+                                     dim=self.dim, pct=self.pct,
+                                     yaw=self.yaw, pitch=self.pitch,
+                                     dots=True, hue=self.hue)
+            frame = Image.fromarray(arr)
+        else:
+            frame = sg.render(self.world, self.view, self.pct, self.px,
+                               self.hue, yaw=self.yaw, pitch=self.pitch,
+                               dim=self.dim)
+        self.last_render_ms = (time.perf_counter() - t0) * 1000.0
+        return frame
+
     def tick(self):
         if not self.paused:
             t0 = time.perf_counter()
@@ -114,8 +147,7 @@ class Viewer:
             dt = time.perf_counter() - t0
             self.last_sps = (self.speed / dt) if dt > 0 else float("inf")
             self.SAMPLES.append((time.time(), self.last_sps))
-        frame = sg.render(self.world, self.view, self.pct, self.px, self.hue,
-                          yaw=self.yaw, pitch=self.pitch, dim=self.dim)
+        frame = self.render_frame()
         self.current_frame = frame
         return frame
 
@@ -125,9 +157,7 @@ class Viewer:
             if self.step_once:
                 self.step_once = False
                 self.single_step()
-                frame = sg.render(self.world, self.view, self.pct,
-                                   self.px, self.hue, yaw=self.yaw,
-                                   pitch=self.pitch, dim=self.dim)
+                frame = self.render_frame()
             else:
                 frame = self.tick()
             with self.lock:
@@ -389,7 +419,8 @@ def run_gui(v):
         stats.configure(text=(f"step {v.step} | alive {int(L['n_alive'])} | "
                               f"steps/s {v.last_sps:.1f} | births {int(L['births'])} "
                               f"deaths {int(L['deaths'])} | energy error {L['error']:g} | "
-                              f"speed x{v.speed}{pause} | zoom x{v.zoom:.1f}{extra}"))
+                              f"speed x{v.speed}{pause} | zoom x{v.zoom:.1f}{extra} | "
+                              f"painter {v.painter_name}"))
         if v.show_graphs and time.monotonic() - v.last_draw >= 0.5:
             v.last_draw = time.monotonic()
             refresh_graphs()
@@ -455,13 +486,26 @@ def run_gui(v):
 
 def run_headless(v, frames):
     last = None
+    ms = []
     for _ in range(frames):
         last = v.tick()
+        ms.append(v.last_render_ms)
     ref = sg.render(v.world, v.view, v.pct, v.px, v.hue,
                     yaw=v.yaw, pitch=v.pitch, dim=v.dim)
-    if not np.array_equal(np.asarray(last), np.asarray(ref)):
-        print("HEADLESS FAIL frames differ")
+    a = np.asarray(last)
+    b = np.asarray(ref)
+    if a.shape != b.shape:
+        print(f"HEADLESS FAIL shape {a.shape} != {b.shape}")
         return 1
+    if v.painter_name == "cpu":
+        if not np.array_equal(a, b):
+            print("HEADLESS FAIL frames differ")
+            return 1
+    else:
+        frac = float(np.any(a != b, axis=-1).mean())
+        if frac > 0.02:
+            print(f"HEADLESS FAIL painter diff frac={frac:.4f} > 0.02")
+            return 1
     if len(v.HISTORY) != frames:
         print("HEADLESS FAIL history length")
         return 1
@@ -509,13 +553,18 @@ def run_headless(v, frames):
         return 1
     os.makedirs(os.path.dirname(v.args.out) or ".", exist_ok=True)
     last.save(v.args.out)
-    print(f"HEADLESS OK frames={frames} px={v.px} steps_per_s={v.last_sps:.2f}")
+    avg_ms = (sum(ms) / len(ms)) if ms else 0.0
+    print(f"HEADLESS OK frames={frames} px={v.px} steps_per_s={v.last_sps:.2f} "
+          f"painter={v.painter_name} render_ms={avg_ms:.2f}")
     return 0
 
 
 def main():
     ap = argparse.ArgumentParser(description="Kinmere live viewer (Phase A)")
     ap.add_argument("--world", choices=["cpu", "gpu"], default="gpu")
+    ap.add_argument("--painter", choices=["gpu", "cpu"], default=None,
+                    help="frame painter backend (default: gpu for gpu world, "
+                    "else cpu)")
     ap.add_argument("--N", type=int, default=64)
     ap.add_argument("--F", type=int, default=4)
     ap.add_argument("--n0", type=int, default=5000)

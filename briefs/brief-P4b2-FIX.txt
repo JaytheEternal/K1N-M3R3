@@ -1,0 +1,30 @@
+KINMERE job P4b2-FIX (P4b try 2). Small edit to ONE file: gpu/viewer.py. Do not edit any other file.
+
+CONTEXT (proven by Claude, do not re-investigate):
+- painter.GpuPainter(world, refresh=30) caches its colour stretch bounds and refreshes
+  them only every `refresh` paint() calls. That is intended for the live window.
+- run_headless() in viewer.py compares the LAST gpu frame against a fresh sg.render().
+  With refresh=30 and only 5 frames, the gpu frame uses bounds from frame 1, so every
+  ground pixel differs (frac=0.5). With refresh=1 the check passes (Claude ran it:
+  "HEADLESS OK ... painter=gpu").
+
+THE FIX (two parts):
+1. Headless gpu runs must build the painter with refresh=1. Line ~43 today:
+       self.painter = (painter.GpuPainter(self.world)
+                       if self.painter_name == "gpu" else None)
+   Change it so that when args.headless is true it passes refresh=1, otherwise the
+   default (30). Example:
+       refresh = 1 if getattr(args, "headless", False) else 30
+       self.painter = (painter.GpuPainter(self.world, refresh=refresh)
+                       if self.painter_name == "gpu" else None)
+2. In run_headless() delete the whole "# TEMP DIAGNOSTICS" block (the fr() helper and
+   every print("DIAG ...") line). Keep exactly:
+       frac = float(np.any(a != b, axis=-1).mean())
+       if frac > 0.02:
+           print(f"HEADLESS FAIL painter diff frac={frac:.4f} > 0.02")
+           return 1
+
+RULES:
+- Use Grep and Read with small line ranges (offset/limit). Do NOT read the whole file.
+- Use Edit, not Write. Change nothing else.
+- Done = the TestCmd prints a line starting "HEADLESS OK" containing "painter=gpu".

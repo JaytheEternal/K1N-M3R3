@@ -1,0 +1,24 @@
+ROLE: CODER. Spec specs/SPEC-v0.3B-painter.md job P4. Edit ONLY gpu/viewer.py and gpu/painter.py, and write the NEW
+file gpu/bench_painter.py. Do not edit check_painter.py, check_sphere.py or snap_globe.py. Use Edit for existing files.
+The ONLY command you may run is exactly: python -B viewer.py --headless --frames 5 --N 32   (goal: HEADLESS OK)
+1. painter.py: GpuPainter(world, refresh=30). In paint() ONLY (NOT square_colours(), which must keep recomputing every
+   call): keep the percentile lo/hi values and the diet stats (LUT, mx, my, elo, ehi, mode) from the last refresh and
+   recompute them only on the first call and then every `refresh` calls (count paint() calls), or when hue mode changes.
+   Between refreshes skip world.get_field() and skip the diet_stats readback (the stats buffer keeps its values).
+2. viewer.py: new argument --painter gpu|cpu (default gpu when --world gpu, else cpu). Viewer creates
+   self.painter = painter.GpuPainter(self.world) when gpu. New method render_frame(self): if gpu: sun =
+   np.array(gc.sun_vector(self.world.p, self.world.t), float) normalised; arr = self.painter.paint(self.view, self.px,
+   sun, dim=self.dim, pct=self.pct, yaw=self.yaw, pitch=self.pitch, dots=True, hue=self.hue); return
+   Image.fromarray(arr); else return the existing sg.render(...) call. Use render_frame() in tick() and in the
+   single-step path (both now call sg.render). The headless REFERENCE stays sg.render(...).
+   Headless check (a): with painter cpu the frames must be equal (as now); with painter gpu, the fraction of pixels that
+   differ must be <= 0.02 (creatures sharing a pixel may be drawn in a different order on the GPU). Print the painter
+   name and the average milliseconds per rendered frame in the HEADLESS OK line.
+   Stats line: add "| painter gpu" or "| painter cpu".
+3. bench_painter.py: for (N, F, n0, cap) in [(64, 4, 5000, 200000), (418, 32, 300000, 1048576)]: build
+   gq.GpuGlobe(gc.GlobeParams(N=N, F=F, n0=n0, capacity=cap, seed=1)), step 20 times, pick px = max(1, 1200 // (4*N))
+   (so pictures are about 1200 px wide), then for view in net, map, sphere: time 20 calls of painter.paint(view, px,
+   sun, dim=0.5, dots=True, hue="relative") (after 2 warm-up calls) and, for N=64 only, 3 calls of sg.render(...) with
+   the same settings; print one line per (N, view): "N=.. view=.. gpu_ms=.. cpu_ms=.. (or -)". Also time 20 world.step()
+   calls and print steps/s. Do NOT run bench_painter.py (Claude runs it).
+Reply with the last 2 lines printed.

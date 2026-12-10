@@ -1,0 +1,12 @@
+ROLE: CODER. Write ONE NEW file gpu/bench_painter.py. Read no other file (everything you need is here).
+import time, numpy as np, globe_cpu as gc, globe_gpu as gq, snap_globe as sg, painter
+For (N, F, n0, cap) in [(64, 4, 5000, 200000), (418, 32, 300000, 1048576)] (or only the sizes given by --sizes small|
+all, default all): w = gq.GpuGlobe(gc.GlobeParams(N=N, F=F, n0=n0, capacity=cap, seed=1)); step w 20 times
+(w.step()); time 20 more w.step() calls -> print "N=.. steps/s=..". px = max(1, 1200 // (4*N)). P =
+painter.GpuPainter(w). sun = np.array(gc.sun_vector(w.p, w.t), float); sun /= np.linalg.norm(sun).
+For view in ("net", "map", "sphere"): 2 warm-up calls, then time 20 calls of P.paint(view, px, sun, dim=0.5,
+dots=True, hue="relative") -> gpu_ms (mean); for N == 64 only also time 3 calls of sg.render(w, view, 99.9, px,
+"relative", dim=0.5) -> cpu_ms; print "N=.. view=.. px=.. gpu_ms=.. cpu_ms=.." (cpu_ms "-" when not timed).
+Free the big world before the next size (del P, w; import gc as pygc; pygc.collect()).
+The ONLY command you may run is exactly: python -B bench_painter.py --sizes small   (goal: it prints 4 lines)
+Reply with the lines printed.

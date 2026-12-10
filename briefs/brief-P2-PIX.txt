@@ -1,0 +1,30 @@
+ROLE: CODER. Spec specs/SPEC-v0.3B-painter.md job P2. Edit ONLY gpu/paint_globe.wgsl and gpu/painter.py (read both
+first; P1 already works there: keep square_colour and square_colours() unchanged). Do not edit check_painter.py.
+The ONLY command you may run is exactly: python -B check_painter.py p2   (goal: "P2 OK")
+ADD a second entry point paint_pixels: one thread per OUTPUT PIXEL, writing the GROUND picture (no creatures) into an
+image buffer, colour taken from the P1 colour buffer (colour[square], already dimmed by square_colour).
+NEW bindings (add to the SAME explicit bind group layout; both bind groups A/B get them):
+  @binding(5) var<uniform> q: Q;   @binding(6) var<storage, read_write> image: array<u32>;
+  @binding(7) var<storage, read> frames: array<f32>;   (gg.FRAMES as float32, 54 values: frame f, row k, xyz at f*9+k*3)
+  struct Q { view: u32, N: u32, px: u32, W: u32, H: u32, gx: u32, pad0: u32, pad1: u32,
+             cx: f32, cy: f32, cz: f32, R: f32, rx: f32, ry: f32, rz: f32, pad2: f32, ux: f32, uy: f32, uz: f32, pad3: f32 }
+  (80 bytes; pack u32 part with np.uint32 and the rest with np.float32, like P1). view 0 = net, 1 = map, 2 = sphere.
+PER PIXEL i = gid.y * (q.gx * 256u) + gid.x; if i >= W*H return; X = i % W, Y = i / W; black = 0xFF000000u.
+  net (W = 4*N*px, H = 3*N*px): col = X / (N*px), row = Y / (N*px); face for (col,row): (0,1)->3 (1,1)->0 (2,1)->1
+     (3,1)->2 (1,0)->4 (1,2)->5, any other cell -> black. ui = (X % (N*px)) / px; vi = N - 1 - (Y % (N*px)) / px.
+     square = face*N*N + ui*N + vi.  (This is the CORRECTED layout; creature dots use the same.)
+  map (W = 4*N*px, H = 2*N*px): lon = -PI + (f32(X) + 0.5) * 2PI / W; lat = PI/2 - (f32(Y) + 0.5) * PI / H;
+     d = (cos(lat)cos(lon), cos(lat)sin(lon), sin(lat)).
+  sphere (W = H = D = 3*N*px, R = D/2 - 2): a = (f32(X) + 0.5 - D/2) / R; b = (D/2 - (f32(Y) + 0.5)) / R; if a*a + b*b > 1
+     -> black; z = sqrt(1 - a*a - b*b); d = a*(rx,ry,rz) + b*(ux,uy,uz) + z*(cx,cy,cz).
+  dir -> square (map and sphere; numpy dir_to_square): face = the f in 0..5 with the LARGEST dot(d, frame row 0)
+     (first one wins ties); dn, du, dv = dot(d, row 0), dot(d, row 1), dot(d, row 2) of that face; alpha = atan(du/dn),
+     beta = atan(dv/dn); ui = clamp(floor((alpha + PI/4) / (PI/2) * N), 0, N-1), vi the same with beta;
+     square = face*N*N + ui*N + vi.   image[i] = colour[square].
+painter.py: frames buffer = create_buffer_with_data(gg.FRAMES.astype(np.float32).ravel()) (import globe_geom as gg);
+  q buffer 80 bytes UNIFORM|COPY_DST; image buffer sized for the largest view (4N*px x 3N*px x 4 bytes), recreated if px grows.
+  NEW method paint(self, view, px, sun_dir, dim=1.0, pct=99.9, yaw=None, pitch=None) -> (H, W, 3) uint8 numpy array:
+  compute lo/hi + write P params exactly as square_colours does; camera: c, r, u = snap_globe.sphere_camera(self.world,
+  yaw, pitch) (import snap_globe as sg) for the sphere (zeros otherwise); ONE command encoder: dispatch square_colour,
+  then paint_pixels (gx/gy from W*H like P1), submit; read back only W*H*4 bytes of the image; unpack r, g, b bytes.
+Reply with the last 5 lines printed.

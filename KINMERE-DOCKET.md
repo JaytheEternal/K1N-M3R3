@@ -68,6 +68,10 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
   camera follows the sun). 6:48 PM rotation (drag/auto/r) + ground dim (d) DONE. Owner: some LAG while spinning =
   expected (every frame re-projects ~1M pixels in numpy on the CPU). Fix = Phase B GPU painter (or a cheaper
   interim: draw the sphere at half resolution while it spins).
+  12/9 8:25 PM GPU painter (P1-P4) DONE: Owner live test "much smoother, less lag". ONE hitch seen once: sphere
+  stuck while spinning, cleared itself. Not reproduced, cause unknown (suspects, unproven: the painter's every-30-
+  frames refresh read-back, Python garbage collection, sim thread holding the lock). Watch for it; chase only if
+  it comes back.
 - Viewer lag when moving the window: sim + drawing + window share ONE thread -> move the sim to a background
   thread in the responsive-layout job (V3A-2).
 - OPEN QUESTION (12/9): bright white square blocks = PROVEN crowds (235-518 creatures on one square, every channel
@@ -75,6 +79,29 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
   colour clusters DISPROVED (hue spread = random), detritus halos DISPROVED (halo is grey-blue, detritus only 1.4x).
   12/9 Owner zoom x4.8 (snapshot 06): the soft patches are BLOCKY at square size = ground colour, not creature dots;
   consistent with the measured brighter grey-blue halos (all channels up) around crowds. Reddish tint: still open.
+- 12/9 ~7 PM Owner (sphere, step 1053, ground x0.25): crowds look EVENLY SPACED, almost a lattice; zoom x7.5 shows
+  one crowd = exactly one square + a fringe, all colours mixed. HYPOTHESIS (untested): catchment competition (local
+  attraction + wider depletion = Turing-like spots). CHEAP TEST for the local team: nearest-neighbour distances
+  between crowd squares vs a random layout (lattice = tight spread).
+- 12/9 7:07 PM Owner (sphere x64, steps 4210-4594): clusters form in the densest (day-side) area from the start,
+  DRIFT toward the night edge and DISSIPATE. Births/deaths chart oscillates in waves. HYPOTHESIS (untested): the
+  camera follows the sun, so ground-anchored clusters are carried by the planet turning into night, where food
+  stops and they starve; the wave = the day/night cycle. TESTS: (1) net/map view (ground fixed): clusters should
+  stay put while the light passes; (2) wave period of births/deaths == one day length (sun_vector period).
+  7:13 PM RESULT (Owner, map view steps 19762-22194): clusters do NOT stay put; the cluster field moves WITH the
+  daylight across the ground -> ground-anchored hypothesis DISPROVED. Open: MIGRATION (crowds travel with the light)
+  vs WAVE (die at dusk, form at dawn). TEST: track crowd squares every few steps, link nearest neighbours frame to
+  frame (long tracks = migration). 7:20 PM step 53298: fewer, sparser clusters (early transient?). Baseline worth
+  recording BEFORE brains (a control to compare brain behaviour against).
+  Owner 7:22 PM: YES, run the tracking job alongside the painter (T1-TRACK started).
+  7:29 PM RESULT (gpu/track_clusters.py, steps 15000-17384, bookkeeping OK): WAVE. Crowds are STATIONARY (1% of
+  the sun's angular speed) and SHORT-LIVED (median 32 steps, p90 224); they form where the sun is high (dot 0.75).
+  The cluster FIELD follows the light while its members stay put. (Short lives partly = flicker at the 100-creature
+  threshold.) Report: reviews/cluster-track.txt.
+- IDEA (Owner 12/9): DETAILED CREATURES instead of 1-px squares: shape by dominant diet gene (e.g. circle / triangle /
+  diamond / square for the 4 channels; also helps colour-blind viewers), size by energy (ROW_E), a short heading tick
+  from velocity (ROW_VU/VV); drawn only when zoomed in (>= ~4x). Build as a painter detail pass at SCREEN resolution
+  (Phase B2, after the basic GPU painter). Later: body plans when bonds (B1-B7) exist.
 
 ## 8. Speed + scale
 - Measured 12/9 (G6): globe N=418 (1,048,344 squares), F=32: ~225k creatures at 91-93 steps/s, ledger error 0.

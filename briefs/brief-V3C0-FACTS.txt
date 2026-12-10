@@ -1,0 +1,13 @@
+ROLE: RESEARCHER (read-only on code). Write ONE new file gpu/painter_facts.txt. Edit NO other file.
+Purpose: Claude will design a GPU "painter" (a WGSL compute shader that draws the viewer picture on the graphics card).
+Collect EXACT facts, quoted VERBATIM with their line numbers (copy, never paraphrase or invent):
+A. globe_colors.py: the full code of square_rgb and creature_rgb, and LEGEND.
+B. snap_globe.py: the full render() function, dir_to_square, sphere_camera, sphere_dirs.
+C. globe_gpu.py (class GpuGlobe and FieldRig): (1) every buffer created: variable name, size expression, usage flags,
+   and what it holds; (2) the field layout (channels x squares, dtype, which buffer is current after step()); (3) the
+   creature (parts) layout: rows, dtype, and the ROW_* names used; (4) get_field() and get_parts() verbatim; (5) ONE
+   complete example of creating a compute pipeline + bind group layout + bind group + dispatch, verbatim.
+D. globe_cpu.py: sun_vector() verbatim and the ROW_* constants.
+Use headers "=== A ===" etc. Keep the file between 60 and 450 lines (quote what matters most).
+The ONLY command you may run is exactly: python -B check_facts.py   (goal: it prints FACTS <n> lines)
+YOU HAVE the Write and Edit tools for files in this folder (try 1 failed: one huge Write call errored). Write the file in TWO steps: first Write painter_facts.txt with sections A and B only; then use Edit to append sections C and D after the last line of B. Then run the command. Reply with the last line printed.

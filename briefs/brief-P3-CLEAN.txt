@@ -1,0 +1,6 @@
+ROLE: CODER, cleanup (P3 try 2). Edit ONLY gpu/painter.py. Your P3 work is CORRECT: dot positions match exactly and
+single-creature dot colours match (Claude verified; the earlier failures came from Claude's proof counting pixels where
+several creatures overlap, now fixed). Only remove the TEMP DEBUG code you left: the _dbg attribute and its setting,
+the _dbg_report method, the "DBG" prints, and the line "pass  # debug call removed by Claude for diagnosis". Change
+nothing else. The ONLY command you may run is exactly: python -B check_painter.py p3   (goal: "P3 OK" and no DBG lines)
+Reply with the last 6 lines printed.

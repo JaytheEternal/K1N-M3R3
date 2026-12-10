@@ -1,0 +1,12 @@
+ROLE: CODER, fix. Edit ONLY gpu/track_clusters.py (read it). Claude found two linking bugs:
+1. In the "tracks" block: `for s in np.flatnonzero(next_of[k - 1]):` selects entries that are NOT ZERO, i.e. it
+   includes the -1 "no link" markers and skips links to crowd 0. Replace with
+   `for s in np.flatnonzero(next_of[k - 1] >= 0):`.
+2. Links must be ONE-TO-ONE (otherwise two crowds that pick the same next crowd share a tail that is counted twice).
+   In the link loop, after computing `ang`, keep a link A[i] -> B[j] only if it is MUTUAL: j = ang[i].argmin() AND
+   i = ang[:, j].argmin() AND ang[i, j] < thr; all other entries -1.
+3. Add a bookkeeping check printed before the verdict: total = sum of len(chain) over all chains; it must equal
+   the total number of crowds over all frames; print "bookkeeping: crowd-frames <total> == <sum of crowds> OK" or
+   "... MISMATCH".
+Change nothing else. The ONLY command you may run is exactly: python -B track_clusters.py --start 300 --frames 20 --every 8 --out ../reviews/cluster-track-quick.txt
+Goal: it prints "bookkeeping ... OK" and a VERDICT. Reply with the last 8 lines printed.

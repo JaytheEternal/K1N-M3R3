@@ -1,0 +1,37 @@
+ROLE: CODER. Spec: specs/SPEC-v0.3B-painter.md (job P1). Write TWO NEW files: gpu/paint_globe.wgsl and gpu/painter.py.
+Edit no other file; do not edit check_painter.py. The ONLY command you may run is exactly: python -B check_painter.py p1
+Goal: it prints "P1 OK". Write each file with one Write (they are short); fix with Edit.
+WHAT: compute globe_colors.square_rgb (quoted below) on the GPU, one thread per square.
+NUMPY ANSWER KEY (globe_colors.py, verbatim):
+    nq = np.asarray(geom["nq"], np.float64).reshape(-1, 3) / 32768.0
+    s = np.clip(nq @ sd, 0.0, 1.0)              # sd = unit sun direction
+    img = np.array([12.0, 16.0, 40.0]) + s[:, None] * np.array([40.0, 40.0, 28.0])
+    food = _stretch(field[0] / aq, pct);  img += food[:, None] * np.array([0.0, 190.0, 40.0])
+    det = _stretch(field[1] / aq, pct);   img += det[:, None] * np.array([170.0, 90.0, 20.0])
+    if F > 2: chem = _stretch(field[2:].sum(0) / aq, pct); img += chem[:, None] * np.array([20.0, 40.0, 190.0])
+    return np.clip(img, 0.0, 255.0).astype(np.uint8)
+  _stretch(x, pct): p1 = np.percentile(x, 1.0); pP = np.percentile(x, pct); zeros if pP <= p1 else
+  clip((x - p1) / (pP - p1), 0, 1).   Ground dim (viewer): (rgb_uint8.astype(np.float32) * dim).astype(np.uint8).
+WORLD FACTS (verified): world.device = the wgpu device; world.p.S, world.p.F; world.fld.fields = [buffer A, buffer B]
+(uint32 field, shape (F, S), channel c of square s at index c*S + s); world.fld.cur = index of the CURRENT buffer (it
+flips every step, so make TWO bind groups, one per buffer, and pick bind group [world.fld.cur] at call time);
+world.fld.nq_buf (int32, 3 per square: nq*32768), world.fld.aq_buf (uint32, 1 per square). world.get_field() -> (F, S).
+paint_globe.wgsl, entry point square_colour, @workgroup_size(256):
+  struct P { S: u32, F: u32, gx: u32, pad0: u32, sx: f32, sy: f32, sz: f32, dim: f32,
+             lo_food: f32, hi_food: f32, lo_det: f32, hi_det: f32, lo_chem: f32, hi_chem: f32, pad1: f32, pad2: f32 };
+  @group(0) @binding(0) var<uniform> pr: P;   @binding(1) var<storage, read> field: array<u32>;
+  @binding(2) var<storage, read> nq: array<i32>;  @binding(3) var<storage, read> aq: array<u32>;
+  @binding(4) var<storage, read_write> colour: array<u32>;
+  index s = gid.y * (pr.gx * 256u) + gid.x; if (s >= pr.S) { return; } (no barriers in this entry).
+  stretch t = 0 if hi <= lo else clamp((x - lo) / (hi - lo), 0, 1). chem x = sum of channels 2..F-1 (none if F <= 2).
+  rgb = clamp(... same sums ..., 0, 255); rgb = floor(rgb) (= numpy astype uint8); then rgb = floor(rgb * pr.dim).
+  colour[s] = r | (g << 8) | (b << 16) | (255 << 24).
+painter.py: class GpuPainter: __init__(self, world): explicit bind group layout (binding 0 uniform; 1, 2, 3
+  wgpu.BufferBindingType.read_only_storage; 4 storage), pipeline from paint_globe.wgsl (path next to painter.py),
+  params buffer 64 bytes UNIFORM|COPY_DST, colour buffer 4*S bytes STORAGE|COPY_SRC, two bind groups (field A / B).
+  Dispatch: groups = ceil(S/256); gx = min(groups, 65535); gy = ceil(groups/gx).
+  square_colours(self, sun_dir, dim=1.0, pct=99.9) -> (S, 3) uint8: field = world.get_field() (P1 only; later jobs
+  replace this), compute lo/hi for food, det, chem on the CPU exactly like _stretch (float64 np.percentile), write
+  params as np.array([S, F, gx, 0], np.uint32).tobytes() + np.array([sx, sy, sz, dim, lo_food, hi_food, lo_det,
+  hi_det, lo_chem, hi_chem, 0, 0], np.float32).tobytes(); dispatch; read back colour; unpack to (S, 3) uint8.
+Reply with the last line printed.

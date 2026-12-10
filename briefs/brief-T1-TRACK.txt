@@ -1,0 +1,23 @@
+ROLE: CODER. Write the NEW file gpu/track_clusters.py (one Write; may read gpu/viewer.py for how the world is made).
+Edit no other file. Question: do creature CROWDS travel with the daylight (MIGRATION) or die at dusk and re-form at
+dawn (WAVE)?
+FACTS: import numpy as np, globe_cpu as gc, globe_geom as gg, globe_gpu as gq. p = gc.GlobeParams(N=64, F=4, n0=5000,
+capacity=200000, seed=1); w = gq.GpuGlobe(p); w.step() advances one step; w.t = current step; P = w.get_parts()
+(rows x capacity); alive = P[gc.ROW_ALIVE] == 1; square of each creature: sq = P[gc.ROW_FACE][alive].astype(np.int64)
+*N*N + (P[gc.ROW_PU][alive] >> 16).astype(np.int64)*N + (P[gc.ROW_PV][alive] >> 16).astype(np.int64); counts =
+np.bincount(sq, minlength=p.S). Square centre direction: gg.pos_to_dir(f, ui*65536+32768, vi*65536+32768, N*65536)
+with f = s//(N*N), ui = (s//N)%N, vi = s%N. Sun direction: s = np.array(gc.sun_vector(p, w.t), float); s /= norm.
+ARGS: --start 15000 --frames 150 --every 16 --crowd 100 --out ../reviews/cluster-track.txt
+METHOD: step to --start (also record the number of crowd squares (counts >= --crowd) at steps 1000, 5000, 10000 and
+--start if reached). Then for --frames frames: record crowd squares (direction vectors) + sun direction, then step
+--every times. LINK frame k to k+1: each crowd's nearest crowd in the next frame if the angle < 3 * (pi/2)/N, else
+the track ends; a crowd with no predecessor starts a track. REPORT (print AND write to --out):
+- crowd counts at the recorded steps; crowds per frame (min / median / max);
+- number of tracks; track lifetime in steps (median, 90th percentile, max);
+- for tracks lasting >= 10 frames: angular speed in degrees per 100 steps (mean), vs the sun's angular speed over the
+  same span (angle between the first and last sun vectors / steps * 100);
+- mean dot(crowd direction, sun direction) at track START vs at track END (sunrise side vs sunset side);
+- final line: "VERDICT: MIGRATION" if long tracks are common (90th pct lifetime >= 25% of the window) and their speed is
+  >= 50% of the sun's, else "VERDICT: WAVE" if tracks are short, else "VERDICT: MIXED".
+The ONLY command you may run is exactly: python -B track_clusters.py --start 300 --frames 20 --every 8 --out ../reviews/cluster-track-quick.txt
+Goal: it runs and prints a VERDICT line. Reply with the last 6 lines printed.

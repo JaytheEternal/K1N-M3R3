@@ -88,7 +88,7 @@ def render(world, view, pct, px, hue="relative", yaw=None, pitch=None, dim=1.0):
         H, W = 3 * N * px, 4 * N * px
         canvas = np.zeros((H, W, 3), np.uint8)
         for face, (col, row) in place.items():
-            block = colour[face * N * N:(face + 1) * N * N].reshape(N, N, 3)
+            block = colour[face * N * N:(face + 1) * N * N].reshape(N, N, 3).transpose(1, 0, 2)[::-1]
             big = np.repeat(np.repeat(block, px, axis=0), px, axis=1)
             canvas[row * N * px:(row * N + N) * px,
                    col * N * px:(col * N + N) * px] = big

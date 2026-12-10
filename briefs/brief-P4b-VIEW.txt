@@ -1,0 +1,14 @@
+ROLE: CODER. Edit ONLY gpu/viewer.py. Context is limited (64K): use Grep to find lines; Read only small ranges; do
+NOT read painter.py (its API is below). Do not edit any other file.
+PAINTER API: import painter; p = painter.GpuPainter(world) (world must be a GPU world); p.paint(view, px, sun_dir,
+dim=..., pct=..., yaw=..., pitch=..., dots=True, hue=...) -> (H, W, 3) uint8 numpy array (same picture as
+sg.render, drawn on the GPU). sun_dir = np.array(gc.sun_vector(world.p, world.t), float), normalised.
+DO: 1. new argument --painter gpu|cpu (default gpu when --world gpu, else cpu); Viewer keeps self.painter_name and,
+for gpu, self.painter = painter.GpuPainter(self.world). 2. new method render_frame(self): gpu -> Image.fromarray(
+self.painter.paint(self.view, self.px, sun, dim=self.dim, pct=self.pct, yaw=self.yaw, pitch=self.pitch, dots=True,
+hue=self.hue)); cpu -> the existing sg.render(...) call. Replace the two sg.render calls in tick() and in the
+single-step path (lines ~117 and ~128) with self.render_frame(). Keep the headless REFERENCE (line ~460) as sg.render.
+3. Headless check (a): painter cpu -> frames equal (as now); painter gpu -> fraction of differing pixels <= 0.02.
+Print the painter name and average ms per rendered frame in the HEADLESS OK line. 4. Stats line: "| painter gpu/cpu".
+The ONLY command you may run is exactly: python -B viewer.py --headless --frames 5 --N 32   (goal: HEADLESS OK)
+Reply with the last line printed.

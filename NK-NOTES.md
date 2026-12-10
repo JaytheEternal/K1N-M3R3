@@ -556,3 +556,14 @@ This window shares the Twitch bot's memory folder: NEVER write Neural Kimchi mem
   net/map pixel-identical). Usage <n>% 5-hour at 6:37 PM. NEXT: Owner live test of V cycling, commit.
 - 2026-12-09 06:48 PM EST: Owner: sphere 'exactly as I imagined'; asked rotation + less bright ground -> V3B2-ROT done
   first try (drag/auto-rotate/r/0; d ground 1/0.5/0.25, default 0.5; check_sphere extended by Claude). Owner test next.
+- 2026-12-09 07:29 PM EST: cluster question answered: WAVE (tracker fixed after Claude review; bookkeeping OK).
+  Painter spec specs/SPEC-v0.3B-painter.md + gpu/check_painter.py (Claude) + brief P1-SQ written; P1 starting.
+  Owner effort rule recorded (section 2). Owner idea: detailed creature shapes = painter P5.
+- 2026-12-09 07:34 PM EST: P1 painter square colours EXACT (diff 0). While specing P2 found the NET view ground transposed
+  since G5 (0% dots on own square; 115 deg jumps at face edges). Fixed (NETFIX), proof #6 in check_sphere. My slip: my
+  G5 briefs only compared pictures with themselves, never ground vs dots. Snapshots 05/06 net pictures noted.
+- 2026-12-09 07:54 PM EST: painter P2 (3 views, 2-3 ms) + P3 (dots, rank LUT) DONE. P3 worker ran out of turns chasing
+  a false failure from MY proof (overlap pixels); fixed the proof, worker removed its debug code. All stages OK.
+- 2026-12-09 08:10 PM EST: P4 stalled (worker context overflow) -> stopped, split into P4a/b/c (running). Pre-compaction
+  handoff written (COMPACT-SUMMARY section 1).
+- 12/9 08:21 PM: painter P4 done (split P4a/b/b2/c); all proofs OK; full bench N=418 gpu 15-22 ms/picture; sim 90-109 sps = G6. P4b fail was Claude's brief (cached vs fresh frame).

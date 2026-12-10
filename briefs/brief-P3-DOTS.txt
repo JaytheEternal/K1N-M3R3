@@ -1,0 +1,36 @@
+ROLE: CODER. Spec specs/SPEC-v0.3B-painter.md job P3. Edit ONLY gpu/paint_globe.wgsl and gpu/painter.py (read both;
+P1 + P2 work: keep square_colour, paint_pixels, square_colours() and paint() behaviour unchanged when dots=False).
+Do not edit check_painter.py. Use Edit for changes (files already exist); add code in several smaller edits.
+The ONLY command you may run is exactly: python -B check_painter.py p3   (goal: "P3 OK")
+GOAL: draw the creature DOTS on the GPU like snap_globe.render (1 px each, drawn AFTER the ground, never dimmed).
+CREATURE DATA: world.parts_buf (uint32, row r of slot k at r*cap + k, cap = world.p.capacity). Rows: PU 0, PV 1,
+  E 4, ALIVE 5 (1 = alive), FACE 6, diet genes A..A+F-1 = rows 7..6+F (stored uint32, read as int32: bitcast<i32>).
+NEW bindings (same explicit layout, both bind groups): 8 parts_buf read_only_storage array<u32>; 9 stats
+  read_only_storage array<f32> (4 + 1024 floats: mx, my, elo, ehi, then LUT[1024]); 10 xyl storage array<f32>
+  (3 floats per slot); 11 uniform struct Dq { cap: u32, F: u32, mode: u32, gxd: u32 } (mode 0 = absolute hue,
+  1 = relative hue).
+ENTRY diet_stats (one thread per slot k < cap; i = gid.y*(gxd*256)+gid.x): if alive: xx = sum_c cos(2*PI*c/F)*a_c,
+  yy = sum_c sin(2*PI*c/F)*a_c (a_c = f32(bitcast<i32>(parts[(7u+c)*cap + k]))); xyl[3k] = xx, xyl[3k+1] = yy,
+  xyl[3k+2] = log(1 + f32(E)). Dead slots: xyl[3k+2] = -1.0.
+CPU between passes (painter.py): read back xyl (3*cap float32); alive = le >= 0; n = count; energy elo/ehi =
+  np.percentile(le_alive, 5) and (..., 99) in float64; mx, my = means of xx, yy (float64). Relative mode (as
+  globe_colors.creature_rgb): d = arctan2(xx*my - yy*mx, xx*mx + yy*my); ds = np.sort(d); LUT[k] =
+  ds[round(k*(n-1)/1023)] for k = 0..1023. If mx == 0 and my == 0 use absolute mode. Write stats (float32).
+ENTRY paint_dots (one thread per slot; return if not alive). Pixel (view from Q as in P2, W/H/N/px from Q):
+  net: cu = (pu >> 16) % N, cv = (pv >> 16) % N; ccol = [1,2,3,0,1,1][face], crow = [1,1,1,1,0,2][face];
+    x = (ccol*N + cu)*px + (((pu & 65535u) * px) >> 16); y = (crow*N + N-1-cv)*px + (((65535u - (pv & 65535u)) * px) >> 16).
+  map / sphere: direction p = normalize(n + tan(ang(pu))*eu + tan(ang(pv))*ev) with frames row 0/1/2 of the face
+    (binding 7) and ang(k) = (f32(k) + 0.5) * (PI/2) / f32(N*65536u) - PI/4.
+    map: lon = atan2(p.y, p.x), lat = asin(clamp(p.z, -1, 1)); x = floor((lon + PI)/(2PI)*W), y = floor((PI/2 - lat)/PI*H).
+    sphere: skip if dot(p, c) <= 0; x = floor(D/2 + dot(p, r)*R), y = floor(D/2 - dot(p, u)*R)  (D = W = H).
+  clamp x to 0..W-1, y to 0..H-1 (as int, before converting).
+  Colour: hue = absolute: h = atan2(yy, xx)/(2PI); h = h - floor(h). relative: d = atan2(xx*my - yy*mx, xx*mx + yy*my);
+    j = number of LUT entries < d (binary search, 0..1024); hue = 0.85 * f32(min(j, 1023u)) / 1023.0.
+    sat = 0.85; le = log(1 + f32(E)); val = 0.75 if ehi <= elo else 0.45 + 0.55*clamp((le - elo)/(ehi - elo), 0, 1).
+    HSV -> RGB (6 sectors: i = floor(h*6) % 6, f = h*6 - i, p = v(1-s), q = v(1-s f), t = v(1-s(1-f)); sector 0:
+    (v,t,p) 1:(q,v,p) 2:(p,v,t) 3:(p,q,v) 4:(t,p,v) 5:(v,p,q)); rgb = floor(clamp(rgb*255, 0, 255)).
+    image[y*W + x] = r | g<<8 | b<<16 | 255<<24.
+paint(self, view, px, sun_dir, dim=1.0, pct=99.9, yaw=None, pitch=None, dots=False, hue="relative"): as now; if dots:
+  after the ground dispatches run diet_stats in the same encoder and submit; then the CPU stats; then a second encoder
+  with paint_dots; submit; then read back the image as now.
+Reply with the last 6 lines printed.

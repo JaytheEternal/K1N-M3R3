@@ -1,0 +1,10 @@
+ROLE: CODER, one-line fix. Edit ONLY gpu/snap_globe.py. Do not edit check_sphere.py.
+Claude proved the NET view's ground is drawn transposed: creature dots never sit on their own square, and squares
+that touch across a face edge on screen are 115 degrees apart on the globe. The dot layout is the correct one
+(x = ui, y = N-1-vi inside each face block). In render(), view "net", replace the line
+            block = colour[face * N * N:(face + 1) * N * N].reshape(N, N, 3)
+with
+            block = colour[face * N * N:(face + 1) * N * N].reshape(N, N, 3).transpose(1, 0, 2)[::-1]
+(rows of the shown block = N-1-vi, columns = ui, matching the dots). Change nothing else.
+The ONLY command you may run is exactly: python -B check_sphere.py   (goal: last line contains "NET DOTS ON OWN SQUARE")
+Reply with the last line printed.

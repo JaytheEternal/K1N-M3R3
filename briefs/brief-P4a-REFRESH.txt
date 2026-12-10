@@ -1,0 +1,9 @@
+ROLE: CODER, fix + finish. Edit ONLY gpu/painter.py. Your context is limited (64K tokens): use Grep to find lines
+and Read only small ranges; do NOT read whole files. Do not edit check_painter.py.
+BUG (Claude found): __init__ sets `self._bounds = None` as a cache, which hides the static method `_bounds(x, pct)`
+(line ~109), so every call fails with "'NoneType' object is not callable". Rename the CACHE attribute everywhere it
+is used as a cache to `self._bounds_cache` (keep the method name _bounds).
+FINISH the refresh feature: in paint() only (square_colours() must recompute every call): reuse the cached lo/hi and
+diet stats; recompute on the first paint() call, then every self.refresh paint() calls, or when pct or hue mode change.
+The ONLY command you may run is exactly: python -B check_painter.py p3   (goal: "P3 OK")
+Reply with the last line printed.

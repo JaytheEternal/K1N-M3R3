@@ -6,17 +6,24 @@ HOW TO UPDATE: REPLACE section 1 (never stack a second NOW block); add durable r
 step-by-step history in NK-NOTES.md (log lines), not here. Read the clock in a separate step before any timestamp.
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/9 06:24 PM EST. USAGE: 5-hour <n>% at 6:20 PM (resets 7:20 PM), weekly <n>% (resets Sun 11 PM). PACE:
-  reach Sunday before a Duet reset (2 left); local team builds; Claude lean.
-- v0.3 Phase A viewer DONE: gpu/viewer.py (Qwen4, 7 runs): live globe, keys, 4 toggle charts, zoom/pan (pointer
-  fix 6:24 PM), any monitor (DPI, resizable, graphs right/bottom), sim thread. Snapshot 06 filed.
-- 06:36 PM: Owner committed ce97de7 (viewer batch); pushed, anon 404. PAUSED until the 7:20 PM usage reset.
-- NEXT (docket 7): sphere camera keys (yaw/pitch) if Owner wants; Open: reddish tint; world tuning (population pinned at capacity).
-- GPU: KINMERE booking RE-MADE 6:38 PM to ~9 PM (Owner: keep working within the 5-hour limit; don't release early).
-- 6:41 PM SPHERE VIEW DONE (V3B-SPHERE; gpu/check_sphere.py = Claude's proof). Owner: 'exactly as I imagined'.
-- 6:48 PM V3B2-ROT DONE: drag rotates, auto-rotate until click (r), d = ground brightness (default 0.5). WAITING:
-  Owner live test + commit (command given 6:48 PM).
-- Owner keeps GPU tuning at defaults; never propose power/clock changes (docket).
+Updated 12/9 08:21 PM EST. Owner present. Effort HIGH. Usage 8:07 PM: 5-hour <n>% (resets Thu 12:20 AM), weekly <n>%
+  (resets Sun 11 PM); pace to Sunday, 2 Duet resets left.
+- Committed + pushed up to 90b40bb (sphere view; anon 404). NOT committed since: gpu/track_clusters.py +
+  reviews/cluster-track*.txt, NETFIX in gpu/snap_globe.py, gpu/painter.py + gpu/paint_globe.wgsl + gpu/check_painter.py,
+  gpu/viewer.py (P4b), gpu/bench_painter.py (P4c), gpu/check_sphere.py, specs/SPEC-v0.3B-painter.md,
+  gpu/painter_facts.txt, all new briefs, docket/notes/scorecard/PROGRESS/COMPACT-SUMMARY. Junk (ask): gpu/check_facts.py.
+- PAINTER P1-P4 DONE + PROVEN 8:20 PM: check_painter p1/p2/p3 OK, viewer --headless OK with --painter gpu AND cpu,
+  check_sphere OK, proof files cmp unchanged. GPU painter is now the viewer DEFAULT (gpu world). P4 runs logged
+  (after-run x5 + scorecard). P4b failure was CLAUDE's brief (compared refresh=30 cached frame vs fresh render);
+  P4b2 sets refresh=1 in headless runs only.
+- FULL BENCH (Qwen4 unloaded): per picture N=64 gpu 5-6 ms vs cpu 46-294 ms; N=418 (full size) gpu net 14.8 /
+  map 20.9 / sphere 22.4 ms. Sim at full size re-measured 94/109/78/90 steps/s per 250-step block = same as G6 (no
+  slowdown); bench_painter's "steps/s=39.8" is a 20-step start-up figure only.
+- Qwen4 is UNLOADED (for the Owner's viewer test). Reload via the recipe before the next worker job.
+- NEXT: Owner live-tests the viewer (spin lag gone?), then commits the batch (give single-line commands with cd);
+  push + anon 404. Then P5 (creature shapes by diet/energy/heading when zoomed) -> separate spec.
+- Science (docket 7): clusters = WAVE (stationary, short-lived, form under high sun); baseline before brains.
+- GPU: KINMERE booking to ~9 PM (Owner OK); extend our line if still working then.
 
 ## 2. HARD RULES (Owner)
 - Work ONLY in <DEV-ROOT>\Documents\deepseek-harness\Kinmere (session cwd is the bot folder for technical reasons).
@@ -40,7 +47,8 @@ Updated 12/9 06:24 PM EST. USAGE: 5-hour <n>% at 6:20 PM (resets 7:20 PM), weekl
 - Usage: the WEEKLY limit matters; the 5-hour one only for not stopping work. Delegate to the local team.
 - Science partnership: translate the Owner's real-world ideas into accurate sim physics; correct facts gently.
 - Snapshots: every milestone -> snapshots/NN_date_milestone/ + row in snapshots/PROGRESS.md + SendUserFile sheet.
-- STANDARD WORKFLOW (Owner 12/9): every so often restructure this memory + audit that procedures are still followed
+- EFFORT (Owner 12/9): assume the effort shown in the Owner's latest usage screenshot (bottom bar, e.g. 'Opus 5.5 High'; 'Extra' made turns costly). Say when to switch: routine runs/logs = medium, specs + GPU/maths reviews = high, big architecture calls = max.
+STANDARD WORKFLOW (Owner 12/9): every so often restructure this memory + audit that procedures are still followed
   (the project has no end date and is complex). Propose one at quiet moments.
 - Owner setup note: start Unsloth Studio BEFORE Claude (the MCP link connects only at session start).
 

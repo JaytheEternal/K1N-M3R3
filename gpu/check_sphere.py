@@ -1,5 +1,5 @@
 """Claude's proof checks for the sphere view (v0.3). Run: python -B check_sphere.py"""
-import numpy as np, globe_cpu as gc, globe_geom as gg, snap_globe as sg
+import numpy as np, globe_cpu as gc, globe_geom as gg, snap_globe as sg, globe_colors as gcol
 N = 32; S = 6 * N * N; rng = np.random.default_rng(0)
 # 1 round trip: the centre direction of a square must look up that same square (guards map AND sphere)
 s = rng.integers(0, S, 3000); f = s // (N * N); ui = (s // N) % N; vi = s % N
@@ -33,4 +33,25 @@ for view in ("net", "map", "sphere"):
     half = np.asarray(sg.render(w, view, 99.9, px, "relative", dim=0.5)).astype(np.int64)
     assert ((half == full).all(-1) | (half == full // 2).all(-1)).all(), f"FAIL dim {view}"
     assert (half < full).any(), f"FAIL dim had no effect {view}"
-print("SPHERE OK", D, "px, disk pixels", int(inside.sum()), "| ROTATE+DIM OK")
+# 6 every view: the ground square under each creature's dot must be that creature's own square
+P = w.get_parts(); live = P[gc.ROW_ALIVE] == 1
+pu, pv, cf = P[gc.ROW_PU][live], P[gc.ROW_PV][live], P[gc.ROW_FACE][live].astype(np.int64)
+own = cf * N * N + ((pu >> 16) % N).astype(np.int64) * N + ((pv >> 16) % N).astype(np.int64)
+cd = gg.pos_to_dir(cf, pu, pv, N * 65536)
+# net: dot pixel from render's dot formula, ground square from the true layout (x = ui, y = N-1-vi in each face block)
+ccol = np.array([1, 2, 3, 0, 1, 1])[cf]; crow = np.array([1, 1, 1, 1, 0, 2])[cf]
+cu, cv = ((pu >> 16) % N).astype(np.int64), ((pv >> 16) % N).astype(np.int64)
+x = (ccol * N + cu) * px + ((pu & 65535) * px >> 16); y = (crow * N + N - 1 - cv) * px + (((65535 - (pv & 65535)) * px) >> 16)
+net = np.asarray(sg.render(w, "net", 99.9, px, "relative", dim=0.5)).astype(np.int64)
+sqc = gcol.square_rgb(w.get_field(), w.geom, np.array(gc.sun_vector(p, w.t), float) / np.linalg.norm(gc.sun_vector(p, w.t)), 99.9)
+blk = lambda X, Y: (X // (N * px), Y // (N * px))
+inv = {(0, 1): 3, (1, 1): 0, (2, 1): 1, (3, 1): 2, (1, 0): 4, (1, 2): 5}
+# pixel one step to the side of the dot (same square for nearly all dots): its ground colour must be own square's (dimmed)
+xs = np.where((x % px) > 0, x - 1, x + 1)
+ok = 0; tot = 0
+for i in range(0, len(own), 7):
+    exp = (sqc[own[i]].astype(np.float32) * 0.5).astype(np.int64)
+    if (xs[i] // px) != (x[i] // px): continue
+    tot += 1; ok += int((net[y[i], xs[i]] == exp).all())
+assert tot > 50 and ok / tot > 0.9, f"FAIL net: creatures not on their own square ({ok}/{tot})"
+print("SPHERE OK", D, "px, disk pixels", int(inside.sum()), "| ROTATE+DIM OK | NET DOTS ON OWN SQUARE", f"{ok}/{tot}")
