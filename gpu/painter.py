@@ -14,6 +14,7 @@ Runs paint_globe.wgsl on world.device:
     refreshes it skips world.get_field() and the diet-stats read-back (the
     stats buffer keeps its values). square_colours() recomputes on every call.
 """
+import math
 import os
 
 import numpy as np
@@ -45,7 +46,8 @@ class GpuPainter:
         # (field, nq, aq), 4 read-write storage (colour), 5 uniform Q,
         # 6 read-write storage (image), 7 read-only storage (frames),
         # 8 read-only storage (parts), 9 read-only storage (diet stats),
-        # 10 read-write storage (xyl), 11 uniform (dots params).
+        # 10 read-write storage (xyl), 11 uniform (dots params), 12 uniform
+        # (window crop: x0, y0, sx, sy, sq_px, shapes, vmax16).
         def ent(b, bt):
             return {"binding": b, "visibility": wgpu.ShaderStage.COMPUTE,
                     "buffer": {"type": bt}}
@@ -62,6 +64,7 @@ class GpuPainter:
             ent(9, wgpu.BufferBindingType.read_only_storage),
             ent(10, wgpu.BufferBindingType.storage),
             ent(11, wgpu.BufferBindingType.uniform),
+            ent(12, wgpu.BufferBindingType.uniform),
         ])
         self.bgl = bgl
         pl = d.create_pipeline_layout(bind_group_layouts=[bgl])
@@ -99,6 +102,8 @@ class GpuPainter:
             usage=(wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC))
         self.dq_buf = d.create_buffer(size=self.dq_size, usage=(wgpu.BufferUsage.UNIFORM
                                                                 | wgpu.BufferUsage.COPY_DST))
+        self.wq_buf = d.create_buffer(size=32, usage=(wgpu.BufferUsage.UNIFORM
+                                                      | wgpu.BufferUsage.COPY_DST))
 
         self._img_px = 0
         self.image_buf = None
@@ -136,6 +141,7 @@ class GpuPainter:
                 e(9, self.stats_buf, self.stats_size),
                 e(10, self.xyl_buf, self.xyl_size),
                 e(11, self.dq_buf, self.dq_size),
+                e(12, self.wq_buf, 32),
             ]))
 
     def _ensure_image(self, px):
@@ -270,10 +276,15 @@ class GpuPainter:
         return mode, gx, gy
 
     def paint(self, view, px, sun_dir, dim=1.0, pct=99.9, yaw=None, pitch=None,
-              dots=False, hue="relative"):
+              dots=False, hue="relative", window=None, shapes=False):
         """GPU picture: dispatch square_colour then paint_pixels in one command
         encoder; with dots=True also the 1x1 px creature dots (a second encoder,
-        after the CPU stats); return (H, W, 3) uint8."""
+        after the CPU stats); return (H, W, 3) uint8.
+        window=(x0, y0, x1, y1) shows only that full-frame crop box, magnified
+        into the full-size output; window=None means (0, 0, W, H).
+        shapes=True draws each creature as a symbol (diet shape, energy size,
+        white heading tick, output-gene centre dot) when one ground square is
+        at least 6 screen px wide; otherwise the 1x1 px dots are drawn as in P5a."""
         world = self.world
         p = world.p
         N = p.N
@@ -290,6 +301,17 @@ class GpuPainter:
             v = 2
         else:
             raise ValueError(f"unknown view {view!r}")
+
+        x0, y0, x1, y1 = (0, 0, W, H) if window is None else window
+        if view == "sphere":
+            sq_px = (W / 2.0 - 2.0) * (math.pi / 2.0) / N * W / (x1 - x0)
+        else:  # net / map
+            sq_px = px * W / (x1 - x0)
+        wbody = np.array([x0, y0, (x1 - x0) / W, (y1 - y0) / H, sq_px],
+                         np.float32).tobytes()
+        world.device.queue.write_buffer(self.wq_buf, 0, np.frombuffer(
+            wbody + np.array([1 if shapes else 0, int(p.vmax16), 0], np.uint32).tobytes(),
+            np.uint8))
 
         self._calls += 1          # P4 refresh counter: recompute the stretch
         # percentiles on the first paint() call, then every `refresh` calls,

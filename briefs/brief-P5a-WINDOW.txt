@@ -1,0 +1,74 @@
+KINMERE job P5a-WINDOW (spec specs/SPEC-v0.3C-creature-shapes.md, job P5a). Edit TWO files only, both in this
+folder (gpu/): paint_globe.wgsl and painter.py. Do NOT edit check_shapes.py, check_painter.py or any other file.
+
+GOAL: GpuPainter.paint() gets a new keyword window=None. window = (x0, y0, x1, y1), a crop box in FULL-FRAME pixels
+(ints). The output image keeps the full-frame size (H, W, 3), but shows only that box, magnified (like a zoom).
+window=None means (0, 0, W, H) and must give EXACTLY today's picture.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly:  python -B check_shapes.py wall
+  Any other command is refused and wastes a turn. Do not run python on anything else.
+- Use Grep and Read with small ranges (offset/limit, <= 60 lines). Never read a whole file.
+- Use Edit for changes (several small Edits are fine). Do not use Write on these files.
+- Done = the test prints W1 OK, W2 OK, W3 OK (map and sphere) and W4 OK (net, map, sphere). Then stop.
+
+=== FACTS YOU NEED (already checked by Claude; line numbers approximate) ===
+paint_globe.wgsl
+- line ~12: struct Q { view, N, px, W, H, gx, pad0, pad1: u32; cx, cy, cz, R, rx, ry, rz, pad2, ux, uy, uz, pad3: f32 }
+  bound as `q` at binding 5. W, H = the full-frame (= output) size. DO NOT change struct Q.
+- line ~35: last binding is  @group(0) @binding(11) var<uniform> dq: Dq;
+- fn paint_pixels (line ~112): computes X = i % q.W, Y = i / q.W, then
+    net:    np = q.N*q.px; col = X / np; row = Y / np; ...; ui = (X % np) / q.px; vi = q.N - 1u - (Y % np) / q.px
+    map:    lon = -PI + (f32(X) + 0.5) * 2.0 * PI / f32(q.W);  lat = PI / 2.0 - (f32(Y) + 0.5) * PI / f32(q.H)
+    sphere: D = f32(3u*q.N*q.px); a = (f32(X) + 0.5 - D / 2.0) / q.R;  b = (D / 2.0 - (f32(Y) + 0.5)) / q.R
+- fn paint_dots (line ~205): computes integer full-frame fx, fy (i32) per view, then
+    fx = clamp(fx, 0, i32(q.W) - 1); fy = clamp(fy, 0, i32(q.H) - 1); ... image[u32(fy) * q.W + u32(fx)] = colour
+    net today:  fx = i32((ccol*N + cu)*q.px) + i32(((pu & 65535u)*q.px) >> 16u)
+                fy = i32((crow*N + (N - 1u - cv))*q.px) + i32(((65535u - (pv & 65535u))*q.px) >> 16u)
+    map today:  fx = i32(floor((lon + PI) / (2.0*PI) * f32(q.W)));  fy = i32(floor((PI/2.0 - lat) / PI * f32(q.H)))
+    sphere:     fx = i32(floor(D/2.0 + dot(dir, r)*q.R));  fy = i32(floor(D/2.0 - dot(dir, u)*q.R))
+painter.py
+- __init__ ~line 52: explicit bind group layout list ent(0 ...) .. ent(11, wgpu.BufferBindingType.uniform)
+- ~line 100: self.dq_buf = d.create_buffer(size=self.dq_size, usage=(UNIFORM | COPY_DST))
+- _make_groups ~line 115: entries e(0, self.param_buf, 64) .. e(11, self.dq_buf, self.dq_size)
+- paint() ~line 272: def paint(self, view, px, sun_dir, dim=1.0, pct=99.9, yaw=None, pitch=None, dots=False,
+  hue="relative"); computes W, H per view; ~line 321 writes q_buf with
+  np.array([v, N, px, W, H, gxi, 0, 0], np.uint32).tobytes() + float body.
+
+=== THE CHANGES ===
+1. WGSL: add after the binding 11 line:
+     struct Wq { x0: f32, y0: f32, sx: f32, sy: f32, sq_px: f32, shapes: u32, pad0: u32, pad1: u32 };
+     @group(0) @binding(12) var<uniform> wq: Wq;
+   (sq_px and shapes are for the next job; painter writes 0 for them now.)
+2. paint_pixels: right after X and Y are computed add
+     let fxw = wq.x0 + (f32(X) + 0.5) * wq.sx;
+     let fyw = wq.y0 + (f32(Y) + 0.5) * wq.sy;
+   net: use  let Xn = u32(floor(fxw)); let Yn = u32(floor(fyw));  in place of X and Y in ALL the net maths.
+   map: replace (f32(X) + 0.5) by fxw and (f32(Y) + 0.5) by fyw.
+   sphere: replace (f32(X) + 0.5) by fxw and (f32(Y) + 0.5) by fyw.
+   (With x0 = y0 = 0 and sx = sy = 1 this is exactly today's maths.)
+3. paint_dots: compute the full-frame position as FLOATS (fxf, fyf) instead of ints:
+     net:    fxf = f32((ccol*N + cu)*q.px) + f32(pu & 65535u) * f32(q.px) / 65536.0
+             fyf = f32((crow*N + (N - 1u - cv))*q.px) + f32(65535u - (pv & 65535u)) * f32(q.px) / 65536.0
+     map:    fxf = (lon + PI) / (2.0*PI) * f32(q.W);   fyf = (PI/2.0 - lat) / PI * f32(q.H)
+     sphere: fxf = D/2.0 + dot(dir, vec3(q.rx, q.ry, q.rz))*q.R;  fyf = D/2.0 - dot(dir, vec3(q.ux, q.uy, q.uz))*q.R  (D = f32(q.W))
+   then (replacing today's two clamp lines):
+     let cxf = clamp(fxf, 0.0, f32(q.W) - 0.001);
+     let cyf = clamp(fyf, 0.0, f32(q.H) - 0.001);
+     let scx = floor((cxf - wq.x0) / wq.sx);
+     let scy = floor((cyf - wq.y0) / wq.sy);
+     if (scx < 0.0 || scy < 0.0 || scx >= f32(q.W) || scy >= f32(q.H)) { return; }
+     image[u32(scy) * q.W + u32(scx)] = (same colour as today)
+   Keep the colour code exactly as it is.
+4. painter.py:
+   - add ent(12, wgpu.BufferBindingType.uniform) to the layout list;
+   - in __init__ next to dq_buf: self.wq_buf = d.create_buffer(size=32, usage=(wgpu.BufferUsage.UNIFORM
+     | wgpu.BufferUsage.COPY_DST));  (it must exist before _make_groups runs)
+   - add e(12, self.wq_buf, 32) to the _make_groups entries;
+   - paint(): add keyword window=None at the END of the signature. After W, H are known:
+         x0, y0, x1, y1 = (0, 0, W, H) if window is None else window
+         wbody = np.array([x0, y0, (x1 - x0) / W, (y1 - y0) / H, 0.0], np.float32).tobytes()
+         world.device.queue.write_buffer(self.wq_buf, 0, np.frombuffer(
+             wbody + np.array([0, 0, 0], np.uint32).tobytes(), np.uint8))
+     (write it before the paint_pixels dispatch, in every paint() call).
+   - update the paint() docstring: one line about window.

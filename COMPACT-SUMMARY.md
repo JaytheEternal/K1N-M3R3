@@ -3,27 +3,25 @@ READ ORDER after a compaction: (1) this file top to bottom, (2) KINMERE-DOCKET.m
 NK-NOTES.md (the detailed log). Old version of this file (22 stacked NOW blocks + history):
 archive/COMPACT-SUMMARY.ARCHIVE-2026-12-09.md - read only if an old detail is needed.
 HOW TO UPDATE: REPLACE section 1 (never stack a second NOW block); add durable rules to 2-3, lessons to 5; put the
-step-by-step history in NK-NOTES.md (log lines), not here. Read the clock in a separate step before any timestamp.
+step-by-step history in NK-NOTES.md (log lines), not here. TIMESTAMPS: never typed by hand -- use <DEV-ROOT>\Documents\coder-bench\prompts\stamp.py
+  INSIDE the writing command (or write {{NOW}} and run stamp.py --fill <file>). Rule since 12/9 9:31 PM (3 slips 12/9).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/9 08:21 PM EST. Owner present. Effort HIGH. Usage 8:07 PM: 5-hour <n>% (resets Thu 12:20 AM), weekly <n>%
-  (resets Sun 11 PM); pace to Sunday, 2 Duet resets left.
-- Committed + pushed up to 90b40bb (sphere view; anon 404). NOT committed since: gpu/track_clusters.py +
-  reviews/cluster-track*.txt, NETFIX in gpu/snap_globe.py, gpu/painter.py + gpu/paint_globe.wgsl + gpu/check_painter.py,
-  gpu/viewer.py (P4b), gpu/bench_painter.py (P4c), gpu/check_sphere.py, specs/SPEC-v0.3B-painter.md,
-  gpu/painter_facts.txt, all new briefs, docket/notes/scorecard/PROGRESS/COMPACT-SUMMARY. Junk (ask): gpu/check_facts.py.
-- PAINTER P1-P4 DONE + PROVEN 8:20 PM: check_painter p1/p2/p3 OK, viewer --headless OK with --painter gpu AND cpu,
-  check_sphere OK, proof files cmp unchanged. GPU painter is now the viewer DEFAULT (gpu world). P4 runs logged
-  (after-run x5 + scorecard). P4b failure was CLAUDE's brief (compared refresh=30 cached frame vs fresh render);
-  P4b2 sets refresh=1 in headless runs only.
-- FULL BENCH (Qwen4 unloaded): per picture N=64 gpu 5-6 ms vs cpu 46-294 ms; N=418 (full size) gpu net 14.8 /
-  map 20.9 / sphere 22.4 ms. Sim at full size re-measured 94/109/78/90 steps/s per 250-step block = same as G6 (no
-  slowdown); bench_painter's "steps/s=39.8" is a 20-step start-up figure only.
-- Qwen4 is UNLOADED (for the Owner's viewer test). Reload via the recipe before the next worker job.
-- NEXT: Owner live-tests the viewer (spin lag gone?), then commits the batch (give single-line commands with cd);
-  push + anon 404. Then P5 (creature shapes by diet/energy/heading when zoomed) -> separate spec.
-- Science (docket 7): clusters = WAVE (stationary, short-lived, form under high sun); baseline before brains.
-- GPU: KINMERE booking to ~9 PM (Owner OK); extend our line if still working then.
+Updated 2026-12-09 09:48 PM EST. Owner present (Remote Control). Effort HIGH. Usage: 5-hour <n>% (resets 12:20 AM),
+  weekly <n>% (resets Sun 11 PM); pace to Sunday, 2 Duet resets left.
+- Committed + pushed up to 1d17f3b. UNCOMMITTED (commit cmd given to Owner, WITH Co-Authored-By Claude line):
+  P5a + P5b (gpu/painter.py, gpu/paint_globe.wgsl), proofs gpu/check_shapes.py (w1-w4) + gpu/check_glyphs.py (g1-g7),
+  spec v0.3C, briefs P5a/P5b, .gitignore, docket, notes, scorecard, COMPACT-SUMMARY.
+- P5 creature symbols: P5a window painting PROVEN; P5b symbols PASSED FIRST TRY (39 t, 0 tool errors), G1-G7 + all
+  regressions OK, picture gpu/snaps/P5b_gpu_symbols.png sent to Owner. NEXT: P5c viewer wiring (viewer.py only: gpu
+  painter passes the crop box as window + shapes; key c toggles, default ON; legend line), then P5d bench.
+- Qwen4 LOADED. GPU booking KINMERE to ~10 PM (extend if still working).
+- SESSION SETUP: KIN-mere DETACHED to top level 9:45 PM (report to the Owner only, not DeadLeagueBot). Working folder
+  MOVED to Kinmere (took effect late, confirmed 12/9 9:45 PM). Kinmere memory slot created with a pointer-only
+  MEMORY.md (<HOME>/.claude/projects/<PROJECT-MEMORY>/memory). CHECK AFTER NEXT COMPACTION: is the bot memory index gone from
+  context and the Kinmere pointer loaded? If not -> fresh session in the Kinmere folder.
+- Qwen4 LOADED (recipe). GPU booking KINMERE to ~10 PM (extended 8:50 PM; bot queued after).
+- Science (docket 7): clusters = WAVE; baseline before brains.
 
 ## 2. HARD RULES (Owner)
 - Work ONLY in <DEV-ROOT>\Documents\deepseek-harness\Kinmere (session cwd is the bot folder for technical reasons).
@@ -48,8 +46,25 @@ Updated 12/9 08:21 PM EST. Owner present. Effort HIGH. Usage 8:07 PM: 5-hour <n>
 - Science partnership: translate the Owner's real-world ideas into accurate sim physics; correct facts gently.
 - Snapshots: every milestone -> snapshots/NN_date_milestone/ + row in snapshots/PROGRESS.md + SendUserFile sheet.
 - EFFORT (Owner 12/9): assume the effort shown in the Owner's latest usage screenshot (bottom bar, e.g. 'Opus 5.5 High'; 'Extra' made turns costly). Say when to switch: routine runs/logs = medium, specs + GPU/maths reviews = high, big architecture calls = max.
+- MEMORY FIRST (Owner 12/9 9:48 PM): memory/rules/protocol work always comes before project work. Owner declined
+  the app's Projects (Beta) feature: do not use 'Continue in project'; Kinmere stays a normal top-level session.
+RULES ON TRIAL (Owner 12/9 9:34 PM: prove our rule changes help, not confuse): stamp.py, Qwen3.8 proof writer,
+  co-author line, junk-delete OK. At each audit report per rule: used? helped? confused? -> keep / simplify / drop.
 STANDARD WORKFLOW (Owner 12/9): every so often restructure this memory + audit that procedures are still followed
   (the project has no end date and is complex). Propose one at quiet moments.
+- PROOF WRITER (Owner 12/9 9:27 PM): from the NEXT sizeable proof on, Qwen3.8 (local test writer, a different model
+  from the coder Qwen4) writes the proof scripts from the spec's exact maths; Claude reviews them and PROVES THE PROOF
+  (self-test against known-good code / one reference picture) before any coder run. Ladder: Qwen3.8 tries 1-2 ->
+  split -> Claude. Swap models in VRAM between writer and coder (both may not fit). Cost order for any job: local
+  (no usage) -> cheapest Claude model that can do it right (Sonnet/Haiku subagent) -> Claude itself.
+- CO-AUTHOR (Owner 12/9: "we're a team"): EVERY commit command Claude gives ends with the extra part
+  -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"  (GitHub then shows Claude as co-author, as on the
+  bot repo). Commits before 1d17f3b lack it; do NOT rewrite history for it (force-push) unless the Owner asks.
+  "Sylas" = TEAM SYLAS (named after the first project, DeadLeagueBot): the Owner + local team + all Claude-Project
+  variants; it already covers the local team, so NO separate Qwen4 credit line. The Claude trailer adds the one
+  member GitHub can't otherwise show. Cloud Council = brainstorm/research advisors, not contributors (Owner's call).
+- JUNK (Owner 12/9): Claude may delete junk files (worker leftovers, stray scratch scripts) without asking; look first,
+  say what went. Generated output folders go in .gitignore instead (gpu/snaps/ = test pictures, regenerated).
 - Owner setup note: start Unsloth Studio BEFORE Claude (the MCP link connects only at session start).
 
 ## 3. RECIPES

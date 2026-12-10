@@ -37,6 +37,8 @@ REVIEW = Claude reading the code).
 | 12/9 7:35-7:40 PM | painter P2: GPU ground pictures (3 views) | 1 | P2-PIX 36 t 345 s OK first try (6 tool errors self-fixed) | 1 | 0 | none | EXCELLENT: net/map exact, sphere 0.004% |
 | 12/9 7:41-7:54 PM | painter P3: GPU creature dots (rank LUT) | 2 | P3-DOTS 41 t 570 s exit 1 (max turns; work correct); P3-CLEAN 8 t 45 s OK | 2 | 0 worker; 1 CLAUDE proof bug (overlap pixels counted as colour errors) | none | EXCELLENT code; failure was Claude's proof |
 | 12/9 7:55-8:17 PM | painter P4: wire into viewer + refresh cache + bench | 5 | P4-WIRE stalled (64K context overflow, stopped); split: P4a 11 t OK, P4b 21 t exit 1 (code right), P4b2 13 t max turns (edits right), P4c 5 t OK | 5 | 1 worker (P4-WIRE partial edit name clash, fixed in P4a); 1 CLAUDE brief bug (P4b check compared cached frame vs fresh render) | none | GOOD once split; both late failures = test/turn plumbing, not code |
+| 12/9 8:57-9:14 PM | creature shapes P5a: zoom window painted on the GPU | 1 | P5a-WINDOW 42 t 1081 s exit 1 (code correct, exactly to brief) | 1 | 0 worker; 1 CLAUDE proof bug (again: overlap dot colours compared, random winner per call) | none | EXCELLENT code; failure was Claude's proof (repeat of P3 lesson) |
+| 12/9 9:22-9:48 PM | creature shapes P5b: symbols (shape/size/tick/centre dot) | 1 | P5b-GLYPHS 39 t 1561 s OK FIRST TRY, 0 tool errors | 1 | 0 | none | EXCELLENT: ~200 lines of shader, all G1-G7 + regressions |
 
 ## Planned harder jobs (the push)
 J1 field_globe.wgsl (diff 4) -> J2 particles_globe.wgsl (diff 5, the hardest: crossing + exact sums on the GPU)

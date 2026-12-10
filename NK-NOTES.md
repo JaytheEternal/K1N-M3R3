@@ -567,3 +567,8 @@ This window shares the Twitch bot's memory folder: NEVER write Neural Kimchi mem
 - 2026-12-09 08:10 PM EST: P4 stalled (worker context overflow) -> stopped, split into P4a/b/c (running). Pre-compaction
   handoff written (COMPACT-SUMMARY section 1).
 - 12/9 08:21 PM: painter P4 done (split P4a/b/b2/c); all proofs OK; full bench N=418 gpu 15-22 ms/picture; sim 90-109 sps = G6. P4b fail was Claude's brief (cached vs fresh frame).
+- 12/9 09:16 PM: P5 spec approved; P5a window painting proven (my w1 proof bug again: overlap colours). Team Sylas credit rule + co-author trailer recorded.
+- 12/9 9:31 PM: stamp.py made (shared prompts folder); timestamps now come from the clock in the writing command. Qwen3.8 = proof writer from the next sizeable proof.
+- 12/9 9:45 PM: detached to top level OK; folder move did not change the recorded cwd (still bot folder) -> fresh Kinmere-folder session at next compaction.
+- 12/9 9:45 PM: CORRECTION: the folder move DID take effect (late); Kinmere memory slot made (pointers only).
+- 12/9 9:48 PM: P5b symbols passed first try; all proofs + regressions OK; logged.

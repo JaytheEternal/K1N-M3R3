@@ -1,0 +1,115 @@
+KINMERE job P5b-GLYPHS (spec specs/SPEC-v0.3C-creature-shapes.md, job P5b + D5). Edit TWO files only, both in this
+folder (gpu/): paint_globe.wgsl and painter.py. Do NOT edit check_glyphs.py, check_shapes.py or any other file.
+
+GOAL: when zoomed in, each creature is drawn as a small SYMBOL instead of a 1-pixel dot:
+shape = what it eats, size = its energy, a white tick = the way it moves, a centre dot = what it gives off.
+GpuPainter.paint() gets a new keyword shapes=False (after window=None). Symbols are drawn only when shapes=True
+AND one ground square is >= 6 screen pixels wide; otherwise the 1-pixel dots stay EXACTLY as they are today.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly:  python -B check_glyphs.py gall
+  Any other command is refused and wastes a turn. Do not run python on anything else.
+- Use Grep and Read with small ranges (offset/limit, <= 60 lines). Never read a whole file.
+- Use Edit for changes; several small Edits are fine (add new helper functions as their own Edit).
+- Done = the test prints G1 OK .. G7 OK. Then stop. If one check fails, read its FAIL message: it names the
+  creature and what is wrong.
+
+=== FACTS (checked by Claude) ===
+paint_globe.wgsl
+- struct Wq (binding 12, uniform `wq`): { x0: f32, y0: f32, sx: f32, sy: f32, sq_px: f32, shapes: u32, pad0: u32,
+  pad1: u32 }. RENAME pad0 to vmax16 (u32). Painter fills sq_px, shapes, vmax16 (see painter part).
+- parts buffer `parts` (binding 8, array<u32>): value of row R for creature k is parts[R * dq.cap + k].
+  Rows: 0 PU, 1 PV (u32, 16.16 fixed point on the face), 2 VU, 3 VV (velocity, i32 stored as u32: use
+  bitcast<i32>(...), 16.16 squares per step along the face's u and v), 4 E, 5 ALIVE, 6 FACE,
+  7 .. 6+F = diet genes a_c, 7+F .. 6+2F = output genes w_c. dq.F = F. Gene shares are 0..65536, sum 65536.
+- fn paint_dots (line ~215): computes full-frame FLOAT position fxf, fyf (net / map / sphere code, line ~225-269),
+  then at line ~272:
+      let cxf = clamp(fxf, 0.0, f32(q.W) - 0.001);
+      let cyf = clamp(fyf, 0.0, f32(q.H) - 0.001);
+      let scx = floor((cxf - wq.x0) / wq.sx);
+      let scy = floor((cyf - wq.y0) / wq.sy);
+      if (scx < 0.0 || scy < 0.0 || scx >= f32(q.W) || scy >= f32(q.H)) { return; }
+  then computes the hue h, val (from le, elo = stats[2], ehi = stats[3]) and finally (line ~304-308):
+      let rgb = hsv_rgb(h, sat, val); r8, g8, b8 ...
+      image[u32(scy) * q.W + u32(scx)] = r8 | (g8 << 8u) | (b8 << 16u) | (255u << 24u);
+  `le` = log(1 + E) of this creature (already a variable in paint_dots).
+painter.py
+- paint() ~line 301: x0, y0, x1, y1 = (0, 0, W, H) if window is None else window; then wbody = [x0, y0,
+  (x1-x0)/W, (y1-y0)/H, 0.0] as float32, written to self.wq_buf followed by three uint32 zeros.
+- world.p.vmax16 is an int (65536 by default).
+
+=== THE CHANGES ===
+A. painter.py paint(): add keyword shapes=False at the END of the signature. Replace the 0.0 in wbody by sq_px and
+   the three uint32 zeros by [1 if shapes else 0, int(p.vmax16), 0], where
+       sq_px = px * W / (x1 - x0)                                           for view "net" and "map"
+       sq_px = (W / 2.0 - 2.0) * (math.pi / 2.0) / N * W / (x1 - x0)          for view "sphere"
+   (import math if needed). Add one docstring line for shapes.
+
+B. paint_globe.wgsl: rename Wq.pad0 -> vmax16. Add these helper functions ABOVE fn paint_dots:
+   fn in_shape(shape: u32, dx: f32, dy: f32, r: f32) -> bool {
+     let up = -dy;                                   // screen y points down
+     if (shape == 0u) { return dx * dx + dy * dy <= r * r; }                                   // circle
+     if (shape == 1u) { return up >= -0.5 * r && up <= r && abs(dx) <= (r - up) / sqrt(3.0); } // triangle
+     if (shape == 2u) { return abs(dx) + abs(dy) <= r; }                                       // diamond
+     return max(abs(dx), abs(dy)) <= 0.8 * r;                                                  // square
+   }
+   fn gene_group(row0: u32, k: u32) -> u32 {
+     // groups: 0 = channel 0 (food), 1 = channel 1 (detritus), 2 = channels 2..F-1 (chemicals)
+     let g0 = parts[row0 * dq.cap + k];
+     let g1 = parts[(row0 + 1u) * dq.cap + k];
+     var g2 = 0u;
+     for (var c = 2u; c < dq.F; c = c + 1u) { g2 = g2 + parts[(row0 + c) * dq.cap + k]; }
+     var m = 0u; var best = g0;
+     if (g1 > best) { m = 1u; best = g1; }
+     if (g2 > best) { m = 2u; best = g2; }
+     if (best > 32768u) { return m; }
+     return 3u;                                      // mixed: no group over half
+   }
+   fn seg_dist(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
+     let v = b - a; let ll = dot(v, v);
+     var t = 0.0;
+     if (ll > 0.0) { t = clamp(dot(p - a, v) / ll, 0.0, 1.0); }
+     return length(p - (a + t * v));
+   }
+   fn frame_pos(view: u32, face: u32, puf: f32, pvf: f32) -> vec2<f32> {
+     // full-frame float position for a (possibly fractional, possibly slightly off-face) position puf, pvf
+     // in 16.16 units. SAME maths as paint_dots uses for fxf, fyf (copy it from there), written with floats:
+     //   net:  x = f32(ccol * N * q.px) + puf * f32(q.px) / 65536.0
+     //         y = f32(crow * N * q.px) + (f32(N) * 65536.0 - 1.0 - pvf) * f32(q.px) / 65536.0
+     //   map / sphere: a1 = (puf + 0.5) * (PI / 2.0) / Lr - PI / 4.0 (same for a2 with pvf), dir, then the
+     //         same lon/lat (map) or D/2 +- dot * q.R (sphere) formulas as paint_dots.
+   }
+   (ccol, crow for net: the same face -> block table that paint_dots uses.)
+
+C. paint_dots: keep everything up to and including the colour (rgb, r8, g8, b8). Change the END like this:
+   1. Move the line  if (scx < 0.0 || ... ) { return; }  so it only applies to the 1-pixel path (see 3).
+   2. let s = wq.sq_px;
+      if (wq.shapes == 1u && s >= 6.0) { ...SYMBOL (below)...; return; }
+   3. 1-pixel path, unchanged:  if (scx < 0.0 || ...) { return; }  image[u32(scy) * q.W + u32(scx)] = fill;
+   SYMBOL:
+     let cxs = (cxf - wq.x0) / wq.sx;   let cys = (cyf - wq.y0) / wq.sy;      // centre, screen pixels (float)
+     var t = 0.5;
+     if (ehi > elo) { t = clamp((le - elo) / (ehi - elo), 0.0, 1.0); }
+     let r = min(24.0, s * 0.45 * (0.5 + 0.5 * t));
+     let shape = gene_group(7u, k);                  // diet genes
+     let outg = gene_group(7u + dq.F, k);            // output genes
+     dot colour by outg: 0 -> (0,190,40) green, 1 -> (170,90,20) brown, 2 -> (20,40,190) blue, 3 -> (128,128,128)
+       grey; pack as r | (g << 8u) | (b << 16u) | (255u << 24u).
+     fill = r8 | (g8 << 8u) | (b8 << 16u) | (255u << 24u)  (today's dot colour)
+     Heading tick: vu = f32(bitcast<i32>(parts[2u * dq.cap + k])), vv = same with row 3; sp = sqrt(vu*vu + vv*vv).
+       If sp > 0: ahead = frame_pos(q.view, face, f32(pu) + 0.25 * 65536.0 * vu / sp, f32(pv) + 0.25 * 65536.0 *
+       vv / sp); here = frame_pos(q.view, face, f32(pu), f32(pv)); d = (ahead - here) / vec2(wq.sx, wq.sy);
+       if length(d) > 0 and abs(d.x) < f32(q.W) / 2.0 (no map seam jump): hdir = normalize(d), has_tick = true,
+       L = max(2.0, r * 0.8 * sp / f32(wq.vmax16)); A = centre + hdir * (r + 1.0); B = centre + hdir * (r + 1.0 + L).
+       Else no tick and L = 0.
+     let ext = i32(ceil(r + L + 3.0));
+     If cxs < -f32(ext) or cys < -f32(ext) or cxs > f32(q.W) + f32(ext) or cys > f32(q.H) + f32(ext): return.
+     Loop over pixels yy in [i32(cys) - ext, i32(cys) + ext], xx in [i32(cxs) - ext, i32(cxs) + ext] (skip pixels
+     outside 0..W-1 / 0..H-1). For each: pc = vec2(f32(xx) + 0.5, f32(yy) + 0.5); dx = pc.x - cxs; dy = pc.y - cys.
+     Choose ONE colour, first match wins:
+       has_tick && seg_dist(pc, A, B) <= 0.75                  -> white (255,255,255)
+       r >= 5.0 && dx*dx + dy*dy <= (0.3*r)*(0.3*r)            -> the dot colour (outg)
+       in_shape(shape, dx, dy, r)                              -> fill
+       r >= 3.0 && in_shape(shape, dx, dy, r + 1.0)            -> black (0,0,0)
+       otherwise                                               -> leave the pixel alone (ground)
+     and write it to image[u32(yy) * q.W + u32(xx)].

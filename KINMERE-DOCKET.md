@@ -102,6 +102,9 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
   diamond / square for the 4 channels; also helps colour-blind viewers), size by energy (ROW_E), a short heading tick
   from velocity (ROW_VU/VV); drawn only when zoomed in (>= ~4x). Build as a painter detail pass at SCREEN resolution
   (Phase B2, after the basic GPU painter). Later: body plans when bonds (B1-B7) exist.
+  12/9 8:40 PM: SPEC DRAFTED -> specs/SPEC-v0.3C-creature-shapes.md (jobs P5a window painting, P5b symbols, P5c
+  viewer, P5d bench). APPROVED 8:50 PM: D1-D5 as recommended; Owner: must not limit multicell shapes
+  later -> forward rule in the spec (display only, one symbol per cell, bond lines drawn on top).
 
 ## 8. Speed + scale
 - Measured 12/9 (G6): globe N=418 (1,048,344 squares), F=32: ~225k creatures at 91-93 steps/s, ledger error 0.
