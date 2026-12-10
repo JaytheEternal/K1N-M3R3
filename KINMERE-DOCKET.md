@@ -10,10 +10,11 @@ specs/IDEA-bonds-eating.md (B1-B9). Add new ideas at the bottom of their section
 | v0 | CPU reference sim: field + creatures + energy ledger | DONE |
 | M3/M4 | Field and creatures on the GPU, bit-exact vs CPU | DONE (12/8) |
 | v0.2 | THE GLOBE: cube-sphere world + planet sun (G1-G6, J1-J4) | DONE 12/9: GPU == CPU bit for bit; ~225k creatures at ~92 steps/s |
-| v0.2b | Nature-map colours (reusable by the live viewer) | NOW |
-| v0.3 | LIVE VIEWER + pause/speed controls | NEXT |
-| v0.4 | Snapshots + rewind (save/load a world, roll back a bad tweak) | LATER |
-| layers | brains -> bonds -> eating -> stealing (section 3) | LATER, one toggleable layer at a time |
+| v0.2b | Nature-map colours (reusable by the live viewer) | DONE 12/9 |
+| v0.3 | LIVE VIEWER + pause/speed controls (+ symbols, population, menus) | DONE 12/9 |
+| v0.4 | Snapshots + rewind (save/load a world, roll back a bad tweak) | DONE 12/10 (+ v0.4.1 controls guide) |
+| v0.5 | BRAINS (first layer) + recorded no-brain baseline | NOW: specs/SPEC-v0.5-brains.md DRAFT 12/10 |
+| layers | bonds -> eating -> stealing (section 3) | LATER, one toggleable layer at a time |
 
 ## 2. Brains (Owner OK 12/9)
 - i8 whole-number brains, ~10k numbers per creature (fits: ~4 GB at 400k creatures). Real brains come after the globe
@@ -130,3 +131,4 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
 - 12/9 11:03 PM OWNER PRINCIPLE (viewer = the sim for users): the viewer is how the Owner, end users AND Claude use the sim, so it needs FULL CONTROL of the sim (pause/speed/start state now; later e.g. new world/reset, sun/cap/n0 settings at run time, save/load = v0.4). Owner live test V3E: works, 5 steps/s great; asked: START PAUSED (growth from 5 is over by step ~177 before he can press SPACE) -> V3F-PAUSED.
 - 12/9 11:28 PM SPEC v0.3E viewer controls APPROVED (D1-D5 + Owner's D6: Windows-style menu bar with checkboxes mirroring every key, for less keyboard-confident users = accessibility). Jobs V3G1 rebuild path, V3G2 new-world panel, V3G3 menu bar.
 - 12/10 2:50 AM OWNER DECIDED (credit): repo commit email = Owner's GitHub noreply (f712963 = first linked commit; GitHub now shows 'JaytheEternal and claude' on it; 'Sylas' was never a listed contributor). BEFORE PUBLIC RELEASE: create the GitHub Organization for the local team so the team gets credit (see RELEASE-IDEAS 2). Contributors sidebar: recheck later (may lag; private repo).
+- 12/10 OWNER IDEA (agreed, LATER, after observing brain behaviour): View option to pick which ground layers show (food only / chemicals only / all); at full population food is grazed down (food-limited), so the ground looks all brown/blue.

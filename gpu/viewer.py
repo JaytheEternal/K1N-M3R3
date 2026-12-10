@@ -717,7 +717,7 @@ def run_gui(v):
         extra = f" | ground x{v.dim:g}" if v.dim != 1.0 else ""
         if v.view == "sphere" and v.auto_rotate:
             extra += " | rotating"
-        stats.configure(text=(f"step {v.step} | alive {int(L['n_alive'])} | "
+        stats.configure(text=(f"step {v.step} = {gc.sim_clock(v.step, v.world.p)} | alive {int(L['n_alive'])} | "
                               f"steps/s {v.last_sps:.1f} | births {int(L['births'])} "
                               f"deaths {int(L['deaths'])} | energy error {L['error']:g} | "
                               f"speed {v.speed_label()}{pause} | zoom x{v.zoom:.1f}{extra} | "
@@ -1057,6 +1057,12 @@ def run_headless(v, frames):
     if not v.paused:
         print("HEADLESS FAIL viewer did not start paused")
         return 1
+    q = v.world.p   # sim clock check (spec v0.5 D11): 1 day = 4,300 steps, 1 year = 12 days
+    for t, want in ((0, "day 1 of year 1, 00:00"), (2150, "day 1 of year 1, 12:00"),
+                    (4299, "day 1 of year 1, 23:59"), (4300 * 13 + 1075, "day 2 of year 2, 06:00")):
+        if gc.sim_clock(t, q) != want:
+            print(f"HEADLESS FAIL clock {t}: {gc.sim_clock(t, q)!r} != {want!r}")
+            return 1
     v.paused = False   # the self-test runs the sim
     v.shapes = False   # old picture comparisons are for plain dots
     last = None

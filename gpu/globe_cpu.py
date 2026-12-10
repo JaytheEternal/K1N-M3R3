@@ -106,6 +106,15 @@ def row_gr(F):
 
 # ---------------------------------------------------------------- section 4: the planet sun
 
+def sim_clock(t, p):
+    """Sim time in human terms (spec v0.5 D11): 1 day = p.day_steps steps, 1 year = p.year_days days.
+    The time of day is the planet clock (00:00 at step 0)."""
+    days, into = divmod(int(t), p.day_steps)
+    year, day = divmod(days, p.year_days)
+    minutes = into * 1440 // p.day_steps
+    return f"day {day + 1} of year {year + 1}, {minutes // 60:02d}:{minutes % 60:02d}"
+
+
 def sun_vector(p, t):
     """Sun direction as 3 Python ints (scaled by 32768). The spot moves WEST."""
     spin = 2.0 * math.pi * (t % p.day_steps) / p.day_steps

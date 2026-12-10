@@ -1,0 +1,53 @@
+KINMERE job V5A1-CLOCK. Edit TWO files only, both in YOUR WORK FOLDER:
+  <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/globe_cpu.py
+  <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/viewer.py
+(or just 'globe_cpu.py' and 'viewer.py'). Never use <KINMERE>/gpu/ (outside your work folder, refused).
+Do NOT edit any other file. If something else looks broken, STOP and report; do not fix it.
+
+WHY (spec v0.5 D11, Owner idea 12/10): show sim time in human terms. On this planet 1 day = 4,300 steps and
+1 year = 12 days. The status line will read for example "step 21500 = day 6 of year 1, 00:00". The time of day
+is the planet clock (00:00 at step 0). The function goes in globe_cpu.py so the baseline recorder can use it too.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly this one:
+    python -B viewer.py --headless --frames 5 --N 32 --n0 5000 --painter gpu
+  Any other command is refused and wastes a turn.
+- Make exactly the 3 Edits below (old text -> new text, copy them exactly, keep the indentation shown). Use Grep /
+  small Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the command prints "HEADLESS OK ... painter=gpu ...". Then stop.
+- If the test FAILS, STOP and report the output. Do not change the test.
+
+=== EDIT 1 (globe_cpu.py: new function just before sun_vector; the OLD text is kept) ===
+OLD:
+def sun_vector(p, t):
+NEW:
+def sim_clock(t, p):
+    """Sim time in human terms (spec v0.5 D11): 1 day = p.day_steps steps, 1 year = p.year_days days.
+    The time of day is the planet clock (00:00 at step 0)."""
+    days, into = divmod(int(t), p.day_steps)
+    year, day = divmod(days, p.year_days)
+    minutes = into * 1440 // p.day_steps
+    return f"day {day + 1} of year {year + 1}, {minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def sun_vector(p, t):
+
+=== EDIT 2 (viewer.py: the status line shows the clock after the step number) ===
+OLD:
+        stats.configure(text=(f"step {v.step} | alive {int(L['n_alive'])} | "
+NEW:
+        stats.configure(text=(f"step {v.step} = {gc.sim_clock(v.step, v.world.p)} | alive {int(L['n_alive'])} | "
+
+=== EDIT 3 (viewer.py, in run_headless: a clock check before the sim runs; the OLD text is kept) ===
+OLD:
+    v.paused = False   # the self-test runs the sim
+NEW:
+    q = v.world.p   # sim clock check (spec v0.5 D11): 1 day = 4,300 steps, 1 year = 12 days
+    for t, want in ((0, "day 1 of year 1, 00:00"), (2150, "day 1 of year 1, 12:00"),
+                    (4299, "day 1 of year 1, 23:59"), (4300 * 13 + 1075, "day 2 of year 2, 06:00")):
+        if gc.sim_clock(t, q) != want:
+            print(f"HEADLESS FAIL clock {t}: {gc.sim_clock(t, q)!r} != {want!r}")
+            return 1
+    v.paused = False   # the self-test runs the sim
+
+After the 3 edits, run the command once. Expected: "HEADLESS OK frames=5 ... painter=gpu ...".
