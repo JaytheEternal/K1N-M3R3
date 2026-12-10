@@ -8,47 +8,33 @@ step-by-step history in NK-NOTES.md (log lines), not here. TIMESTAMPS: never typ
   placeholder literally in rule text: --fill replaces EVERY copy in the file, 12/9 10:09 PM slip). Rule since 12/9 9:31 PM (3 slips 12/9).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/9 10:17 PM: HANDOFF TO A FRESH SESSION (Owner starts it himself in the Kinmere folder, as claude-dev).
-  Effort HIGH. Usage: pace to Sunday's reset (weekly ~<n>% at 9:47 PM), 2 Duet resets left.
-- WHY a fresh session: the old session was started from DeadLeagueBot, so its memory stayed the BOT index even after
-  detaching + moving its folder (checked after compaction 12/9 10:07 PM). A session STARTED in the Kinmere folder gets
-  the Kinmere memory slot: <HOME>/.claude/projects/<PROJECT-MEMORY>/memory
-  FIRST JOB of the new session: look at the memory block in context. Kinmere slot = MEMORY.md with 2 lines
-  ('KIN-mere memory home' + 'Owner profile'); the bot index (DeadLeagueBot flags, Twitch items) must be ABSENT.
-  Report the result to the Owner in a table. If the bot index still shows, tell the Owner; do not use it.
-- REPO: clean, pushed up to 2099f4f (P5c), anon view 404 (web + API). Contributors box 'claude': look again 12/10.
-- v0.3C creature symbols: P5a/P5b/P5c DONE, proven, committed. Owner live test 12/9: looks great, but a MASS --
-  ~8 creatures per ground square (200,000 alive = cap on N=64), symbols up to 0.45 x square wide cover the ground
-  ~3 layers deep, so the clusters (ground colours) are hidden.
-- OWNER DECISIONS 12/9 ~10:20 PM (do these next, in this order unless the Owner says otherwise):
-  1. P5e SYMBOL SIZE: radius factor 0.45 -> 0.20 (r = min(24, s * 0.20 * (0.5 + 0.5 t))) and symbols start at
-     s >= 12 screen px (was 6). Owner: "we can change again if we dont like it". Steps: update the spec (D3 + P5b
-     formula, dated), brief Qwen4 with QUOTED old -> new edits in gpu/paint_globe.wgsl (find the 0.45 and the 6.0
-     threshold; maybe painter.py), then Claude updates the proofs that hard-code 0.45 / 6 (check_glyphs.py: its
-     fixtures use S_PX = 24, still >= 12; check its r maths) -- run gall/wall/p1-p3/sphere + viewer headless gpu+cpu;
-     Owner live test; commit.
-  2. POPULATION (Owner's original vision): the world STARTS with the lowest possible number of creatures and fills up
-     naturally; raise the cap to ~450,000. Needs a short spec first (Owner approves): (a) 'lowest possible' = the
-     smallest n0 that survives reliably -> MEASURE it over several seeds (proof, not a guess); (b) cap 450k: check
-     GPU memory (parts buffer bytes = cap x row bytes) and speed (G6: ~225k at ~92 steps/s on N=418; measure 450k);
-     (c) viewer + bench defaults (viewer today: --cap 200000 --n0 5000 --N 64). Note N=64 has only 24,576 squares:
-     450k there = ~18 per square, so the cap goes with the bigger world (N=418) -- ask the Owner which world size.
-  3. P5d BENCH (from the spec): zoom x8/x16 with shapes, N=64 + N=418, target <= 30 ms/picture; Qwen4 UNLOADED for
-     N=418.
-- GPU: Qwen4 still LOADED (UD-IQ2_XXS recipe). Booking KINMERE until ~10:45 PM in Claude-Handoffs/GPU-BOOKING.md
-  (bot queued after): extend it if P5e starts, else release it (after-run.ps1 -ReleaseBooking KINMERE).
-- Last slips 12/9 (owned): P5c brief used a guessed 2% limit -> worker tied dots to the symbol toggle to pass
-  (lesson: measure a pass/fail bar before writing it); stamp.py --fill also replaced a literal placeholder inside
-  the rule text (fixed; reworded). The Fine-tune window's handoff finetune-handoff-2026-12-08-0615.md also holds a
-  literal placeholder -- tell the Owner, do not edit it (not ours).
-- RULES ON TRIAL (report used/helped/confused at the next memory audit): stamp.py (helped; one --fill slip),
-  Qwen3.8 proof writer (not used yet), co-author line (used on 2099f4f), junk delete (not needed today).
-- NEW 12/9 decisions (all in section 2 / files): Team Sylas credit + co-author line; Qwen3.8 = proof writer from the
-  next sizeable proof; stamp.py for ALL timestamps; memory first; no Projects feature; junk delete OK; rules on trial;
-  Owner is he/him (Kinmere memory slot owner-profile.md); RELEASE-IDEAS.md (exe: PyInstaller one-folder + Inno Setup
-  installer, Owner likes Inno; team GitHub Organization at public release). Bash heredocs swallow backslashes: use
-  forward slashes in Python-in-heredoc strings.
-- Qwen4 LOADED (recipe). GPU booking KINMERE to ~10:45 PM (bot queued after); release it when P5 work stops.
+Updated 12/9 10:24 PM: FRESH KINMERE-FOLDER SESSION running. Effort HIGH. Usage: pace to Sunday's reset.
+- MEMORY CHECK 12/9 10:2x PM: OK (Kinmere slot MEMORY.md = 2 lines, bot index absent). Fresh-session move SOLVED.
+- WORKTREE: this session works in Kinmere/.claude/worktrees/kinmere-fresh-session-e13eb4 (branch
+  claude/kinmere-fresh-session-e13eb4, started from main 9c2a9a1). Owner commits THERE (git -C <worktree>), then Claude
+  fast-forwards main (git -C Kinmere merge --ff-only <branch>) and pushes main + anon 404 check. Until then the main
+  folder's COMPACT-SUMMARY/NK-NOTES are one step behind: read the worktree copies.
+- REPO: pushed up to 9c2a9a1 (handoff), anon view 404 (web + API). Contributors box 'claude': look again 12/10.
+- P5e SYMBOL SIZE: DONE + proven, NOT committed. paint_globe.wgsl s >= 12.0 + factor 0.20 (Qwen4, first try);
+  check_glyphs.py rebuilt by Claude (x16 main window, x8 g1, g5 boundary 9/12 px, g6 non-empty guard), proved first;
+  all regressions OK. Spec D3/P5b/P5e updated. NEXT: Owner live test -> commit -> Claude ff main + push.
+  Side effect (told Owner): outline shows from ~15-30 px squares, centre dot from ~25-50 px (zoom more to see them).
+- V3D SLOW SPEEDS (12/9 10:42 PM): DONE + proven (1/2/5/10/20 steps/s below x1; real steps/s), NOT committed; commit with P5e.
+- CAP-FREE MEASURE 12/9: ~250-260k creatures at ANY N (sun_total is a planet TOTAL) -> 450k needs a ~1.75x brighter sun
+  (Owner decision); bigger N = same creatures, thinner (N=128 2.7/sq, N=256 0.65, N=418 0.24). Owner leans big globe.
+- OWNER DECISIONS still queued (12/9 ~10:20 PM, in order):
+  2. POPULATION: world STARTS with the lowest possible n0 and fills up; cap ~450,000. Short spec first (Owner approves):
+     (a) measure the smallest n0 that survives reliably over several seeds (proof, not a guess); (b) cap 450k: GPU memory
+     (parts bytes = cap x row bytes) + speed (G6: ~225k at ~92 sps on N=418; measure 450k); (c) viewer + bench
+     defaults (viewer today --cap 200000 --n0 5000 --N 64; N=64 has 24,576 squares -> 450k = ~18 per square, so the
+     cap goes with N=418 -> ASK the Owner which world size). Big sim runs need ALL LLMs unloaded.
+  3. P5d BENCH: zoom x8/x16 with shapes, N=64 + N=418, target <= 30 ms/picture; Qwen4 UNLOADED for N=418.
+- GPU: Qwen4 LOADED (recipe). Booking KINMERE to ~11:15 PM (own line only); release (after-run.ps1 -ReleaseBooking
+  KINMERE) when P5 GPU work stops. Bot window queued after us.
+- Owed note: the Fine-tune window's handoff finetune-handoff-2026-12-08-0615.md holds a literal stamp placeholder --
+  tell the Owner, do not edit it (not ours).
+- RULES ON TRIAL (report used/helped/confused at the next memory audit): stamp.py (used 12/9 10:2x PM: helped),
+  Qwen3.8 proof writer (not used: P5e proof was a small update, Claude did it per handoff), co-author line, junk delete.
 - Science (docket 7): clusters = WAVE; baseline before brains.
 
 ## 2. HARD RULES (Owner)

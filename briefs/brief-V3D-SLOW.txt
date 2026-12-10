@@ -1,0 +1,129 @@
+KINMERE job V3D-SLOW. Edit ONE file only: viewer.py (in this folder, gpu/). Do NOT edit any other file.
+If something else looks broken, STOP and report; do not fix it.
+
+WHY: the Owner finds the slowest speed (x1 = one sim step per drawn frame, ~50+ steps per second) too fast to
+watch. We add 5 SLOW levels below x1 that cap the real step rate: 1, 2, 5, 10, 20 steps per second. Drawing keeps
+going at full rate (zoom/pan stay smooth); only the stepping is held back. Default stays x1 (today's behaviour).
+Also: the "steps/s" number today times ONLY the stepping, not the drawing, so it shows ~600 when the real rate is
+~50. It must become the REAL rate: steps done / wall time, averaged over at least 0.5 s.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly:  python -B viewer.py --headless --frames 5 --N 32 --painter gpu
+  Any other command is refused and wastes a turn.
+- Make exactly the 7 Edits below (old text -> new text, copy them exactly, keep the indentation shown). Use Grep /
+  small Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the test prints a line starting "HEADLESS OK" containing "painter=gpu". Then stop.
+- If an old text is not found, Read around the place and match it; do NOT invent other changes.
+
+=== EDIT 1 (near the top, line ~18) ===
+OLD:
+SPEEDS = [1, 2, 4, 8, 16, 32, 64]
+NEW:
+# (steps per tick, max real steps per second or None). The first 5 are SLOW levels (Owner 12/9: x1 too fast to watch).
+LEVELS = [(1, 1), (1, 2), (1, 5), (1, 10), (1, 20),
+          (1, None), (2, None), (4, None), (8, None), (16, None), (32, None), (64, None)]
+DEFAULT_LEVEL = 5                                   # x1, as before
+
+=== EDIT 2 (in __init__) ===
+OLD:
+        self.speed = SPEEDS[0]
+        self.speed_idx = 0
+NEW:
+        self.speed_idx = DEFAULT_LEVEL
+        self.speed, self.rate_cap = LEVELS[DEFAULT_LEVEL]
+        self.last_step_t = 0.0                      # perf_counter time of the last stepping
+        self.rate_t0 = time.perf_counter()          # real-rate window start
+        self.rate_n = 0                             # steps done in the window
+
+=== EDIT 3 (the faster / slower methods) ===
+OLD:
+    def faster(self):
+        if self.speed_idx < len(SPEEDS) - 1:
+            self.speed_idx += 1
+            self.speed = SPEEDS[self.speed_idx]
+
+    def slower(self):
+        if self.speed_idx > 0:
+            self.speed_idx -= 1
+            self.speed = SPEEDS[self.speed_idx]
+NEW:
+    def faster(self):
+        if self.speed_idx < len(LEVELS) - 1:
+            self.speed_idx += 1
+            self.speed, self.rate_cap = LEVELS[self.speed_idx]
+
+    def slower(self):
+        if self.speed_idx > 0:
+            self.speed_idx -= 1
+            self.speed, self.rate_cap = LEVELS[self.speed_idx]
+
+    def speed_label(self):
+        return f"{self.rate_cap}/s" if self.rate_cap is not None else f"x{self.speed}"
+
+=== EDIT 4 (the tick method) ===
+OLD:
+    def tick(self):
+        if not self.paused:
+            t0 = time.perf_counter()
+            for _ in range(self.speed):
+                self.append_ledger(self.world.step())
+            dt = time.perf_counter() - t0
+            self.last_sps = (self.speed / dt) if dt > 0 else float("inf")
+            self.SAMPLES.append((time.time(), self.last_sps))
+        frame = self.render_frame()
+NEW:
+    def tick(self):
+        now = time.perf_counter()
+        if not self.paused:
+            if self.rate_cap is None or now - self.last_step_t >= 1.0 / self.rate_cap:
+                self.last_step_t = now
+                for _ in range(self.speed):
+                    self.append_ledger(self.world.step())
+                self.rate_n += self.speed
+            dt = now - self.rate_t0                 # REAL rate: steps / wall time (stepping + drawing)
+            if dt >= 0.5:
+                self.last_sps = self.rate_n / dt
+                self.SAMPLES.append((time.time(), self.last_sps))
+                self.rate_t0 = now
+                self.rate_n = 0
+        else:
+            self.rate_t0 = now                      # do not count paused time
+            self.rate_n = 0
+        frame = self.render_frame()
+
+=== EDIT 5 (status line, in the GUI loop) ===
+OLD:
+                              f"speed x{v.speed}{pause} | zoom x{v.zoom:.1f}{extra} | "
+NEW:
+                              f"speed {v.speed_label()}{pause} | zoom x{v.zoom:.1f}{extra} | "
+
+=== EDIT 6 (help line) ===
+OLD:
+        text=("keys: SPACE pause/resume | + / = faster, - slower | s one step (paused) | "
+NEW:
+        text=("keys: SPACE pause/resume | + / = faster, - slower (down to 1 step/s) | s one step (paused) | "
+
+=== EDIT 7 (in run_headless, just BEFORE the background-thread check) ===
+OLD:
+    v.reset_view()
+    # background-thread check
+NEW:
+    v.reset_view()
+    # slow-speed check: level 2 = 5 steps/s -> 1.2 s of ticks must make 5..7 steps
+    v.paused = False
+    v.speed_idx = 2
+    v.speed, v.rate_cap = LEVELS[2]
+    v.last_step_t = 0.0
+    s0 = v.step
+    t_end = time.perf_counter() + 1.2
+    while time.perf_counter() < t_end:
+        v.tick()
+    n_slow = v.step - s0
+    if not (5 <= n_slow <= 7) or v.speed_label() != "5/s":
+        print(f"HEADLESS FAIL slow speed: {n_slow} steps in 1.2 s at {v.speed_label()} (want 5..7 at 5/s)")
+        return 1
+    v.speed_idx = DEFAULT_LEVEL
+    v.speed, v.rate_cap = LEVELS[DEFAULT_LEVEL]
+    # background-thread check
+
+After the 7 edits, run the test once. Expected: "HEADLESS OK frames=5 ... painter=gpu ...".

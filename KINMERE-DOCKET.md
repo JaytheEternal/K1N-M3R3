@@ -120,7 +120,7 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
 - Proposed (spec v0.2.5, Owner decides): guard test that GpuGlobe never wraps CpuGlobe.
 - Picture defaults: raise --cap (population pinned at 20,000 in the first pictures).
 - Cleanup candidates (ask first): gpu/globe_geom.CC1.py, gpu/world_cpu.CC1.py, gpu/snap_world.SNAP1.py.
-- 12/9 10:17 PM OWNER DECIDED: symbols smaller (radius factor 0.45 -> 0.20, start at 12 px squares; may change again) = P5e.
+- 12/9 10:17 PM OWNER DECIDED: symbols smaller (radius factor 0.45 -> 0.20, start at 12 px squares; may change again) = P5e. -> BUILT + PROVEN 12/9 10:24 PM (Owner live test + commit pending).
 - 12/9 10:17 PM OWNER DECIDED (his original vision): the world starts with the LOWEST possible number of creatures and
   grows naturally; cap up to ~450,000. Spec first: measure the smallest surviving n0 over seeds; memory + speed at 450k.
 - Release: package as K1N-M3R3.exe (own driver profile in Adrenalin/NVIDIA/Intel apps; easier for users). -> options + plan in RELEASE-IDEAS.md

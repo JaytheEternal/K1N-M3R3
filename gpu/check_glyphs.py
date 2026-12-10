@@ -1,10 +1,11 @@
 """Claude's proof checks for spec v0.3C job P5b (creature symbols). Run: python -B check_glyphs.py [g1..g7 | gall]
 A hand-built world: GpuGlobe N=32 F=4, every slot dead except 8 creatures placed by hand on face 0 (net view),
-4 squares apart, with chosen diet genes, output genes, energy and velocity. Net view px=3, zoom x8 window
-(96, 96, 144, 132) -> one ground square = 24 screen px. Expected pictures are drawn on the CPU from the spec maths.
+2 squares apart, with chosen diet genes, output genes, energy and velocity. Net view px=3, main window = zoom x16
+(100, 101, 124, 119) -> one ground square = 48 screen px (P5e 12/9: r = s * 0.20 * (0.5 + 0.5 t), so x16 keeps
+outlines and centre dots in the test; g1 also runs at x8 = 24 px). Expected pictures are drawn on the CPU.
 g1 each creature's neighbourhood == CPU reference picture (>= 97% of pixels)     g2 shape class right (all 8)
 g3 more energy -> bigger symbol      g4 tick pixels on the velocity side; still creatures have no tick
-g5 shapes=False, or squares < 6 px -> 1-px dots exactly as in P5a                 g6 centre dot = output-gene colour
+g5 shapes=False, or squares < 12 px (x1, x3) -> 1-px dots exactly as in P5a; x4 = 12 px -> symbols                 g6 centre dot = output-gene colour
 g7 map + sphere smoke test: a symbol of plausible size is drawn around creature 0
 --selftest draws the CPU reference only (no shapes call) and saves snaps/glyph_reference.png
 """
@@ -22,13 +23,13 @@ CIRCLE, TRIANGLE, DIAMOND, SQUARE = 0, 1, 2, 3
 GREEN, BROWN, BLUE, GREY = (0, 190, 40), (170, 90, 20), (20, 40, 190), (128, 128, 128)
 C8 = [
     (2, 28, (60000, 2000, 2000, 1536), (2000, 60000, 2000, 1536), 100, 30000, 0, CIRCLE),
-    (6, 28, (2000, 50000, 8000, 5536), (60000, 2000, 2000, 1536), 1000, 0, 30000, TRIANGLE),
-    (10, 28, (2000, 23536, 20000, 20000), (2000, 2000, 30000, 31536), 10000, -20000, 20000, DIAMOND),
-    (14, 28, (22000, 21768, 10884, 10884), (22000, 21768, 10884, 10884), 100000, 0, 0, SQUARE),   # 34/33/33
-    (2, 23, (32768, 32768, 0, 0), (0, 0, 0, 65536), 1000000, 10000, -40000, SQUARE),            # 50/50 tie
-    (6, 23, (32769, 32767, 0, 0), (32769, 32767, 0, 0), 200000, -50000, -10000, CIRCLE),            # just over half
-    (10, 23, (0, 0, 0, 65536), (40000, 0, 25536, 0), 5000, 0, 0, DIAMOND),                      # one chem channel
-    (14, 23, (1000, 40000, 20000, 4536), (1000, 1000, 1000, 62536), 300000, 40000, 30000, TRIANGLE),
+    (4, 28, (2000, 50000, 8000, 5536), (60000, 2000, 2000, 1536), 1000, 0, 30000, TRIANGLE),
+    (6, 28, (2000, 23536, 20000, 20000), (2000, 2000, 30000, 31536), 10000, -20000, 20000, DIAMOND),
+    (8, 28, (22000, 21768, 10884, 10884), (22000, 21768, 10884, 10884), 100000, 0, 0, SQUARE),   # 34/33/33
+    (2, 26, (32768, 32768, 0, 0), (0, 0, 0, 65536), 1000000, 10000, -40000, SQUARE),            # 50/50 tie
+    (4, 26, (32769, 32767, 0, 0), (32769, 32767, 0, 0), 200000, -50000, -10000, CIRCLE),            # just over half
+    (6, 26, (0, 0, 0, 65536), (40000, 0, 25536, 0), 5000, 0, 0, DIAMOND),                      # one chem channel
+    (8, 26, (1000, 40000, 20000, 4536), (1000, 1000, 1000, 62536), 300000, 40000, 30000, TRIANGLE),
 ]
 for c in C8:
     assert sum(c[2]) == 65536 and sum(c[3]) == 65536, f"bad gene sums {c}"
@@ -50,9 +51,9 @@ w.device.queue.write_buffer(w.parts_buf, 0, np.ascontiguousarray(parts).tobytes(
 P = painter.GpuPainter(w, refresh=1)
 sun = np.array(gc.sun_vector(p, w.t), np.float64); sun /= np.linalg.norm(sun)
 W, H = 4 * N * PX, 3 * N * PX
-WIN = (96, 96, 144, 132)                      # zoom x8 on face 0 (net block col 1, row 1)
-X0, Y0, X1, Y1 = WIN; SX, SY = (X1 - X0) / W, (Y1 - Y0) / H
-S_PX = PX * W / (X1 - X0)                    # 24 screen px per ground square
+WIN = (100, 101, 124, 119)                    # zoom x16 on face 0 (net block col 1, row 1): 48 px squares
+WIN8 = (96, 96, 144, 132)                     # zoom x8: 24 px squares (small symbols, g1 only)
+FACTOR, MIN_S = 0.20, 12.0                    # P5e (Owner 12/9 10:17 PM): radius factor, symbols from 12 px squares
 
 
 def paint(view="net", window=WIN, dots=True, shapes=False, yaw=100.0, pitch=-30.0):
@@ -72,13 +73,15 @@ le = np.log1p(np.array([c[4] for c in C8], np.float32)).astype(np.float32)
 elo, ehi = float(np.percentile(le.astype(np.float64), 5.0)), float(np.percentile(le.astype(np.float64), 99.0))
 
 
-def geom(k):
+def geom(k, win=WIN):
+    X0, Y0, X1, Y1 = win; SX, SY = (X1 - X0) / W, (Y1 - Y0) / H
+    S_PX = PX * W / (X1 - X0)                 # screen px per ground square
     ui, vi, a, ww, E, vu, vv, shape = C8[k]
     fxf = (1 * N + ui) * PX + 32768 * PX / 65536.0
     fyf = (1 * N + (N - 1 - vi)) * PX + (65535 - 32768) * PX / 65536.0
     cx, cy = (fxf - X0) / SX, (fyf - Y0) / SY
     t = 0.5 if ehi <= elo else min(1.0, max(0.0, (le[k] - elo) / (ehi - elo)))
-    r = min(24.0, S_PX * 0.45 * (0.5 + 0.5 * t))
+    r = min(24.0, S_PX * FACTOR * (0.5 + 0.5 * t))
     sp = math.hypot(vu, vv)
     h = (vu / sp, -vv / sp) if sp > 0 else None          # net: +u = right, +v = up (screen y down)
     L = max(2.0, r * 0.8 * sp / VMAX) if sp > 0 else 0.0
@@ -99,9 +102,9 @@ def seg_dist(px_, py_, ax, ay, bx, by):
     return math.hypot(px_ - (ax + tt * vx), py_ - (ay + tt * vy))
 
 
-def reference(k, ground, fill):
+def reference(k, ground, fill, win=WIN):
     """Expected RGB in creature k's box, drawn from the spec. Returns (box, expected, classes)."""
-    cx, cy, r, h, L, shape, out = geom(k)
+    cx, cy, r, h, L, shape, out = geom(k, win)
     ext = int(math.ceil(r + L + 3))
     bx0, bx1 = max(0, int(cx) - ext), min(W, int(cx) + ext + 1)
     by0, by1 = max(0, int(cy) - ext), min(H, int(cy) + ext + 1)
@@ -123,13 +126,19 @@ def reference(k, ground, fill):
     return (bx0, by0, bx1, by1), exp, cls
 
 
-ground = paint(dots=False)
-plain = paint(dots=True, shapes=False)
-fills = []
-for k in range(8):
-    cx, cy = geom(k)[:2]
-    fills.append(tuple(int(v) for v in plain[int(math.floor(cy)), int(math.floor(cx))]))
-    assert fills[-1] != tuple(int(v) for v in ground[int(cy), int(cx)]), f"setup: creature {k} has no plain dot"
+def setup(win):
+    """Ground (no dots), plain 1-px dots, and each creature's dot colour (= symbol fill) in window win."""
+    ground = paint(window=win, dots=False)
+    plain = paint(window=win, dots=True, shapes=False)
+    fills = []
+    for k in range(8):
+        cx, cy = geom(k, win)[:2]
+        fills.append(tuple(int(v) for v in plain[int(math.floor(cy)), int(math.floor(cx))]))
+        assert fills[-1] != tuple(int(v) for v in ground[int(cy), int(cx)]), f"setup: creature {k} has no plain dot"
+    return ground, plain, fills
+
+
+ground, plain, fills = setup(WIN)
 
 if stage == "--selftest":
     from PIL import Image
@@ -146,11 +155,15 @@ stages = ["g1", "g2", "g3", "g4", "g5", "g6", "g7"] if stage == "gall" else [sta
 got = paint(dots=True, shapes=True)
 
 if "g1" in stages:
-    for k in range(8):
-        (a0, b0, a1, b1), exp, _ = reference(k, ground, fills[k])
-        ok = (got[b0:b1, a0:a1] == exp).all(-1).mean()
-        assert ok >= 0.97, f"FAIL g1 creature {k}: only {ok:.2%} of its box matches the reference picture (min 97%)"
-    print("G1 OK: all 8 symbols match the CPU reference picture (>= 97% of pixels each)")
+    ground8, _, fills8 = setup(WIN8)
+    got8 = paint(window=WIN8, dots=True, shapes=True)
+    for name, win, gr, fl, gt in (("x16", WIN, ground, fills, got), ("x8", WIN8, ground8, fills8, got8)):
+        for k in range(8):
+            (a0, b0, a1, b1), exp, _ = reference(k, gr, fl[k], win)
+            ok = (gt[b0:b1, a0:a1] == exp).all(-1).mean()
+            assert ok >= 0.97, f"FAIL g1 {name} creature {k}: only {ok:.2%} of its box matches the reference picture (min 97%)"
+        print(f"  g1 {name}: radii {[round(geom(k, win)[2], 2) for k in range(8)]}")
+    print("G1 OK: all 8 symbols match the CPU reference picture at x16 and x8 (>= 97% of pixels each)")
 
 if "g2" in stages:
     for k in range(8):
@@ -191,23 +204,31 @@ if "g4" in stages:
 
 if "g5" in stages:
     a = paint(dots=True, shapes=False)
-    b = paint(dots=True, shapes=True, window=None)          # zoom 1: squares are 3 px < 6 -> plain dots
-    c = paint(dots=True, shapes=False, window=None)
-    assert (b == c).all(), f"FAIL g5: shapes=True at zoom 1 (3 px squares) differs from plain dots on {(b != c).any(-1).sum()} px"
+    for name, win in (("zoom 1 (3 px squares)", None), ("x3 (9 px squares)", (96, 96, 224, 192))):
+        b = paint(dots=True, shapes=True, window=win)       # squares < 12 px -> plain dots
+        c = paint(dots=True, shapes=False, window=win)
+        assert (b == c).all(), f"FAIL g5: shapes=True at {name} differs from plain dots on {(b != c).any(-1).sum()} px"
+    X4 = (96, 96, 192, 168)                                  # x4: exactly 12 px squares -> symbols start
+    assert PX * W / (X4[2] - X4[0]) == MIN_S
+    b = paint(dots=True, shapes=True, window=X4); c = paint(dots=True, shapes=False, window=X4)
+    assert (b != c).any(-1).sum() > 8, f"FAIL g5: at x4 (12 px squares) shapes=True should draw symbols, got {(b != c).any(-1).sum()} changed px"
     for k in range(8):
         cx, cy = geom(k)[:2]
         ch = (a != ground).any(-1)
         assert ch.sum() == 8, f"FAIL g5: shapes=False in the zoom window should change exactly 8 pixels, got {ch.sum()}"
         assert ch[int(math.floor(cy)), int(math.floor(cx))], f"FAIL g5: plain dot of creature {k} not at its centre pixel"
-    print("G5 OK: shapes off (or squares < 6 px) -> exactly the P5a 1-px dots")
+    print("G5 OK: shapes off (or squares < 12 px: x1, x3) -> exactly the P5a 1-px dots; 12 px (x4) -> symbols")
 
 if "g6" in stages:
+    n6 = 0
     for k in range(8):
         cx, cy, r, h, L, shape, out = geom(k)
         if r < 5: continue
+        n6 += 1
         c = tuple(int(v) for v in got[int(math.floor(cy)), int(math.floor(cx))])
         assert c == [GREEN, BROWN, BLUE, GREY][out], f"FAIL g6 creature {k}: centre colour {c}, expected {[GREEN, BROWN, BLUE, GREY][out]}"
-    print("G6 OK: centre dots show what each creature gives off (green food / brown detritus / blue chemicals / grey mix)")
+    assert n6 >= 6, f"FAIL g6 setup: only {n6} creatures have r >= 5 (test would be empty)"
+    print(f"G6 OK ({n6} of 8 have a centre dot): centre dots show what each creature gives off (green food / brown detritus / blue chemicals / grey mix)")
 
 if "g7" in stages:
     import globe_geom as gg, snap_globe as sg
@@ -226,12 +247,12 @@ if "g7" in stages:
             yaw, pitch = float(best[1]), float(best[2])
             c, r_, u = sg.sphere_camera(w, yaw, pitch)
             R = Wv / 2 - 2; fx = Wv / 2 + float(np.dot(d, r_)) * R; fy = Wv / 2 - float(np.dot(d, u)) * R
-        z = 8.0; cw, ch_ = Wv / z, Hv / z
+        z = 16.0; cw, ch_ = Wv / z, Hv / z
         x0 = int(min(max(fx - cw / 2, 0), Wv - cw)); y0 = int(min(max(fy - ch_ / 2, 0), Hv - ch_))
         win = (x0, y0, int(x0 + cw), int(y0 + ch_))
         g0 = paint(view, win, dots=False, yaw=yaw, pitch=pitch)
         g1 = paint(view, win, dots=True, shapes=True, yaw=yaw, pitch=pitch)
         n = int((g0 != g1).any(-1).sum())
         assert n >= 30, f"FAIL g7 {view}: only {n} pixels changed around creature 0 (no symbol drawn?)"
-        print(f"  g7 {view}: {n} symbol pixels drawn in a zoom x8 window")
-    print("G7 OK: symbols drawn in map and sphere views too")
+        print(f"  g7 {view}: {n} symbol pixels drawn in a zoom x16 window")
+    print("G7 OK: symbols drawn in map and sphere views too (zoom x16)")

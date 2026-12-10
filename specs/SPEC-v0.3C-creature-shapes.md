@@ -3,7 +3,7 @@ Owner idea 12/9: creatures are all little squares today; when zoomed in, show WH
 Built on the GPU painter (v0.3B, P1-P4, commit 1d17f3b). Facts below were read from the code by Claude 12/9 ~8:35 PM (clock read 8:38 PM).
 
 ## What the Owner will see
-Zoomed out: exactly today's picture (1-pixel dots). Zoom in until one ground square is >= 6 screen pixels wide and
+Zoomed out: exactly today's picture (1-pixel dots). Zoom in until one ground square is >= 12 screen pixels wide (P5e) and
 each creature becomes a small symbol:
 | Look | Means | From (data the sim already has) |
 |---|---|---|
@@ -23,6 +23,9 @@ D1 Shape = diet GROUP, not single channel. Channels are 0 food, 1 detritus, 2..F
 D2 "Mixed" (square) = no group has MORE than half (share <= 32768). Ties between groups -> lower group (food first).
    Alternative thresholds: 40% (fewer squares) or 60% (more squares).
 D3 Symbols start when a ground square is >= 6 screen pixels (about zoom x2-x6 depending on view and world size).
+   CHANGED 12/9 10:22 PM (P5e, Owner decision 12/9 10:17 PM, 'we can change again if we dont like it'): start at >= 12 px,
+   radius factor 0.45 -> 0.20 (Owner live test: ~8 creatures per square at the 200k cap hid the ground clusters).
+   Side effects at 0.20: outline (r >= 3) needs s >= 15-30 px, centre dot (r >= 5) needs s >= 25-50 px.
 D4 Square = "mixed" keeps today's look for generalists; specialists stand out.
 D5 OPTIONAL "what it gives off" mark: creatures also carry OUTPUT genes (rows ROW_W..+F: each step a creature
    writes part of its energy into the ground, split by these shares; globe_cpu step 5 WRITE). Show it as a small
@@ -57,8 +60,9 @@ P5a WINDOW PAINTING (painter.py + paint_globe.wgsl). paint(..., window=None, sha
     pixels' square == CPU dir_to_square of the analytic direction (>= 99.9%).
 P5b SYMBOLS (paint_globe.wgsl entry paint_glyphs + painter.py). One thread per alive creature; skip if centre is
     more than r+8 px off screen. Screen square size s = sq_px (net/map: px * W/(x1-x0); sphere:
-    R * (pi/2) / N * W/(x1-x0)). If shapes == 0 or s < 6: today's 1-px dot. Else:
-      t = clamp((le - elo)/(ehi - elo), 0, 1) (0.5 if ehi <= elo); r = min(24, s * 0.45 * (0.5 + 0.5 t)).
+    R * (pi/2) / N * W/(x1-x0)). If shapes == 0 or s < 12 (was 6 until P5e): today's 1-px dot. Else:
+      t = clamp((le - elo)/(ehi - elo), 0, 1) (0.5 if ehi <= elo); r = min(24, s * 0.20 * (0.5 + 0.5 t))
+      (factor was 0.45 until P5e).
       (dx, dy) = pixel centre - creature centre, screen y down; up = -dy.
       circle   dx^2 + dy^2 <= r^2
       triangle -0.5r <= up <= r  and  |dx| <= (r - up) / sqrt(3)
@@ -94,3 +98,9 @@ shows as its real arrangement of cells, whatever shape evolution gives it. No bo
 
 ## Not in P5 (recorded for later)
 Body plans from bonds (B1-B7); animated swimming; per-channel chemical shapes; labels / click-to-inspect a creature.
+
+## P5e SYMBOL SIZE (12/9 10:22 PM, Owner decision 12/9 10:17 PM)
+paint_globe.wgsl only: `s >= 6.0` -> `s >= 12.0` and `s * 0.45` -> `s * 0.20`. Proof: check_glyphs.py updated by Claude
+(creatures 2 squares apart, main window x16 = 48 px squares so outlines + centre dots stay tested, g1 also at x8 = 24 px,
+g5 boundary: x3 = 9 px -> plain dots, x4 = exactly 12 px -> symbols). Proof proven first: passes on the old shader with the
+old constants, fails on it with the new ones (g1 20% match, g5 symbols at 9 px).

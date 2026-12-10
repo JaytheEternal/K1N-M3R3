@@ -382,12 +382,12 @@ fn paint_dots(@builtin(global_invocation_id) gid: vec3<u32>) {
 
   // P5b: with shapes on and big enough squares, draw a symbol instead of a dot.
   let s = wq.sq_px;
-  if (wq.shapes == 1u && s >= 6.0) {
+  if (wq.shapes == 1u && s >= 12.0) {
     let cxs = (cxf - wq.x0) / wq.sx;
     let cys = (cyf - wq.y0) / wq.sy;
     var t = 0.5;
     if (ehi > elo) { t = clamp((le - elo) / (ehi - elo), 0.0, 1.0); }
-    let r = min(24.0, s * 0.45 * (0.5 + 0.5 * t));
+    let r = min(24.0, s * 0.20 * (0.5 + 0.5 * t));
     let shape = gene_group(7u, k);              // diet genes -> shape
     let outg = gene_group(7u + dq.F, k);        // output genes -> centre dot
     var cr = 128u; var cg = 128u; var cb = 128u;

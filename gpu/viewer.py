@@ -15,7 +15,10 @@ import globe_cpu as gc
 import snap_globe as sg
 import painter
 
-SPEEDS = [1, 2, 4, 8, 16, 32, 64]
+# (steps per tick, max real steps per second or None). The first 5 are SLOW levels (Owner 12/9: x1 too fast to watch).
+LEVELS = [(1, 1), (1, 2), (1, 5), (1, 10), (1, 20),
+          (1, None), (2, None), (4, None), (8, None), (16, None), (32, None), (64, None)]
+DEFAULT_LEVEL = 5                                   # x1, as before
 
 
 def make_world(kind, p):
@@ -46,8 +49,11 @@ class Viewer:
         self.last_render_ms = 0.0
         self.step = 0
         self.paused = False
-        self.speed = SPEEDS[0]
-        self.speed_idx = 0
+        self.speed_idx = DEFAULT_LEVEL
+        self.speed, self.rate_cap = LEVELS[DEFAULT_LEVEL]
+        self.last_step_t = 0.0                      # perf_counter time of the last stepping
+        self.rate_t0 = time.perf_counter()          # real-rate window start
+        self.rate_n = 0                             # steps done in the window
         self.view = "net"
         self.hue = "relative"
         self.show_graphs = True
@@ -101,14 +107,17 @@ class Viewer:
         self.append_ledger(self.world.step())
 
     def faster(self):
-        if self.speed_idx < len(SPEEDS) - 1:
+        if self.speed_idx < len(LEVELS) - 1:
             self.speed_idx += 1
-            self.speed = SPEEDS[self.speed_idx]
+            self.speed, self.rate_cap = LEVELS[self.speed_idx]
 
     def slower(self):
         if self.speed_idx > 0:
             self.speed_idx -= 1
-            self.speed = SPEEDS[self.speed_idx]
+            self.speed, self.rate_cap = LEVELS[self.speed_idx]
+
+    def speed_label(self):
+        return f"{self.rate_cap}/s" if self.rate_cap is not None else f"x{self.speed}"
 
     def toggle_view(self):
         order = ["net", "map", "sphere"]
@@ -153,13 +162,25 @@ class Viewer:
         return frame
 
     def tick(self):
+        now = time.perf_counter()
         if not self.paused:
-            t0 = time.perf_counter()
-            for _ in range(self.speed):
-                self.append_ledger(self.world.step())
-            dt = time.perf_counter() - t0
-            self.last_sps = (self.speed / dt) if dt > 0 else float("inf")
-            self.SAMPLES.append((time.time(), self.last_sps))
+            if self.rate_cap is None or now - self.last_step_t >= 1.0 / self.rate_cap:
+                if self.rate_cap is None or now - self.last_step_t > 2.0 / self.rate_cap:
+                    self.last_step_t = now                  # first step, or fell behind: restart the clock
+                else:
+                    self.last_step_t += 1.0 / self.rate_cap  # exact average rate (no drift)
+                for _ in range(self.speed):
+                    self.append_ledger(self.world.step())
+                self.rate_n += self.speed
+            dt = now - self.rate_t0                 # REAL rate: steps / wall time (stepping + drawing)
+            if dt >= (0.5 if self.rate_cap is None else max(0.5, 5.0 / self.rate_cap)):
+                self.last_sps = self.rate_n / dt
+                self.SAMPLES.append((time.time(), self.last_sps))
+                self.rate_t0 = now
+                self.rate_n = 0
+        else:
+            self.rate_t0 = now                      # do not count paused time
+            self.rate_n = 0
         frame = self.render_frame()
         self.current_frame = frame
         return frame
@@ -326,7 +347,7 @@ def run_gui(v):
     stats.pack(side="bottom", fill="x")
     help_lbl = tk.Label(
         root, anchor="w", font=("TkDefaultFont", 8),
-        text=("keys: SPACE pause/resume | + / = faster, - slower | s one step (paused) | "
+        text=("keys: SPACE pause/resume | + / = faster, - slower (down to 1 step/s) | s one step (paused) | "
               "v net/map/sphere | h hue relative/absolute | g show/hide graphs | "
               "p save frame | q or Escape quit | "
               "wheel/[ ] zoom | drag/arrows pan | 0 reset | "
@@ -447,7 +468,7 @@ def run_gui(v):
         stats.configure(text=(f"step {v.step} | alive {int(L['n_alive'])} | "
                               f"steps/s {v.last_sps:.1f} | births {int(L['births'])} "
                               f"deaths {int(L['deaths'])} | energy error {L['error']:g} | "
-                              f"speed x{v.speed}{pause} | zoom x{v.zoom:.1f}{extra} | "
+                              f"speed {v.speed_label()}{pause} | zoom x{v.zoom:.1f}{extra} | "
                               f"painter {v.painter_name}"))
         if v.show_graphs and time.monotonic() - v.last_draw >= 0.5:
             v.last_draw = time.monotonic()
@@ -600,6 +621,21 @@ def run_headless(v, frames):
         if abs(a[0] - b[0]) > 1 or abs(a[1] - b[1]) > 1:
             print("HEADLESS FAIL zoom pointer"); sys.exit(1)
     v.reset_view()
+    # slow-speed check: level 2 = 5 steps/s -> 1.2 s of ticks must make 5..7 steps
+    v.paused = False
+    v.speed_idx = 2
+    v.speed, v.rate_cap = LEVELS[2]
+    v.last_step_t = 0.0
+    s0 = v.step
+    t_end = time.perf_counter() + 1.2
+    while time.perf_counter() < t_end:
+        v.tick()
+    n_slow = v.step - s0
+    if not (5 <= n_slow <= 7) or v.speed_label() != "5/s":
+        print(f"HEADLESS FAIL slow speed: {n_slow} steps in 1.2 s at {v.speed_label()} (want 5..7 at 5/s)")
+        return 1
+    v.speed_idx = DEFAULT_LEVEL
+    v.speed, v.rate_cap = LEVELS[DEFAULT_LEVEL]
     # background-thread check
     n_before = len(v.HISTORY)
     v.running = True

@@ -1,0 +1,27 @@
+KINMERE job P5e-SIZE. Edit ONE file only: paint_globe.wgsl (in this folder, gpu/). Do NOT edit any other file.
+If something else looks broken, STOP and report; do not fix it.
+
+WHY: the Owner wants smaller creature symbols. Symbols are now drawn only when one ground square is at least
+12 screen pixels wide (was 6), and the symbol radius uses the factor 0.20 (was 0.45). Nothing else changes.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly:  python -B check_glyphs.py gall
+  Any other command is refused and wastes a turn.
+- Make exactly the 2 Edits below (old text -> new text, copy them exactly). Use Grep / small Reads (<= 40 lines)
+  only to find them (they are near line 385-390, in the creature-symbol entry point). Do not change anything else.
+- Done = the test prints "G1 OK" ... "G7 OK" (7 OK lines, no "FAIL"). Then stop.
+- If an old text is not found, Read around the place and match it; do NOT invent other changes.
+
+=== EDIT 1 ===
+OLD:
+  if (wq.shapes == 1u && s >= 6.0) {
+NEW:
+  if (wq.shapes == 1u && s >= 12.0) {
+
+=== EDIT 2 ===
+OLD:
+    let r = min(24.0, s * 0.45 * (0.5 + 0.5 * t));
+NEW:
+    let r = min(24.0, s * 0.20 * (0.5 + 0.5 * t));
+
+After the 2 edits, run the test once. Expected: G1 OK, G2 OK, G3 OK, G4 OK, G5 OK, G6 OK, G7 OK.
