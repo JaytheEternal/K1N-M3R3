@@ -572,3 +572,5 @@ This window shares the Twitch bot's memory folder: NEVER write Neural Kimchi mem
 - 12/9 9:45 PM: detached to top level OK; folder move did not change the recorded cwd (still bot folder) -> fresh Kinmere-folder session at next compaction.
 - 12/9 9:45 PM: CORRECTION: the folder move DID take effect (late); Kinmere memory slot made (pointers only).
 - 12/9 9:48 PM: P5b symbols passed first try; all proofs + regressions OK; logged.
+- 12/9 10:04 PM: pre-compaction checkpoint (69% context). P5c running bw951xfwe. Memory-slot check first after compaction.
+- 12/9 10:09 PM P5c DONE (try 2 quoted edits, 30 s); all proofs OK. MEMORY CHECK: move failed (session record still under the bot key, bot index loaded) -> fresh Kinmere-folder session after the P5c commit. Lesson: measure a pass/fail bar before writing it into a brief; a worker facing an impossible bar bends the code to the test.

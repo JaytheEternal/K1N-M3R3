@@ -70,6 +70,7 @@ class Viewer:
         self.dim = 0.5                   # ground brightness multiplier
         self.cx = 0.5            # view centre, fraction of the frame width
         self.cy = 0.5            # view centre, fraction of the frame height
+        self.shapes = True       # creature symbols when zoomed in (key c)
         self.shown_wh = (1, 1)   # size of the shown picture inside the label
         if args.px:
             self.px = args.px
@@ -127,11 +128,23 @@ class Viewer:
             n = float(np.linalg.norm(sun))
             if n > 0.0:
                 sun = sun / n
+            N = self.world.p.N
+            px = self.px
+            if self.view == "net":
+                W, H = 4 * N * px, 3 * N * px
+            elif self.view == "map":
+                W, H = 4 * N * px, 2 * N * px
+            else:  # sphere
+                W = H = 3 * N * px
+            box = self.crop_box(W, H)
             arr = self.painter.paint(self.view, self.px, sun,
                                      dim=self.dim, pct=self.pct,
                                      yaw=self.yaw, pitch=self.pitch,
-                                     dots=True, hue=self.hue)
+                                     dots=True, hue=self.hue,
+                                     window=box, shapes=self.shapes)
             frame = Image.fromarray(arr)
+            if box is not None:
+                frame.info["windowed"] = True
         else:
             frame = sg.render(self.world, self.view, self.pct, self.px,
                                self.hue, yaw=self.yaw, pitch=self.pitch,
@@ -173,17 +186,24 @@ class Viewer:
         self.cx = max(m, min(1.0 - m, self.cx))
         self.cy = max(m, min(1.0 - m, self.cy))
 
-    def view_of(self, frame):
-        """Crop + scale frame to the current zoom/centre; same size as frame."""
-        W, H = frame.size
+    def crop_box(self, W, H):
+        """The zoom crop box (x0, y0, x1, y1) in frame pixels, or None at zoom 1."""
         if self.zoom == 1.0:
-            return frame
+            return None
         self._clamp()
         cw, ch = W / self.zoom, H / self.zoom
         x0 = int(self.cx * W - cw / 2)
         y0 = int(self.cy * H - ch / 2)
-        return frame.crop((x0, y0, int(x0 + cw), int(y0 + ch))) \
-            .resize((W, H), Image.NEAREST)
+        return (x0, y0, int(x0 + cw), int(y0 + ch))
+
+    def view_of(self, frame):
+        """Crop + scale frame to the current zoom/centre; same size as frame."""
+        if frame.info.get("windowed"):
+            return frame          # GPU already painted the zoomed area
+        box = self.crop_box(*frame.size)
+        if box is None:
+            return frame
+        return frame.crop(box).resize(frame.size, Image.NEAREST)
 
     def zoom_at(self, factor, fx=None, fy=None):
         """Zoom by factor (clamped to 1..16). With fx, fy (fraction 0..1 of the
@@ -310,8 +330,16 @@ def run_gui(v):
               "v net/map/sphere | h hue relative/absolute | g show/hide graphs | "
               "p save frame | q or Escape quit | "
               "wheel/[ ] zoom | drag/arrows pan | 0 reset | "
-              "drag rotates sphere | r auto-rotate | d ground brightness"))
+              "drag rotates sphere | r auto-rotate | d ground brightness | "
+              "c creature symbols"))
     help_lbl.pack(side="bottom", fill="x")
+    legend_lbl = tk.Label(
+        root, anchor="w", font=("TkDefaultFont", 8),
+        text=("symbols (when zoomed in): circle = eats food | triangle = detritus | "
+              "diamond = chemicals | square = mixed diet | size = energy | "
+              "white tick = heading | centre dot = gives off (green food, brown detritus, "
+              "blue chemicals, grey mix)"))
+    legend_lbl.pack(side="bottom", fill="x")
 
     main = tk.Frame(root)
     main.pack(side="top", fill="both", expand=True)
@@ -472,6 +500,8 @@ def run_gui(v):
             v.auto_rotate = not v.auto_rotate
         elif k == "d":
             v.dim = {1.0: 0.5, 0.5: 0.25, 0.25: 1.0}[v.dim]
+        elif k == "c":
+            v.shapes = not v.shapes
         elif k in ("q", "Escape"):
             on_close()
 
@@ -485,6 +515,7 @@ def run_gui(v):
 # ---------------------------------------------------------------- headless
 
 def run_headless(v, frames):
+    v.shapes = False   # old picture comparisons are for plain dots
     last = None
     ms = []
     for _ in range(frames):
@@ -526,6 +557,38 @@ def run_headless(v, frames):
     if not ok:
         print("HEADLESS FAIL zoom")
         return 1
+    # (i) gpu window check: zoomed GPU frame equals CPU crop of full frame
+    if v.painter_name == "gpu":
+        v.reset_view()
+        full = v.render_frame()                       # zoom 1, plain dots
+        v.zoom, v.cx, v.cy = 4.0, 0.4, 0.55
+        win = v.render_frame()                        # GPU-painted zoom window, shapes off
+        box = v.crop_box(*full.size)
+        exp = full.crop(box).resize(full.size, Image.NEAREST)
+        frac = float(np.any(np.asarray(win) != np.asarray(exp), axis=-1).mean())
+        # ground only (dots=False for both): must match the stretched crop exactly
+        sun = np.array(gc.sun_vector(v.world.p, v.world.t), float)
+        sun = sun / float(np.linalg.norm(sun))
+        gfull = v.painter.paint(v.view, v.px, sun, dim=v.dim, pct=v.pct,
+                                yaw=v.yaw, pitch=v.pitch, dots=False,
+                                hue=v.hue, window=None, shapes=False)
+        gwin = v.painter.paint(v.view, v.px, sun, dim=v.dim, pct=v.pct,
+                               yaw=v.yaw, pitch=v.pitch, dots=False,
+                               hue=v.hue, window=box, shapes=False)
+        gi = Image.fromarray(gfull)
+        gexp = gi.crop(box).resize(gi.size, Image.NEAREST)
+        gfrac = float(np.any(np.asarray(gwin) != np.asarray(gexp), axis=-1).mean())
+        # dots sit at exact positions in the window, so allow up to 10% with dots on
+        if (not win.info.get("windowed") or v.view_of(win) is not win
+                or gfrac > 0.0 or frac > 0.10):
+            print(f"HEADLESS FAIL gpu window ground={gfrac:.4f} dots={frac:.4f}")
+            return 1
+        v.shapes = True
+        sym = v.render_frame()
+        if not np.any(np.asarray(sym) != np.asarray(win)):
+            print("HEADLESS FAIL symbols not drawn when zoomed")
+            return 1
+        v.shapes = False; v.reset_view()
     # (h) pointer check
     W, H = v.current_frame.size
     def under(fx, fy):

@@ -120,6 +120,6 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
 - Proposed (spec v0.2.5, Owner decides): guard test that GpuGlobe never wraps CpuGlobe.
 - Picture defaults: raise --cap (population pinned at 20,000 in the first pictures).
 - Cleanup candidates (ask first): gpu/globe_geom.CC1.py, gpu/world_cpu.CC1.py, gpu/snap_world.SNAP1.py.
-- Release: package as K1N-M3R3.exe (own driver profile in Adrenalin/NVIDIA/Intel apps; easier for users).
+- Release: package as K1N-M3R3.exe (own driver profile in Adrenalin/NVIDIA/Intel apps; easier for users). -> options + plan in RELEASE-IDEAS.md
 - Open decisions: Flow-Lenia research (mass conservation, nice-to-have); public release later (clean history,
   README); final project name.

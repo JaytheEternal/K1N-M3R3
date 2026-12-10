@@ -1,0 +1,56 @@
+KINMERE job P5c2-FIX (try 2 of P5c). Edit ONE file only: viewer.py (in this folder, gpu/). Do NOT edit any other file.
+
+WHY: in try 1, render_frame got a `dots` parameter that defaults to self.shapes. That is wrong: creature dots must
+ALWAYS be drawn; the `c` key only switches the symbols on/off. The window check failed with dots on only because
+the zoomed GPU picture puts dots at exact positions while a stretched crop rounds them (Claude measured 1.6% net,
+7.4% map, 6.2% sphere). So the check now demands an EXACT ground match and allows up to 10% with dots.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly:  python -B viewer.py --headless --frames 5 --N 32 --painter gpu
+  Any other command is refused and wastes a turn.
+- Make exactly the 3 Edits below (old text -> new text, copy them exactly). Use Grep / small Reads (<= 40 lines)
+  only to find them. Do not change anything else.
+- Done = the test prints a line starting "HEADLESS OK" containing "painter=gpu". Then stop.
+- If an old text is not found, Read around the place and match it; do NOT invent other changes.
+
+=== EDIT 1 (in render_frame) ===
+OLD:
+    def render_frame(self, dots=None):
+        """Render one frame; gpu uses painter.GpuPainter, cpu uses sg.render."""
+        if dots is None:
+            dots = self.shapes
+        t0 = time.perf_counter()
+NEW:
+    def render_frame(self):
+        """Render one frame; gpu uses painter.GpuPainter, cpu uses sg.render."""
+        t0 = time.perf_counter()
+
+=== EDIT 2 (in render_frame, the paint call) ===
+OLD:
+                                     dots=dots, hue=self.hue,
+NEW:
+                                     dots=True, hue=self.hue,
+
+=== EDIT 3 (in run_headless, check (i)) ===
+OLD:
+        frac = float(np.any(np.asarray(win) != np.asarray(exp), axis=-1).mean())
+        w = np.asarray(win); e = np.asarray(exp)
+        print(f"DBG box={box} n_alive={v.HISTORY[-1][1]} frac={frac:.4f}")
+        # ground-only diagnostic: dots=False for both
+NEW:
+        frac = float(np.any(np.asarray(win) != np.asarray(exp), axis=-1).mean())
+        # ground only (dots=False for both): must match the stretched crop exactly
+AND (same check, a few lines lower)
+OLD:
+        print(f"DBG ground frac={gfrac:.4f}")
+        if not win.info.get("windowed") or v.view_of(win) is not win or frac > 0.02:
+            print(f"HEADLESS FAIL gpu window frac={frac:.4f}")
+            return 1
+NEW:
+        # dots sit at exact positions in the window, so allow up to 10% with dots on
+        if (not win.info.get("windowed") or v.view_of(win) is not win
+                or gfrac > 0.0 or frac > 0.10):
+            print(f"HEADLESS FAIL gpu window ground={gfrac:.4f} dots={frac:.4f}")
+            return 1
+
+After the edits, run the test once. Expected: a "HEADLESS OK ... painter=gpu" line and no "DBG" lines.

@@ -39,6 +39,7 @@ REVIEW = Claude reading the code).
 | 12/9 7:55-8:17 PM | painter P4: wire into viewer + refresh cache + bench | 5 | P4-WIRE stalled (64K context overflow, stopped); split: P4a 11 t OK, P4b 21 t exit 1 (code right), P4b2 13 t max turns (edits right), P4c 5 t OK | 5 | 1 worker (P4-WIRE partial edit name clash, fixed in P4a); 1 CLAUDE brief bug (P4b check compared cached frame vs fresh render) | none | GOOD once split; both late failures = test/turn plumbing, not code |
 | 12/9 8:57-9:14 PM | creature shapes P5a: zoom window painted on the GPU | 1 | P5a-WINDOW 42 t 1081 s exit 1 (code correct, exactly to brief) | 1 | 0 worker; 1 CLAUDE proof bug (again: overlap dot colours compared, random winner per call) | none | EXCELLENT code; failure was Claude's proof (repeat of P3 lesson) |
 | 12/9 9:22-9:48 PM | creature shapes P5b: symbols (shape/size/tick/centre dot) | 1 | P5b-GLYPHS 39 t 1561 s OK FIRST TRY, 0 tool errors | 1 | 0 | none | EXCELLENT: ~200 lines of shader, all G1-G7 + regressions |
+| 12/9 9:52-10:09 PM | creature shapes P5c: viewer uses window + symbols, key c, legend | 2 | P5c-VIEWER 36 t 796 s max turns (wiring right, but tied dots to the symbol toggle to pass the limit); P5c2-FIX 9 t 30 s OK | 2 | 1 worker (bent code to the test); 1 CLAUDE brief bug (2% limit guessed, real dots-on diff up to 7.4%) | none | GOOD: quoted old->new edits = 30 s fix |
 
 ## Planned harder jobs (the push)
 J1 field_globe.wgsl (diff 4) -> J2 particles_globe.wgsl (diff 5, the hardest: crossing + exact sums on the GPU)

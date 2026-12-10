@@ -4,23 +4,30 @@ NK-NOTES.md (the detailed log). Old version of this file (22 stacked NOW blocks 
 archive/COMPACT-SUMMARY.ARCHIVE-2026-12-09.md - read only if an old detail is needed.
 HOW TO UPDATE: REPLACE section 1 (never stack a second NOW block); add durable rules to 2-3, lessons to 5; put the
 step-by-step history in NK-NOTES.md (log lines), not here. TIMESTAMPS: never typed by hand -- use <DEV-ROOT>\Documents\coder-bench\prompts\stamp.py
-  INSIDE the writing command (or write {{NOW}} and run stamp.py --fill <file>). Rule since 12/9 9:31 PM (3 slips 12/9).
+  INSIDE the writing command (or write the placeholder NOW wrapped in double curly braces, then run stamp.py --fill <file>; never write that
+  placeholder literally in rule text: --fill replaces EVERY copy in the file, 12/9 10:09 PM slip). Rule since 12/9 9:31 PM (3 slips 12/9).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 2026-12-09 09:48 PM EST. Owner present (Remote Control). Effort HIGH. Usage: 5-hour <n>% (resets 12:20 AM),
-  weekly <n>% (resets Sun 11 PM); pace to Sunday, 2 Duet resets left.
-- Committed + pushed up to 1d17f3b. UNCOMMITTED (commit cmd given to Owner, WITH Co-Authored-By Claude line):
-  P5a + P5b (gpu/painter.py, gpu/paint_globe.wgsl), proofs gpu/check_shapes.py (w1-w4) + gpu/check_glyphs.py (g1-g7),
-  spec v0.3C, briefs P5a/P5b, .gitignore, docket, notes, scorecard, COMPACT-SUMMARY.
-- P5 creature symbols: P5a window painting PROVEN; P5b symbols PASSED FIRST TRY (39 t, 0 tool errors), G1-G7 + all
-  regressions OK, picture gpu/snaps/P5b_gpu_symbols.png sent to Owner. NEXT: P5c viewer wiring (viewer.py only: gpu
-  painter passes the crop box as window + shapes; key c toggles, default ON; legend line), then P5d bench.
-- Qwen4 LOADED. GPU booking KINMERE to ~10 PM (extend if still working).
-- SESSION SETUP: KIN-mere DETACHED to top level 9:45 PM (report to the Owner only, not DeadLeagueBot). Working folder
-  MOVED to Kinmere (took effect late, confirmed 12/9 9:45 PM). Kinmere memory slot created with a pointer-only
-  MEMORY.md (<HOME>/.claude/projects/<PROJECT-MEMORY>/memory). CHECK AFTER NEXT COMPACTION: is the bot memory index gone from
-  context and the Kinmere pointer loaded? If not -> fresh session in the Kinmere folder.
-- Qwen4 LOADED (recipe). GPU booking KINMERE to ~10 PM (extended 8:50 PM; bot queued after).
+Updated 12/9 10:09 PM (post-compaction). Owner present. Effort HIGH. Pace usage to Sunday, 2 Duet resets left.
+- MEMORY CHECK DONE: the move did NOT take effect here. After compaction this session still loaded the BOT memory
+  index (its record lives under the Twitch-Bot-Project key; moving the working folder does not move the session).
+  -> Fallback agreed: Owner starts a FRESH session in the Kinmere folder after the P5c commit; it reads this file.
+  Kinmere memory slot: <HOME>/.claude/projects/<PROJECT-MEMORY>/memory
+  New session's first job: confirm its memory block is the Kinmere slot (2 lines), report to the Owner.
+- Pushed up to 4d60e1a (P5a+P5b). GitHub Contributors 'claude' (co-author line; cache delay): look again 12/10.
+- P5c DONE + PROVEN: try 1 (36 t, max turns) wired it right but tied dots to the symbol toggle to pass Claude's
+  too-tight 2% limit; try 2 P5c2-FIX (9 t, 30 s) = quoted edits: dots always on, check (i) = ground exact + dots-on
+  <= 10% (measured 1.6/7.4/6.2% net/map/sphere). Headless gpu+cpu OK; glyphs/shapes/painter/sphere proofs OK.
+  NEXT: Owner live test (zoom in -> symbols; c toggles; legend line) + commit (cmd WITH co-author line) + push;
+  then P5d bench (zoom x8/x16 with shapes, N=64 + N=418; target <= 30 ms/picture; Qwen4 UNLOADED for N=418).
+- UNCOMMITTED until the Owner commits: gpu/viewer.py, briefs P5c + P5c2, RELEASE-IDEAS.md, docket, notes, scorecard,
+  this file.
+- NEW 12/9 decisions (all in section 2 / files): Team Sylas credit + co-author line; Qwen3.8 = proof writer from the
+  next sizeable proof; stamp.py for ALL timestamps; memory first; no Projects feature; junk delete OK; rules on trial;
+  Owner is he/him (Kinmere memory slot owner-profile.md); RELEASE-IDEAS.md (exe: PyInstaller one-folder + Inno Setup
+  installer, Owner likes Inno; team GitHub Organization at public release). Bash heredocs swallow backslashes: use
+  forward slashes in Python-in-heredoc strings.
+- Qwen4 LOADED (recipe). GPU booking KINMERE to ~10:45 PM (bot queued after); release it when P5 work stops.
 - Science (docket 7): clusters = WAVE; baseline before brains.
 
 ## 2. HARD RULES (Owner)
@@ -114,4 +121,5 @@ STANDARD WORKFLOW (Owner 12/9): every so often restructure this memory + audit t
 - KINMERE-DOCKET.md = all ideas/plans/status (version order: globe DONE -> v0.3 live viewer + pause/speed -> v0.4
   snapshots/rewind -> brains -> bonds B1-B7 -> eating B8 -> stealing B9). Handoffs keep ONLY this pointer.
 - NK-NOTES.md = detailed log (append a dated line after each step). archive/ = old handoff versions.
+- RELEASE-IDEAS.md = forward-thinking release ideas (exe packaging, team GitHub org); read only when release work starts.
 - snapshots/PROGRESS.md = picture milestones. Claude-Handoffs/THREE-WINDOW-PLAN.md = window coordination.

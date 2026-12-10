@@ -1,0 +1,85 @@
+KINMERE job P5c-VIEWER (spec specs/SPEC-v0.3C-creature-shapes.md, job P5c). Edit ONE file only: viewer.py (in this
+folder, gpu/). Do NOT edit painter.py, paint_globe.wgsl or any check_*.py file.
+
+GOAL: the live viewer uses the GPU painter's new zoom window and creature symbols.
+- GPU painter: when zoomed, ask the painter for the zoomed area directly (window=crop box) instead of painting the
+  whole frame and cropping/stretching it on the CPU. Then symbols are drawn sharp at screen resolution.
+- Key `c` toggles creature symbols on/off (default ON). A legend line explains the symbols.
+- CPU painter: unchanged (it keeps the crop + stretch path).
+
+RULES (read carefully):
+- The ONLY command you may run is exactly:  python -B viewer.py --headless --frames 5 --N 32 --painter gpu
+  Any other command is refused and wastes a turn.
+- Use Grep and Read with small ranges (offset/limit, <= 60 lines). Never read the whole file (~600 lines).
+- Use Edit for changes; several small Edits are fine.
+- Done = the test prints a line starting "HEADLESS OK" containing "painter=gpu". Then stop.
+
+=== FACTS (checked by Claude; line numbers approximate) ===
+- painter.GpuPainter.paint(view, px, sun_dir, dim=1.0, pct=99.9, yaw=None, pitch=None, dots=False, hue="relative",
+  window=None, shapes=False) -> (H, W, 3) uint8. window=(x0, y0, x1, y1) is a crop box in FULL-FRAME pixels; the
+  output keeps the full-frame size and shows only that box, magnified. Full-frame size: net W=4*N*px, H=3*N*px;
+  map W=4*N*px, H=2*N*px; sphere W=H=3*N*px (N = self.world.p.N, px = self.px).
+- viewer.py ~line 66-71 (Viewer.__init__): self.zoom = 1.0, self.cx = 0.5, self.cy = 0.5, self.auto_rotate = True,
+  self.dim = 0.5 (attributes set there).
+- ~line 122 render_frame(): for painter "gpu" it calls
+      arr = self.painter.paint(self.view, self.px, sun, dim=self.dim, pct=self.pct, yaw=self.yaw,
+                               pitch=self.pitch, dots=True, hue=self.hue)
+      frame = Image.fromarray(arr)
+  for "cpu" it calls sg.render(...). It sets self.last_render_ms and returns frame.
+- ~line 170-186: _clamp() and view_of(frame):
+      def view_of(self, frame):
+          W, H = frame.size
+          if self.zoom == 1.0: return frame
+          self._clamp()
+          cw, ch = W / self.zoom, H / self.zoom
+          x0 = int(self.cx * W - cw / 2); y0 = int(self.cy * H - ch / 2)
+          return frame.crop((x0, y0, int(x0 + cw), int(y0 + ch))).resize((W, H), Image.NEAREST)
+  The GUI loop (~line 400) calls shown = v.view_of(frame) on every frame it displays.
+- ~line 309: help_lbl = tk.Label(root, ..., text=("keys: SPACE pause/resume | ... | d ground brightness"))
+  then help_lbl.pack(side="bottom", fill="x").
+- ~line 436-476: on_key(k) with branches  elif k == "r": ...  elif k == "d": ...  elif k in ("q", "Escape").
+- run_headless(v, frames) ~line 485: renders frames, compares the last gpu frame with sg.render (painter diff frac
+  <= 0.02), then zoom checks (view_of vs crop+resize), pointer check (h), thread check, then prints HEADLESS OK.
+
+=== THE CHANGES ===
+1. __init__: add  self.shapes = True   # creature symbols when zoomed in (key c)
+2. Split view_of: add a method
+       def crop_box(self, W, H):
+           """The zoom crop box (x0, y0, x1, y1) in frame pixels, or None at zoom 1."""
+           if self.zoom == 1.0: return None
+           self._clamp()
+           cw, ch = W / self.zoom, H / self.zoom
+           x0 = int(self.cx * W - cw / 2); y0 = int(self.cy * H - ch / 2)
+           return (x0, y0, int(x0 + cw), int(y0 + ch))
+   and make view_of use it:
+       def view_of(self, frame):
+           if frame.info.get("windowed"): return frame          # GPU already painted the zoomed area
+           box = self.crop_box(*frame.size)
+           if box is None: return frame
+           return frame.crop(box).resize(frame.size, Image.NEAREST)
+   (Same boxes as before, so the existing zoom checks still hold.)
+3. render_frame(), gpu branch: compute the full-frame W, H for self.view (formulas above), box = self.crop_box(W, H),
+   and call paint(..., dots=True, hue=self.hue, window=box, shapes=self.shapes). After frame = Image.fromarray(arr):
+   if box is not None: frame.info["windowed"] = True.
+4. on_key: add  elif k == "c": v.shapes = not v.shapes
+5. help_lbl text: add " | c creature symbols" at the end of the keys text. Below it add a second label
+   (same style, pack the same way) with text:
+   "symbols (when zoomed in): circle = eats food | triangle = detritus | diamond = chemicals | square = mixed diet | "
+   "size = energy | white tick = heading | centre dot = gives off (green food, brown detritus, blue chemicals, grey mix)"
+6. run_headless: right at the start (before the frames loop) set  v.shapes = False  (the old picture comparisons are
+   for plain dots). Then, AFTER the existing zoom checks and BEFORE the pointer check (h), add check (i), gpu only:
+       if v.painter_name == "gpu":
+           v.reset_view(); full = v.render_frame()                       # zoom 1, plain dots
+           v.zoom, v.cx, v.cy = 4.0, 0.4, 0.55
+           win = v.render_frame()                                        # GPU-painted zoom window, shapes off
+           box = v.crop_box(*full.size)
+           exp = full.crop(box).resize(full.size, Image.NEAREST)
+           frac = float(np.any(np.asarray(win) != np.asarray(exp), axis=-1).mean())
+           if not win.info.get("windowed") or v.view_of(win) is not win or frac > 0.02:
+               print(f"HEADLESS FAIL gpu window frac={frac:.4f}"); return 1
+           v.shapes = True
+           sym = v.render_frame()
+           if not np.any(np.asarray(sym) != np.asarray(win)):
+               print("HEADLESS FAIL symbols not drawn when zoomed"); return 1
+           v.shapes = False; v.reset_view()
+   (reset_view() already exists: key 0.)
