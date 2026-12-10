@@ -1,0 +1,22 @@
+KINMERE job V3H2-ROTATE. Edit ONE file only: viewer.py in YOUR WORK FOLDER. Its full path is
+<KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/viewer.py
+(or just 'viewer.py'). Never use <KINMERE>/gpu/viewer.py (outside your work folder, refused).
+Do NOT edit any other file. If something else looks broken, STOP and report; do not fix it.
+
+WHY: the auto-rotate check (>= 25 pictures per second) is only meant for the GPU painter. The CPU painter is the slow
+reference painter (about 3 pictures per second), so with --painter cpu the check must be skipped.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly:  python -B viewer.py --headless --frames 5 --N 32 --n0 5000 --painter cpu
+  Any other command is refused and wastes a turn.
+- Make exactly the 1 Edit below (old text -> new text, copy it exactly, keep the indentation shown). Use Grep /
+  small Reads (<= 40 lines) only to find it. Do not change anything else.
+- Done = the test prints a line starting "HEADLESS OK" containing "painter=cpu". Then stop.
+
+=== EDIT 1 (in run_headless) ===
+OLD:
+    if n_new < 25:
+NEW:
+    if v.painter_name == "gpu" and n_new < 25:
+
+After the edit, run the test once. Expected: "HEADLESS OK frames=5 ... painter=cpu ...".

@@ -1,0 +1,72 @@
+KINMERE job V3H-ROTATE. Edit ONE file only: viewer.py in YOUR WORK FOLDER. Its full path is
+<KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/viewer.py
+(or just 'viewer.py'). Never use <KINMERE>/gpu/viewer.py (outside your work folder, refused).
+Do NOT edit any other file. If something else looks broken, STOP and report; do not fix it.
+
+WHY (Owner 12/9: "auto-rotate (r) is slightly laggy"). Measured: when PAUSED, the worker naps 50 ms after every
+picture, so a turning sphere gets only 14 new pictures per second. Also the spin adds a fixed 0.3 degrees per GUI
+tick, and Windows timers are uneven, so the turn is uneven. Fix: nap only 10 ms while a sphere is turning, and turn
+by the clock (9 degrees per second = the same average speed as before).
+
+RULES (read carefully):
+- The ONLY command you may run is exactly:  python -B viewer.py --headless --frames 5 --N 32 --n0 5000 --painter gpu
+  Any other command is refused and wastes a turn.
+- Make exactly the 4 Edits below (old text -> new text, copy them exactly, keep the indentation shown). Use Grep /
+  small Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the test prints a line starting "HEADLESS OK" containing "painter=gpu". Then stop.
+
+=== EDIT 1 (end of worker) ===
+OLD:
+            if self.paused:
+                time.sleep(0.05)
+NEW:
+            if self.paused:
+                # paused: idle slowly, but keep a turning sphere smooth (Owner 12/9: auto-rotate laggy)
+                time.sleep(0.01 if (self.view == "sphere" and self.auto_rotate) else 0.05)
+
+=== EDIT 2 (start of loop in run_gui) ===
+OLD:
+        if v.view == "sphere" and v.auto_rotate:
+            v.yaw = (v.yaw + 0.3) % 360
+NEW:
+        now_r = time.monotonic()
+        if v.view == "sphere" and v.auto_rotate:
+            # turn by the clock: 9 degrees per second (gaps capped at 0.1 s)
+            v.yaw = (v.yaw + 9.0 * min(0.1, now_r - loop.t_prev[0])) % 360
+        loop.t_prev[0] = now_r
+
+=== EDIT 3 (just after loop: give it its clock; the OLD text is kept) ===
+OLD:
+    def on_key(e):
+NEW:
+    loop.t_prev = [time.monotonic()]
+
+    def on_key(e):
+
+=== EDIT 4 (in run_headless: insert a check just before the V3G1 rebuild check; the OLD text is kept) ===
+OLD:
+    # rebuild check (spec v0.3E V3G1): a small world, a bad value, then the real worker-thread path
+NEW:
+    # auto-rotate smoothness (Owner 12/9): paused + sphere + auto-rotate must give >= 25 new pictures per second
+    v.paused, v.view, v.auto_rotate = True, "sphere", True
+    v.running = True
+    th = threading.Thread(target=v.worker, daemon=True)
+    th.start()
+    n_new, last_f = 0, None
+    t_end = time.perf_counter() + 1.0
+    while time.perf_counter() < t_end:
+        with v.lock:
+            f = v.latest
+        if f is not last_f:
+            n_new += 1
+            last_f = f
+        time.sleep(0.002)
+    v.running = False
+    th.join(timeout=5)
+    v.view = "net"
+    if n_new < 25:
+        print(f"HEADLESS FAIL auto-rotate pictures {n_new}/s (want >= 25)")
+        return 1
+    # rebuild check (spec v0.3E V3G1): a small world, a bad value, then the real worker-thread path
+
+After the 4 edits, run the test once. Expected: "HEADLESS OK frames=5 ... painter=gpu ...".

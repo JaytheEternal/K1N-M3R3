@@ -260,7 +260,8 @@ class Viewer:
             with self.lock:
                 self.latest = frame
             if self.paused:
-                time.sleep(0.05)
+                # paused: idle slowly, but keep a turning sphere smooth (Owner 12/9: auto-rotate laggy)
+                time.sleep(0.01 if (self.view == "sphere" and self.auto_rotate) else 0.05)
 
     # ------------------------------------------------------------ zoom / pan
 
@@ -581,8 +582,11 @@ def run_gui(v):
     v.last_draw = time.monotonic()
 
     def loop():
+        now_r = time.monotonic()
         if v.view == "sphere" and v.auto_rotate:
-            v.yaw = (v.yaw + 0.3) % 360
+            # turn by the clock: 9 degrees per second (gaps capped at 0.1 s)
+            v.yaw = (v.yaw + 9.0 * min(0.1, now_r - loop.t_prev[0])) % 360
+        loop.t_prev[0] = now_r
         with v.lock:
             frame = v.latest
         if frame is not None:
@@ -618,6 +622,8 @@ def run_gui(v):
             refresh_graphs()
         sync_menu()
         root.after(33, loop)
+
+    loop.t_prev = [time.monotonic()]
 
     def on_key(e):
         if e.widget.winfo_toplevel() is not root:
@@ -923,6 +929,26 @@ def run_headless(v, frames):
         return 1
     if len(v.HISTORY) <= n_before:
         print("HEADLESS FAIL thread")
+        return 1
+    # auto-rotate smoothness (Owner 12/9): paused + sphere + auto-rotate must give >= 25 new pictures per second
+    v.paused, v.view, v.auto_rotate = True, "sphere", True
+    v.running = True
+    th = threading.Thread(target=v.worker, daemon=True)
+    th.start()
+    n_new, last_f = 0, None
+    t_end = time.perf_counter() + 1.0
+    while time.perf_counter() < t_end:
+        with v.lock:
+            f = v.latest
+        if f is not last_f:
+            n_new += 1
+            last_f = f
+        time.sleep(0.002)
+    v.running = False
+    th.join(timeout=5)
+    v.view = "net"
+    if v.painter_name == "gpu" and n_new < 25:
+        print(f"HEADLESS FAIL auto-rotate pictures {n_new}/s (want >= 25)")
         return 1
     # rebuild check (spec v0.3E V3G1): a small world, a bad value, then the real worker-thread path
     p0 = v.params
