@@ -1,0 +1,66 @@
+KINMERE job V41B-BARS. Edit ONE file only: viewer.py in YOUR WORK FOLDER. Its full path is
+<KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/viewer.py
+(or just 'viewer.py'). Never use <KINMERE>/gpu/ (outside your work folder, refused).
+Do NOT edit any other file. If something else looks broken, STOP and report; do not fix it.
+
+WHY (spec v0.4.1 D4, approved by the Owner 12/10): a View menu tick box "Show bottom bars" (on at start).
+Unticking hides the keys bar and the symbols guide under the sim (clean screenshots / streaming); the status line
+always stays. Ticking brings both back in the same place. Menu only, no key.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly this one:
+    python -B viewer.py --menutest --N 32 --n0 5000
+  Any other command is refused and wastes a turn.
+- Make exactly the 4 Edits below (old text -> new text, copy them exactly, keep the indentation shown). Use Grep /
+  small Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the command prints "MENUTEST OK". Then stop.
+- If the test FAILS, STOP and report the output. Do not change the test.
+
+=== EDIT 1 (menu variable for the tick box, on at start) ===
+OLD:
+             "hue": tk.BooleanVar(), "dim": tk.DoubleVar()}
+NEW:
+             "hue": tk.BooleanVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True)}
+
+=== EDIT 2 (new function after set_dim; the OLD text is kept) ===
+OLD:
+    def set_dim():
+        v.dim = mvars["dim"].get()
+NEW:
+    def set_dim():
+        v.dim = mvars["dim"].get()
+
+    def set_bars():
+        """View -> Show bottom bars (spec v0.4.1 D4): hide / show the keys bar and the symbols guide."""
+        if mvars["bars"].get():
+            keybar.pack(side="bottom", fill="x", after=stats)
+            legend_lbl.pack(side="bottom", fill="x", after=keybar)
+        else:
+            keybar.pack_forget()
+            legend_lbl.pack_forget()
+
+=== EDIT 3 (View menu item; the OLD text is kept) ===
+OLD:
+    m.add_command(label="Reset zoom", accelerator="0", command=lambda: act("0"))
+NEW:
+    m.add_command(label="Reset zoom", accelerator="0", command=lambda: act("0"))
+    m.add_separator()
+    m.add_checkbutton(label="Show bottom bars", variable=mvars["bars"], command=set_bars)
+
+=== EDIT 4 (menu test: one new check just before the result; the OLD text is kept) ===
+OLD:
+        v.menutest_ok = not fails
+NEW:
+        # spec v0.4.1 proof 4: Show bottom bars off hides both bars (status stays); on puts them back in order
+        click("View", "Show bottom bars")
+        root.update_idletasks()
+        want("bars hidden", not keybar.winfo_manager() and not legend_lbl.winfo_manager()
+             and stats.winfo_manager() == "pack")
+        click("View", "Show bottom bars")
+        root.update_idletasks()
+        order = root.pack_slaves()
+        want("bars back in order", keybar.winfo_manager() == "pack" and legend_lbl.winfo_manager() == "pack"
+             and order.index(stats) < order.index(keybar) < order.index(legend_lbl) < order.index(main))
+        v.menutest_ok = not fails
+
+After the 4 edits, run the command once. Expected: "MENUTEST OK".

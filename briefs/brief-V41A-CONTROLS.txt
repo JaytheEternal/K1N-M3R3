@@ -1,0 +1,221 @@
+KINMERE job V41A-CONTROLS. Edit ONE file only: viewer.py in YOUR WORK FOLDER. Its full path is
+<KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/viewer.py
+(or just 'viewer.py'). Never use <KINMERE>/gpu/ (outside your work folder, refused).
+Do NOT edit any other file. If something else looks broken, STOP and report; do not fix it.
+
+WHY (spec v0.4.1 D1-D5, approved by the Owner 12/10): the keys line under the sim became one long messy run of
+text. Now: ONE key table (KEYS) in the code feeds a new Controls window (Help -> Controls..., key F1) and the
+test; the bottom bar shows only the everyday keys as small key-cap boxes on a dark background; the symbols guide
+keeps its words but gets the same dark style. Tk's real key name for Page Up / Page Down is "Prior" / "Next",
+so those are added to the zoom keys.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly this one:
+    python -B viewer.py --menutest --N 32 --n0 5000
+  Any other command is refused and wastes a turn.
+- Make exactly the 9 Edits below (old text -> new text, copy them exactly, keep the indentation shown). Use Grep /
+  small Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the command prints "MENUTEST OK". Then stop.
+- If the test FAILS, STOP and report the output. Do not change the test.
+
+=== EDIT 1 (new tables after SNAP_KEEP; the OLD text is kept) ===
+OLD:
+SNAP_KEEP = 20                                      # keep the last 20 (= 2,000 steps back)
+NEW:
+SNAP_KEEP = 20                                      # keep the last 20 (= 2,000 steps back)
+
+# ONE key table (spec v0.4.1 D2): the Controls window and --menutest read it. Add a row for every new key.
+# (group, key as shown, what it does, the do_key codes it covers)
+KEYS = [
+    ("Sim", "SPACE", "play / pause", (" ",)),
+    ("Sim", "+", "faster", ("+", "=")),
+    ("Sim", "-", "slower (down to 1 step/s)", ("-",)),
+    ("Sim", "s", "one step (when paused)", ("s",)),
+    ("Sim", "b", "rewind 100 steps (press again to go further)", ("b",)),
+    ("Sim", "n", "new world", ("n",)),
+    ("View", "v", "net / map / sphere", ("v",)),
+    ("View", "c", "creature symbols on / off", ("c",)),
+    ("View", "g", "graphs on / off", ("g",)),
+    ("View", "h", "hue: relative / absolute", ("h",)),
+    ("View", "d", "ground brightness", ("d",)),
+    ("View", "r", "auto-rotate the sphere", ("r",)),
+    ("Move", "mouse wheel", "zoom at the mouse", ()),
+    ("Move", "[  ]", "zoom out / in (also Page Down / Page Up)",
+     ("[", "]", "PageUp", "PageDown", "Prior", "Next")),
+    ("Move", "drag", "pan the map / rotate the sphere", ()),
+    ("Move", "arrows", "pan", ("Left", "Right", "Up", "Down")),
+    ("Move", "0", "reset zoom and sphere", ("0",)),
+    ("File", "Ctrl+S", "save world", ()),
+    ("File", "Ctrl+O", "open world", ()),
+    ("File", "p", "save picture (to snapshots/)", ("p",)),
+    ("File", "q  Esc", "quit", ("q", "Escape")),
+    ("Help", "F1", "this Controls window (F1 again or Esc closes it)", ("F1",)),
+]
+GROUPS = ["Sim", "View", "Move", "File", "Help"]
+BAR = [("SPACE", "play / pause"), ("+  -", "speed"), ("b", "rewind"), ("n", "new world"),
+       ("v", "view"), ("F1", "all controls")]          # the everyday keys under the sim (spec v0.4.1 D3)
+SYMBOLS = [("circle", "eats food"), ("triangle", "detritus"), ("diamond", "chemicals"),
+           ("square", "mixed diet"), ("size", "energy"), ("white tick", "heading"),
+           ("centre dot", "gives off (green food, brown detritus, blue chemicals, grey mix)")]
+BG = "#1e1e1e"                                       # bottom bars + Controls window background
+DIM = "#a0a0a0"                                      # description text
+CAP = dict(bg="#3c3c3c", fg="white", font=("TkFixedFont", 8, "bold"), padx=5, relief="raised", bd=1)
+
+=== EDIT 2 (status line on the dark background) ===
+OLD:
+    stats = tk.Label(root, text="", anchor="w", font=("TkDefaultFont", 9))
+NEW:
+    stats = tk.Label(root, text="", anchor="w", font=("TkDefaultFont", 9), bg=BG, fg="#dddddd")
+
+=== EDIT 3 (the long keys line becomes the short key-cap bar) ===
+OLD:
+    help_lbl = tk.Label(
+        root, anchor="w", font=("TkDefaultFont", 8),
+        text=("keys: SPACE pause/resume | + / = faster, - slower (down to 1 step/s) | s one step (paused) | "
+              "v net/map/sphere | h hue relative/absolute | g show/hide graphs | "
+              "p save frame | q or Escape quit | "
+              "wheel/[ ] zoom | drag/arrows pan | 0 reset | "
+              "drag rotates sphere | r auto-rotate | d ground brightness | "
+              "c creature symbols | n new world | Ctrl+S save world | Ctrl+O open world | "
+              "b rewind 100 steps"))
+    help_lbl.pack(side="bottom", fill="x")
+NEW:
+    keybar = tk.Frame(root, bg=BG)                   # everyday keys as key-caps (spec v0.4.1 D3)
+    for shown, what in BAR:
+        tk.Label(keybar, text=shown, **CAP).pack(side="left", padx=(12, 4), pady=2)
+        tk.Label(keybar, text=what, bg=BG, fg=DIM, font=("TkDefaultFont", 8)).pack(side="left")
+    keybar.pack(side="bottom", fill="x")
+
+=== EDIT 4 (symbols guide: same words, built from SYMBOLS, dark style) ===
+OLD:
+    legend_lbl = tk.Label(
+        root, anchor="w", font=("TkDefaultFont", 8),
+        text=("symbols (when zoomed in): circle = eats food | triangle = detritus | "
+              "diamond = chemicals | square = mixed diet | size = energy | "
+              "white tick = heading | centre dot = gives off (green food, brown detritus, "
+              "blue chemicals, grey mix)"))
+NEW:
+    legend_lbl = tk.Label(
+        root, anchor="w", font=("TkDefaultFont", 8), bg=BG, fg=DIM, padx=12,
+        text="symbols (when zoomed in):   " + "   \u00b7   ".join(f"{a} = {b}" for a, b in SYMBOLS))
+
+=== EDIT 5 (zoom keys: Tk calls Page Up / Page Down "Prior" / "Next") ===
+OLD:
+        elif k in ("]", "PageUp"):
+            v.zoom_at(1.25)
+        elif k in ("[", "PageDown"):
+NEW:
+        elif k in ("]", "PageUp", "Prior"):
+            v.zoom_at(1.25)
+        elif k in ("[", "PageDown", "Next"):
+
+=== EDIT 6 (do_key: F1; the OLD text is the b key, kept) ===
+OLD:
+        elif k == "b":
+            v.pending_rewind = True
+NEW:
+        elif k == "b":
+            v.pending_rewind = True
+        elif k == "F1":
+            open_controls()
+
+=== EDIT 7 (the old message box becomes the Controls window) ===
+OLD:
+    def show_help():
+        messagebox.showinfo("Keys and symbols",
+                            help_lbl.cget("text").replace(" | ", "\n") + "\n\n"
+                            + legend_lbl.cget("text").replace(" | ", "\n"), parent=root)
+NEW:
+    controls = [None]      # the Controls window (spec v0.4.1 D1), one at a time
+
+    def open_controls():
+        """Help -> Controls... / F1: every key in groups + the symbols guide. F1 again or Esc closes it."""
+        if controls[0] is not None and controls[0].winfo_exists():
+            controls[0].destroy()
+            controls[0] = None
+            return
+        top = tk.Toplevel(root, background=BG)
+        top.title("Controls")
+        top.transient(root)
+        controls[0] = top
+        head = ("TkDefaultFont", 10, "bold")
+        row = 0
+        for group in GROUPS:
+            tk.Label(top, text=group, bg=BG, fg="white", font=head, anchor="w").grid(
+                row=row, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 2))
+            row += 1
+            for g, shown, what, codes in KEYS:
+                if g != group:
+                    continue
+                tk.Label(top, text=shown, **CAP).grid(row=row, column=0, sticky="e", padx=(18, 6), pady=1)
+                tk.Label(top, text=what, bg=BG, fg=DIM, anchor="w").grid(
+                    row=row, column=1, sticky="w", padx=(0, 14))
+                row += 1
+        tk.Label(top, text="Symbols (when zoomed in)", bg=BG, fg="white", font=head, anchor="w").grid(
+            row=row, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 2))
+        row += 1
+        for shown, what in SYMBOLS:
+            tk.Label(top, text=shown, bg=BG, fg="white", anchor="e").grid(
+                row=row, column=0, sticky="e", padx=(18, 6), pady=1)
+            tk.Label(top, text=what, bg=BG, fg=DIM, anchor="w").grid(
+                row=row, column=1, sticky="w", padx=(0, 14))
+            row += 1
+        tk.Frame(top, bg=BG, height=8).grid(row=row, column=0)
+        top.bind("<F1>", lambda e: open_controls())
+        top.bind("<Escape>", lambda e: open_controls())
+
+=== EDIT 8 (Help menu item) ===
+OLD:
+    m.add_command(label="Keys and symbols...", command=show_help)
+NEW:
+    m.add_command(label="Controls...", accelerator="F1", command=open_controls)
+
+=== EDIT 9 (menu test: three new checks just before the result; the OLD text is kept) ===
+OLD:
+        v.menutest_ok = not fails
+NEW:
+        # spec v0.4.1 proof 1: every key in KEYS changes something (quit and picture-save are skipped)
+        def state():
+            return (v.paused, v.speed_idx, v.step_once, v.step, v.view, v.hue, v.show_graphs, v.dim,
+                    v.auto_rotate, v.shapes, v.zoom, v.cx, v.cy, v.yaw, v.pending_rewind, v.status_msg,
+                    panel[0] is not None and panel[0].winfo_exists(),
+                    controls[0] is not None and controls[0].winfo_exists())
+        for g, shown, what, codes in KEYS:
+            for code in codes:
+                if code in ("p", "q", "Escape"):
+                    continue
+                v.paused = True
+                v.zoom, v.cx, v.cy = 4.0, 0.5, 0.5
+                time.sleep(0.15)                      # let the worker settle
+                s0 = state()
+                do_key(code)
+                want(f"key {code!r} does something", state() != s0)
+                v.paused = True
+                if panel[0] is not None and panel[0].winfo_exists():
+                    panel[0].destroy()
+                if controls[0] is not None and controls[0].winfo_exists():
+                    open_controls()
+        # proof 2: every key do_key handles has a row in KEYS, and every KEYS code is handled
+        import inspect, re
+        src = inspect.getsource(do_key)
+        handled = set(re.findall(r'k == "([^"]+)"', src))
+        for grp in re.findall(r'k in \(([^)]*)\)', src):
+            handled |= set(re.findall(r'"([^"]+)"', grp))
+        tabled = {c for g, s, w, codes in KEYS for c in codes}
+        want(f"keys missing from KEYS {sorted(handled - tabled)}", not (handled - tabled))
+        want(f"KEYS codes do_key ignores {sorted(tabled - handled)}", not (tabled - handled))
+        # proof 3: Help -> Controls... shows every group, key, description and symbol; clicking again closes it
+        click("Help", "Controls...")
+        top = controls[0]
+        want("controls window opens", top is not None and top.winfo_exists())
+        if top is not None and top.winfo_exists():
+            texts = {w.cget("text") for w in top.winfo_children() if isinstance(w, tk.Label)}
+            need = set(GROUPS) | {"Symbols (when zoomed in)"}
+            need |= {s for g, s, w, c in KEYS} | {w for g, s, w, c in KEYS}
+            need |= {a for a, b in SYMBOLS} | {b for a, b in SYMBOLS}
+            want(f"controls window misses {sorted(need - texts)}", not (need - texts))
+        click("Help", "Controls...")
+        want("controls window closes", controls[0] is None)
+        v.menutest_ok = not fails
+
+After the 9 edits, run the command once. Expected: "MENUTEST OK".

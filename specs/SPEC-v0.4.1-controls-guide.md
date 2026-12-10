@@ -1,7 +1,6 @@
 # SPEC v0.4.1 -- controls guide + cleaner bottom bar
 
-STATUS: DRAFT for the Owner (12/10). The Owner approved the direction ("I like all your suggestions, lets
-implement it"); the decisions below are the details to approve.
+STATUS: APPROVED by the Owner 12/10 (D1-D5 as recommended). Build order V41A, V41B.
 
 ## Why
 Owner note (12/10): the keys line under the sim gets messier with every feature (v0.4 alone added Ctrl+S,

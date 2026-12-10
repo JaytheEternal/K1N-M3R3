@@ -64,3 +64,4 @@ Retry ladder: try 1-2 whole job, try 3 split into smaller jobs, then Claude take
 - J1 (12/9 5:43 AM): the first GPU shader was bit-exact on the first try (diff 4). Hardest job so far went best: a
   proven template (field.wgsl) + an exact contract. The weakest result was the SMALLEST job with no template
   (label script): it hedged with guessed APIs. Template > size as a predictor of success.
+| 12/10 2:5x AM | v0.4.1 controls guide V41A-B | 2 | V41A 9 edits 28 t 150 s; V41B 4 edits 9 t 30 s | 2 | none (Claude dry-ran both briefs on a scratch copy first) | none | EXCELLENT: byte-identical to the dry run (only typed the dot character instead of its code) |

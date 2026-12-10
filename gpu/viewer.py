@@ -23,6 +23,43 @@ DEFAULT_LEVEL = 5                                   # x1, as before
 SNAP_EVERY = 100                                    # rewind snapshot every 100 steps (spec v0.4 D3)
 SNAP_KEEP = 20                                      # keep the last 20 (= 2,000 steps back)
 
+# ONE key table (spec v0.4.1 D2): the Controls window and --menutest read it. Add a row for every new key.
+# (group, key as shown, what it does, the do_key codes it covers)
+KEYS = [
+    ("Sim", "SPACE", "play / pause", (" ",)),
+    ("Sim", "+", "faster", ("+", "=")),
+    ("Sim", "-", "slower (down to 1 step/s)", ("-",)),
+    ("Sim", "s", "one step (when paused)", ("s",)),
+    ("Sim", "b", "rewind 100 steps (press again to go further)", ("b",)),
+    ("Sim", "n", "new world", ("n",)),
+    ("View", "v", "net / map / sphere", ("v",)),
+    ("View", "c", "creature symbols on / off", ("c",)),
+    ("View", "g", "graphs on / off", ("g",)),
+    ("View", "h", "hue: relative / absolute", ("h",)),
+    ("View", "d", "ground brightness", ("d",)),
+    ("View", "r", "auto-rotate the sphere", ("r",)),
+    ("Move", "mouse wheel", "zoom at the mouse", ()),
+    ("Move", "[  ]", "zoom out / in (also Page Down / Page Up)",
+     ("[", "]", "PageUp", "PageDown", "Prior", "Next")),
+    ("Move", "drag", "pan the map / rotate the sphere", ()),
+    ("Move", "arrows", "pan", ("Left", "Right", "Up", "Down")),
+    ("Move", "0", "reset zoom and sphere", ("0",)),
+    ("File", "Ctrl+S", "save world", ()),
+    ("File", "Ctrl+O", "open world", ()),
+    ("File", "p", "save picture (to snapshots/)", ("p",)),
+    ("File", "q  Esc", "quit", ("q", "Escape")),
+    ("Help", "F1", "this Controls window (F1 again or Esc closes it)", ("F1",)),
+]
+GROUPS = ["Sim", "View", "Move", "File", "Help"]
+BAR = [("SPACE", "play / pause"), ("+  -", "speed"), ("b", "rewind"), ("n", "new world"),
+       ("v", "view"), ("F1", "all controls")]          # the everyday keys under the sim (spec v0.4.1 D3)
+SYMBOLS = [("circle", "eats food"), ("triangle", "detritus"), ("diamond", "chemicals"),
+           ("square", "mixed diet"), ("size", "energy"), ("white tick", "heading"),
+           ("centre dot", "gives off (green food, brown detritus, blue chemicals, grey mix)")]
+BG = "#1e1e1e"                                       # bottom bars + Controls window background
+DIM = "#a0a0a0"                                      # description text
+CAP = dict(bg="#3c3c3c", fg="white", font=("TkFixedFont", 8, "bold"), padx=5, relief="raised", bd=1)
+
 
 def make_world(kind, p):
     if kind == "gpu":
@@ -509,24 +546,16 @@ def run_gui(v):
     root.minsize(800, 500)
     root.geometry(f"{ww}x{hh}+{(sw - ww) // 2}+{(sh - hh) // 2}")
 
-    stats = tk.Label(root, text="", anchor="w", font=("TkDefaultFont", 9))
+    stats = tk.Label(root, text="", anchor="w", font=("TkDefaultFont", 9), bg=BG, fg="#dddddd")
     stats.pack(side="bottom", fill="x")
-    help_lbl = tk.Label(
-        root, anchor="w", font=("TkDefaultFont", 8),
-        text=("keys: SPACE pause/resume | + / = faster, - slower (down to 1 step/s) | s one step (paused) | "
-              "v net/map/sphere | h hue relative/absolute | g show/hide graphs | "
-              "p save frame | q or Escape quit | "
-              "wheel/[ ] zoom | drag/arrows pan | 0 reset | "
-              "drag rotates sphere | r auto-rotate | d ground brightness | "
-              "c creature symbols | n new world | Ctrl+S save world | Ctrl+O open world | "
-              "b rewind 100 steps"))
-    help_lbl.pack(side="bottom", fill="x")
+    keybar = tk.Frame(root, bg=BG)                   # everyday keys as key-caps (spec v0.4.1 D3)
+    for shown, what in BAR:
+        tk.Label(keybar, text=shown, **CAP).pack(side="left", padx=(12, 4), pady=2)
+        tk.Label(keybar, text=what, bg=BG, fg=DIM, font=("TkDefaultFont", 8)).pack(side="left")
+    keybar.pack(side="bottom", fill="x")
     legend_lbl = tk.Label(
-        root, anchor="w", font=("TkDefaultFont", 8),
-        text=("symbols (when zoomed in): circle = eats food | triangle = detritus | "
-              "diamond = chemicals | square = mixed diet | size = energy | "
-              "white tick = heading | centre dot = gives off (green food, brown detritus, "
-              "blue chemicals, grey mix)"))
+        root, anchor="w", font=("TkDefaultFont", 8), bg=BG, fg=DIM, padx=12,
+        text="symbols (when zoomed in):   " + "   ·   ".join(f"{a} = {b}" for a, b in SYMBOLS))
     legend_lbl.pack(side="bottom", fill="x")
 
     main = tk.Frame(root)
@@ -735,9 +764,9 @@ def run_gui(v):
                                    "..", "snapshots")
             os.makedirs(folder, exist_ok=True)
             v.current_frame.save(os.path.join(folder, f"viewer_{v.step}.png"))
-        elif k in ("]", "PageUp"):
+        elif k in ("]", "PageUp", "Prior"):
             v.zoom_at(1.25)
-        elif k in ("[", "PageDown"):
+        elif k in ("[", "PageDown", "Next"):
             v.zoom_at(0.8)
         elif k == "Left":
             v.pan(-0.1, 0.0)
@@ -761,6 +790,8 @@ def run_gui(v):
             open_new_world()
         elif k == "b":
             v.pending_rewind = True
+        elif k == "F1":
+            open_controls()
         elif k in ("q", "Escape"):
             on_close()
 
@@ -798,7 +829,7 @@ def run_gui(v):
     menubar = tk.Menu(root)
     mvars = {"paused": tk.BooleanVar(), "speed": tk.IntVar(), "view": tk.StringVar(),
              "shapes": tk.BooleanVar(), "graphs": tk.BooleanVar(), "rotate": tk.BooleanVar(),
-             "hue": tk.BooleanVar(), "dim": tk.DoubleVar()}
+             "hue": tk.BooleanVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True)}
 
     def sync_menu():
         mvars["paused"].set(v.paused)
@@ -824,10 +855,52 @@ def run_gui(v):
     def set_dim():
         v.dim = mvars["dim"].get()
 
-    def show_help():
-        messagebox.showinfo("Keys and symbols",
-                            help_lbl.cget("text").replace(" | ", "\n") + "\n\n"
-                            + legend_lbl.cget("text").replace(" | ", "\n"), parent=root)
+    def set_bars():
+        """View -> Show bottom bars (spec v0.4.1 D4): hide / show the keys bar and the symbols guide."""
+        if mvars["bars"].get():
+            keybar.pack(side="bottom", fill="x", after=stats)
+            legend_lbl.pack(side="bottom", fill="x", after=keybar)
+        else:
+            keybar.pack_forget()
+            legend_lbl.pack_forget()
+
+    controls = [None]      # the Controls window (spec v0.4.1 D1), one at a time
+
+    def open_controls():
+        """Help -> Controls... / F1: every key in groups + the symbols guide. F1 again or Esc closes it."""
+        if controls[0] is not None and controls[0].winfo_exists():
+            controls[0].destroy()
+            controls[0] = None
+            return
+        top = tk.Toplevel(root, background=BG)
+        top.title("Controls")
+        top.transient(root)
+        controls[0] = top
+        head = ("TkDefaultFont", 10, "bold")
+        row = 0
+        for group in GROUPS:
+            tk.Label(top, text=group, bg=BG, fg="white", font=head, anchor="w").grid(
+                row=row, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 2))
+            row += 1
+            for g, shown, what, codes in KEYS:
+                if g != group:
+                    continue
+                tk.Label(top, text=shown, **CAP).grid(row=row, column=0, sticky="e", padx=(18, 6), pady=1)
+                tk.Label(top, text=what, bg=BG, fg=DIM, anchor="w").grid(
+                    row=row, column=1, sticky="w", padx=(0, 14))
+                row += 1
+        tk.Label(top, text="Symbols (when zoomed in)", bg=BG, fg="white", font=head, anchor="w").grid(
+            row=row, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 2))
+        row += 1
+        for shown, what in SYMBOLS:
+            tk.Label(top, text=shown, bg=BG, fg="white", anchor="e").grid(
+                row=row, column=0, sticky="e", padx=(18, 6), pady=1)
+            tk.Label(top, text=what, bg=BG, fg=DIM, anchor="w").grid(
+                row=row, column=1, sticky="w", padx=(0, 14))
+            row += 1
+        tk.Frame(top, bg=BG, height=8).grid(row=row, column=0)
+        top.bind("<F1>", lambda e: open_controls())
+        top.bind("<Escape>", lambda e: open_controls())
 
     m = tk.Menu(menubar, tearoff=0)
     m.add_command(label="New world...", accelerator="N", command=lambda: act("n"))
@@ -867,9 +940,11 @@ def run_gui(v):
         m.add_radiobutton(label=f"Ground brightness x{d_:g}", accelerator="D",
                           variable=mvars["dim"], value=d_, command=set_dim)
     m.add_command(label="Reset zoom", accelerator="0", command=lambda: act("0"))
+    m.add_separator()
+    m.add_checkbutton(label="Show bottom bars", variable=mvars["bars"], command=set_bars)
     menubar.add_cascade(label="View", menu=m)
     m = tk.Menu(menubar, tearoff=0)
-    m.add_command(label="Keys and symbols...", command=show_help)
+    m.add_command(label="Controls...", accelerator="F1", command=open_controls)
     menubar.add_cascade(label="Help", menu=m)
     root.config(menu=menubar)
     sync_menu()
@@ -909,6 +984,58 @@ def run_gui(v):
         click("File", "New world..."); want("new world panel", panel[0] is not None and panel[0].winfo_exists())
         if panel[0] is not None and panel[0].winfo_exists():
             panel[0].destroy()
+        # spec v0.4.1 proof 1: every key in KEYS changes something (quit and picture-save are skipped)
+        def state():
+            return (v.paused, v.speed_idx, v.step_once, v.step, v.view, v.hue, v.show_graphs, v.dim,
+                    v.auto_rotate, v.shapes, v.zoom, v.cx, v.cy, v.yaw, v.pending_rewind, v.status_msg,
+                    panel[0] is not None and panel[0].winfo_exists(),
+                    controls[0] is not None and controls[0].winfo_exists())
+        for g, shown, what, codes in KEYS:
+            for code in codes:
+                if code in ("p", "q", "Escape"):
+                    continue
+                v.paused = True
+                v.zoom, v.cx, v.cy = 4.0, 0.5, 0.5
+                time.sleep(0.15)                      # let the worker settle
+                s0 = state()
+                do_key(code)
+                want(f"key {code!r} does something", state() != s0)
+                v.paused = True
+                if panel[0] is not None and panel[0].winfo_exists():
+                    panel[0].destroy()
+                if controls[0] is not None and controls[0].winfo_exists():
+                    open_controls()
+        # proof 2: every key do_key handles has a row in KEYS, and every KEYS code is handled
+        import inspect, re
+        src = inspect.getsource(do_key)
+        handled = set(re.findall(r'k == "([^"]+)"', src))
+        for grp in re.findall(r'k in \(([^)]*)\)', src):
+            handled |= set(re.findall(r'"([^"]+)"', grp))
+        tabled = {c for g, s, w, codes in KEYS for c in codes}
+        want(f"keys missing from KEYS {sorted(handled - tabled)}", not (handled - tabled))
+        want(f"KEYS codes do_key ignores {sorted(tabled - handled)}", not (tabled - handled))
+        # proof 3: Help -> Controls... shows every group, key, description and symbol; clicking again closes it
+        click("Help", "Controls...")
+        top = controls[0]
+        want("controls window opens", top is not None and top.winfo_exists())
+        if top is not None and top.winfo_exists():
+            texts = {w.cget("text") for w in top.winfo_children() if isinstance(w, tk.Label)}
+            need = set(GROUPS) | {"Symbols (when zoomed in)"}
+            need |= {s for g, s, w, c in KEYS} | {w for g, s, w, c in KEYS}
+            need |= {a for a, b in SYMBOLS} | {b for a, b in SYMBOLS}
+            want(f"controls window misses {sorted(need - texts)}", not (need - texts))
+        click("Help", "Controls...")
+        want("controls window closes", controls[0] is None)
+        # spec v0.4.1 proof 4: Show bottom bars off hides both bars (status stays); on puts them back in order
+        click("View", "Show bottom bars")
+        root.update_idletasks()
+        want("bars hidden", not keybar.winfo_manager() and not legend_lbl.winfo_manager()
+             and stats.winfo_manager() == "pack")
+        click("View", "Show bottom bars")
+        root.update_idletasks()
+        order = root.pack_slaves()
+        want("bars back in order", keybar.winfo_manager() == "pack" and legend_lbl.winfo_manager() == "pack"
+             and order.index(stats) < order.index(keybar) < order.index(legend_lbl) < order.index(main))
         v.menutest_ok = not fails
         print("MENUTEST OK" if not fails else f"MENUTEST FAIL {fails}")
         on_close()
