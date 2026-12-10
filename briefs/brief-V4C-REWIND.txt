@@ -1,0 +1,166 @@
+KINMERE job V4C-REWIND. Edit ONE file only: viewer.py in YOUR WORK FOLDER. Its full path is
+<KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/viewer.py
+(or just 'viewer.py'). Never use <KINMERE>/gpu/ (outside your work folder, refused).
+Do NOT edit any other file. If something else looks broken, STOP and report; do not fix it.
+
+WHY (spec v0.4 D3-D6, approved by the Owner 12/10): the viewer keeps an in-memory snapshot every 100 steps (the
+last 20 = 2,000 steps back). Key b (and Sim menu "Rewind 100 steps") goes back to the newest snapshot older than
+now; press again to go further. Rewinding pauses the sim, drops newer snapshots, and cuts the graph history back.
+The sim is exact, so playing on after a rewind replays the same future. Only the worker thread touches the world:
+the key only sets pending_rewind.
+
+RULES (read carefully):
+- The ONLY commands you may run are exactly these two:
+    python -B viewer.py --headless --frames 5 --N 32 --n0 5000 --painter gpu
+    python -B viewer.py --menutest --N 32 --n0 5000
+  Any other command is refused and wastes a turn.
+- Make exactly the 10 Edits below (old text -> new text, copy them exactly, keep the indentation shown). Use Grep /
+  small Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the first command prints "HEADLESS OK ... painter=gpu ..." AND the second prints "MENUTEST OK". Then stop.
+- If a test FAILS, STOP and report the output. Do not change the tests.
+
+=== EDIT 1 (constants after DEFAULT_LEVEL; the OLD text is kept) ===
+OLD:
+DEFAULT_LEVEL = 5                                   # x1, as before
+NEW:
+DEFAULT_LEVEL = 5                                   # x1, as before
+SNAP_EVERY = 100                                    # rewind snapshot every 100 steps (spec v0.4 D3)
+SNAP_KEEP = 20                                      # keep the last 20 (= 2,000 steps back)
+
+=== EDIT 2 (Viewer.__init__; the OLD text is kept) ===
+OLD:
+        self.status_msg = ""         # last save / load result, shown in the status line
+NEW:
+        self.status_msg = ""         # last save / load result, shown in the status line
+        self.snaps = collections.deque(maxlen=SNAP_KEEP)   # (t, parts, field) rewind snapshots
+        self.pending_rewind = False  # set by key b; the worker rewinds
+        self.next_snap = 0
+        self.take_snap()
+
+=== EDIT 3 (append_ledger: snapshot when due) ===
+OLD:
+    def append_ledger(self, L):
+        self.step += 1
+NEW:
+    def append_ledger(self, L):
+        if self.world.t >= self.next_snap:
+            self.take_snap()
+        self.step += 1
+
+=== EDIT 4 (end of rebuild: a new or loaded world starts a fresh snapshot list) ===
+OLD:
+        self.rebuilds += 1
+        return True
+NEW:
+        self.rebuilds += 1
+        self.snaps.clear()
+        self.take_snap()
+        return True
+
+=== EDIT 5 (new methods: the OLD text is the start of toggle_view, keep it) ===
+OLD:
+    def toggle_view(self):
+NEW:
+    def take_snap(self):
+        """Keep a rewind snapshot of the world as it is now."""
+        self.snaps.append((self.world.t, self.world.get_parts(), self.world.get_field()))
+        self.next_snap = self.world.t + SNAP_EVERY
+
+    def rewind(self):
+        """Worker thread only. Go back to the newest snapshot older than now (spec v0.4 D4-D6)."""
+        older = [s for s in self.snaps if s[0] < self.world.t]
+        if not older:
+            self.status_msg = "nothing older to rewind to"
+            return False
+        t, parts, field = older[-1]
+        while self.snaps and self.snaps[-1][0] > t:
+            self.snaps.pop()
+        self.world.reset()
+        self.world.set_field(field)
+        self.world.set_parts(parts)
+        self.world.t = t
+        self.step = t
+        while self.HISTORY and self.HISTORY[-1][0] >= t:
+            self.HISTORY.pop()
+        self.next_snap = t + SNAP_EVERY
+        self.paused = True
+        self.status_msg = f"rewound to step {t}"
+        return True
+
+    def toggle_view(self):
+
+=== EDIT 6 (worker loop; the OLD text is kept) ===
+OLD:
+            if self.pending_load is not None:
+                path, self.pending_load = self.pending_load, None
+                self.load_world(path)
+NEW:
+            if self.pending_load is not None:
+                path, self.pending_load = self.pending_load, None
+                self.load_world(path)
+            if self.pending_rewind:
+                self.pending_rewind = False
+                self.rewind()
+
+=== EDIT 7 (help line) ===
+OLD:
+              "c creature symbols | n new world | Ctrl+S save world | Ctrl+O open world"))
+NEW:
+              "c creature symbols | n new world | Ctrl+S save world | Ctrl+O open world | "
+              "b rewind 100 steps"))
+
+=== EDIT 8 (do_key: the b key; the OLD text is the n key, kept) ===
+OLD:
+        elif k == "n":
+            open_new_world()
+NEW:
+        elif k == "n":
+            open_new_world()
+        elif k == "b":
+            v.pending_rewind = True
+
+=== EDIT 9 (Sim menu item + menu test; the OLD text is kept) ===
+OLD:
+    m.add_command(label="One step (when paused)", accelerator="S", command=lambda: act("s"))
+NEW:
+    m.add_command(label="One step (when paused)", accelerator="S", command=lambda: act("s"))
+    m.add_command(label="Rewind 100 steps", accelerator="B", command=lambda: act("b"))
+
+=== EDIT 10 (in run_headless: insert a check just before the output file is saved; the OLD text is kept) ===
+OLD:
+    os.makedirs(os.path.dirname(v.args.out) or ".", exist_ok=True)
+NEW:
+    # rewind check (spec v0.4 V4C): rewind then replay gives EXACTLY the same state (the sim is exact)
+    v.paused = True
+    t_start = v.world.t
+    while v.world.t < t_start + 2 * SNAP_EVERY + 7:
+        v.single_step()
+    tA, partsA, fieldA = v.world.t, v.world.get_parts(), v.world.get_field()
+    if not v.rewind() or v.world.t != t_start + 2 * SNAP_EVERY or not v.paused:
+        print(f"HEADLESS FAIL rewind 1: at step {v.world.t}")
+        return 1
+    if not v.rewind() or v.world.t != t_start + SNAP_EVERY or v.step != v.world.t \
+            or (v.HISTORY and v.HISTORY[-1][0] >= v.world.t):
+        print(f"HEADLESS FAIL rewind 2: at step {v.world.t}")
+        return 1
+    while v.world.t < tA:
+        v.single_step()
+    if not (np.array_equal(v.world.get_parts(), partsA) and np.array_equal(v.world.get_field(), fieldA)):
+        print("HEADLESS FAIL rewind replay is not exact")
+        return 1
+    v.pending_rewind = True                       # the key path: through the worker thread
+    v.running = True
+    th = threading.Thread(target=v.worker, daemon=True)
+    th.start()
+    t_end = time.time() + 30
+    while v.pending_rewind and time.time() < t_end:
+        time.sleep(0.05)
+    time.sleep(0.2)
+    v.running = False
+    th.join(timeout=5)
+    if v.world.t >= tA:
+        print("HEADLESS FAIL rewind through the worker thread")
+        return 1
+    os.makedirs(os.path.dirname(v.args.out) or ".", exist_ok=True)
+
+After the 10 edits, run both commands once. Expected: "HEADLESS OK frames=5 ... painter=gpu ..." and "MENUTEST OK".

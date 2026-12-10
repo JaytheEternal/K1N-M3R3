@@ -1,6 +1,6 @@
 # SPEC v0.4 -- save / load + rewind
 
-STATUS: DRAFT (Claude, 12/10 ~12:30 AM, AFK work). Waiting for the Owner's decisions D1-D6. Nothing is built.
+STATUS: APPROVED by the Owner 12/10 (D1-D6 as recommended). Build order V4A, V4B, V4C.
 
 ## Why
 Owner principle (12/9): the viewer IS the sim for users, the Owner and Claude, so we need full control. Saving a

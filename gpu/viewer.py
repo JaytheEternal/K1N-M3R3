@@ -20,6 +20,8 @@ import painter
 LEVELS = [(1, 1), (1, 2), (1, 5), (1, 10), (1, 20),
           (1, None), (2, None), (4, None), (8, None), (16, None), (32, None), (64, None)]
 DEFAULT_LEVEL = 5                                   # x1, as before
+SNAP_EVERY = 100                                    # rewind snapshot every 100 steps (spec v0.4 D3)
+SNAP_KEEP = 20                                      # keep the last 20 (= 2,000 steps back)
 
 
 def make_world(kind, p):
@@ -72,6 +74,13 @@ class Viewer:
         self.pending = None          # GlobeParams of a requested new world (worker builds it)
         self.rebuild_error = None    # message of the last failed rebuild, else None
         self.rebuilds = 0            # successful rebuilds so far
+        self.pending_save = None     # path the worker should save to (spec v0.4 V4B)
+        self.pending_load = None     # path the worker should load from
+        self.status_msg = ""         # last save / load result, shown in the status line
+        self.snaps = collections.deque(maxlen=SNAP_KEEP)   # (t, parts, field) rewind snapshots
+        self.pending_rewind = False  # set by key b; the worker rewinds
+        self.next_snap = 0
+        self.take_snap()
         self.latest = None
         self.step_once = False
         self.zoom = 1.0          # 1.0 .. 16.0
@@ -104,6 +113,8 @@ class Viewer:
         return w, h
 
     def append_ledger(self, L):
+        if self.world.t >= self.next_snap:
+            self.take_snap()
         self.step += 1
         self.ledger = L
         self.HISTORY.append((L["t"], L["n_alive"], L["births"], L["deaths"],
@@ -142,14 +153,15 @@ class Viewer:
         """Ask the worker thread to replace the world with one built from p (safe from the GUI)."""
         self.pending = p
 
-    def rebuild(self, p):
+    def rebuild(self, p, world=None):
         """Worker thread only. Build a new world from p. On any error keep the old world,
         store the message in self.rebuild_error and return False."""
         import gc as pygc
         err = self.validate(p)
         if err is None:
             try:
-                world = make_world(self.args.world, p)
+                if world is None:
+                    world = make_world(self.args.world, p)
                 pnt = (painter.GpuPainter(world, refresh=self.painter.refresh)
                        if self.painter_name == "gpu" else None)
             except Exception as e:
@@ -177,6 +189,62 @@ class Viewer:
         self.reset_view()
         self.rebuild_error = None
         self.rebuilds += 1
+        self.snaps.clear()
+        self.take_snap()
+        return True
+
+    def save_world(self, path):
+        """Worker thread only. Save the world + graph history to path (spec v0.4 V4B)."""
+        import savegame
+        try:
+            savegame.save(self.world, path, list(self.HISTORY))
+            self.status_msg = f"saved {os.path.basename(path)}"
+            return True
+        except Exception as e:
+            self.status_msg = f"SAVE FAILED: {type(e).__name__}: {e}"
+            return False
+
+    def load_world(self, path):
+        """Worker thread only. Load a saved world through rebuild(); on error keep the old world."""
+        import savegame
+        try:
+            world, hist = savegame.load(path, self.args.world)
+        except Exception as e:
+            self.status_msg = f"LOAD FAILED: {e}"
+            return False
+        if not self.rebuild(world.p, world):
+            self.status_msg = f"LOAD FAILED: {self.rebuild_error}"
+            self.rebuild_error = None
+            return False
+        self.step = world.t
+        self.HISTORY.extend(hist)
+        self.status_msg = f"loaded {os.path.basename(path)} at step {world.t}"
+        return True
+
+    def take_snap(self):
+        """Keep a rewind snapshot of the world as it is now."""
+        self.snaps.append((self.world.t, self.world.get_parts(), self.world.get_field()))
+        self.next_snap = self.world.t + SNAP_EVERY
+
+    def rewind(self):
+        """Worker thread only. Go back to the newest snapshot older than now (spec v0.4 D4-D6)."""
+        older = [s for s in self.snaps if s[0] < self.world.t]
+        if not older:
+            self.status_msg = "nothing older to rewind to"
+            return False
+        t, parts, field = older[-1]
+        while self.snaps and self.snaps[-1][0] > t:
+            self.snaps.pop()
+        self.world.reset()
+        self.world.set_field(field)
+        self.world.set_parts(parts)
+        self.world.t = t
+        self.step = t
+        while self.HISTORY and self.HISTORY[-1][0] >= t:
+            self.HISTORY.pop()
+        self.next_snap = t + SNAP_EVERY
+        self.paused = True
+        self.status_msg = f"rewound to step {t}"
         return True
 
     def toggle_view(self):
@@ -251,6 +319,15 @@ class Viewer:
             if self.pending is not None:
                 p, self.pending = self.pending, None
                 self.rebuild(p)
+            if self.pending_save is not None:
+                path, self.pending_save = self.pending_save, None
+                self.save_world(path)
+            if self.pending_load is not None:
+                path, self.pending_load = self.pending_load, None
+                self.load_world(path)
+            if self.pending_rewind:
+                self.pending_rewind = False
+                self.rewind()
             if self.step_once:
                 self.step_once = False
                 self.single_step()
@@ -441,7 +518,8 @@ def run_gui(v):
               "p save frame | q or Escape quit | "
               "wheel/[ ] zoom | drag/arrows pan | 0 reset | "
               "drag rotates sphere | r auto-rotate | d ground brightness | "
-              "c creature symbols | n new world"))
+              "c creature symbols | n new world | Ctrl+S save world | Ctrl+O open world | "
+              "b rewind 100 steps"))
     help_lbl.pack(side="bottom", fill="x")
     legend_lbl = tk.Label(
         root, anchor="w", font=("TkDefaultFont", 8),
@@ -616,7 +694,8 @@ def run_gui(v):
                               f"speed {v.speed_label()}{pause} | zoom x{v.zoom:.1f}{extra} | "
                               f"painter {v.painter_name} | world N{v.params.N} "
                               f"sun {v.params.sun_total:g} cap {v.params.capacity:,}"
-                              + (f" | NEW WORLD FAILED: {v.rebuild_error}" if v.rebuild_error else "")))
+                              + (f" | NEW WORLD FAILED: {v.rebuild_error}" if v.rebuild_error else "")
+                              + (f" | {v.status_msg}" if v.status_msg else "")))
         if v.show_graphs and time.monotonic() - v.last_draw >= 0.5:
             v.last_draw = time.monotonic()
             refresh_graphs()
@@ -680,8 +759,39 @@ def run_gui(v):
             v.shapes = not v.shapes
         elif k == "n":
             open_new_world()
+        elif k == "b":
+            v.pending_rewind = True
         elif k in ("q", "Escape"):
             on_close()
+
+    # ---- save / open (spec v0.4 D2)
+    def saves_dir():
+        d = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "saves"))
+        os.makedirs(d, exist_ok=True)
+        return d
+
+    def save_dialog():
+        from tkinter import filedialog
+        p = v.params
+        path = filedialog.asksaveasfilename(
+            parent=root, initialdir=saves_dir(), defaultextension=".kin",
+            initialfile=f"world_N{p.N}_seed{p.seed}_step{v.step}.kin",
+            filetypes=[("Kinmere world", "*.kin")])
+        if path:
+            v.status_msg = "saving..."
+            v.pending_save = path
+
+    def open_dialog():
+        from tkinter import filedialog
+        path = filedialog.askopenfilename(
+            parent=root, initialdir=saves_dir(),
+            filetypes=[("Kinmere world", "*.kin"), ("All files", "*.*")])
+        if path:
+            v.status_msg = "loading..."
+            v.pending_load = path
+
+    root.bind_all("<Control-s>", lambda e: save_dialog())
+    root.bind_all("<Control-o>", lambda e: open_dialog())
 
     # ---- menu bar (spec v0.3E D6): every item does the same as its key
     from tkinter import messagebox
@@ -721,6 +831,8 @@ def run_gui(v):
 
     m = tk.Menu(menubar, tearoff=0)
     m.add_command(label="New world...", accelerator="N", command=lambda: act("n"))
+    m.add_command(label="Open world...", accelerator="Ctrl+O", command=open_dialog)
+    m.add_command(label="Save world...", accelerator="Ctrl+S", command=save_dialog)
     m.add_command(label="Save picture", accelerator="P", command=lambda: act("p"))
     m.add_separator()
     m.add_command(label="Quit", accelerator="Q", command=on_close)
@@ -731,6 +843,7 @@ def run_gui(v):
     m.add_command(label="Faster", accelerator="+", command=lambda: act("+"))
     m.add_command(label="Slower", accelerator="-", command=lambda: act("-"))
     m.add_command(label="One step (when paused)", accelerator="S", command=lambda: act("s"))
+    m.add_command(label="Rewind 100 steps", accelerator="B", command=lambda: act("b"))
     m.add_separator()
     for i, (n_, cap_) in enumerate(LEVELS):
         m.add_radiobutton(label=f"Speed {cap_}/s" if cap_ else f"Speed x{n_}",
@@ -791,6 +904,8 @@ def run_gui(v):
         v.zoom = 4.0
         click("View", "Reset zoom"); want("reset zoom", v.zoom == 1.0)
         do_key("c"); sync_menu(); want("key sync", mvars["shapes"].get() == v.shapes)
+        fm = menubar.nametowidget(menubar.entrycget("File", "menu"))
+        want("file menu items", fm.index("Open world...") is not None and fm.index("Save world...") is not None)
         click("File", "New world..."); want("new world panel", panel[0] is not None and panel[0].winfo_exists())
         if panel[0] is not None and panel[0].winfo_exists():
             panel[0].destroy()
@@ -992,6 +1107,79 @@ def run_headless(v, frames):
             return 1
     if "MB" not in memory_text(128, 450000):
         print("HEADLESS FAIL memory text")
+        return 1
+    # save / load check (spec v0.4 V4B): through the worker thread, exact state back, bad file refused
+    import tempfile
+    spath = os.path.join(tempfile.gettempdir(), "kin_viewer_selftest.kin")
+
+    def through_worker(attr, path):
+        v.status_msg = ""
+        v.paused = True
+        setattr(v, attr, path)
+        v.running = True
+        th = threading.Thread(target=v.worker, daemon=True)
+        th.start()
+        t_end = time.time() + 60
+        while not v.status_msg and time.time() < t_end:
+            time.sleep(0.05)
+        v.running = False
+        th.join(timeout=5)
+        return v.status_msg
+
+    v.paused = True
+    for _ in range(3):
+        v.single_step()
+    t0, parts0, field0, n_hist0 = v.world.t, v.world.get_parts(), v.world.get_field(), len(v.HISTORY)
+    msg = through_worker("pending_save", spath)
+    if not msg.startswith("saved"):
+        print(f"HEADLESS FAIL save: {msg}")
+        return 1
+    for _ in range(5):
+        v.single_step()
+    msg = through_worker("pending_load", spath)
+    if (not msg.startswith("loaded") or v.world.t != t0 or v.step != t0 or len(v.HISTORY) != n_hist0
+            or not np.array_equal(v.world.get_parts(), parts0)
+            or not np.array_equal(v.world.get_field(), field0) or not v.paused):
+        print(f"HEADLESS FAIL load: {msg}")
+        return 1
+    keep = v.world
+    bad = spath + ".bad"
+    with open(bad, "wb") as fh:
+        fh.write(b"not a save file")
+    msg = through_worker("pending_load", bad)
+    if not msg.startswith("LOAD FAILED") or v.world is not keep:
+        print(f"HEADLESS FAIL bad file: {msg}")
+        return 1
+    # rewind check (spec v0.4 V4C): rewind then replay gives EXACTLY the same state (the sim is exact)
+    v.paused = True
+    t_start = v.world.t
+    while v.world.t < t_start + 2 * SNAP_EVERY + 7:
+        v.single_step()
+    tA, partsA, fieldA = v.world.t, v.world.get_parts(), v.world.get_field()
+    if not v.rewind() or v.world.t != t_start + 2 * SNAP_EVERY or not v.paused:
+        print(f"HEADLESS FAIL rewind 1: at step {v.world.t}")
+        return 1
+    if not v.rewind() or v.world.t != t_start + SNAP_EVERY or v.step != v.world.t \
+            or (v.HISTORY and v.HISTORY[-1][0] >= v.world.t):
+        print(f"HEADLESS FAIL rewind 2: at step {v.world.t}")
+        return 1
+    while v.world.t < tA:
+        v.single_step()
+    if not (np.array_equal(v.world.get_parts(), partsA) and np.array_equal(v.world.get_field(), fieldA)):
+        print("HEADLESS FAIL rewind replay is not exact")
+        return 1
+    v.pending_rewind = True                       # the key path: through the worker thread
+    v.running = True
+    th = threading.Thread(target=v.worker, daemon=True)
+    th.start()
+    t_end = time.time() + 30
+    while v.pending_rewind and time.time() < t_end:
+        time.sleep(0.05)
+    time.sleep(0.2)
+    v.running = False
+    th.join(timeout=5)
+    if v.world.t >= tA:
+        print("HEADLESS FAIL rewind through the worker thread")
         return 1
     os.makedirs(os.path.dirname(v.args.out) or ".", exist_ok=True)
     last.save(v.args.out)

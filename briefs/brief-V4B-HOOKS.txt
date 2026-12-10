@@ -1,0 +1,207 @@
+KINMERE job V4B-HOOKS. Edit ONE file only: viewer.py in YOUR WORK FOLDER. Its full path is
+<KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/viewer.py
+(or just 'viewer.py'). Never use <KINMERE>/gpu/ (outside your work folder, refused).
+Do NOT edit any other file (savegame.py already exists and works; only USE it). If something else looks broken,
+STOP and report; do not fix it.
+
+WHY (spec v0.4 D2, approved by the Owner 12/10): Ctrl+S saves the world, Ctrl+O opens a saved world (normal Windows
+save/open windows, starting in the saves/ folder), plus the same two items in the File menu. Only the worker thread
+touches the world, so the GUI only REQUESTS a save or load (pending_save / pending_load); the worker does it.
+A loaded world goes through the existing rebuild() (old world kept on error, starts paused) and gets its step number
+and graph history back. Results show in the status line.
+
+RULES (read carefully):
+- The ONLY commands you may run are exactly these two:
+    python -B viewer.py --headless --frames 5 --N 32 --n0 5000 --painter gpu
+    python -B viewer.py --menutest --N 32 --n0 5000
+  Any other command is refused and wastes a turn.
+- Make exactly the 11 Edits below (old text -> new text, copy them exactly, keep the indentation shown). Use Grep /
+  small Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the first command prints "HEADLESS OK ... painter=gpu ..." AND the second prints "MENUTEST OK". Then stop.
+- If a test FAILS, STOP and report the output. Do not change the tests.
+
+=== EDIT 1 (Viewer.__init__) ===
+OLD:
+        self.rebuilds = 0            # successful rebuilds so far
+NEW:
+        self.rebuilds = 0            # successful rebuilds so far
+        self.pending_save = None     # path the worker should save to (spec v0.4 V4B)
+        self.pending_load = None     # path the worker should load from
+        self.status_msg = ""         # last save / load result, shown in the status line
+
+=== EDIT 2 (rebuild can take a world that is already built) ===
+OLD:
+    def rebuild(self, p):
+NEW:
+    def rebuild(self, p, world=None):
+
+=== EDIT 3 (inside rebuild) ===
+OLD:
+                world = make_world(self.args.world, p)
+NEW:
+                if world is None:
+                    world = make_world(self.args.world, p)
+
+=== EDIT 4 (new methods: the OLD text is the start of toggle_view, keep it) ===
+OLD:
+    def toggle_view(self):
+NEW:
+    def save_world(self, path):
+        """Worker thread only. Save the world + graph history to path (spec v0.4 V4B)."""
+        import savegame
+        try:
+            savegame.save(self.world, path, list(self.HISTORY))
+            self.status_msg = f"saved {os.path.basename(path)}"
+            return True
+        except Exception as e:
+            self.status_msg = f"SAVE FAILED: {type(e).__name__}: {e}"
+            return False
+
+    def load_world(self, path):
+        """Worker thread only. Load a saved world through rebuild(); on error keep the old world."""
+        import savegame
+        try:
+            world, hist = savegame.load(path, self.args.world)
+        except Exception as e:
+            self.status_msg = f"LOAD FAILED: {e}"
+            return False
+        if not self.rebuild(world.p, world):
+            self.status_msg = f"LOAD FAILED: {self.rebuild_error}"
+            self.rebuild_error = None
+            return False
+        self.step = world.t
+        self.HISTORY.extend(hist)
+        self.status_msg = f"loaded {os.path.basename(path)} at step {world.t}"
+        return True
+
+    def toggle_view(self):
+
+=== EDIT 5 (worker loop) ===
+OLD:
+            if self.pending is not None:
+                p, self.pending = self.pending, None
+                self.rebuild(p)
+NEW:
+            if self.pending is not None:
+                p, self.pending = self.pending, None
+                self.rebuild(p)
+            if self.pending_save is not None:
+                path, self.pending_save = self.pending_save, None
+                self.save_world(path)
+            if self.pending_load is not None:
+                path, self.pending_load = self.pending_load, None
+                self.load_world(path)
+
+=== EDIT 6 (help line) ===
+OLD:
+              "c creature symbols | n new world"))
+NEW:
+              "c creature symbols | n new world | Ctrl+S save world | Ctrl+O open world"))
+
+=== EDIT 7 (save / open windows + keys: insert before the menu bar; the OLD text is kept) ===
+OLD:
+    # ---- menu bar (spec v0.3E D6): every item does the same as its key
+NEW:
+    # ---- save / open (spec v0.4 D2)
+    def saves_dir():
+        d = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "saves"))
+        os.makedirs(d, exist_ok=True)
+        return d
+
+    def save_dialog():
+        from tkinter import filedialog
+        p = v.params
+        path = filedialog.asksaveasfilename(
+            parent=root, initialdir=saves_dir(), defaultextension=".kin",
+            initialfile=f"world_N{p.N}_seed{p.seed}_step{v.step}.kin",
+            filetypes=[("Kinmere world", "*.kin")])
+        if path:
+            v.status_msg = "saving..."
+            v.pending_save = path
+
+    def open_dialog():
+        from tkinter import filedialog
+        path = filedialog.askopenfilename(
+            parent=root, initialdir=saves_dir(),
+            filetypes=[("Kinmere world", "*.kin"), ("All files", "*.*")])
+        if path:
+            v.status_msg = "loading..."
+            v.pending_load = path
+
+    root.bind_all("<Control-s>", lambda e: save_dialog())
+    root.bind_all("<Control-o>", lambda e: open_dialog())
+
+    # ---- menu bar (spec v0.3E D6): every item does the same as its key
+
+=== EDIT 8 (File menu items; the OLD text is kept) ===
+OLD:
+    m.add_command(label="New world...", accelerator="N", command=lambda: act("n"))
+NEW:
+    m.add_command(label="New world...", accelerator="N", command=lambda: act("n"))
+    m.add_command(label="Open world...", accelerator="Ctrl+O", command=open_dialog)
+    m.add_command(label="Save world...", accelerator="Ctrl+S", command=save_dialog)
+
+=== EDIT 9 (status line: show the last save / load result) ===
+OLD:
+                              + (f" | NEW WORLD FAILED: {v.rebuild_error}" if v.rebuild_error else "")))
+NEW:
+                              + (f" | NEW WORLD FAILED: {v.rebuild_error}" if v.rebuild_error else "")
+                              + (f" | {v.status_msg}" if v.status_msg else "")))
+
+=== EDIT 10 (in menu_test: the File menu has the two new items) ===
+OLD:
+        click("File", "New world..."); want("new world panel", panel[0] is not None and panel[0].winfo_exists())
+NEW:
+        fm = menubar.nametowidget(menubar.entrycget("File", "menu"))
+        want("file menu items", fm.index("Open world...") is not None and fm.index("Save world...") is not None)
+        click("File", "New world..."); want("new world panel", panel[0] is not None and panel[0].winfo_exists())
+
+=== EDIT 11 (in run_headless: insert a check just before the output file is saved; the OLD text is kept) ===
+OLD:
+    os.makedirs(os.path.dirname(v.args.out) or ".", exist_ok=True)
+NEW:
+    # save / load check (spec v0.4 V4B): through the worker thread, exact state back, bad file refused
+    import tempfile
+    spath = os.path.join(tempfile.gettempdir(), "kin_viewer_selftest.kin")
+
+    def through_worker(attr, path):
+        v.status_msg = ""
+        v.paused = True
+        setattr(v, attr, path)
+        v.running = True
+        th = threading.Thread(target=v.worker, daemon=True)
+        th.start()
+        t_end = time.time() + 60
+        while not v.status_msg and time.time() < t_end:
+            time.sleep(0.05)
+        v.running = False
+        th.join(timeout=5)
+        return v.status_msg
+
+    v.paused = True
+    for _ in range(3):
+        v.single_step()
+    t0, parts0, field0, n_hist0 = v.world.t, v.world.get_parts(), v.world.get_field(), len(v.HISTORY)
+    msg = through_worker("pending_save", spath)
+    if not msg.startswith("saved"):
+        print(f"HEADLESS FAIL save: {msg}")
+        return 1
+    for _ in range(5):
+        v.single_step()
+    msg = through_worker("pending_load", spath)
+    if (not msg.startswith("loaded") or v.world.t != t0 or v.step != t0 or len(v.HISTORY) != n_hist0
+            or not np.array_equal(v.world.get_parts(), parts0)
+            or not np.array_equal(v.world.get_field(), field0) or not v.paused):
+        print(f"HEADLESS FAIL load: {msg}")
+        return 1
+    keep = v.world
+    bad = spath + ".bad"
+    with open(bad, "wb") as fh:
+        fh.write(b"not a save file")
+    msg = through_worker("pending_load", bad)
+    if not msg.startswith("LOAD FAILED") or v.world is not keep:
+        print(f"HEADLESS FAIL bad file: {msg}")
+        return 1
+    os.makedirs(os.path.dirname(v.args.out) or ".", exist_ok=True)
+
+After the 11 edits, run both commands once. Expected: "HEADLESS OK frames=5 ... painter=gpu ..." and "MENUTEST OK".
