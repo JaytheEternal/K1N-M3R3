@@ -22,6 +22,8 @@ Updated 12/9 10:24 PM: FRESH KINMERE-FOLDER SESSION running. Effort HIGH. Usage:
 - V3D SLOW SPEEDS (12/9 10:42 PM): DONE + proven (1/2/5/10/20 steps/s below x1; real steps/s), NOT committed; commit with P5e.
 - CAP-FREE MEASURE 12/9: ~250-260k creatures at ANY N (sun_total is a planet TOTAL) -> 450k needs a ~1.75x brighter sun
   (Owner decision); bigger N = same creatures, thinner (N=128 2.7/sq, N=256 0.65, N=418 0.24). Owner leans big globe.
+- 11:00 PM: 730f39d (P5e+V3D) pushed. Population spec v0.3D APPROVED + V3E-POP built (viewer N=128, n0 5, cap 450k,
+  --sun 6000), NOT committed. Headless regression now needs --N 32 --n0 5000. Items 2 below = DONE except P5d bench.
 - OWNER DECISIONS still queued (12/9 ~10:20 PM, in order):
   2. POPULATION: world STARTS with the lowest possible n0 and fills up; cap ~450,000. Short spec first (Owner approves):
      (a) measure the smallest n0 that survives reliably over several seeds (proof, not a guess); (b) cap 450k: GPU memory

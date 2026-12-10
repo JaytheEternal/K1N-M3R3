@@ -33,7 +33,8 @@ class Viewer:
         self.args = args
         self.root = root
         self.params = gc.GlobeParams(N=args.N, F=args.F, n0=args.n0,
-                                     capacity=args.cap, seed=args.seed)
+                                     capacity=args.cap, seed=args.seed,
+                                     sun_total=args.sun)
         self.world = make_world(args.world, self.params)
         # Painter selection: explicit --painter, else gpu for a gpu world,
         # cpu otherwise. The gpu painter requires a gpu world.
@@ -664,10 +665,12 @@ def main():
     ap.add_argument("--painter", choices=["gpu", "cpu"], default=None,
                     help="frame painter backend (default: gpu for gpu world, "
                     "else cpu)")
-    ap.add_argument("--N", type=int, default=64)
+    ap.add_argument("--N", type=int, default=128)
     ap.add_argument("--F", type=int, default=4)
-    ap.add_argument("--n0", type=int, default=5000)
-    ap.add_argument("--cap", type=int, default=200000)
+    ap.add_argument("--n0", type=int, default=5)
+    ap.add_argument("--cap", type=int, default=450000)
+    ap.add_argument("--sun", type=float, default=6000.0,
+                    help="total sunlight (planet total; built-in default 4000)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--pct", type=float, default=99.9)
     ap.add_argument("--px", type=int, default=0)

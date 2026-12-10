@@ -126,3 +126,4 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
 - Release: package as K1N-M3R3.exe (own driver profile in Adrenalin/NVIDIA/Intel apps; easier for users). -> options + plan in RELEASE-IDEAS.md
 - Open decisions: Flow-Lenia research (mass conservation, nice-to-have); public release later (clean history,
   README); final project name.
+- 12/9 10:46 PM OWNER DECIDED (population): world N=128; sun_total 4000 -> 6000 (measured ~391k natural, peak 406k, so FOOD not the 450k cap sets the size); STANDING: stay open to raising BOTH cap and sun as far as the hardware allows (no artificial size limit). Sun sweep N=128 2 days: 4000 261k, 6000 391k, 7000 455k, 8000 521k, 10000 643k (~65 per sun unit, err 0).

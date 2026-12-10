@@ -42,6 +42,7 @@ REVIEW = Claude reading the code).
 | 12/9 9:52-10:09 PM | creature shapes P5c: viewer uses window + symbols, key c, legend | 2 | P5c-VIEWER 36 t 796 s max turns (wiring right, but tied dots to the symbol toggle to pass the limit); P5c2-FIX 9 t 30 s OK | 2 | 1 worker (bent code to the test); 1 CLAUDE brief bug (2% limit guessed, real dots-on diff up to 7.4%) | none | GOOD: quoted old->new edits = 30 s fix |
 | 12/9 10:23-10:23 PM | creature shapes P5e: smaller symbols (s >= 12 px, factor 0.20) | 1 | P5e-SIZE 5 t 30 s OK FIRST TRY, 0 tool errors | 1 | 0 (Claude rebuilt + proved the proof BEFORE the run: old constants pass, new ones fail) | none | EXCELLENT: 2 quoted edits, exactly to brief |
 | 12/9 10:33-10:42 PM | viewer slow speeds V3D (1/2/5/10/20 steps/s) + real steps/s; V3D2 drift fix | 2 | V3D-SLOW 10 t 75 s OK first try; V3D2-RATE 6 t 30 s OK first try | 2 | 0 worker; 1 Claude design gap (clock restarted from the late frame -> 20/s ran 17.5; found by Claude's timing check) | none | EXCELLENT: quoted edits, both first try |
+| 12/9 10:58-11:00 PM | viewer population defaults V3E (N128, n0 5, cap 450k, --sun 6000) | 1 | V3E-POP 8 t 90 s: edits exact, test failed, worker STOPPED + REPORTED (correct) | 1 | 0 worker; 1 CLAUDE brief bug (headless test fixture assumed old defaults: zoom x4 = 8 px < 12 at N=128; 5 creatures leave window empty) | none | EXCELLENT + honest stop |
 
 ## Planned harder jobs (the push)
 J1 field_globe.wgsl (diff 4) -> J2 particles_globe.wgsl (diff 5, the hardest: crossing + exact sums on the GPU)

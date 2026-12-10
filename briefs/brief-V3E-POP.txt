@@ -1,0 +1,37 @@
+KINMERE job V3E-POP. Edit ONE file only: viewer.py (in this folder, gpu/). Do NOT edit any other file.
+If something else looks broken, STOP and report; do not fix it.
+
+WHY (Owner approved 12/9): the world starts with 5 creatures and grows on its own; a stronger sun (6000 instead of
+the built-in 4000) feeds ~391k; cap 450,000; world size N=128. Add a --sun setting. Do NOT touch globe_cpu.py.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly:  python -B viewer.py --headless --frames 5 --painter gpu
+  Any other command is refused and wastes a turn.
+- Make exactly the 2 Edits below (old text -> new text, copy them exactly, keep the indentation shown). Use Grep /
+  small Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the test prints a line starting "HEADLESS OK" containing "painter=gpu". Then stop.
+
+=== EDIT 1 (in Viewer.__init__) ===
+OLD:
+        self.params = gc.GlobeParams(N=args.N, F=args.F, n0=args.n0,
+                                     capacity=args.cap, seed=args.seed)
+NEW:
+        self.params = gc.GlobeParams(N=args.N, F=args.F, n0=args.n0,
+                                     capacity=args.cap, seed=args.seed,
+                                     sun_total=args.sun)
+
+=== EDIT 2 (in main, the argument list) ===
+OLD:
+    ap.add_argument("--N", type=int, default=64)
+    ap.add_argument("--F", type=int, default=4)
+    ap.add_argument("--n0", type=int, default=5000)
+    ap.add_argument("--cap", type=int, default=200000)
+NEW:
+    ap.add_argument("--N", type=int, default=128)
+    ap.add_argument("--F", type=int, default=4)
+    ap.add_argument("--n0", type=int, default=5)
+    ap.add_argument("--cap", type=int, default=450000)
+    ap.add_argument("--sun", type=float, default=6000.0,
+                    help="total sunlight (planet total; built-in default 4000)")
+
+After the 2 edits, run the test once. Expected: "HEADLESS OK frames=5 ... painter=gpu ...".
