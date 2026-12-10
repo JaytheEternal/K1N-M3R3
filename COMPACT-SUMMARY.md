@@ -17,7 +17,7 @@ Updated 12/9 11:28 PM: PRE-COMPACTION HANDOFF. After compaction the Owner sets e
   origin main -> curl anon web+API = 404. Owner uses his MAIN Windows account (safe.directory added for both folders;
   commit author 'Sylas' comes from the repo config). Viewer launch for him:
   cd "<worktree>\gpu"; python -B viewer.py
-- REPO: main == origin/main == b3825cc (P5d), anon 404. Uncommitted now: SPEC-v0.3E + docket/notes/summary edits.
+- REPO: main == origin/main == 763e66c (spec v0.3E + handoff), anon 404, worktree clean except this line.
 - DONE TONIGHT (all proven, committed, pushed): P5e smaller symbols (730f39d); V3D slow speeds 1/2/5/10/20 steps/s +
   REAL steps/s (730f39d); v0.3D population: N=128, n0=5, cap 450k, --sun 6000 (65a7eb0); V3F start PAUSED (fc8ad9b);
   P5d bench all <= 30 ms (b3825cc). Owner live tests: all 'awesome/perfect'.

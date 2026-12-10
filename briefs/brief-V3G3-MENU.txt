@@ -1,0 +1,188 @@
+KINMERE job V3G3-MENU. Edit ONE file only: viewer.py in YOUR WORK FOLDER. Its full path is
+<KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/viewer.py
+(or just 'viewer.py'). Never use <KINMERE>/gpu/viewer.py (outside your work folder, refused).
+Do NOT edit any other file. If something else looks broken, STOP and report; do not fix it.
+
+WHY (spec v0.3E D6, Owner 12/9, accessibility): a normal Windows menu bar (File / Sim / View / Help) with clickable
+check boxes, mirroring the keys. Every menu item must do EXACTLY what its key does, so the key code moves into one
+function do_key(k) that both the keys and the menu call. The check marks follow the real state (keys included).
+A self-test flag --menutest builds the window hidden, clicks every menu item by code, prints MENUTEST OK or
+MENUTEST FAIL, and closes.
+
+RULES (read carefully):
+- You may run ONLY these two commands, exactly:
+    python -B viewer.py --headless --frames 5 --N 32 --n0 5000 --painter gpu
+    python -B viewer.py --menutest --N 32 --n0 5000
+  Any other command is refused and wastes a turn.
+- Make exactly the 5 Edits below (old text -> new text, copy them exactly, keep the indentation shown). Use Grep /
+  small Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the first command prints a line starting "HEADLESS OK" containing "painter=gpu" AND the second prints
+  "MENUTEST OK". Then stop.
+
+=== EDIT 1 (split on_key: the key actions move into do_key; everything after the OLD text stays as it is,
+    it simply becomes the body of do_key) ===
+OLD:
+        if e.keysym == "Escape":
+            on_close()
+            return
+        k = e.char if e.char else e.keysym
+        if k == " ":
+NEW:
+        if e.keysym == "Escape":
+            on_close()
+            return
+        do_key(e.char if e.char else e.keysym)
+
+    def do_key(k):
+        """One action per key; the menu bar calls this too (spec v0.3E D6)."""
+        if k == " ":
+
+=== EDIT 2 (menu bar + self-test: insert before root.protocol; the OLD text is kept) ===
+OLD:
+    root.protocol("WM_DELETE_WINDOW", on_close)
+NEW:
+    # ---- menu bar (spec v0.3E D6): every item does the same as its key
+    from tkinter import messagebox
+    menubar = tk.Menu(root)
+    mvars = {"paused": tk.BooleanVar(), "speed": tk.IntVar(), "view": tk.StringVar(),
+             "shapes": tk.BooleanVar(), "graphs": tk.BooleanVar(), "rotate": tk.BooleanVar(),
+             "hue": tk.BooleanVar(), "dim": tk.DoubleVar()}
+
+    def sync_menu():
+        mvars["paused"].set(v.paused)
+        mvars["speed"].set(v.speed_idx)
+        mvars["view"].set(v.view)
+        mvars["shapes"].set(v.shapes)
+        mvars["graphs"].set(v.show_graphs)
+        mvars["rotate"].set(v.auto_rotate)
+        mvars["hue"].set(v.hue == "relative")
+        mvars["dim"].set(v.dim)
+
+    def act(k):
+        do_key(k)
+        sync_menu()
+
+    def set_speed():
+        v.speed_idx = mvars["speed"].get()
+        v.speed, v.rate_cap = LEVELS[v.speed_idx]
+
+    def set_view():
+        v.view = mvars["view"].get()
+
+    def set_dim():
+        v.dim = mvars["dim"].get()
+
+    def show_help():
+        messagebox.showinfo("Keys and symbols",
+                            help_lbl.cget("text").replace(" | ", "\n") + "\n\n"
+                            + legend_lbl.cget("text").replace(" | ", "\n"), parent=root)
+
+    m = tk.Menu(menubar, tearoff=0)
+    m.add_command(label="New world...", accelerator="N", command=lambda: act("n"))
+    m.add_command(label="Save picture", accelerator="P", command=lambda: act("p"))
+    m.add_separator()
+    m.add_command(label="Quit", accelerator="Q", command=on_close)
+    menubar.add_cascade(label="File", menu=m)
+    m = tk.Menu(menubar, tearoff=0)
+    m.add_checkbutton(label="Paused", accelerator="Space", variable=mvars["paused"],
+                      command=lambda: act(" "))
+    m.add_command(label="Faster", accelerator="+", command=lambda: act("+"))
+    m.add_command(label="Slower", accelerator="-", command=lambda: act("-"))
+    m.add_command(label="One step (when paused)", accelerator="S", command=lambda: act("s"))
+    m.add_separator()
+    for i, (n_, cap_) in enumerate(LEVELS):
+        m.add_radiobutton(label=f"Speed {cap_}/s" if cap_ else f"Speed x{n_}",
+                          variable=mvars["speed"], value=i, command=set_speed)
+    menubar.add_cascade(label="Sim", menu=m)
+    m = tk.Menu(menubar, tearoff=0)
+    for name in ("net", "map", "sphere"):
+        m.add_radiobutton(label=name.capitalize(), accelerator="V", variable=mvars["view"],
+                          value=name, command=set_view)
+    m.add_separator()
+    m.add_checkbutton(label="Creature symbols", accelerator="C", variable=mvars["shapes"],
+                      command=lambda: act("c"))
+    m.add_checkbutton(label="Graphs", accelerator="G", variable=mvars["graphs"],
+                      command=lambda: act("g"))
+    m.add_checkbutton(label="Auto-rotate (sphere)", accelerator="R", variable=mvars["rotate"],
+                      command=lambda: act("r"))
+    m.add_checkbutton(label="Relative hue", accelerator="H", variable=mvars["hue"],
+                      command=lambda: act("h"))
+    m.add_separator()
+    for d_ in (1.0, 0.5, 0.25):
+        m.add_radiobutton(label=f"Ground brightness x{d_:g}", accelerator="D",
+                          variable=mvars["dim"], value=d_, command=set_dim)
+    m.add_command(label="Reset zoom", accelerator="0", command=lambda: act("0"))
+    menubar.add_cascade(label="View", menu=m)
+    m = tk.Menu(menubar, tearoff=0)
+    m.add_command(label="Keys and symbols...", command=show_help)
+    menubar.add_cascade(label="Help", menu=m)
+    root.config(menu=menubar)
+    sync_menu()
+
+    def menu_test():
+        """--menutest: click every menu item by code and check the viewer state (window hidden)."""
+        def click(top_label, label):
+            menubar.nametowidget(menubar.entrycget(top_label, "menu")).invoke(label)
+        fails = []
+
+        def want(name, cond):
+            if not cond:
+                fails.append(name)
+        p0 = v.paused
+        click("Sim", "Paused"); want("paused", v.paused != p0 and mvars["paused"].get() == v.paused)
+        click("Sim", "Paused"); want("paused back", v.paused == p0)
+        i0 = v.speed_idx
+        click("Sim", "Faster"); want("faster", v.speed_idx == i0 + 1)
+        click("Sim", "Slower"); want("slower", v.speed_idx == i0)
+        click("Sim", "Speed 5/s"); want("speed radio", v.speed_idx == 2 and v.rate_cap == 5)
+        click("View", "Map"); want("view map", v.view == "map")
+        click("View", "Sphere"); want("view sphere", v.view == "sphere")
+        click("View", "Net"); want("view net", v.view == "net")
+        s0 = v.shapes
+        click("View", "Creature symbols"); want("symbols", v.shapes != s0 and mvars["shapes"].get() == v.shapes)
+        g0 = v.show_graphs
+        click("View", "Graphs"); want("graphs", v.show_graphs != g0)
+        r0 = v.auto_rotate
+        click("View", "Auto-rotate (sphere)"); want("rotate", v.auto_rotate != r0)
+        click("View", "Relative hue"); want("hue", v.hue == "absolute")
+        click("View", "Ground brightness x0.25"); want("ground", v.dim == 0.25)
+        v.zoom = 4.0
+        click("View", "Reset zoom"); want("reset zoom", v.zoom == 1.0)
+        do_key("c"); sync_menu(); want("key sync", mvars["shapes"].get() == v.shapes)
+        click("File", "New world..."); want("new world panel", panel[0] is not None and panel[0].winfo_exists())
+        if panel[0] is not None and panel[0].winfo_exists():
+            panel[0].destroy()
+        v.menutest_ok = not fails
+        print("MENUTEST OK" if not fails else f"MENUTEST FAIL {fails}")
+        on_close()
+
+    if getattr(v.args, "menutest", False):
+        root.withdraw()
+        root.after(500, menu_test)
+
+    root.protocol("WM_DELETE_WINDOW", on_close)
+
+=== EDIT 3 (in loop: keep the check marks in step with the keys; the OLD text is kept) ===
+OLD:
+        root.after(33, loop)
+NEW:
+        sync_menu()
+        root.after(33, loop)
+
+=== EDIT 4 (in main: the new flag; the OLD text is kept) ===
+OLD:
+    ap.add_argument("--headless", action="store_true")
+NEW:
+    ap.add_argument("--headless", action="store_true")
+    ap.add_argument("--menutest", action="store_true",
+                    help="self-test: click every menu item by code, print MENUTEST OK/FAIL")
+
+=== EDIT 5 (end of main: the menu test sets the exit code) ===
+OLD:
+    run_gui(v)
+    return 0
+NEW:
+    run_gui(v)
+    return 0 if getattr(v, "menutest_ok", True) else 1
+
+After the 5 edits, run both commands once. Expected: "HEADLESS OK frames=5 ... painter=gpu ..." and "MENUTEST OK".

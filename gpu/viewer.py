@@ -3,6 +3,7 @@
 
 import argparse
 import collections
+import dataclasses
 import os
 import sys
 import threading
@@ -68,6 +69,9 @@ class Viewer:
         self.photo = None
         self.lock = threading.Lock()
         self.running = True
+        self.pending = None          # GlobeParams of a requested new world (worker builds it)
+        self.rebuild_error = None    # message of the last failed rebuild, else None
+        self.rebuilds = 0            # successful rebuilds so far
         self.latest = None
         self.step_once = False
         self.zoom = 1.0          # 1.0 .. 16.0
@@ -79,10 +83,12 @@ class Viewer:
         self.cy = 0.5            # view centre, fraction of the frame height
         self.shapes = True       # creature symbols when zoomed in (key c)
         self.shown_wh = (1, 1)   # size of the shown picture inside the label
+        self.screen_wh = (1920, 1080)
         if args.px:
             self.px = args.px
         else:
             w, h = self.screen_size()
+            self.screen_wh = (w, h)
             self.px = max(1, min((w - 560) // (4 * args.N), (h - 200) // (3 * args.N)))
 
     def screen_size(self):
@@ -119,6 +125,59 @@ class Viewer:
 
     def speed_label(self):
         return f"{self.rate_cap}/s" if self.rate_cap is not None else f"x{self.speed}"
+
+    def validate(self, p):
+        """Error message for nonsense values, or None (spec v0.3E D3)."""
+        if p.N < 2:
+            return "N must be at least 2"
+        if p.n0 < 1:
+            return "start must be at least 1"
+        if not (p.n0 <= p.capacity <= 16000000):
+            return "cap must be between start and 16,000,000"
+        if p.sun_total < 0:
+            return "sun must be 0 or more"
+        return None
+
+    def request_new_world(self, p):
+        """Ask the worker thread to replace the world with one built from p (safe from the GUI)."""
+        self.pending = p
+
+    def rebuild(self, p):
+        """Worker thread only. Build a new world from p. On any error keep the old world,
+        store the message in self.rebuild_error and return False."""
+        import gc as pygc
+        err = self.validate(p)
+        if err is None:
+            try:
+                world = make_world(self.args.world, p)
+                pnt = (painter.GpuPainter(world, refresh=self.painter.refresh)
+                       if self.painter_name == "gpu" else None)
+            except Exception as e:
+                err = f"{type(e).__name__}: {e}"
+        if err is not None:
+            self.rebuild_error = err
+            return False
+        self.world = None                  # drop the old world and painter ...
+        self.painter = None
+        pygc.collect()                     # ... and free their GPU memory now (reference cycles)
+        self.world, self.painter, self.params = world, pnt, p
+        if not self.args.px:
+            w, h = self.screen_wh
+            self.px = max(1, min((w - 560) // (4 * p.N), (h - 200) // (3 * p.N)))
+        self.step = 0
+        self.ledger = None
+        self.HISTORY.clear()
+        self.SAMPLES.clear()
+        self.last_sps = 0.0
+        self.rate_n = 0
+        self.rate_t0 = time.perf_counter()
+        self.last_step_t = 0.0
+        self.paused = True                 # a new world starts paused at step 0
+        self.step_once = False
+        self.reset_view()
+        self.rebuild_error = None
+        self.rebuilds += 1
+        return True
 
     def toggle_view(self):
         order = ["net", "map", "sphere"]
@@ -189,6 +248,9 @@ class Viewer:
     def worker(self):
         """Background render loop: the GUI thread never calls world methods."""
         while self.running:
+            if self.pending is not None:
+                p, self.pending = self.pending, None
+                self.rebuild(p)
             if self.step_once:
                 self.step_once = False
                 self.single_step()
@@ -257,6 +319,31 @@ class Viewer:
         self.zoom = 1.0
         self.cx = 0.5
         self.cy = 0.5
+
+
+# ---------------------------------------------------------------- new world panel values
+
+def params_from_text(v, N, start, cap, sun, seed):
+    """New-world panel texts -> (GlobeParams, None), or (None, error message). Commas are allowed."""
+    try:
+        p = dataclasses.replace(v.params, N=int(N.replace(",", "")), n0=int(start.replace(",", "")),
+                                capacity=int(cap.replace(",", "")),
+                                sun_total=float(sun.replace(",", "")),
+                                seed=int(seed.replace(",", "")))
+    except ValueError:
+        return None, "N, start, cap and seed must be whole numbers, sun a number"
+    except AssertionError:
+        return None, "N must be at least 2, start at least 1, cap between start and 16,000,000, sun 0 or more"
+    err = v.validate(p)
+    if err:
+        return None, err
+    return p, None
+
+
+def memory_text(N, cap, F=4):
+    """Rough memory need: 72 bytes per creature place + the ground fields (spec v0.3E D3)."""
+    mb = (cap * 72 + 6 * N * N * F * 4 * 2) / 1e6
+    return f"memory about {mb:,.0f} MB"
 
 
 # ---------------------------------------------------------------- graphs
@@ -353,7 +440,7 @@ def run_gui(v):
               "p save frame | q or Escape quit | "
               "wheel/[ ] zoom | drag/arrows pan | 0 reset | "
               "drag rotates sphere | r auto-rotate | d ground brightness | "
-              "c creature symbols"))
+              "c creature symbols | n new world"))
     help_lbl.pack(side="bottom", fill="x")
     legend_lbl = tk.Label(
         root, anchor="w", font=("TkDefaultFont", 8),
@@ -397,6 +484,59 @@ def run_gui(v):
 
     on_configure.last = [0.0]
     root.bind("<Configure>", on_configure)
+
+    panel = [None]
+
+    def open_new_world():
+        if panel[0] is not None and panel[0].winfo_exists():
+            panel[0].lift()
+            return
+        top = tk.Toplevel(root)
+        panel[0] = top
+        top.title("New world")
+        top.transient(root)
+        p = v.params
+        fields = [("N (globe size)", p.N), ("start creatures", p.n0),
+                  ("cap (most creatures)", p.capacity), ("sun (total sunlight)", f"{p.sun_total:g}"),
+                  ("seed", p.seed + 1)]
+        ents = []
+        for i, (name, val) in enumerate(fields):
+            tk.Label(top, text=name, anchor="w").grid(row=i, column=0, sticky="w", padx=6, pady=2)
+            ent = tk.Entry(top, width=14)
+            ent.insert(0, str(val))
+            ent.grid(row=i, column=1, padx=6, pady=2)
+            ents.append(ent)
+        info = tk.Label(top, text="", anchor="w", justify="left")
+        info.grid(row=5, column=0, columnspan=2, sticky="w", padx=6)
+
+        def update_info(*_):
+            q, err = params_from_text(v, *[ent.get() for ent in ents])
+            info.configure(text=err if err else memory_text(q.N, q.capacity, q.F),
+                           fg="red" if err else "black")
+
+        def create(*_):
+            q, err = params_from_text(v, *[ent.get() for ent in ents])
+            if err:
+                update_info()
+                return "break"
+            v.request_new_world(q)
+            top.destroy()
+            return "break"
+
+        def cancel(*_):
+            top.destroy()
+            return "break"
+
+        for ent in ents:
+            ent.bind("<KeyRelease>", update_info)
+        btns = tk.Frame(top)
+        btns.grid(row=6, column=0, columnspan=2, pady=6)
+        tk.Button(btns, text="Create", width=10, command=create).pack(side="left", padx=4)
+        tk.Button(btns, text="Cancel", width=10, command=cancel).pack(side="left", padx=4)
+        top.bind("<Return>", create)
+        top.bind("<Escape>", cancel)
+        update_info()
+        ents[0].focus_set()
 
     def on_close():
         v.running = False
@@ -470,17 +610,25 @@ def run_gui(v):
                               f"steps/s {v.last_sps:.1f} | births {int(L['births'])} "
                               f"deaths {int(L['deaths'])} | energy error {L['error']:g} | "
                               f"speed {v.speed_label()}{pause} | zoom x{v.zoom:.1f}{extra} | "
-                              f"painter {v.painter_name}"))
+                              f"painter {v.painter_name} | world N{v.params.N} "
+                              f"sun {v.params.sun_total:g} cap {v.params.capacity:,}"
+                              + (f" | NEW WORLD FAILED: {v.rebuild_error}" if v.rebuild_error else "")))
         if v.show_graphs and time.monotonic() - v.last_draw >= 0.5:
             v.last_draw = time.monotonic()
             refresh_graphs()
+        sync_menu()
         root.after(33, loop)
 
     def on_key(e):
+        if e.widget.winfo_toplevel() is not root:
+            return
         if e.keysym == "Escape":
             on_close()
             return
-        k = e.char if e.char else e.keysym
+        do_key(e.char if e.char else e.keysym)
+
+    def do_key(k):
+        """One action per key; the menu bar calls this too (spec v0.3E D6)."""
         if k == " ":
             v.paused = not v.paused
         elif k in ("+", "="):
@@ -524,8 +672,129 @@ def run_gui(v):
             v.dim = {1.0: 0.5, 0.5: 0.25, 0.25: 1.0}[v.dim]
         elif k == "c":
             v.shapes = not v.shapes
+        elif k == "n":
+            open_new_world()
         elif k in ("q", "Escape"):
             on_close()
+
+    # ---- menu bar (spec v0.3E D6): every item does the same as its key
+    from tkinter import messagebox
+    menubar = tk.Menu(root)
+    mvars = {"paused": tk.BooleanVar(), "speed": tk.IntVar(), "view": tk.StringVar(),
+             "shapes": tk.BooleanVar(), "graphs": tk.BooleanVar(), "rotate": tk.BooleanVar(),
+             "hue": tk.BooleanVar(), "dim": tk.DoubleVar()}
+
+    def sync_menu():
+        mvars["paused"].set(v.paused)
+        mvars["speed"].set(v.speed_idx)
+        mvars["view"].set(v.view)
+        mvars["shapes"].set(v.shapes)
+        mvars["graphs"].set(v.show_graphs)
+        mvars["rotate"].set(v.auto_rotate)
+        mvars["hue"].set(v.hue == "relative")
+        mvars["dim"].set(v.dim)
+
+    def act(k):
+        do_key(k)
+        sync_menu()
+
+    def set_speed():
+        v.speed_idx = mvars["speed"].get()
+        v.speed, v.rate_cap = LEVELS[v.speed_idx]
+
+    def set_view():
+        v.view = mvars["view"].get()
+
+    def set_dim():
+        v.dim = mvars["dim"].get()
+
+    def show_help():
+        messagebox.showinfo("Keys and symbols",
+                            help_lbl.cget("text").replace(" | ", "\n") + "\n\n"
+                            + legend_lbl.cget("text").replace(" | ", "\n"), parent=root)
+
+    m = tk.Menu(menubar, tearoff=0)
+    m.add_command(label="New world...", accelerator="N", command=lambda: act("n"))
+    m.add_command(label="Save picture", accelerator="P", command=lambda: act("p"))
+    m.add_separator()
+    m.add_command(label="Quit", accelerator="Q", command=on_close)
+    menubar.add_cascade(label="File", menu=m)
+    m = tk.Menu(menubar, tearoff=0)
+    m.add_checkbutton(label="Paused", accelerator="Space", variable=mvars["paused"],
+                      command=lambda: act(" "))
+    m.add_command(label="Faster", accelerator="+", command=lambda: act("+"))
+    m.add_command(label="Slower", accelerator="-", command=lambda: act("-"))
+    m.add_command(label="One step (when paused)", accelerator="S", command=lambda: act("s"))
+    m.add_separator()
+    for i, (n_, cap_) in enumerate(LEVELS):
+        m.add_radiobutton(label=f"Speed {cap_}/s" if cap_ else f"Speed x{n_}",
+                          variable=mvars["speed"], value=i, command=set_speed)
+    menubar.add_cascade(label="Sim", menu=m)
+    m = tk.Menu(menubar, tearoff=0)
+    for name in ("net", "map", "sphere"):
+        m.add_radiobutton(label=name.capitalize(), accelerator="V", variable=mvars["view"],
+                          value=name, command=set_view)
+    m.add_separator()
+    m.add_checkbutton(label="Creature symbols", accelerator="C", variable=mvars["shapes"],
+                      command=lambda: act("c"))
+    m.add_checkbutton(label="Graphs", accelerator="G", variable=mvars["graphs"],
+                      command=lambda: act("g"))
+    m.add_checkbutton(label="Auto-rotate (sphere)", accelerator="R", variable=mvars["rotate"],
+                      command=lambda: act("r"))
+    m.add_checkbutton(label="Relative hue", accelerator="H", variable=mvars["hue"],
+                      command=lambda: act("h"))
+    m.add_separator()
+    for d_ in (1.0, 0.5, 0.25):
+        m.add_radiobutton(label=f"Ground brightness x{d_:g}", accelerator="D",
+                          variable=mvars["dim"], value=d_, command=set_dim)
+    m.add_command(label="Reset zoom", accelerator="0", command=lambda: act("0"))
+    menubar.add_cascade(label="View", menu=m)
+    m = tk.Menu(menubar, tearoff=0)
+    m.add_command(label="Keys and symbols...", command=show_help)
+    menubar.add_cascade(label="Help", menu=m)
+    root.config(menu=menubar)
+    sync_menu()
+
+    def menu_test():
+        """--menutest: click every menu item by code and check the viewer state (window hidden)."""
+        def click(top_label, label):
+            menubar.nametowidget(menubar.entrycget(top_label, "menu")).invoke(label)
+        fails = []
+
+        def want(name, cond):
+            if not cond:
+                fails.append(name)
+        p0 = v.paused
+        click("Sim", "Paused"); want("paused", v.paused != p0 and mvars["paused"].get() == v.paused)
+        click("Sim", "Paused"); want("paused back", v.paused == p0)
+        i0 = v.speed_idx
+        click("Sim", "Faster"); want("faster", v.speed_idx == i0 + 1)
+        click("Sim", "Slower"); want("slower", v.speed_idx == i0)
+        click("Sim", "Speed 5/s"); want("speed radio", v.speed_idx == 2 and v.rate_cap == 5)
+        click("View", "Map"); want("view map", v.view == "map")
+        click("View", "Sphere"); want("view sphere", v.view == "sphere")
+        click("View", "Net"); want("view net", v.view == "net")
+        s0 = v.shapes
+        click("View", "Creature symbols"); want("symbols", v.shapes != s0 and mvars["shapes"].get() == v.shapes)
+        g0 = v.show_graphs
+        click("View", "Graphs"); want("graphs", v.show_graphs != g0)
+        r0 = v.auto_rotate
+        click("View", "Auto-rotate (sphere)"); want("rotate", v.auto_rotate != r0)
+        click("View", "Relative hue"); want("hue", v.hue == "absolute")
+        click("View", "Ground brightness x0.25"); want("ground", v.dim == 0.25)
+        v.zoom = 4.0
+        click("View", "Reset zoom"); want("reset zoom", v.zoom == 1.0)
+        do_key("c"); sync_menu(); want("key sync", mvars["shapes"].get() == v.shapes)
+        click("File", "New world..."); want("new world panel", panel[0] is not None and panel[0].winfo_exists())
+        if panel[0] is not None and panel[0].winfo_exists():
+            panel[0].destroy()
+        v.menutest_ok = not fails
+        print("MENUTEST OK" if not fails else f"MENUTEST FAIL {fails}")
+        on_close()
+
+    if getattr(v.args, "menutest", False):
+        root.withdraw()
+        root.after(500, menu_test)
 
     root.protocol("WM_DELETE_WINDOW", on_close)
     threading.Thread(target=v.worker, daemon=True).start()
@@ -655,6 +924,49 @@ def run_headless(v, frames):
     if len(v.HISTORY) <= n_before:
         print("HEADLESS FAIL thread")
         return 1
+    # rebuild check (spec v0.3E V3G1): a small world, a bad value, then the real worker-thread path
+    p0 = v.params
+    small = gc.GlobeParams(N=16, F=p0.F, n0=50, capacity=1000, seed=p0.seed + 1,
+                           sun_total=p0.sun_total)
+    if (not v.rebuild(small) or v.world.p.N != 16 or v.step != 0 or len(v.HISTORY) != 0
+            or not v.paused or v.rebuilds != 1):
+        print("HEADLESS FAIL rebuild")
+        return 1
+    keep = v.world
+    bad = gc.GlobeParams(N=16, F=p0.F, n0=0, capacity=1000, seed=p0.seed,
+                         sun_total=p0.sun_total)
+    if v.rebuild(bad) or v.world is not keep or not v.rebuild_error:
+        print("HEADLESS FAIL rebuild accepted a bad value or lost the old world")
+        return 1
+    v.request_new_world(p0)
+    v.running = True
+    th = threading.Thread(target=v.worker, daemon=True)
+    th.start()
+    t_end = time.time() + 60
+    while v.rebuilds < 2 and time.time() < t_end:
+        time.sleep(0.05)
+    v.running = False
+    th.join(timeout=5)
+    if v.rebuilds != 2 or v.world.p.N != p0.N or v.step != 0:
+        print("HEADLESS FAIL rebuild through the worker thread")
+        return 1
+    if v.painter_name == "gpu" and v.painter.world is not v.world:
+        print("HEADLESS FAIL painter not rebuilt")
+        return 1
+    v.render_frame()
+    # new-world panel values (spec v0.3E D3)
+    q, err = params_from_text(v, "64", "5", "450,000", "6000", "7")
+    if err or (q.N, q.n0, q.capacity, q.sun_total, q.seed, q.F) != (64, 5, 450000, 6000.0, 7, v.params.F):
+        print(f"HEADLESS FAIL panel values {err}")
+        return 1
+    for bad in (("abc", "5", "10", "1", "1"), ("1", "5", "10", "1", "1"), ("8", "0", "10", "1", "1"),
+                ("8", "50", "10", "1", "1"), ("8", "5", "20,000,000", "1", "1"), ("8", "5", "10", "-1", "1")):
+        if params_from_text(v, *bad)[1] is None:
+            print(f"HEADLESS FAIL panel accepted {bad}")
+            return 1
+    if "MB" not in memory_text(128, 450000):
+        print("HEADLESS FAIL memory text")
+        return 1
     os.makedirs(os.path.dirname(v.args.out) or ".", exist_ok=True)
     last.save(v.args.out)
     avg_ms = (sum(ms) / len(ms)) if ms else 0.0
@@ -679,6 +991,8 @@ def main():
     ap.add_argument("--pct", type=float, default=99.9)
     ap.add_argument("--px", type=int, default=0)
     ap.add_argument("--headless", action="store_true")
+    ap.add_argument("--menutest", action="store_true",
+                    help="self-test: click every menu item by code, print MENUTEST OK/FAIL")
     ap.add_argument("--frames", type=int, default=5)
     ap.add_argument("--out", default="snaps/viewer_last.png")
     args = ap.parse_args()
@@ -687,7 +1001,7 @@ def main():
     if args.headless:
         return run_headless(v, args.frames)
     run_gui(v)
-    return 0
+    return 0 if getattr(v, "menutest_ok", True) else 1
 
 
 if __name__ == "__main__":

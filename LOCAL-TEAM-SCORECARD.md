@@ -45,6 +45,7 @@ REVIEW = Claude reading the code).
 | 12/9 10:58-11:00 PM | viewer population defaults V3E (N128, n0 5, cap 450k, --sun 6000) | 1 | V3E-POP 8 t 90 s: edits exact, test failed, worker STOPPED + REPORTED (correct) | 1 | 0 worker; 1 CLAUDE brief bug (headless test fixture assumed old defaults: zoom x4 = 8 px < 12 at N=128; 5 creatures leave window empty) | none | EXCELLENT + honest stop |
 | 12/9 11:0x-11:06 PM | viewer starts PAUSED V3F | 2 | V3F try 1 no edits (read the main-checkout path, refused); V3F2 6 t 30 s OK | 2 | 1 CLAUDE brief gap (worktree path not given) | none | GOOD: path fix = first-try pass |
 | 12/9 11:1x-11:14 PM | painter bench P5d (zoom x8/x16 with symbols, owner world) | 1 | P5d-BENCH 6 t 31 s OK first try | 1 | 0 | none | EXCELLENT (full-path brief worked) |
+| 12/9 11:3x-11:44 PM | viewer controls V3G1-3 (rebuild, New world panel, menu bar) | 3 | V3G1 16 t 135 s (stopped+reported on MY test bug, correct); V3G2 14 t 75 s OK; V3G3 10 t 60 s (could not run its test; my runs OK) | 3 | 1 CLAUDE test-value bug | none | EXCELLENT: 19 quoted edits all exact; correct STOP on out-of-scope cause |
 
 ## Planned harder jobs (the push)
 J1 field_globe.wgsl (diff 4) -> J2 particles_globe.wgsl (diff 5, the hardest: crossing + exact sums on the GPU)

@@ -1,0 +1,150 @@
+KINMERE job V3G1-REBUILD. Edit ONE file only: viewer.py in YOUR WORK FOLDER. Its full path is
+<KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/viewer.py
+(or just 'viewer.py'). Never use <KINMERE>/gpu/viewer.py (outside your work folder, refused).
+Do NOT edit any other file. If something else looks broken, STOP and report; do not fix it.
+
+WHY (spec v0.3E, approved by the Owner 12/9): the viewer needs a safe way to replace the world with a new one
+(later a "New world" panel will call it). Only the worker thread may touch the world, so the GUI only REQUESTS a
+rebuild; the worker does it. Old worlds must be freed at once (they hold GPU memory in reference cycles), and a bad
+value must keep the old world running.
+NOTE: in viewer.py the name `gc` means globe_cpu. Python's garbage collector is imported as `pygc` (see EDIT 3).
+
+RULES (read carefully):
+- The ONLY command you may run is exactly:  python -B viewer.py --headless --frames 5 --N 32 --n0 5000 --painter gpu
+  Any other command is refused and wastes a turn.
+- Make exactly the 5 Edits below (old text -> new text, copy them exactly, keep the indentation shown). Use Grep /
+  small Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the test prints a line starting "HEADLESS OK" containing "painter=gpu". Then stop.
+
+=== EDIT 1 (in Viewer.__init__) ===
+OLD:
+        self.running = True
+        self.latest = None
+NEW:
+        self.running = True
+        self.pending = None          # GlobeParams of a requested new world (worker builds it)
+        self.rebuild_error = None    # message of the last failed rebuild, else None
+        self.rebuilds = 0            # successful rebuilds so far
+        self.latest = None
+
+=== EDIT 2 (end of Viewer.__init__) ===
+OLD:
+        if args.px:
+            self.px = args.px
+        else:
+            w, h = self.screen_size()
+NEW:
+        self.screen_wh = (1920, 1080)
+        if args.px:
+            self.px = args.px
+        else:
+            w, h = self.screen_size()
+            self.screen_wh = (w, h)
+
+=== EDIT 3 (insert new methods: the OLD text is the start of toggle_view, keep it) ===
+OLD:
+    def toggle_view(self):
+NEW:
+    def validate(self, p):
+        """Error message for nonsense values, or None (spec v0.3E D3)."""
+        if p.N < 2:
+            return "N must be at least 2"
+        if p.n0 < 1:
+            return "start must be at least 1"
+        if not (p.n0 <= p.capacity <= 16000000):
+            return "cap must be between start and 16,000,000"
+        if p.sun_total < 0:
+            return "sun must be 0 or more"
+        return None
+
+    def request_new_world(self, p):
+        """Ask the worker thread to replace the world with one built from p (safe from the GUI)."""
+        self.pending = p
+
+    def rebuild(self, p):
+        """Worker thread only. Build a new world from p. On any error keep the old world,
+        store the message in self.rebuild_error and return False."""
+        import gc as pygc
+        err = self.validate(p)
+        if err is None:
+            try:
+                world = make_world(self.args.world, p)
+                pnt = (painter.GpuPainter(world, refresh=self.painter.refresh)
+                       if self.painter_name == "gpu" else None)
+            except Exception as e:
+                err = f"{type(e).__name__}: {e}"
+        if err is not None:
+            self.rebuild_error = err
+            return False
+        self.world = None                  # drop the old world and painter ...
+        self.painter = None
+        pygc.collect()                     # ... and free their GPU memory now (reference cycles)
+        self.world, self.painter, self.params = world, pnt, p
+        if not self.args.px:
+            w, h = self.screen_wh
+            self.px = max(1, min((w - 560) // (4 * p.N), (h - 200) // (3 * p.N)))
+        self.step = 0
+        self.ledger = None
+        self.HISTORY.clear()
+        self.SAMPLES.clear()
+        self.last_sps = 0.0
+        self.rate_n = 0
+        self.rate_t0 = time.perf_counter()
+        self.last_step_t = 0.0
+        self.paused = True                 # a new world starts paused at step 0
+        self.step_once = False
+        self.reset_view()
+        self.rebuild_error = None
+        self.rebuilds += 1
+        return True
+
+    def toggle_view(self):
+
+=== EDIT 4 (in worker) ===
+OLD:
+        while self.running:
+            if self.step_once:
+NEW:
+        while self.running:
+            if self.pending is not None:
+                p, self.pending = self.pending, None
+                self.rebuild(p)
+            if self.step_once:
+
+=== EDIT 5 (in run_headless: insert a check just before the output file is saved) ===
+OLD:
+    os.makedirs(os.path.dirname(v.args.out) or ".", exist_ok=True)
+NEW:
+    # rebuild check (spec v0.3E V3G1): a small world, a bad value, then the real worker-thread path
+    p0 = v.params
+    small = gc.GlobeParams(N=16, F=p0.F, n0=50, capacity=1000, seed=p0.seed + 1,
+                           sun_total=p0.sun_total)
+    if (not v.rebuild(small) or v.world.p.N != 16 or v.step != 0 or len(v.HISTORY) != 0
+            or not v.paused or v.rebuilds != 1):
+        print("HEADLESS FAIL rebuild")
+        return 1
+    keep = v.world
+    bad = gc.GlobeParams(N=16, F=p0.F, n0=50, capacity=20000000, seed=p0.seed,
+                         sun_total=p0.sun_total)
+    if v.rebuild(bad) or v.world is not keep or not v.rebuild_error:
+        print("HEADLESS FAIL rebuild accepted a bad value or lost the old world")
+        return 1
+    v.request_new_world(p0)
+    v.running = True
+    th = threading.Thread(target=v.worker, daemon=True)
+    th.start()
+    t_end = time.time() + 60
+    while v.rebuilds < 2 and time.time() < t_end:
+        time.sleep(0.05)
+    v.running = False
+    th.join(timeout=5)
+    if v.rebuilds != 2 or v.world.p.N != p0.N or v.step != 0:
+        print("HEADLESS FAIL rebuild through the worker thread")
+        return 1
+    if v.painter_name == "gpu" and v.painter.world is not v.world:
+        print("HEADLESS FAIL painter not rebuilt")
+        return 1
+    v.render_frame()
+    os.makedirs(os.path.dirname(v.args.out) or ".", exist_ok=True)
+
+After the 5 edits, run the test once. Expected: "HEADLESS OK frames=5 ... painter=gpu ...".

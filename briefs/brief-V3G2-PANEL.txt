@@ -1,0 +1,181 @@
+KINMERE job V3G2-PANEL. Edit ONE file only: viewer.py in YOUR WORK FOLDER. Its full path is
+<KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/viewer.py
+(or just 'viewer.py'). Never use <KINMERE>/gpu/viewer.py (outside your work folder, refused).
+Do NOT edit any other file. If something else looks broken, STOP and report; do not fix it.
+
+WHY (spec v0.3E D1-D3, approved by the Owner 12/9): key n opens a small "New world" window with N, start, cap,
+sun and seed. Create builds the new world (through v.request_new_world, made in job V3G1); Cancel or Escape closes
+it. Nonsense values are refused with a red message and a memory estimate is shown. While that window is open,
+keys typed in it must NOT reach the viewer (typing "q" in a box must not quit). The status line shows the world.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly:  python -B viewer.py --headless --frames 5 --N 32 --n0 5000 --painter gpu
+  Any other command is refused and wastes a turn.
+- Make exactly the 9 Edits below (old text -> new text, copy them exactly, keep the indentation shown). Use Grep /
+  small Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the test prints a line starting "HEADLESS OK" containing "painter=gpu". Then stop.
+
+=== EDIT 1 (imports at the top) ===
+OLD:
+import collections
+NEW:
+import collections
+import dataclasses
+
+=== EDIT 2 (new module functions: the OLD text is the graphs section header, keep it) ===
+OLD:
+# ---------------------------------------------------------------- graphs
+NEW:
+# ---------------------------------------------------------------- new world panel values
+
+def params_from_text(v, N, start, cap, sun, seed):
+    """New-world panel texts -> (GlobeParams, None), or (None, error message). Commas are allowed."""
+    try:
+        p = dataclasses.replace(v.params, N=int(N.replace(",", "")), n0=int(start.replace(",", "")),
+                                capacity=int(cap.replace(",", "")),
+                                sun_total=float(sun.replace(",", "")),
+                                seed=int(seed.replace(",", "")))
+    except ValueError:
+        return None, "N, start, cap and seed must be whole numbers, sun a number"
+    except AssertionError:
+        return None, "N must be at least 2, start at least 1, cap between start and 16,000,000, sun 0 or more"
+    err = v.validate(p)
+    if err:
+        return None, err
+    return p, None
+
+
+def memory_text(N, cap, F=4):
+    """Rough memory need: 72 bytes per creature place + the ground fields (spec v0.3E D3)."""
+    mb = (cap * 72 + 6 * N * N * F * 4 * 2) / 1e6
+    return f"memory about {mb:,.0f} MB"
+
+
+# ---------------------------------------------------------------- graphs
+
+=== EDIT 3 (help line in run_gui) ===
+OLD:
+              "c creature symbols"))
+NEW:
+              "c creature symbols | n new world"))
+
+=== EDIT 4 (in run_gui: insert the panel before on_close; the OLD text is kept) ===
+OLD:
+    def on_close():
+        v.running = False
+        root.destroy()
+NEW:
+    panel = [None]
+
+    def open_new_world():
+        if panel[0] is not None and panel[0].winfo_exists():
+            panel[0].lift()
+            return
+        top = tk.Toplevel(root)
+        panel[0] = top
+        top.title("New world")
+        top.transient(root)
+        p = v.params
+        fields = [("N (globe size)", p.N), ("start creatures", p.n0),
+                  ("cap (most creatures)", p.capacity), ("sun (total sunlight)", f"{p.sun_total:g}"),
+                  ("seed", p.seed + 1)]
+        ents = []
+        for i, (name, val) in enumerate(fields):
+            tk.Label(top, text=name, anchor="w").grid(row=i, column=0, sticky="w", padx=6, pady=2)
+            ent = tk.Entry(top, width=14)
+            ent.insert(0, str(val))
+            ent.grid(row=i, column=1, padx=6, pady=2)
+            ents.append(ent)
+        info = tk.Label(top, text="", anchor="w", justify="left")
+        info.grid(row=5, column=0, columnspan=2, sticky="w", padx=6)
+
+        def update_info(*_):
+            q, err = params_from_text(v, *[ent.get() for ent in ents])
+            info.configure(text=err if err else memory_text(q.N, q.capacity, q.F),
+                           fg="red" if err else "black")
+
+        def create(*_):
+            q, err = params_from_text(v, *[ent.get() for ent in ents])
+            if err:
+                update_info()
+                return "break"
+            v.request_new_world(q)
+            top.destroy()
+            return "break"
+
+        def cancel(*_):
+            top.destroy()
+            return "break"
+
+        for ent in ents:
+            ent.bind("<KeyRelease>", update_info)
+        btns = tk.Frame(top)
+        btns.grid(row=6, column=0, columnspan=2, pady=6)
+        tk.Button(btns, text="Create", width=10, command=create).pack(side="left", padx=4)
+        tk.Button(btns, text="Cancel", width=10, command=cancel).pack(side="left", padx=4)
+        top.bind("<Return>", create)
+        top.bind("<Escape>", cancel)
+        update_info()
+        ents[0].focus_set()
+
+    def on_close():
+        v.running = False
+        root.destroy()
+
+=== EDIT 5 (status line in loop: add the world and a failed-rebuild message) ===
+OLD:
+                              f"painter {v.painter_name}"))
+NEW:
+                              f"painter {v.painter_name} | world N{v.params.N} "
+                              f"sun {v.params.sun_total:g} cap {v.params.capacity:,}"
+                              + (f" | NEW WORLD FAILED: {v.rebuild_error}" if v.rebuild_error else "")))
+
+=== EDIT 6 (start of on_key: keys typed in the panel must not reach the viewer) ===
+OLD:
+    def on_key(e):
+        if e.keysym == "Escape":
+NEW:
+    def on_key(e):
+        if e.widget.winfo_toplevel() is not root:
+            return
+        if e.keysym == "Escape":
+
+=== EDIT 7 (in on_key: the n key; the OLD text is the c key, kept) ===
+OLD:
+        elif k == "c":
+            v.shapes = not v.shapes
+NEW:
+        elif k == "c":
+            v.shapes = not v.shapes
+        elif k == "n":
+            open_new_world()
+
+=== EDIT 8 (in run_headless: check the panel's value reading, just before the output file is saved) ===
+OLD:
+    os.makedirs(os.path.dirname(v.args.out) or ".", exist_ok=True)
+NEW:
+    # new-world panel values (spec v0.3E D3)
+    q, err = params_from_text(v, "64", "5", "450,000", "6000", "7")
+    if err or (q.N, q.n0, q.capacity, q.sun_total, q.seed, q.F) != (64, 5, 450000, 6000.0, 7, v.params.F):
+        print(f"HEADLESS FAIL panel values {err}")
+        return 1
+    for bad in (("abc", "5", "10", "1", "1"), ("1", "5", "10", "1", "1"), ("8", "0", "10", "1", "1"),
+                ("8", "50", "10", "1", "1"), ("8", "5", "20,000,000", "1", "1"), ("8", "5", "10", "-1", "1")):
+        if params_from_text(v, *bad)[1] is None:
+            print(f"HEADLESS FAIL panel accepted {bad}")
+            return 1
+    if "MB" not in memory_text(128, 450000):
+        print("HEADLESS FAIL memory text")
+        return 1
+    os.makedirs(os.path.dirname(v.args.out) or ".", exist_ok=True)
+
+=== EDIT 9 (fix in the V3G1 rebuild check: GlobeParams itself refuses cap 20,000,000, so use start 0) ===
+OLD:
+    bad = gc.GlobeParams(N=16, F=p0.F, n0=50, capacity=20000000, seed=p0.seed,
+                         sun_total=p0.sun_total)
+NEW:
+    bad = gc.GlobeParams(N=16, F=p0.F, n0=0, capacity=1000, seed=p0.seed,
+                         sun_total=p0.sun_total)
+
+NOTE: that is 9 edits. After the 9 edits, run the test once.
+Expected: "HEADLESS OK frames=5 ... painter=gpu ...".
