@@ -66,3 +66,4 @@ Retry ladder: try 1-2 whole job, try 3 split into smaller jobs, then Claude take
   (label script): it hedged with guessed APIs. Template > size as a predictor of success.
 | 12/10 2:5x AM | v0.4.1 controls guide V41A-B | 2 | V41A 9 edits 28 t 150 s; V41B 4 edits 9 t 30 s | 2 | none (Claude dry-ran both briefs on a scratch copy first) | none | EXCELLENT: byte-identical to the dry run (only typed the dot character instead of its code) |
 | 12/10 3:4x AM | v0.5 V5A clock + baseline recorder | 2 | V5A1 3 edits/2 files 9 t 60 s; V5A2 new file 7 t 120 s | 2 | none (dry-run first) | none | EXCELLENT: both byte-identical to the dry run |
+| 12/10 4:2x AM | v0.5 V5B1 brain module | 1 | 2 new files (brain.py 281 lines, brain.wgsl ~190) 6 t 120 s | 1 | none (dry-run + 3 mutations first) | none | EXCELLENT: identical to the dry run (only the last newline missing) |

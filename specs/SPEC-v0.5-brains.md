@@ -33,7 +33,8 @@ every 10,000 steps, plus a log every 100 steps: population, births/deaths, avera
 crowd count. Later brain runs are compared against it (same seed, same world). This is also our first long
 "real run".
 
-**D2 Brain size. APPROVED.** Recommend: size is a WORLD SETTING (in the New world panel), chosen once per world.
+**D2 Brain size. APPROVED.** RESULT 12/10 (runs/brain_bench): H=64 = 8,776 numbers ~110 steps/s at the Owner world
+-> first brain run uses ~8.8k (64 sense slots, 64 hidden = memory, 8 outputs). ~1.4k ~290/s, ~4.5k ~180/s. Recommend: size is a WORLD SETTING (in the New world panel), chosen once per world.
 First brain run at ~10,000 numbers (Owner's ideal) if it keeps >= ~30 steps/s at the Owner world; else ~4,400.
 We measure before deciding (job V5B bench).
 
