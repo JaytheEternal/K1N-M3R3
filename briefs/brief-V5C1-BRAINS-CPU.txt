@@ -1,0 +1,156 @@
+KINMERE job V5C1-BRAINS-CPU. Edit ONLY these files in YOUR WORK FOLDER:
+  <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/brain.wgsl
+  <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/brain.py
+  <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/globe_cpu.py
+(or just their names). Never use <KINMERE>/gpu/ (outside your work folder, refused).
+Do NOT edit any other file. If something else looks broken, STOP and report; do not fix it.
+
+WHY: spec v0.5 V5C (approved by the Owner 12/10): brains enter the world, CPU answer key first. New settings (brains off by default = the v0.4 sim unchanged). With brains on, stage S0: each creature senses one random number; its brain's outputs 0 and 1 push it (replacing the fixed pull up the food slope), output 2 above 0 = ready to split; a child gets its parent's brain with small changes. brain.py/brain.wgsl get small helpers for the GPU world.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly this one:
+    python -B brain.py --selftest
+  Any other command is refused and wastes a turn.
+- Make exactly the 11 Edits below (old text -> new text, copy them exactly, keep the
+  indentation shown). Use Grep / small Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the command prints "BRAIN SELFTEST OK". Then stop.
+- If the test FAILS, STOP and report the output. Do not change the test.
+
+=== EDIT 1 (brain.wgsl) ===
+OLD:
+    let s = LIST[2u * k];
+    xi[j] = bitcast<i32>(X[k * I + j]);
+NEW:
+    let s = select(LIST[2u * k], k, P.pad0 == 1u);   // pad0 = 1: every slot thinks, slot k = row k (world use)
+    xi[j] = bitcast<i32>(X[k * I + j]);
+
+=== EDIT 2 (brain.py) ===
+OLD:
+    def get_state(self):
+        BW, q = self.L["BW"], self.device.queue
+NEW:
+    def clear(self):
+        """All brains and memories to 0 (a new world)."""
+        enc = self.device.create_command_encoder()
+        for b in self.blocks + [self.HSb]:
+            enc.clear_buffer(b)
+        self.device.queue.submit([enc.finish()])
+
+    def prepare_think_all(self):
+        """World use (spec v0.5): the next think_all_pass makes EVERY slot think (slot k = row k of X and OUT)."""
+        self.device.queue.write_buffer(self.P, 0, np.array([self.capacity, self.per, 0, 0, 0, self.seed, 1, 0],
+                                                            np.uint32))
+
+    def think_all_pass(self, cp):
+        """World use: record 'every slot thinks' into the world's open compute pass."""
+        gx = min(self.capacity, 32768)
+        cp.set_pipeline(self.pipes["think"])
+        cp.set_bind_group(0, self.bg)
+        cp.dispatch_workgroups(gx, (self.capacity + gx - 1) // gx, 1)
+
+    def mutate_listed(self, count, key, rate16, size):
+        """World use: the world's birth kernel already wrote (child, parent) pairs into LIST; copy + mutate them."""
+        q = self.device.queue
+        q.write_buffer(self.P, 0, np.array([count, self.per, key & M, rate16, size, self.seed, 0, 0], np.uint32))
+        groups = (count * self.L["BW"] + 63) // 64
+        gx = min(groups, 32768)
+        enc = self.device.create_command_encoder()
+        cp = enc.begin_compute_pass()
+        cp.set_pipeline(self.pipes["copy_mutate"])
+        cp.set_bind_group(0, self.bg)
+        cp.dispatch_workgroups(gx, (groups + gx - 1) // gx, 1)
+        cp.end()
+        q.submit([enc.finish()])
+
+    def get_state(self):
+        BW, q = self.L["BW"], self.device.queue
+
+=== EDIT 3 (globe_cpu.py) ===
+OLD:
+import globe_geom as gg
+NEW:
+import globe_geom as gg
+import brain
+
+=== EDIT 4 (globe_cpu.py) ===
+OLD:
+M = 0xFFFFFFFF
+NEW:
+M = 0xFFFFFFFF
+BRAIN_KEY = 0x0B4A1E5   # randomness key for the first creatures' brains (spec v0.5 D5)
+
+=== EDIT 5 (globe_cpu.py) ===
+OLD:
+    split_sigma: float = 0.5
+NEW:
+    split_sigma: float = 0.5
+    brains: int = 0           # spec v0.5: 1 = every creature has a brain (0 = the v0.4 sim, bit for bit)
+    brain_H: int = 64         # hidden neurons (= memory); 64 -> 8,776 numbers per brain
+    brain_rate16: int = 655   # chance per number to change at a birth, out of 65536 (~1%)
+    brain_size: int = 4       # largest change of one number at a birth
+    brain_push: float = 0.25  # strongest brain push (output 127), squares per step
+
+=== EDIT 6 (globe_cpu.py) ===
+OLD:
+        assert 0 <= self.n0 <= self.capacity
+NEW:
+        assert 0 <= self.n0 <= self.capacity
+        self.push_q = round(self.brain_push * 65536 / 127)
+        assert self.brains in (0, 1)
+        assert 0 <= self.push_q * 127 <= 65536
+        assert 0 <= self.brain_rate16 <= 65536 and 0 <= self.brain_size <= 127
+
+=== EDIT 7 (globe_cpu.py) ===
+OLD:
+        self.parts = make_initial_parts(self.p)
+NEW:
+        self.parts = make_initial_parts(self.p)
+        self.brains = None
+        if self.p.brains:   # spec v0.5 D5: the first creatures get random brains
+            self.brains = brain.CpuBrains(self.p.brain_H, self.p.capacity, self.p.seed)
+            self.brains.randomize(np.arange(self.p.n0), key=BRAIN_KEY)
+
+=== EDIT 8 (globe_cpu.py) ===
+OLD:
+    def _kept_total(self):
+NEW:
+    def _think(self, key):
+        """Spec v0.5 stage S0 senses: slot 0 = a random number, the other 63 read 0. Every slot thinks."""
+        cap = self.p.capacity
+        X = np.zeros((cap, brain.I), np.int32)
+        X[:, 0] = (wc.hash3(np.arange(cap), key, 9) % np.uint64(255)).astype(np.int32) - 127
+        return self.brains.think(np.arange(cap), X)
+
+    def _kept_total(self):
+
+=== EDIT 9 (globe_cpu.py) ===
+OLD:
+        tu = ((f0[nbri[sq, 0]] - f0[nbri[sq, 1]]) * p.tg16) >> 21
+        tv = ((f0[nbri[sq, 2]] - f0[nbri[sq, 3]]) * p.tg16) >> 21
+NEW:
+        if p.brains:   # spec v0.5 D4: the brain's push replaces the fixed pull up the food slope
+            out_all = self._think(key)
+            tu = out_all[idx, 0].astype(np.int64) * p.push_q
+            tv = out_all[idx, 1].astype(np.int64) * p.push_q
+        else:
+            tu = ((f0[nbri[sq, 0]] - f0[nbri[sq, 1]]) * p.tg16) >> 21
+            tv = ((f0[nbri[sq, 2]] - f0[nbri[sq, 3]]) * p.tg16) >> 21
+
+=== EDIT 10 (globe_cpu.py) ===
+OLD:
+        spl = np.flatnonzero(alive2 & (e_all >= np.uint64(p.split_q)))
+NEW:
+        ready = e_all >= np.uint64(p.split_q)
+        if p.brains:   # spec v0.5 D4: a brain may wait ("ready to split" = output 2 above 0)
+            ready = ready & (out_all[:, 2] > 0)
+        spl = np.flatnonzero(alive2 & ready)
+
+=== EDIT 11 (globe_cpu.py) ===
+OLD:
+            # gr[:, j] unchanged
+NEW:
+            # gr[:, j] unchanged
+            if p.brains:   # spec v0.5 D6: the child gets its parent's brain with small changes
+                self.brains.copy_mutate(j, i, key, p.brain_rate16, p.brain_size)
+
+After all edits, run the command once. Expected: "BRAIN SELFTEST OK".

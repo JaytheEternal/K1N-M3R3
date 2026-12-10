@@ -199,6 +199,39 @@ class GpuBrains:
         out = self.device.queue.read_buffer(self.OUT, 0, s.size * O * 4)
         return np.frombuffer(out, np.int32).reshape(s.size, O).copy()
 
+    def clear(self):
+        """All brains and memories to 0 (a new world)."""
+        enc = self.device.create_command_encoder()
+        for b in self.blocks + [self.HSb]:
+            enc.clear_buffer(b)
+        self.device.queue.submit([enc.finish()])
+
+    def prepare_think_all(self):
+        """World use (spec v0.5): the next think_all_pass makes EVERY slot think (slot k = row k of X and OUT)."""
+        self.device.queue.write_buffer(self.P, 0, np.array([self.capacity, self.per, 0, 0, 0, self.seed, 1, 0],
+                                                            np.uint32))
+
+    def think_all_pass(self, cp):
+        """World use: record 'every slot thinks' into the world's open compute pass."""
+        gx = min(self.capacity, 32768)
+        cp.set_pipeline(self.pipes["think"])
+        cp.set_bind_group(0, self.bg)
+        cp.dispatch_workgroups(gx, (self.capacity + gx - 1) // gx, 1)
+
+    def mutate_listed(self, count, key, rate16, size):
+        """World use: the world's birth kernel already wrote (child, parent) pairs into LIST; copy + mutate them."""
+        q = self.device.queue
+        q.write_buffer(self.P, 0, np.array([count, self.per, key & M, rate16, size, self.seed, 0, 0], np.uint32))
+        groups = (count * self.L["BW"] + 63) // 64
+        gx = min(groups, 32768)
+        enc = self.device.create_command_encoder()
+        cp = enc.begin_compute_pass()
+        cp.set_pipeline(self.pipes["copy_mutate"])
+        cp.set_bind_group(0, self.bg)
+        cp.dispatch_workgroups(gx, (groups + gx - 1) // gx, 1)
+        cp.end()
+        q.submit([enc.finish()])
+
     def get_state(self):
         BW, q = self.L["BW"], self.device.queue
         parts = []

@@ -8,43 +8,35 @@ step-by-step history in NK-NOTES.md (log lines), not here. TIMESTAMPS: never typ
   placeholder literally in rule text: --fill replaces EVERY copy in the file, 12/9 10:09 PM slip). Rule since 12/9 9:31 PM (3 slips 12/9).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/9 11:28 PM: PRE-COMPACTION HANDOFF. After compaction the Owner sets effort MEDIUM; the LOCAL TEAM does the work
-(lean Claude usage: 5-hour ~<n>%+, resets ~12:20 AM; weekly ~<n>%, resets Sun 11 PM).
-- WHERE: this session runs in the WORKTREE <KINMERE>/.claude/worktrees/
-  kinmere-fresh-session-e13eb4 (branch claude/kinmere-fresh-session-e13eb4). Owner commits there with
-  git -C "<worktree>" add -A; git -C "<worktree>" commit -m "..." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
-  then Claude: cd Kinmere (main checkout) -> git merge --ff-only claude/kinmere-fresh-session-e13eb4 -> git push
-  origin main -> curl anon web+API = 404. Owner uses his MAIN Windows account (safe.directory added for both folders;
-  commit author 'Sylas' comes from the repo config). Viewer launch for him:
-  cd "<worktree>\gpu"; python -B viewer.py
-- REPO: main == origin/main == 763e66c (spec v0.3E + handoff), anon 404, worktree clean except this line.
-- DONE TONIGHT (all proven, committed, pushed): P5e smaller symbols (730f39d); V3D slow speeds 1/2/5/10/20 steps/s +
-  REAL steps/s (730f39d); v0.3D population: N=128, n0=5, cap 450k, --sun 6000 (65a7eb0); V3F start PAUSED (fc8ad9b);
-  P5d bench all <= 30 ms (b3825cc). Owner live tests: all 'awesome/perfect'.
-- MEASURED FACTS: sun_total is a planet TOTAL -> population ~65 per sun unit at ANY N (sun 6000 -> ~391k at N=128);
-  n0=5 lowest that never died (25/25 seeds); growth 5 -> 100k in ~70 steps. Cap 16M builds on the GPU (72 B/creature);
-  only limit = world_cpu.py:77 assert cap <= 16M (answer-key file, frozen tests). Worlds 'leak' = Python reference
-  loops: plain replace dies at world 119; del + gc.collect() -> 150 OK.
-- NEXT (Owner order, APPROVED 12/9 11:28 PM): SPEC v0.3E viewer controls (specs/SPEC-v0.3E-viewer-controls.md, D1-D6):
-  V3G1 rebuild path (worker thread rebuilds; drop old world+painter refs, gc.collect(); keep old world on error;
-  starts paused) -> V3G2 'New world' panel on key n (N, start, cap, sun, seed; memory estimate) -> V3G3 Windows-style
-  MENU BAR mirroring every key with checkboxes/radios (Owner's accessibility idea; same method for key + menu; vars
-  kept in sync). Proof: 150 rebuilds through the real path (CAN fail: plain dies at 119) + headless + Owner live test.
-  THEN v0.4 save/load + rewind.
-- BRIEF RULES LEARNED TONIGHT: give the worker the FULL worktree path and forbid Kinmere/gpu/... (V3F try 1 lost);
-  headless regression must name its world: python -B viewer.py --headless --frames 5 --N 32 --n0 5000 --painter gpu|cpu
-  (default world fails the zoom-symbol check by design); re-measure every existing test on new defaults BEFORE briefing;
-  a proof must be able to fail on the old code.
-- PROOF FILES: gpu/check_glyphs.py (P5e: x16/x8 windows, 9/12 px boundary), check_shapes wall, check_painter p1-p3,
-  check_sphere, bench_painter --sizes owner|all (all = Qwen4 UNLOADED). Scratch measuring scripts in the session
-  scratchpad (capfree/sunsweep/n0sweep/leak/rates.py) - rewrite if lost.
-- GPU: Qwen4 LOADED (recipe). Booking KINMERE to ~1:30 AM (own line only; bot window queued after). Release with
-  after-run.ps1 -ReleaseBooking KINMERE when the local-team work stops.
-- OPEN: mouse pointer vanishes over the globe centre (Owner pause test: SPACE, then d -- not answered yet); Fine-tune
-  window handoff finetune-handoff-2026-12-08-0615.md holds a literal stamp placeholder (tell Owner, not ours);
-  contributors box 'claude' look 12/10; docket 'full control' later items: live sun change, raise 16M cap, save/load.
-- RULES ON TRIAL (report at next memory audit): stamp.py used all night (helped); Qwen3.8 proof writer not used (all
-  proofs were small updates); co-author line used on every commit (helped); junk delete not needed.
+Updated 12/10 5:20 AM. Usage at last screenshot: 5-hour <n>% (resets 5:20 AM), weekly <n>% (Sun 11 PM). Effort High.
+- WHERE: WORKTREE <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4
+  (branch claude/kinmere-fresh-session-e13eb4). Owner commits there: Set-Location "<worktree>"; git add -A; git commit
+  -m "..." -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"  (ALWAYS give the Set-Location form). Then
+  Claude: cd Kinmere main checkout -> git merge --ff-only claude/kinmere-fresh-session-e13eb4 -> git push origin main
+  -> curl anon = 404. Claude shows in Contributors only once the repo is PUBLIC; GitHub Organization before release.
+- REPO: main == origin/main == 14ec3dd (V5B). WAITING FOR OWNER COMMIT: V5C (brains in the world) + first S0 year.
+- DONE 12/10: v0.4 save/load+rewind; v0.4.1 controls guide; V5A clock + baseline recorder + BASELINE YEAR 1
+  (runs/baseline_y1, snapshots/09: ~390k, crowds 35-56); V5B brain module (brain.py/brain.wgsl, GPU==CPU);
+  V5C brains wired into globe_cpu/globe_gpu/particles_globe.wgsl + gpu/test_brains_globe.py: ALL 6 files == dry run,
+  BRAINS GLOBE OK, BRAIN SELFTEST OK (python -B brain.py --selftest), BASELINE SELFTEST OK, HEADLESS OK gpu+cpu,
+  MENUTEST OK. FIRST S0 YEAR (n0 5, H64, 582 s): NO die-off, steady ~327k (baseline 390k), NO crowds (busiest
+  square ~30 vs ~200), fewer trail flecks (move less), genes evolve as baseline, err 0 (runs/brains_S0_n5/REPORT.md,
+  snapshots/10 + compare_year_end_baseline_vs_S0.png). GPU booking released, no model loaded.
+- SPEC v0.5 (specs/SPEC-v0.5-brains.md) Owner answers: D2 H=64; D3 senses ONE AT A TIME measured vs baseline: S0 done
+  -> S1 food slope -> S2 energy -> S3 my square -> S4 other slopes -> S5 sunlight -> S6 crowd -> S7 my speed; D4
+  outputs push u, push v, split (>0); D5 ladder 5->50->500->5000 only if all die (NOT needed at S0); D6 copy+mutate,
+  no learning; D7 upkeep 0; D8 exact, brains-off == v0.4; D9 rewind stores only changed brains; D10 colour by brain
+  family.
+- NEXT: (1) Owner commit -> push. (2) V5D: save/load + rewind WITH brains (saves lack brains now) + recorder final
+  save + brain measures in the log (split-yes share, mean push size, distance moved per 100 steps). !!! Qwen3.8
+  writes the V5D proof file (rule resumed). (3) V5E viewer brain options + colour by brain family. (4) S1 run.
+- SCRATCH TOOLS (scratchpad <HOME>/AppData/Local/Temp/claude/s/708590882897/scratchpad): run_s0.py N0
+  [STEPS] (from gpu/; gpu/ first on sys.path; final save), render_run.py <run> <outdir> <prefix> (pictures from
+  saves, loads with brains off), v5c/ dry-run copy. Promote run_s0 into the repo during V5D (generalise per stage).
+- LESSONS TODAY: Qwen4 Write breaks on brace+double-quote in file text (use dict(...)); scratch-dir module copies
+  shadow gpu/ imports.
+- OPEN / LATER: HOUSEKEEPING PASS after v0.5 (section 2); ground-layer view option; mouse-pointer question;
+  try computer-use screenshots at the next visual check.
 
 ## 2. HARD RULES (Owner)
 - Work ONLY in <DEV-ROOT>\Documents\deepseek-harness\Kinmere (from 12/9 the session itself starts here).
@@ -75,7 +67,15 @@ RULES ON TRIAL (Owner 12/9 9:34 PM: prove our rule changes help, not confuse): s
   co-author line, junk-delete OK. At each audit report per rule: used? helped? confused? -> keep / simplify / drop.
 STANDARD WORKFLOW (Owner 12/9): every so often restructure this memory + audit that procedures are still followed
   (the project has no end date and is complex). Propose one at quiet moments.
-- PROOF WRITER (Owner 12/9 9:27 PM): from the NEXT sizeable proof on, Qwen3.8 (local test writer, a different model
+HOUSEKEEPING (Owner 12/10 5:11 AM): the CODE gets the same periodic care as the memory. Goal: the codebase stays economical
+  to read and write, for a human AND for Claude (not overbuilt). One HOUSEKEEPING PASS = (a) memory audit (above) +
+  (b) code tidy: list old/unneeded tests, dead code, superseded *.CC1/*.SNAP1/*.TW copies, stray scripts, stale
+  briefs/runs; table per item (keep / archive / delete + why); Owner OKs the list; deletions via the Owner's commit
+  (frozen-test copies only after the code they guard is retired). WHEN: propose one at each version boundary
+  (e.g. after v0.5) or when a file/folder feels hard to read; never mid-experiment.
+- !!! PROOF WRITER: RESUMED (Owner vote + Claude agreed 12/10 5:15 AM; it was skipped in v0.4.1-V5C = Claude wrote the tests,
+  faster but costly). From V5D on: Qwen3.8 writes every SIZEABLE proof file; Claude keeps small run/smoke/picture scripts.
+  Original rule (Owner 12/9 9:27 PM): from the NEXT sizeable proof on, Qwen3.8 (local test writer, a different model
   from the coder Qwen4) writes the proof scripts from the spec's exact maths; Claude reviews them and PROVES THE PROOF
   (self-test against known-good code / one reference picture) before any coder run. Ladder: Qwen3.8 tries 1-2 ->
   split -> Claude. Swap models in VRAM between writer and coder (both may not fit). Cost order for any job: local
@@ -98,6 +98,8 @@ STANDARD WORKFLOW (Owner 12/9): every so often restructure this memory + audit t
   -Label kinmere-XX -Role coder -TestCmd "<exact>" -Model "unsloth/Qwen4-35B-A3B-GGUF" -MaxTurns N -StallMinutes N
   -MaxMinutes N. Only the TestCmd may run. Result: DSH Outputs\local-agent\<label>.json (utf-8-sig).
   "MODEL MISMATCH served <synthetic>" + exit 1 -> look for "Prompt is too long" (context overflow).
+- !!! BEFORE ANY BRIEF: does the job need a NEW sizeable test/proof file? -> Qwen3.8 writes it first (PROOF WRITER rule,
+  section 2); Claude proves it (mutations fail); only then the coder brief. (Dropped once in v0.4.1-V5C: Owner 12/10.)
 - BRIEFS: self-contained (no "read the spec"); paste exact snippets (wgpu dispatch/readback); say "edit ONLY <file>;
   if something else is broken, STOP and report"; for big files = Claude copies a proven template, worker makes
   TARGETED edits (quoted old -> new); say when "FAILS: N" is the expected success.
@@ -126,6 +128,8 @@ STANDARD WORKFLOW (Owner 12/9): every so often restructure this memory + audit t
 - Cleanup candidates (ask first): gpu/globe_geom.CC1.py, gpu/world_cpu.CC1.py, gpu/snap_world.SNAP1.py.
 
 ## 5. LESSONS (short; details in NK-NOTES + PROMPT-CHECKLIST)
+- 12/10: runner allows ONE -TestCmd only. Dry-run every brief on a scratch copy first (apply the same edit list by
+  script) + mutation-test it: 7 jobs in a row came back identical. Viewer speed checks fail while Qwen is loaded.
 - 64K worker context: self-contained briefs + targeted edits on proven templates pass first try (J1-J4).
 - Workers invent APIs when the brief is silent -> paste exact snippets. Workers may "fix" the wrong file -> "edit ONLY".
 - Symmetric cases hide bugs (identity frames hid the map row/column mix-up); test with asymmetric cases.

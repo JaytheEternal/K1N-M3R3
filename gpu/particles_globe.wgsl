@@ -29,8 +29,8 @@ struct PParams {
     split_q: u32,   // splits at or above this (quanta)
     ms16: u32,      // mutation sigma / 65536
     so16: u32,      // child offset sigma / 65536
-    pad0: u32,
-    pad1: u32,
+    brains: u32,    // spec v0.5: 1 = brains steer and choose when to split
+    push_q: u32,    // brain push per output unit (1/65536 square per step)
     pad2: u32,
 }
 
@@ -56,6 +56,9 @@ struct PTot {
     n_free: atomic<u64>,
 }
 
+@group(0) @binding(11) var<storage, read_write> bx: array<u32>;     // brain senses (cap, 64) i32 (spec v0.5)
+@group(0) @binding(12) var<storage, read_write> bout: array<u32>;   // brain outputs (cap, 8) i32
+@group(0) @binding(13) var<storage, read_write> blist: array<u32>;  // births this step: (child, parent) pairs
 @group(0) @binding(0) var<uniform> PP: PParams;
 @group(0) @binding(1) var<uniform> PS: PStep;
 @group(0) @binding(2) var<storage, read_write> fld: array<atomic<u32>>;       // CURRENT field buffer
@@ -424,6 +427,18 @@ fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
 
 // ------------------------------------------------------------------ 6. MOVE + PAY, 7. DEATH
 
+// spec v0.5 stage S0 senses: slot 0 = a random number (-127..127), the other 63 read 0.
+@compute @workgroup_size(256)
+fn b_senses(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (i < PP.cap) {
+        bx[i * 64u] = bitcast<u32>(i32(h3(i, 9u) % 255u) - 127);
+        for (var c = 1u; c < 64u; c++) {
+            bx[i * 64u + c] = 0u;
+        }
+    }
+}
+
 @compute @workgroup_size(256)
 fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
                 @builtin(local_invocation_index) li: u32) {
@@ -442,8 +457,12 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
         let fyp = u2i(atomicLoad(&fld[nbr[sq * 4u + 2u]]));
         let fym = u2i(atomicLoad(&fld[nbr[sq * 4u + 3u]]));
         let tg = u2i(PP.tg16);
-        let tx = ((fxp - fxm) * tg) >> 21u;
-        let ty = ((fyp - fym) * tg) >> 21u;
+        var tx = ((fxp - fxm) * tg) >> 21u;
+        var ty = ((fyp - fym) * tg) >> 21u;
+        if (PP.brains != 0u) {   // spec v0.5 D4: the brain's push replaces the pull up the food slope
+            tx = i64(bitcast<i32>(bout[i * 8u])) * u2i(PP.push_q);
+            ty = i64(bitcast<i32>(bout[i * 8u + 1u])) * u2i(PP.push_q);
+        }
         let vd = u2i(PP.vd16);
         let nz = u2i(PP.n16);
         var vx = ((vget(parts[ix(ROW_VX, i)]) * vd) >> 16u) + tx + ((gauss(i, 1u) * nz) >> 16u);
@@ -524,7 +543,8 @@ fn s_local(@builtin(global_invocation_id) gid: vec3<u32>,
     var fl = vec2<u32>(0u, 0u);
     if (i < PP.cap) {
         let al = parts[ix(ROW_ALIVE, i)];
-        if (al == 1u && parts[ix(ROW_E, i)] >= PP.split_q) {
+        if (al == 1u && parts[ix(ROW_E, i)] >= PP.split_q
+            && (PP.brains == 0u || bitcast<i32>(bout[i * 8u + 2u]) > 0)) {
             fl.x = 1u;
         }
         if (al == 0u) {
@@ -609,6 +629,10 @@ fn s_birth(@builtin(global_invocation_id) gid: vec3<u32>,
                 mutate_into(i, j, ROW_A, 16u);
                 mutate_into(i, j, ROW_A + PP.f, 144u);
                 born = 1lu;
+                if (PP.brains != 0u) {   // spec v0.5 D6: the brain copy happens after the step
+                    blist[2u * k] = j;
+                    blist[2u * k + 1u] = i;
+                }
             }
         }
     }

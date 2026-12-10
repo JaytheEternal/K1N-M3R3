@@ -9,8 +9,10 @@ import numpy as np
 import field_cpu as fc
 import world_cpu as wc
 import globe_geom as gg
+import brain
 
 M = 0xFFFFFFFF
+BRAIN_KEY = 0x0B4A1E5   # randomness key for the first creatures' brains (spec v0.5 D5)
 
 
 # ---------------------------------------------------------------- section 2: parameters
@@ -44,6 +46,11 @@ class GlobeParams:
     e_init: float = 1.0
     mut_sigma: float = 0.05
     split_sigma: float = 0.5
+    brains: int = 0           # spec v0.5: 1 = every creature has a brain (0 = the v0.4 sim, bit for bit)
+    brain_H: int = 64         # hidden neurons (= memory); 64 -> 8,776 numbers per brain
+    brain_rate16: int = 655   # chance per number to change at a birth, out of 65536 (~1%)
+    brain_size: int = 4       # largest change of one number at a birth
+    brain_push: float = 0.25  # strongest brain push (output 127), squares per step
 
     def __post_init__(self):
         wp = wc.WorldParams(G=self.N, F=self.F, Q=self.Q, n0=self.n0,
@@ -84,6 +91,10 @@ class GlobeParams:
         assert self.sun_total >= 0.0
         assert 1 <= self.capacity <= 16000000
         assert 0 <= self.n0 <= self.capacity
+        self.push_q = round(self.brain_push * 65536 / 127)
+        assert self.brains in (0, 1)
+        assert 0 <= self.push_q * 127 <= 65536
+        assert 0 <= self.brain_rate16 <= 65536 and 0 <= self.brain_size <= 127
 
 
 ROW_PU = 0
@@ -215,8 +226,19 @@ class CpuGlobe:
         self.field = np.zeros((self.p.F, self.p.S), dtype=np.uint32)
         self.field[0] = self.geom["init_q"].astype(np.uint32)
         self.parts = make_initial_parts(self.p)
+        self.brains = None
+        if self.p.brains:   # spec v0.5 D5: the first creatures get random brains
+            self.brains = brain.CpuBrains(self.p.brain_H, self.p.capacity, self.p.seed)
+            self.brains.randomize(np.arange(self.p.n0), key=BRAIN_KEY)
         self.t = 0
         self._total = self._kept_total()
+
+    def _think(self, key):
+        """Spec v0.5 stage S0 senses: slot 0 = a random number, the other 63 read 0. Every slot thinks."""
+        cap = self.p.capacity
+        X = np.zeros((cap, brain.I), np.int32)
+        X[:, 0] = (wc.hash3(np.arange(cap), key, 9) % np.uint64(255)).astype(np.int32) - 127
+        return self.brains.think(np.arange(cap), X)
 
     def _kept_total(self):
         a = self.parts[ROW_ALIVE] == 1
@@ -330,8 +352,13 @@ class CpuGlobe:
         f0 = ff[:S].astype(np.int64)  # channel 0 as int64, AFTER steps 4-5
         vx = self.parts[ROW_VU, idx].view(np.int32).astype(np.int64)
         vy = self.parts[ROW_VV, idx].view(np.int32).astype(np.int64)
-        tu = ((f0[nbri[sq, 0]] - f0[nbri[sq, 1]]) * p.tg16) >> 21
-        tv = ((f0[nbri[sq, 2]] - f0[nbri[sq, 3]]) * p.tg16) >> 21
+        if p.brains:   # spec v0.5 D4: the brain's push replaces the fixed pull up the food slope
+            out_all = self._think(key)
+            tu = out_all[idx, 0].astype(np.int64) * p.push_q
+            tv = out_all[idx, 1].astype(np.int64) * p.push_q
+        else:
+            tu = ((f0[nbri[sq, 0]] - f0[nbri[sq, 1]]) * p.tg16) >> 21
+            tv = ((f0[nbri[sq, 2]] - f0[nbri[sq, 3]]) * p.tg16) >> 21
         vx1 = ((vx * p.vd16) >> 16) + tu + ((wc.gauss(idx, key, 1) * p.n16) >> 16)
         vy1 = ((vy * p.vd16) >> 16) + tv + ((wc.gauss(idx, key, 3) * p.n16) >> 16)
         vx1 = np.clip(vx1, -(2 ** 30), 2 ** 30)
@@ -374,7 +401,10 @@ class CpuGlobe:
         # ---- step 8: SPLIT FLAGS (all slots)
         alive2 = self.parts[ROW_ALIVE] == 1
         e_all = self.parts[ROW_E].astype(np.uint64)
-        spl = np.flatnonzero(alive2 & (e_all >= np.uint64(p.split_q)))
+        ready = e_all >= np.uint64(p.split_q)
+        if p.brains:   # spec v0.5 D4: a brain may wait ("ready to split" = output 2 above 0)
+            ready = ready & (out_all[:, 2] > 0)
+        spl = np.flatnonzero(alive2 & ready)
         free = np.flatnonzero(~alive2)
         n_split = spl.size
         n_free = free.size
@@ -409,6 +439,8 @@ class CpuGlobe:
             self.parts[ROW_A:ROW_A + F][:, j] = a_new.astype(np.uint32)
             self.parts[ROW_W:ROW_W + F][:, j] = w_new.astype(np.uint32)
             # gr[:, j] unchanged
+            if p.brains:   # spec v0.5 D6: the child gets its parent's brain with small changes
+                self.brains.copy_mutate(j, i, key, p.brain_rate16, p.brain_size)
 
         # ---- step 10: TOTALS
         field_sum = int(self.field.sum(dtype=np.uint64))

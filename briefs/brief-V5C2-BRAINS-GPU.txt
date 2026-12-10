@@ -1,0 +1,275 @@
+KINMERE job V5C2-BRAINS-GPU. Edit ONLY these files in YOUR WORK FOLDER:
+  <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/globe_gpu.py
+  <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/particles_globe.wgsl
+  <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/test_brains_globe.py (NEW)
+(or just their names). Never use <KINMERE>/gpu/ (outside your work folder, refused).
+Do NOT edit any other file. If something else looks broken, STOP and report; do not fix it.
+
+WHY: spec v0.5 V5C part 2: the SAME brain rules on the GPU world (globe_gpu.py + particles_globe.wgsl), which must equal the CPU answer key bit for bit. The new test also proves that with brains OFF the world still reproduces the recorded baseline year exactly.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly this one:
+    python -B test_brains_globe.py
+  Any other command is refused and wastes a turn.
+- Make exactly the 18 Edits below and create the one new file (old text -> new text, copy them exactly, keep the
+  indentation shown). Use Grep / small Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the command prints "BRAINS GLOBE OK". Then stop.
+- If the test FAILS, STOP and report the output. Do not change the test.
+
+=== EDIT 1 (globe_gpu.py) ===
+OLD:
+import globe_cpu as gc
+NEW:
+import globe_cpu as gc
+import brain
+
+=== EDIT 2 (globe_gpu.py) ===
+OLD:
+"s_scatter", "s_birth", "sum_parts", "sum_field", "math_check"]
+NEW:
+"s_scatter", "s_birth", "sum_parts", "sum_field", "math_check", "b_senses"]
+
+=== EDIT 3 (globe_gpu.py) ===
+OLD:
+                "max-storage-buffer-binding-size": adapter.limits["max-storage-buffer-binding-size"],
+            },
+        )
+        self.device = device
+NEW:
+                "max-storage-buffer-binding-size": adapter.limits["max-storage-buffer-binding-size"],
+                "max-storage-buffers-per-shader-stage": adapter.limits["max-storage-buffers-per-shader-stage"],
+            },
+        )
+        self.device = device
+
+=== EDIT 4 (globe_gpu.py) ===
+OLD:
+        self.em_buf = d.create_buffer_with_data(data=self.em_data, usage=wgpu.BufferUsage.STORAGE)
+        self._write_pparams()
+NEW:
+        self.em_buf = d.create_buffer_with_data(data=self.em_data, usage=wgpu.BufferUsage.STORAGE)
+        # brains (spec v0.5): one i8 brain per slot on THIS device; small stand-in buffers when brains are off
+        if p.brains:
+            self.brains = brain.GpuBrains(p.brain_H, cap, p.seed, device=d)
+            self.bbufs = (self.brains.X, self.brains.OUT, self.brains.LIST)
+        else:
+            self.brains = None
+            self.bbufs = tuple(d.create_buffer(size=16, usage=st) for _ in range(3))
+        self._write_pparams()
+
+=== EDIT 5 (globe_gpu.py) ===
+OLD:
+        for b in range(11):
+NEW:
+        for b in range(14):
+
+=== EDIT 6 (globe_gpu.py) ===
+OLD:
+            elif b >= 9:
+NEW:
+            elif b in (9, 10):
+
+=== EDIT 7 (globe_gpu.py) ===
+OLD:
+                e(10, self.em_buf, self.em_size),
+            ]))
+NEW:
+                e(10, self.em_buf, self.em_size),
+                e(11, self.bbufs[0], self.bbufs[0].size),
+                e(12, self.bbufs[1], self.bbufs[1].size),
+                e(13, self.bbufs[2], self.bbufs[2].size),
+            ]))
+
+=== EDIT 8 (globe_gpu.py) ===
+OLD:
+                        p.so16, 0, 0, 0], dtype=np.uint32)
+NEW:
+                        p.so16, 1 if p.brains else 0, p.push_q, 0], dtype=np.uint32)
+
+=== EDIT 9 (globe_gpu.py) ===
+OLD:
+        self._write_pstep(key, t)
+NEW:
+        self._write_pstep(key, t)
+        if self.brains is not None:
+            self.brains.prepare_think_all()
+
+=== EDIT 10 (globe_gpu.py) ===
+OLD:
+        pg("p_write")
+        pg("p_move_death")
+NEW:
+        pg("p_write")
+        if self.brains is not None:   # spec v0.5: senses, then every slot thinks, before anyone moves
+            pg("b_senses")
+            self.brains.think_all_pass(cp)
+        pg("p_move_death")
+
+=== EDIT 11 (globe_gpu.py) ===
+OLD:
+        total_after = field_sum + parts_sum
+NEW:
+        if self.brains is not None and births > 0:   # spec v0.5 D6: children get their parent's brain, mutated
+            self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size)
+        total_after = field_sum + parts_sum
+
+=== EDIT 12 (globe_gpu.py) ===
+OLD:
+                                 np.ascontiguousarray(gc.make_initial_parts(self.p)))
+        enc = self.device.create_command_encoder()
+NEW:
+                                 np.ascontiguousarray(gc.make_initial_parts(self.p)))
+        if self.brains is not None:   # spec v0.5 D5: a new world = empty brains, random ones for the first creatures
+            self.brains.clear()
+            self.brains.randomize(np.arange(self.p.n0), key=gc.BRAIN_KEY)
+        enc = self.device.create_command_encoder()
+
+=== EDIT 13 (particles_globe.wgsl) ===
+OLD:
+    pad0: u32,
+    pad1: u32,
+    pad2: u32,
+NEW:
+    brains: u32,    // spec v0.5: 1 = brains steer and choose when to split
+    push_q: u32,    // brain push per output unit (1/65536 square per step)
+    pad2: u32,
+
+=== EDIT 14 (particles_globe.wgsl) ===
+OLD:
+@group(0) @binding(0) var<uniform> PP: PParams;
+NEW:
+@group(0) @binding(11) var<storage, read_write> bx: array<u32>;     // brain senses (cap, 64) i32 (spec v0.5)
+@group(0) @binding(12) var<storage, read_write> bout: array<u32>;   // brain outputs (cap, 8) i32
+@group(0) @binding(13) var<storage, read_write> blist: array<u32>;  // births this step: (child, parent) pairs
+@group(0) @binding(0) var<uniform> PP: PParams;
+
+=== EDIT 15 (particles_globe.wgsl) ===
+OLD:
+@compute @workgroup_size(256)
+fn p_move_death(
+NEW:
+// spec v0.5 stage S0 senses: slot 0 = a random number (-127..127), the other 63 read 0.
+@compute @workgroup_size(256)
+fn b_senses(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (i < PP.cap) {
+        bx[i * 64u] = bitcast<u32>(i32(h3(i, 9u) % 255u) - 127);
+        for (var c = 1u; c < 64u; c++) {
+            bx[i * 64u + c] = 0u;
+        }
+    }
+}
+
+@compute @workgroup_size(256)
+fn p_move_death(
+
+=== EDIT 16 (particles_globe.wgsl) ===
+OLD:
+        let tx = ((fxp - fxm) * tg) >> 21u;
+        let ty = ((fyp - fym) * tg) >> 21u;
+NEW:
+        var tx = ((fxp - fxm) * tg) >> 21u;
+        var ty = ((fyp - fym) * tg) >> 21u;
+        if (PP.brains != 0u) {   // spec v0.5 D4: the brain's push replaces the pull up the food slope
+            tx = i64(bitcast<i32>(bout[i * 8u])) * u2i(PP.push_q);
+            ty = i64(bitcast<i32>(bout[i * 8u + 1u])) * u2i(PP.push_q);
+        }
+
+=== EDIT 17 (particles_globe.wgsl) ===
+OLD:
+        if (al == 1u && parts[ix(ROW_E, i)] >= PP.split_q) {
+NEW:
+        if (al == 1u && parts[ix(ROW_E, i)] >= PP.split_q
+            && (PP.brains == 0u || bitcast<i32>(bout[i * 8u + 2u]) > 0)) {
+
+=== EDIT 18 (particles_globe.wgsl) ===
+OLD:
+                born = 1lu;
+NEW:
+                born = 1lu;
+                if (PP.brains != 0u) {   // spec v0.5 D6: the brain copy happens after the step
+                    blist[2u * k] = j;
+                    blist[2u * k + 1u] = i;
+                }
+
+=== NEW FILE test_brains_globe.py: write EXACTLY the text between BEGIN and END (one Write) ===
+=== BEGIN test_brains_globe.py ===
+# test_brains_globe.py -- spec v0.5 V5C proofs: brains in the world.
+#  1. brains OFF at the Owner world == the recorded v0.4 baseline year (runs/baseline_y1/log.csv, rows 100..300)
+#  2. brains ON (stage S0): GPU == CPU bit for bit (creatures, ground, brains + memories), ledger error 0,
+#     births happen, and the brains really steer (the world differs from the same world with brains off).
+import csv
+import gc as pygc
+import os
+
+import numpy as np
+
+import baseline_run
+import globe_cpu as gc
+import globe_gpu
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def main():
+    fails = []
+    # ---- 1. brains off == the recorded baseline
+    with open(os.path.join(HERE, "..", "runs", "baseline_y1", "log.csv")) as fh:
+        rows = list(csv.reader(fh))
+    p = gc.GlobeParams(N=128, F=4, n0=5, capacity=450000, seed=1, sun_total=6000.0)
+    w = globe_gpu.GpuGlobe(p)
+    acc = {"births": 0, "deaths": 0, "err": 0, "sun": 0}
+    for r in (1, 2, 3):
+        while w.t < 100 * r:
+            L = w.step()
+            acc["births"] += int(L["births"])
+            acc["deaths"] += int(L["deaths"])
+            acc["err"] = max(acc["err"], abs(int(L["error"])))
+            acc["sun"] += int(L["sun_in"])
+        row = [str(x) for x in baseline_run.snapshot_row(w, acc)]
+        acc = {"births": 0, "deaths": 0, "err": 0, "sun": 0}
+        if row != rows[r]:
+            fails.append(f"brains off != baseline at step {100 * r}")
+    del w
+    pygc.collect()
+    # ---- 2. brains on: GPU == CPU
+    for H, cap, n0, steps in ((16, 12000, 1500, 150), (64, 3000, 400, 40)):
+        q = gc.GlobeParams(N=32, F=4, n0=n0, capacity=cap, seed=3, sun_total=4000.0, brains=1, brain_H=H)
+        c = gc.CpuGlobe(q)
+        g = globe_gpu.GpuGlobe(q)
+        births = 0
+        for s in range(steps):
+            Lc = c.step()
+            Lg = g.step()
+            births += int(Lc["births"])
+            if int(Lc["error"]) != 0 or int(Lg["error"]) != 0:
+                fails.append(f"H={H} energy error at step {s}")
+                break
+            if s % 10 == 9 or s == steps - 1:
+                if not (np.array_equal(c.get_parts(), g.get_parts())
+                        and np.array_equal(c.get_field(), g.get_field())):
+                    fails.append(f"H={H} GPU != CPU at step {s + 1}")
+                    break
+        Wc, Hc = c.brains.get_state()
+        Wg, Hg = g.brains.get_state()
+        if not (np.array_equal(Wc, Wg) and np.array_equal(Hc, Hg)):
+            fails.append(f"H={H} brains GPU != CPU")
+        if births == 0:
+            fails.append(f"H={H} no births")
+        off = gc.CpuGlobe(gc.GlobeParams(N=32, F=4, n0=n0, capacity=cap, seed=3, sun_total=4000.0))
+        for s in range(steps):
+            off.step()
+        if np.array_equal(off.get_parts(), c.get_parts()):
+            fails.append(f"H={H} brains changed nothing")
+        print(f"H={H} steps={steps} births={births} alive cpu={int((c.get_parts()[gc.ROW_ALIVE] == 1).sum())}")
+        del c, g, off
+        pygc.collect()
+    print("BRAINS GLOBE OK" if not fails else f"BRAINS GLOBE FAIL {fails}")
+    return 0 if not fails else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+=== END test_brains_globe.py ===
+
+After all edits, run the command once. Expected: "BRAINS GLOBE OK".

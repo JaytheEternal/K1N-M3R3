@@ -165,7 +165,7 @@ fn think(@builtin(workgroup_id) wid: vec3<u32>, @builtin(num_workgroups) nwg: ve
     if (k >= P.count) {
         return;
     }
-    let s = LIST[2u * k];
+    let s = select(LIST[2u * k], k, P.pad0 == 1u);   // pad0 = 1: every slot thinks, slot k = row k (world use)
     xi[j] = bitcast<i32>(X[k * I + j]);
     if (j < H) { hi[j] = bitcast<i32>(HS[s * H + j]); }
     workgroupBarrier();

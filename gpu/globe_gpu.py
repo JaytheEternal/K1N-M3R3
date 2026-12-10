@@ -10,9 +10,10 @@ import field_cpu as fc
 import world_cpu as wc
 import globe_geom as gg
 import globe_cpu as gc
+import brain
 
 PIPE_NAMES = ["p_demand", "p_grant", "p_apply", "p_write", "p_move_death", "s_local", "s_blocks",
-              "s_scatter", "s_birth", "sum_parts", "sum_field", "math_check"]
+              "s_scatter", "s_birth", "sum_parts", "sum_field", "math_check", "b_senses"]
 
 
 class FieldRig:
@@ -29,6 +30,7 @@ class FieldRig:
             required_limits={
                 "max-buffer-size": adapter.limits["max-buffer-size"],
                 "max-storage-buffer-binding-size": adapter.limits["max-storage-buffer-binding-size"],
+                "max-storage-buffers-per-shader-stage": adapter.limits["max-storage-buffers-per-shader-stage"],
             },
         )
         self.device = device
@@ -282,6 +284,13 @@ class GpuGlobe:
         self.em_data = np.ascontiguousarray(self.geom["EM"], dtype=np.int32).ravel()   # 6*4*7 = 168 int32
         self.em_size = 4 * self.em_data.size
         self.em_buf = d.create_buffer_with_data(data=self.em_data, usage=wgpu.BufferUsage.STORAGE)
+        # brains (spec v0.5): one i8 brain per slot on THIS device; small stand-in buffers when brains are off
+        if p.brains:
+            self.brains = brain.GpuBrains(p.brain_H, cap, p.seed, device=d)
+            self.bbufs = (self.brains.X, self.brains.OUT, self.brains.LIST)
+        else:
+            self.brains = None
+            self.bbufs = tuple(d.create_buffer(size=16, usage=st) for _ in range(3))
         self._write_pparams()
 
         # Pipelines + explicit layout -------------------------------------
@@ -290,10 +299,10 @@ class GpuGlobe:
             module = d.create_shader_module(code=f.read())
 
         entries = []
-        for b in range(11):
+        for b in range(14):
             if b < 2:
                 bt = wgpu.BufferBindingType.uniform
-            elif b >= 9:
+            elif b in (9, 10):
                 bt = wgpu.BufferBindingType.read_only_storage   # nbr, em: var<storage, read> in the shader
             else:
                 bt = wgpu.BufferBindingType.storage
@@ -324,6 +333,9 @@ class GpuGlobe:
                 e(8, self.free_list_buf, self.free_list_size),
                 e(9, self.fld.nbr_buf, 16 * p.S),
                 e(10, self.em_buf, self.em_size),
+                e(11, self.bbufs[0], self.bbufs[0].size),
+                e(12, self.bbufs[1], self.bbufs[1].size),
+                e(13, self.bbufs[2], self.bbufs[2].size),
             ]))
 
         self._total = 0
@@ -336,7 +348,7 @@ class GpuGlobe:
         arr = np.array([p.N, p.F, p.capacity, p.S, self.n_blocks, self.pgx,
                         self.n_cells, self.cgx, p.L, p.ar16, p.wf16, p.tg16, p.vd16,
                         p.n16, p.vmax16, p.cm16, p.cb_q, p.death_q, p.split_q, p.ms16,
-                        p.so16, 0, 0, 0], dtype=np.uint32)
+                        p.so16, 1 if p.brains else 0, p.push_q, 0], dtype=np.uint32)
         self.queue.write_buffer(self.pparams_buf, 0, arr)
 
     def _write_pstep(self, key, t):
@@ -359,6 +371,9 @@ class GpuGlobe:
         self.fld.set_field(f0)
         self.queue.write_buffer(self.parts_buf, 0,
                                  np.ascontiguousarray(gc.make_initial_parts(self.p)))
+        if self.brains is not None:   # spec v0.5 D5: a new world = empty brains, random ones for the first creatures
+            self.brains.clear()
+            self.brains.randomize(np.arange(self.p.n0), key=gc.BRAIN_KEY)
         enc = self.device.create_command_encoder()
         enc.clear_buffer(self.demand_buf)
         self.device.queue.submit([enc.finish()])
@@ -396,6 +411,8 @@ class GpuGlobe:
         Lf = self.fld.step(t, self.K)
         key = fc.step_key(self.p.seed, t)
         self._write_pstep(key, t)
+        if self.brains is not None:
+            self.brains.prepare_think_all()
 
         enc = self.device.create_command_encoder()
         enc.clear_buffer(self.ptot_buf)
@@ -411,6 +428,9 @@ class GpuGlobe:
         pg("p_grant")
         pg("p_apply")
         pg("p_write")
+        if self.brains is not None:   # spec v0.5: senses, then every slot thinks, before anyone moves
+            pg("b_senses")
+            self.brains.think_all_pass(cp)
         pg("p_move_death")
         pg("s_local")
         cp.set_pipeline(self.pipe["s_blocks"])
@@ -430,6 +450,8 @@ class GpuGlobe:
         absorbed, written, metabolism, detritus, deaths, births, field_sum, parts_sum, \
             n_alive, ov, _ns, _nf = [int(x) for x in pt]
 
+        if self.brains is not None and births > 0:   # spec v0.5 D6: children get their parent's brain, mutated
+            self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size)
         total_after = field_sum + parts_sum
         overflow = bool(Lf["overflow"]) or bool(ov != 0)
         self.t = t + 1
