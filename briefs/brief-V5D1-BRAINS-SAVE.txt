@@ -1,0 +1,253 @@
+KINMERE job V5D1-BRAINS-SAVE. Edit ONLY these files in YOUR WORK FOLDER:
+  <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/brain.py
+  <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/savegame.py
+(or just their names). Never use <KINMERE>/gpu/ (outside your work folder, refused).
+Do NOT edit any other file (test_brains_save.py is the fixed proof: never change it). If something else looks broken,
+STOP and report; do not fix it.
+
+WHY: spec v0.5 V5D1 (Owner-approved 12/10): save files keep the creatures' brains. Worlds without brains save exactly
+as before (format 1). Worlds with brains save format 2: + the living creatures' brains, packed small (relatives sorted
+side by side, each brain stored as its difference from the one before, zipped) + their memories. Loading restores them
+exactly, so a loaded world continues exactly like the original.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly this one:
+    python -B test_brains_save.py
+  Any other command is refused and wastes a turn.
+- Make exactly the 10 Edits below (old text -> new text, copy them exactly, keep the indentation shown). Use small
+  Reads (<= 40 lines) only to find them. Do not change anything else.
+- Done = the command prints "BRAINS SAVE OK". Then stop.
+- If the test FAILS, STOP and report the output. Do not change the test.
+
+=== EDIT 1 (brain.py) ===
+OLD:
+import argparse
+import os
+NEW:
+import argparse
+import os
+import zlib
+
+=== EDIT 2 (brain.py) ===
+OLD:
+M = 0xFFFFFFFF
+NEW:
+M = 0xFFFFFFFF
+ROWS_CHUNK = 16384     # rows per piece when moving many brains at once (keeps memory use small)
+
+=== EDIT 3 (brain.py) ===
+OLD:
+class CpuBrains:
+NEW:
+def pack_rows(W):
+    """Brains (rows of BW words) -> (order, data). Sorted by family (first 16 words) so relatives sit side by side,
+    each row stored as its byte difference from the row before, then zipped. unpack_rows gives the rows back EXACTLY,
+    in the sorted order: row k of the result = W[order[k]]."""
+    W = np.ascontiguousarray(W, np.uint32)
+    n, BW = W.shape
+    order = np.lexsort(tuple(W[:, k] for k in range(min(16, BW) - 1, -1, -1))) if n else np.zeros(0, np.int64)
+    z = zlib.compressobj(1)
+    out = []
+    prev = np.zeros(BW * 4, np.uint8)
+    for a in range(0, n, ROWS_CHUNK):
+        S = W[order[a:a + ROWS_CHUNK]].view(np.uint8)
+        D = S.copy()
+        D[0] -= prev
+        D[1:] -= S[:-1]
+        prev = S[-1].copy()
+        out.append(z.compress(D.tobytes()))
+    out.append(z.flush())
+    return order, b"".join(out)
+
+
+def unpack_rows(data, n, BW):
+    """The inverse of pack_rows: data -> (n, BW) uint32 rows in the packed (sorted) order. Bad data raises ValueError."""
+    W = np.empty((n, BW), np.uint32)
+    B = W.view(np.uint8)
+    rb = BW * 4
+    d = zlib.decompressobj()
+    mv = memoryview(data)
+    pos = 0
+    pending = bytearray()
+    prev = np.zeros(rb, np.uint8)
+    try:
+        for a in range(0, n, ROWS_CHUNK):
+            m = min(ROWS_CHUNK, n - a)
+            need = m * rb
+            while len(pending) < need:
+                if pos >= len(mv):
+                    raise ValueError("brain data is cut short")
+                pending += d.decompress(mv[pos:pos + (1 << 20)])
+                pos += 1 << 20
+            D = np.frombuffer(bytes(pending[:need]), np.uint8).reshape(m, rb)
+            del pending[:need]
+            S = np.cumsum(np.concatenate([prev[None, :], D]), axis=0, dtype=np.uint8)[1:]
+            B[a:a + m] = S
+            prev = S[-1].copy()
+        if pending or d.unused_data or (pos < len(mv) and d.decompress(mv[pos:])):
+            raise ValueError("brain data is longer than expected")
+    except zlib.error as e:
+        raise ValueError(f"brain data is damaged ({e})")
+    return W
+
+
+class CpuBrains:
+
+=== EDIT 4 (brain.py) ===
+OLD:
+    def set_state(self, W, HS):
+        self.W[...] = W
+        self.HS[...] = HS
+NEW:
+    def set_state(self, W, HS):
+        self.W[...] = W
+        self.HS[...] = HS
+
+    def get_rows(self, slots):
+        """Brains + memories of the listed slots (any order) -> (W rows, HS rows) in that order."""
+        s = np.asarray(slots, np.int64)
+        return self.W[s].copy(), self.HS[s].copy()
+
+    def load_rows(self, slots, W, HS):
+        """A fresh table: the listed slots get W / HS rows, every other slot is 0 (load of a save)."""
+        s = np.asarray(slots, np.int64)
+        self.W[...] = 0
+        self.HS[...] = 0
+        self.W[s] = W
+        self.HS[s] = HS
+
+=== EDIT 5 (brain.py) ===
+OLD:
+        q.write_buffer(self.HSb, 0, np.ascontiguousarray(HS, np.int32))
+
+
+def selftest():
+NEW:
+        q.write_buffer(self.HSb, 0, np.ascontiguousarray(HS, np.int32))
+
+    def _pieces(self):
+        """(block, first row in block, rows, first slot) pieces of at most ROWS_CHUNK rows covering every slot."""
+        for b in range(4):
+            n = min(self.per, self.capacity - b * self.per)
+            for a in range(0, max(n, 0), ROWS_CHUNK):
+                yield b, a, min(ROWS_CHUNK, n - a), b * self.per + a
+
+    def get_rows(self, slots):
+        """Brains + memories of the listed slots (any order) -> (W rows, HS rows) in that order.
+        Reads the table piece by piece, so memory use stays small even for a 4 GB table."""
+        BW, q = self.L["BW"], self.device.queue
+        s = np.asarray(slots, np.int64)
+        idx = np.argsort(s, kind="stable")
+        ss = s[idx]
+        W = np.empty((s.size, BW), np.uint32)
+        for b, a, m, first in self._pieces():
+            i0, i1 = np.searchsorted(ss, [first, first + m])
+            if i1 > i0:
+                rows = np.frombuffer(q.read_buffer(self.blocks[b], a * BW * 4, m * BW * 4), np.uint32).reshape(m, BW)
+                W[idx[i0:i1]] = rows[ss[i0:i1] - first]
+        HS = np.frombuffer(q.read_buffer(self.HSb, 0, self.capacity * self.H * 4), np.int32).reshape(self.capacity,
+                                                                                                    self.H)
+        return W, HS[s].copy()
+
+    def load_rows(self, slots, W, HS):
+        """A fresh table: the listed slots (any order) get W / HS rows, every other slot is 0 (load of a save)."""
+        BW, q = self.L["BW"], self.device.queue
+        s = np.asarray(slots, np.int64)
+        idx = np.argsort(s, kind="stable")
+        ss = s[idx]
+        for b, a, m, first in self._pieces():
+            piece = np.zeros((m, BW), np.uint32)
+            i0, i1 = np.searchsorted(ss, [first, first + m])
+            if i1 > i0:
+                piece[ss[i0:i1] - first] = W[idx[i0:i1]]
+            q.write_buffer(self.blocks[b], a * BW * 4, piece)
+        hs = np.zeros((self.capacity, self.H), np.int32)
+        hs[s] = HS
+        q.write_buffer(self.HSb, 0, hs)
+
+
+def selftest():
+
+=== EDIT 6 (savegame.py) ===
+OLD:
+FORMAT = 1
+NEW:
+FORMAT = 1            # worlds without brains (unchanged since v0.4)
+FORMAT_BRAINS = 2     # worlds with brains: + the living creatures' brains and memories (spec v0.5 V5D1)
+
+=== EDIT 7 (savegame.py) ===
+OLD:
+import globe_cpu as gc
+NEW:
+import brain
+import globe_cpu as gc
+
+=== EDIT 8 (savegame.py) ===
+OLD:
+    with open(path, "wb") as fh:
+        np.savez_compressed(fh, format=np.array(FORMAT), settings=np.array(json.dumps(settings)),
+                            t=np.array(world.t, dtype=np.int64), parts=world.get_parts(),
+                            field=world.get_field(), history=hist)
+NEW:
+    parts = world.get_parts()
+    extra = dict()
+    fmt = FORMAT
+    if p.brains:
+        fmt = FORMAT_BRAINS
+        slots = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
+        W, HS = world.brains.get_rows(slots)
+        assert int(np.abs(HS).max(initial=0)) <= 127, "a memory value does not fit one byte"
+        order, data = brain.pack_rows(W)
+        del W
+        extra = dict(bslots=slots[order].astype(np.int32), bpack=np.frombuffer(data, np.uint8),
+                     bmem=HS[order].astype(np.int8))
+    with open(path, "wb") as fh:
+        np.savez_compressed(fh, format=np.array(fmt), settings=np.array(json.dumps(settings)),
+                            t=np.array(world.t, dtype=np.int64), parts=parts,
+                            field=world.get_field(), history=hist, **extra)
+
+=== EDIT 9 (savegame.py) ===
+OLD:
+            hist = z["history"]
+    except Exception as e:
+        raise ValueError(f"not a Kinmere save file ({type(e).__name__}: {e})")
+    if fmt != FORMAT:
+        raise ValueError(f"save file format {fmt}, this viewer reads format {FORMAT}")
+NEW:
+            hist = z["history"]
+            if fmt == FORMAT_BRAINS:
+                bslots, bpack, bmem = z["bslots"], z["bpack"], z["bmem"]
+    except Exception as e:
+        raise ValueError(f"not a Kinmere save file ({type(e).__name__}: {e})")
+    if fmt not in (FORMAT, FORMAT_BRAINS):
+        raise ValueError(f"save file format {fmt}, this viewer reads formats {FORMAT} and {FORMAT_BRAINS}")
+
+=== EDIT 10 (savegame.py) ===
+OLD:
+    if parts.shape != (p.NROWS, p.capacity) or field.shape != (p.F, p.S):
+        raise ValueError("save file sizes do not match its settings")
+    world = make(kind, p)
+    world.reset()
+    world.set_field(field.astype(np.uint32))
+    world.set_parts(parts.astype(np.uint32))
+    world.t = t
+NEW:
+    if parts.shape != (p.NROWS, p.capacity) or field.shape != (p.F, p.S):
+        raise ValueError("save file sizes do not match its settings")
+    if p.brains and fmt != FORMAT_BRAINS:
+        raise ValueError("this save has brains switched on but holds no brains (made before v0.5 V5D)")
+    if fmt == FORMAT_BRAINS:
+        if not p.brains:
+            raise ValueError("save file holds brains but its settings have brains switched off")
+        alive = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
+        if (bslots.ndim != 1 or bmem.shape != (bslots.size, p.brain_H)
+                or not np.array_equal(np.sort(bslots.astype(np.int64)), alive)):
+            raise ValueError("save file brains do not match its living creatures")
+        W = brain.unpack_rows(bpack, bslots.size, brain.layout(p.brain_H)["BW"])
+    world = make(kind, p)
+    world.reset()
+    world.set_field(field.astype(np.uint32))
+    world.set_parts(parts.astype(np.uint32))
+    world.t = t
+    if fmt == FORMAT_BRAINS:
+        world.brains.load_rows(bslots, W, bmem.astype(np.int32))

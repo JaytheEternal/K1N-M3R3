@@ -103,3 +103,40 @@ uses the same days). Spec detail to confirm: whole days, or also the time of day
 4. Exact continue: save at 150, load, run 150 more == run 300 straight (with brains). Same for rewind.
 5. Energy ledger error stays 0.
 6. Speed at the Owner world reported for each size (before D2 is settled).
+
+## V5D detail (12/10 5:46 AM, from measurements at the Owner world; scratch measure_brainsave*.py)
+
+Measured (start 5, brains H64, cap 450k, ~328k alive):
+
+| measure | value | plain English |
+|---|---|---|
+| whole brain table on the GPU | 4.05 GB | every slot, alive or not |
+| living brains | 2.95 GB | what a save must keep |
+| plain zip of living brains | 2.0 GB, 63 s | too big and slow |
+| FAMILY-SORTED DIFFERENCE + zip | 0.36 GB (12%), ~45 s, round trip exact | relatives sit side by side; 93% of bytes equal the neighbour's |
+| memories (hidden values) of the living | 21 MB (each fits one signed byte: -127..127) | cheap |
+| slots whose weights changed per 100 steps | ~24,000 = 216 MB | one rewind snapshot's brain cost |
+| PC memory | 15.1 GB total, ~6 GB free | the real limit for rewind |
+
+D9 CORRECTION: the D9 estimate ('20 snapshots fit') missed two things: memories change EVERY step (not only at
+birth), and 20 x 216 MB = 4.3 GB of RAM, more than is safely free.
+
+V5D1 SAVE / LOAD WITH BRAINS. Brains-off saves stay format 1, byte for byte (D8). Brains-on saves = format 2: adds
+the living slots' brains packed as 'family-sorted difference' (sort by the first 16 words, store each brain's byte
+difference from the previous one, zip) + their memories as signed bytes. Load restores them exactly. Proof
+(Qwen3.8 writes it): save at 150, load, run 150 more == 300 straight, brains + memories included, GPU and CPU.
+Cost: a full-world brain save takes ~45-60 s ('saving...' shows) and ~0.4 GB on disk.
+
+V5D2 REWIND WITH BRAINS. Each snapshot keeps the memories (21 MB) and an UNDO list: the old brain of every slot a
+child overwrites, read on the GPU just before the overwrite (~240 brains/step = ~2 MB/step, cheap). Rewinding plays
+the undo lists back newest first = exact. No full copy of the table is ever needed. Depth is limited by a memory
+budget (oldest snapshot dropped when over budget); small test worlds still keep all 20.
+
+V5D3 RECORDER. Final-step save; brain columns in the log: share of creatures whose brain says 'split' (out2 > 0),
+mean push size, mean distance moved per step; --resume works with brains.
+
+DECISION D12 (Owner): rewind memory budget with brains. OWNER CHOSE A (1 GB), 12/10 5:52 AM.
+  A) 1 GB  -> ~5 snapshots = rewind up to ~500 steps at the Owner world (all 20 on small worlds). RECOMMENDED: safe
+     beside everything else in RAM; can be raised later in one line.
+  B) 2 GB  -> ~9 snapshots = ~900 steps. Works, but risky with ~6 GB free while other programs run.
+  C) no rewind with brains for now ('b' says not available); saves still work.
