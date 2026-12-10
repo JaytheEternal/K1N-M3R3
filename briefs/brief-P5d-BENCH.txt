@@ -1,0 +1,76 @@
+KINMERE job P5d-BENCH. Edit ONE file only: bench_painter.py in YOUR WORK FOLDER. Its full path is
+<KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/gpu/bench_painter.py
+(or just 'bench_painter.py'). NEVER use <KINMERE>/gpu/... (outside your folder, refused). Edit no other file.
+If something else looks broken, STOP and report; do not fix it.
+
+WHY (spec v0.3C P5d + Owner world v0.3D): time the painter when ZOOMED IN with creature symbols on (zoom x8 and x16),
+on the Owner's new world (N=128, F=4, 5 starting creatures, cap 450000, sun 6000, grown for 400 steps to ~390k
+creatures) as well as the old sizes. Target: <= 30 ms per picture.
+
+RULES (read carefully):
+- The ONLY command you may run is exactly:  python -B bench_painter.py --sizes owner
+  Any other command is refused and wastes a turn.
+- Make exactly the 4 Edits below (old text -> new text, copy them exactly, keep the indentation shown). Use Grep /
+  small Reads (<= 40 lines) only. Do not change anything else.
+- Done = the run prints, for N=128, an "alive=" line, 3 full-picture lines (net/map/sphere) and 6 zoom lines
+  ("zoom=x8 shapes" and "zoom=x16 shapes" for each view), and no Traceback. Then stop.
+
+=== EDIT 1 (the SIZES table) ===
+OLD:
+SIZES = {
+    "small": [(64, 4, 5000, 200000)],
+    "all": [
+        (64, 4, 5000, 200000),
+        (418, 32, 300000, 1048576),
+    ],
+}
+NEW:
+# (N, F, n0, cap, sun_total)
+SIZES = {
+    "small": [(64, 4, 5000, 200000, 4000.0)],
+    "owner": [(128, 4, 5, 450000, 6000.0)],
+    "all": [
+        (64, 4, 5000, 200000, 4000.0),
+        (128, 4, 5, 450000, 6000.0),
+        (418, 32, 300000, 1048576, 4000.0),
+    ],
+}
+
+=== EDIT 2 (start of the loop: params + grow the world) ===
+OLD:
+    for N, F, n0, cap in SIZES[key]:
+        w = gq.GpuGlobe(gc.GlobeParams(N=N, F=F, n0=n0, capacity=cap, seed=1))
+        for _ in range(20):
+            w.step()
+NEW:
+    for N, F, n0, cap, sun_total in SIZES[key]:
+        w = gq.GpuGlobe(gc.GlobeParams(N=N, F=F, n0=n0, capacity=cap, seed=1,
+                                       sun_total=sun_total))
+        for _ in range(400):                          # grow (5 creatures fill the world in ~100 steps)
+            L = w.step()
+        print("N=%d alive=%d" % (N, L["n_alive"]))
+
+=== EDIT 3 (inside the view loop: add zoomed rows with symbols, right after the existing print) ===
+OLD:
+            print("N=%d view=%s px=%d gpu_ms=%.2f cpu_ms=%s" % (N, view, px, gpu_ms, cpu_ms))
+NEW:
+            print("N=%d view=%s px=%d gpu_ms=%.2f cpu_ms=%s" % (N, view, px, gpu_ms, cpu_ms))
+            full = P.paint(view, px, sun, dim=0.5, dots=True, hue="relative")
+            H, W = np.asarray(full).shape[:2]
+            for zoom in (8, 16):
+                cw, ch = W / zoom, H / zoom
+                x0, y0 = int(W / 2 - cw / 2), int(H / 2 - ch / 2)
+                box = (x0, y0, int(x0 + cw), int(y0 + ch))
+                for _ in range(2):
+                    P.paint(view, px, sun, dim=0.5, dots=True, hue="relative", window=box, shapes=True)
+                t0 = time.perf_counter()
+                for _ in range(20):
+                    P.paint(view, px, sun, dim=0.5, dots=True, hue="relative", window=box, shapes=True)
+                zms = (time.perf_counter() - t0) / 20.0 * 1000.0
+                print("N=%d view=%s zoom=x%d shapes gpu_ms=%.2f %s" % (
+                    N, view, zoom, zms, "TARGET OK" if zms <= 30.0 else "OVER 30 ms"))
+
+=== EDIT 4 (none needed elsewhere) ===
+Leave the rest of the file exactly as it is.
+
+After the edits, run the command once and check the output has the lines listed under "Done".

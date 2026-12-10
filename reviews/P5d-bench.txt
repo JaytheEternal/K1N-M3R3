@@ -1,0 +1,33 @@
+N=64 alive=200000
+N=64 steps/s=791.2
+N=64 view=net px=4 gpu_ms=5.98 cpu_ms=101.99
+N=64 view=net zoom=x8 shapes gpu_ms=7.58 TARGET OK
+N=64 view=net zoom=x16 shapes gpu_ms=7.74 TARGET OK
+N=64 view=map px=4 gpu_ms=4.48 cpu_ms=318.56
+N=64 view=map zoom=x8 shapes gpu_ms=5.76 TARGET OK
+N=64 view=map zoom=x16 shapes gpu_ms=7.48 TARGET OK
+N=64 view=sphere px=4 gpu_ms=6.22 cpu_ms=363.97
+N=64 view=sphere zoom=x8 shapes gpu_ms=6.47 TARGET OK
+N=64 view=sphere zoom=x16 shapes gpu_ms=8.33 TARGET OK
+N=128 alive=402101
+N=128 steps/s=651.8
+N=128 view=net px=2 gpu_ms=6.12 cpu_ms=-
+N=128 view=net zoom=x8 shapes gpu_ms=8.05 TARGET OK
+N=128 view=net zoom=x16 shapes gpu_ms=8.28 TARGET OK
+N=128 view=map px=2 gpu_ms=4.49 cpu_ms=-
+N=128 view=map zoom=x8 shapes gpu_ms=5.25 TARGET OK
+N=128 view=map zoom=x16 shapes gpu_ms=7.34 TARGET OK
+N=128 view=sphere px=2 gpu_ms=6.47 cpu_ms=-
+N=128 view=sphere zoom=x8 shapes gpu_ms=5.60 TARGET OK
+N=128 view=sphere zoom=x16 shapes gpu_ms=6.34 TARGET OK
+N=418 alive=220430
+N=418 steps/s=97.8
+N=418 view=net px=1 gpu_ms=14.66 cpu_ms=-
+N=418 view=net zoom=x8 shapes gpu_ms=24.40 TARGET OK
+N=418 view=net zoom=x16 shapes gpu_ms=24.66 TARGET OK
+N=418 view=map px=1 gpu_ms=10.67 cpu_ms=-
+N=418 view=map zoom=x8 shapes gpu_ms=10.69 TARGET OK
+N=418 view=map zoom=x16 shapes gpu_ms=20.72 TARGET OK
+N=418 view=sphere px=1 gpu_ms=21.30 cpu_ms=-
+N=418 view=sphere zoom=x8 shapes gpu_ms=12.28 TARGET OK
+N=418 view=sphere zoom=x16 shapes gpu_ms=12.37 TARGET OK
