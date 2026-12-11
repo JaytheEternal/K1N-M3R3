@@ -1,0 +1,34 @@
+KINMERE proof job V5D2a. Write ONE new file, test_brain_rows.py, in this folder. Do not edit any other file.
+It proves new code in brain.py against THE SPEC below. If brain.py disagrees with the spec, the SPEC wins: keep the
+check as the spec says and report the mismatch in your reply. Never weaken a check to make it pass.
+
+THE SPEC (brain.py; GpuBrains and CpuBrains):
+A. gpu.listed_children(count) -> int64 array: the first count CHILD slots of the LIST buffer, which copy_mutate fills
+   with (child, parent) pairs. count 0 -> empty.
+B. gpu.get_rows_fast(slots) -> (W, HS): brains uint32 (n, BW) and memories int32 (n, H) of the slots, in the order
+   given; must equal gpu.get_rows(slots) exactly. Empty slots -> shapes (0, BW) and (0, H).
+C. cpu.get_rows_fast(slots) -> same as cpu.get_rows(slots).
+D. put_rows(slots, W, HS) on both: writes those slots; EVERY OTHER slot keeps its brain and memory.
+
+API you can use: from brain import CpuBrains, GpuBrains, layout ; BW = layout(H)["BW"]
+  cpu = CpuBrains(H, cap, seed=11) ; gpu = GpuBrains(H, cap, seed=11, per=PER)  (a small PER forces several blocks)
+  x.randomize(slots, key) ; x.copy_mutate(children, parents, key, rate16, size) ; x.get_state() -> (W, HS) for all
+  slots ; x.set_state(W, HS) ; x.get_rows(slots) -> (W, HS). Build GPU and CPU the same way and they are equal.
+  Give memories values with set_state (random int32 in -127..127 from np.random.default_rng).
+
+CHECKS (print OK: checkN <name> for each; on failure print FAIL: checkN <reason> and exit 1; last line BRAIN ROWS OK):
+1 get_rows_fast == get_rows, GPU and CPU, H=16, cap=600, PER=250 (3 blocks), 60 slots in random order including slot
+  0, 249, 250, 499, 500, 599.
+2 after gpu.copy_mutate(kids, pars, ...): listed_children(len(kids)) == kids (same order); listed_children(0) empty.
+3 UNDO: old = get_rows_fast(kids) BEFORE copy_mutate(kids, pars, ...); then put_rows(kids, *old): get_state() equals
+  the state from before the copy_mutate, exactly. GPU and CPU.
+4 put_rows of new random rows into 40 slots: those slots read back the new rows, every other slot equals before
+  (W and HS), and the GPU table equals the CPU table after the same calls.
+5 empty: get_rows_fast([]) shapes (0, BW) / (0, H); put_rows([], ...) changes nothing.
+6 speed: H=64, cap=60000 (default per): time get_rows(240 random slots) vs get_rows_fast(same); fast must be at least
+  5x quicker (print both times).
+
+HOW TO WORK: write the file with  cat > test_brain_rows.py <<'EOF'  then  cat >> ... <<'EOF'  , at most ~150 lines
+per command. Do not read brain.py (the API above is all you need). Never write the two characters { and " together.
+The ONLY command you may run is:  python -B test_brain_rows.py
+Reply AS SOON AS it prints BRAIN ROWS OK (or after 3 tries that fail only because brain.py breaks the spec): one line.

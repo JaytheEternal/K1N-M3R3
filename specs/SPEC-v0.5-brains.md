@@ -135,6 +135,37 @@ budget (oldest snapshot dropped when over budget); small test worlds still keep 
 V5D3 RECORDER. Final-step save; brain columns in the log: share of creatures whose brain says 'split' (out2 > 0),
 mean push size, mean distance moved per step; --resume works with brains.
 
+V5D2a BRAIN ROWS BY SLOT (spec v0.5 V5D2, stage a; FLIP-THE-ORDER TRIAL: Qwen4 codes from this spec, Qwen3.8 proves it).
+Why: rewind with brains (V5D2) keeps an UNDO list: the OLD brain of every slot a newborn child takes over, read just
+before the overwrite (~240 rows per step). get_rows() reads the WHOLE table piece by piece (fine for a save, far too
+slow every step). V5D2a adds fast row access by slot to brain.py. No world or viewer change in this stage.
+
+New in gpu/brain.py (keep everything that exists unchanged):
+A. GpuBrains.listed_children(count) -> np.int64 array of the first `count` CHILD slots in the LIST buffer.
+   LIST holds uint32 pairs (child, parent), pair k at words 2k and 2k+1 (written by copy_mutate or by the world's birth
+   kernel). count 0 -> empty array (read nothing).
+B. GpuBrains.get_rows_fast(slots) -> (W, HS): the brains (uint32, shape (n, BW)) and memories (int32, shape (n, H)) of
+   the listed slots, in the order given. Must equal get_rows(slots) EXACTLY. Method: one command encoder with one
+   copy_buffer_to_buffer per slot (its W row from the right block: block = slot // per, row = slot % per, offset
+   row*BW*4, size BW*4; its HS row from HSb at slot*H*4, size H*4) into two staging buffers (usage COPY_DST|COPY_SRC),
+   submit once, then read each staging buffer once. Empty slots -> two empty arrays with the right shapes.
+C. CpuBrains.get_rows_fast(slots) -> same as CpuBrains.get_rows(slots).
+D. put_rows(slots, W, HS) on BOTH classes: write the listed slots' brains and memories; EVERY OTHER slot keeps what it
+   had (unlike load_rows, which zeroes the rest). GPU: one queue.write_buffer per slot for its W row and its HS row.
+   CPU: self.W[slots] = W; self.HS[slots] = HS. Empty slots -> nothing happens.
+Rules: slots may come in any order; a slot is never listed twice in one call; works across all blocks (a small `per`
+forces several blocks).
+
+Proof (Qwen3.8, gpu/test_brain_rows.py, prints BRAIN ROWS OK): GPU and CPU brains built the same way (randomize +
+copy_mutate, set_state for memories), several blocks via a small per (as brain.py --selftest does), H 16:
+ 1 get_rows_fast == get_rows on GPU and on CPU, slots in random order incl. first/last slot of each block.
+ 2 listed_children(n) after gpu.copy_mutate(kids, pars) == kids; listed_children(0) is empty.
+ 3 the UNDO use: read old = get_rows_fast(kids) BEFORE copy_mutate; after it, put_rows(kids, old) gives back the whole
+   table (get_state) exactly as before the copy_mutate. GPU and CPU.
+ 4 put_rows leaves every unlisted slot unchanged (W and HS), GPU and CPU; GPU table == CPU table after the same puts.
+ 5 empty lists: shapes (0, BW) / (0, H), nothing changed.
+ 6 speed: get_rows_fast of 240 slots on capacity 60000, H 64 is at least 5x faster than get_rows of the same slots.
+
 DECISION D12 (Owner): rewind memory budget with brains. OWNER CHOSE A (1 GB), 12/10 5:52 AM.
   A) 1 GB  -> ~5 snapshots = rewind up to ~500 steps at the Owner world (all 20 on small worlds). RECOMMENDED: safe
      beside everything else in RAM; can be raised later in one line.

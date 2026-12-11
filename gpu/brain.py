@@ -176,6 +176,10 @@ class CpuBrains:
         s = np.asarray(slots, np.int64)
         return self.W[s].copy(), self.HS[s].copy()
 
+    def get_rows_fast(self, slots):
+        """Same result as get_rows (the undo path of birth); on the CPU the direct read already IS the fast path."""
+        return self.get_rows(slots)
+
     def load_rows(self, slots, W, HS):
         """A fresh table: the listed slots get W / HS rows, every other slot is 0 (load of a save)."""
         s = np.asarray(slots, np.int64)
@@ -183,6 +187,14 @@ class CpuBrains:
         self.HS[...] = 0
         self.W[s] = W
         self.HS[s] = HS
+
+    def put_rows(self, slots, W, HS):
+        """The listed slots get the W / HS rows, every other slot keeps what it had (undo of birth)."""
+        s = np.asarray(slots, np.int64)
+        if s.size == 0:
+            return
+        self.W[s] = np.ascontiguousarray(W, np.uint32)
+        self.HS[s] = np.ascontiguousarray(HS, np.int32)
 
 
 class GpuBrains:
@@ -342,6 +354,28 @@ class GpuBrains:
                                                                                                     self.H)
         return W, HS[s].copy()
 
+    def get_rows_fast(self, slots):
+        """Brains + memories of the listed slots (any order) in that order; same result as get_rows but one
+        copy per slot instead of whole-table pieces, so the undo path of birth stays fast."""
+        BW, H, q = self.L["BW"], self.H, self.device.queue
+        s = np.asarray(slots, np.int64)
+        n = s.size
+        if n == 0:
+            return np.zeros((0, BW), np.uint32), np.zeros((0, H), np.int32)
+        st = self.wgpu.BufferUsage.COPY_DST | self.wgpu.BufferUsage.COPY_SRC
+        sw = self.device.create_buffer(size=n * BW * 4, usage=st)
+        sh = self.device.create_buffer(size=n * H * 4, usage=st)
+        enc = self.device.create_command_encoder()
+        for i, v in enumerate(s):
+            v = int(v)
+            enc.copy_buffer_to_buffer(self.blocks[v // self.per], (v % self.per) * BW * 4,
+                                      sw, i * BW * 4, BW * 4)
+            enc.copy_buffer_to_buffer(self.HSb, v * H * 4, sh, i * H * 4, H * 4)
+        q.submit([enc.finish()])
+        W = np.frombuffer(q.read_buffer(sw, 0, n * BW * 4), np.uint32).reshape(n, BW).copy()
+        HS = np.frombuffer(q.read_buffer(sh, 0, n * H * 4), np.int32).reshape(n, H).copy()
+        return W, HS
+
     def load_rows(self, slots, W, HS):
         """A fresh table: the listed slots (any order) get W / HS rows, every other slot is 0 (load of a save)."""
         BW, q = self.L["BW"], self.device.queue
@@ -357,6 +391,27 @@ class GpuBrains:
         hs = np.zeros((self.capacity, self.H), np.int32)
         hs[s] = HS
         q.write_buffer(self.HSb, 0, hs)
+
+    def put_rows(self, slots, W, HS):
+        """The listed slots get the W / HS rows (one write per row), every other slot keeps what it had
+        (undo of birth)."""
+        BW, H, q = self.L["BW"], self.H, self.device.queue
+        s = np.asarray(slots, np.int64)
+        if s.size == 0:
+            return
+        W = np.ascontiguousarray(W, np.uint32).reshape(s.size, BW)
+        HS = np.ascontiguousarray(HS, np.int32).reshape(s.size, H)
+        for i, v in enumerate(s):
+            v = int(v)
+            q.write_buffer(self.blocks[v // self.per], (v % self.per) * BW * 4, W[i])
+            q.write_buffer(self.HSb, v * H * 4, HS[i])
+
+    def listed_children(self, count):
+        """The first `count` CHILD slots of LIST, which holds (child, parent) pairs: pair k at words 2k, 2k+1."""
+        if count <= 0:
+            return np.zeros(0, np.int64)
+        pairs = np.frombuffer(self.device.queue.read_buffer(self.LIST, 0, 2 * count * 4), np.uint32)
+        return pairs[0::2].astype(np.int64)
 
 
 def selftest():
@@ -410,6 +465,29 @@ def selftest():
             return 1
         print(f"brain H={H} numbers={cpu.L['numbers']} blocks={(cap + gpu.per - 1) // gpu.per} ok "
               f"(mutated share {changed:.3f})")
+    r5 = np.random.default_rng(5)
+    kids = r5.choice(cap, size=50, replace=False)
+    pars = r5.choice(cap, size=50, replace=False)
+    Wrf, Hrf = cpu.get_rows_fast(kids)
+    Wrr, Hrr = cpu.get_rows(kids)
+    Wgf, Hgf = gpu.get_rows_fast(kids)
+    Wgr, Hgr = gpu.get_rows(kids)
+    if not (np.array_equal(Wrf, Wrr) and np.array_equal(Hrf, Hrr)
+            and np.array_equal(Wgf, Wgr) and np.array_equal(Hgf, Hgr)):
+        print("BRAIN SELFTEST FAIL rows")
+        return 1
+    bc, bh = cpu.get_state()
+    bg0, bg1 = gpu.get_state()
+    oldc = cpu.get_rows_fast(kids)
+    oldg = gpu.get_rows_fast(kids)
+    cpu.copy_mutate(kids, pars, key=7, rate16=6554, size=3)
+    gpu.copy_mutate(kids, pars, key=7, rate16=6554, size=3)
+    cpu.put_rows(kids, *oldc)
+    gpu.put_rows(kids, *oldg)
+    if not (np.array_equal(cpu.get_state()[0], bc) and np.array_equal(cpu.get_state()[1], bh)
+            and np.array_equal(gpu.get_state()[0], bg0) and np.array_equal(gpu.get_state()[1], bg1)):
+        print("BRAIN SELFTEST FAIL undo")
+        return 1
     print("BRAIN SELFTEST OK")
     return 0
 

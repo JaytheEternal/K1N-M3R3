@@ -1,0 +1,32 @@
+KINMERE job V5D2a-CODE. Edit ONLY brain.py in this folder. Do not edit any other file.
+
+WHY: rewind with brains (spec v0.5 V5D2) keeps an UNDO list: the OLD brain of every slot a newborn child takes over,
+read just before the overwrite (~240 rows per step). get_rows() reads the WHOLE table piece by piece: fine for a save,
+far too slow every step. This job adds fast row access by slot. Keep everything that already exists unchanged.
+
+THE SPEC (write the code yourself from this; there is no edit list):
+A. GpuBrains.listed_children(count) -> np.int64 array of the first `count` CHILD slots in the LIST buffer.
+   LIST holds uint32 pairs (child, parent): pair k is at words 2k and 2k+1. count 0 -> empty array, read nothing.
+B. GpuBrains.get_rows_fast(slots) -> (W, HS): brains (uint32, shape (n, BW)) and memories (int32, shape (n, H)) of
+   the listed slots, in the order given. Must equal get_rows(slots) EXACTLY. Method: ONE command encoder with one
+   copy_buffer_to_buffer per slot: its W row from self.blocks[slot // self.per] at byte offset (slot % self.per) * BW * 4,
+   size BW * 4; its HS row from self.HSb at byte offset slot * H * 4, size H * 4. Copy into two staging buffers
+   (usage COPY_DST | COPY_SRC), row i at offset i * row size. Submit once, then queue.read_buffer each staging buffer
+   once. No slots -> (np.zeros((0, BW), np.uint32), np.zeros((0, H), np.int32)).
+C. CpuBrains.get_rows_fast(slots) -> exactly what CpuBrains.get_rows(slots) returns.
+D. put_rows(slots, W, HS) on BOTH classes: write the listed slots' brains and memories; EVERY OTHER slot keeps what it
+   had (unlike load_rows, which zeroes the rest). GPU: one queue.write_buffer per slot for its W row (same block and
+   offset as B) and one for its HS row. CPU: self.W[s] = W; self.HS[s] = HS. No slots -> do nothing.
+Slots may come in any order; a slot is never listed twice in one call. Use np.ascontiguousarray with the right dtype
+(uint32 for W, int32 for HS) before writing.
+
+E. Add a short block to selftest() (before it prints BRAIN SELFTEST OK), for the GPU and CPU brains it already
+   builds there: pick 50 random slots (np.random.default_rng(5)); get_rows_fast == get_rows on both; then
+   old = get_rows_fast(kids) for some kids, copy_mutate those kids, put_rows(kids, *old) and check get_state()
+   equals the state before the copy_mutate, on both. On a mismatch print BRAIN SELFTEST FAIL rows and return 1.
+
+HOW TO WORK:
+- Use small Reads (<= 60 lines) to find the places: class CpuBrains, class GpuBrains, def selftest.
+- Add code with the Edit tool. Never write the two characters { and " next to each other.
+- The ONLY command you may run is exactly:  python -B brain.py --selftest
+- Done = it prints BRAIN SELFTEST OK. Reply AS SOON AS it prints BRAIN SELFTEST OK: one line.
