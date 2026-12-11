@@ -1,0 +1,25 @@
+TOOLS job WATCHDOG-COMPACT-CODE. Edit ONE file, job_watchdog.py, in this folder. Do not edit any other file.
+
+WHY: 12/11 the first live run of this watchdog. A worker on a 32K model filled its context. The agent did NOT print
+"Prompt is too long" at once: it started COMPACTING (asking the same full model to summarize itself), which failed
+for 10 minutes before the overflow line came. A local model can never compact a full context, so the start of
+compacting already means the job is doomed. The log line looks like this (one JSON object per line):
+  type system, subtype status, status compacting   (other keys may be present; ignore them)
+Later status lines of the same kind can have status null (compacting ended): those are NOT fatal.
+
+THE CHANGE (keep everything else exactly as it is):
+1 In handle_event: an event with type == 'system' and subtype == 'status' and status == 'compacting' is FATAL:
+  call emit('FATAL', 'context full: the agent started compacting') and return fatal True, exactly like the
+  'Prompt is too long' case does (same flow: fatal stays set in the state, the run exits 2).
+2 A status event with any other status value (None, 'other', missing) does nothing.
+3 Add selftest cases inside selftest(), using the same helpers it already uses for the overflow case:
+  a log with one compacting status line -> exit 2 and the FATAL line printed once;
+  a log with a status line whose status is None -> exit 0 and nothing printed.
+
+HOW TO WORK:
+- Read job_watchdog.py first (it is about 290 lines). Change it with the Edit tool: small edits only.
+- Build JSON in the selftest with json.dumps(dict(...)), never by hand. Never write { and " next to each other.
+- The ONLY command you may run is exactly:  python -B job_watchdog.py --selftest
+- Done = it prints WATCHDOG SELFTEST OK.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints WATCHDOG SELFTEST OK: one line.

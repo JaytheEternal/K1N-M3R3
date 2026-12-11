@@ -1,0 +1,43 @@
+KINMERE proof job V5E-TIMELAPSE. Write ONE new file, test_timelapse.py, in this folder. Do not edit any other file.
+It proves timelapse.py against THE SPEC below. If the code disagrees, the SPEC wins: keep the check, report the
+mismatch. Never weaken a check to make it pass. Do not read timelapse.py. Do not open ANY .py file: the API lines
+below are all you need, and your memory is only 32K tokens (the first try ran out). Keep each thinking step short:
+plan and write ONE part at a time, starting with part 1 right away.
+
+THE SPEC (import timelapse as tl):
+- tl.run_timelapse(world, steps, every, out_dir, view='map', px=2) -> list of (t, alive). Steps the world until
+  world.t == start t + steps. A frame at every world.t that is a multiple of every, INCLUDING the start t when it is
+  one; never at other t. Frame file out_dir/frame_<t as 7 digits>.png = the render + a 24 px caption strip on top.
+  out_dir/frames.csv (header t,alive, one row per frame). out_dir/timelapse.gif = all frames (n_frames). No frames:
+  frames.csv is only the header, no gif, returns []. Rendering never changes the simulation.
+- Every gif also gets an mp4 (timelapse.mp4, pair.mp4), frames padded to even size with black, never resized.
+- tl.make_pair(dir_a, dir_b, out_dir) -> sorted list of the t with a frame in BOTH folders; pair_<t 7 digits>.png of
+  width wA + 8 + wB and height 24 + max(hA, hB); out_dir/pair.gif; no common t -> ValueError.
+
+API: import numpy as np ; import globe_cpu as gc ; import savegame ; import snap_globe as sg ; from PIL import Image
+  p = gc.GlobeParams(N=16, F=4, n0=300, capacity=20000, seed=5, sun_total=6000.0, brains=B, brain_H=16)
+  w = savegame.make('gpu', p) ; w.step() ; w.t ; w.get_parts() ; w.get_field()
+  alive = int((w.get_parts()[gc.ROW_ALIVE] == 1).sum()) ; sg.render(w, 'map', 99.9, 2) -> PIL image (.size)
+  Use tempfile.mkdtemp() folders, removed at the end.
+
+CHECKS (print OK: checkN <name>; on failure FAIL: checkN <reason> and exit 1; last line TIMELAPSE PROOF OK):
+1 frames (B=1): run_timelapse 40 steps every 10 -> returned t == [0, 10, 20, 30, 40]; exactly those 5 png files;
+  w.t == 40; alive values == a twin world stepped by you, counted at the same t; frames.csv rows match.
+2 no effect on the sim: after check 1, the twin world's parts and field == the timelapse world's.
+3 sizes: each png size == (render width, render height + 24) (render the twin at t 40); gif n_frames == 5.
+4 start not a multiple: a new world stepped 5 times (t 5), run_timelapse 20 every 10 -> t [10, 20], w.t == 25.
+5 no frames: a world at t 5, run_timelapse 3 every 10 -> [], no gif file, frames.csv has only its header line.
+6 pair: folder A frames t 0, 10, 20 (B=0, 20 steps every 10) and folder B frames t 10, 20, 30 (B=1 world stepped to
+  t 10 first, then 20 steps every 10) -> make_pair returns [10, 20]; pair png size == (wA + 8 + wB, 24 + max(hA, hB));
+  pair.gif n_frames == 2. Two folders with no common t -> ValueError.
+7 CLI (subprocess, sys.executable -B timelapse.py): --pair of two folders with no common t -> exit 1 and output
+  contains TIMELAPSE FAIL; run mode without --steps -> exit 1 and TIMELAPSE FAIL.
+8 mp4 (import imageio_ffmpeg; it IS installed, so a failed import is a FAIL): check 1's folder has timelapse.mp4;
+  r = imageio_ffmpeg.read_frames(path); meta = next(r); n = sum(1 for _ in r) -> n == 5 and meta['size'] ==
+  (png width + png width % 2, png height + png height % 2). Check 6's pair.mp4 -> n == 2. Check 5's folder: no mp4.
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command (a longer command can be cut off and
+lost). First part cat > test_timelapse.py <<'EOF' , next parts cat >> test_timelapse.py <<'EOF' . Never write { and "
+together. No backslashes in the file. The ONLY command you may run is:  python -B test_timelapse.py
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints TIMELAPSE PROOF OK (or after 3 tries that fail only because the code breaks the spec): one line.

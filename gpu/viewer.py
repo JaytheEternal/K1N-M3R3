@@ -1328,8 +1328,9 @@ def main():
     ap.add_argument("--F", type=int, default=4)
     ap.add_argument("--n0", type=int, default=5)
     ap.add_argument("--cap", type=int, default=450000)
-    ap.add_argument("--brains", type=int, default=0, choices=[0, 1],
-                    help="1 = every creature has a brain (spec v0.5); 0 = the v0.4 world")
+    ap.add_argument("--brains", type=int, default=1, choices=[0, 1],
+                    help="1 = every creature has a brain (default since the v0.5 impact study, "
+                    "runs/IMPACT-STUDY.md); 0 = the v0.4 world (the control group)")
     ap.add_argument("--brain-H", type=int, default=64, dest="brain_H",
                     help="hidden neurons per brain (memory size)")
     ap.add_argument("--sun", type=float, default=6000.0,

@@ -1,0 +1,50 @@
+KINMERE job V5E-TIMELAPSE-CODE. Create ONE new file, timelapse.py, in this folder. Do not edit any other file.
+
+WHY: the Owner and Claude study the sim side by side through pictures. A timelapse = a picture every K steps of a
+headless run, saved as PNG frames + one animated GIF. For the brains impact study, a PAIR mode puts two runs (same
+seed, brains off left, brains on right) side by side, frame by frame. Each run is recorded separately (two big
+worlds at once would not fit in GPU memory); pair mode only reads PNG files.
+
+THE SPEC (write the code yourself; there is no edit list). Python 3, numpy + Pillow only. No backslashes.
+Existing helpers you call (do not change them):
+  import globe_cpu as gc ; import savegame ; import snap_globe as sg
+  gc.GlobeParams(N=, F=4, n0=, capacity=, seed=, sun_total=, brains=0|1, brain_H=)
+  savegame.make('gpu', p) -> world ; savegame.load(path, 'gpu') -> (world, history)
+  world.step() ; world.t ; world.get_parts() ; alive count = int((world.get_parts()[gc.ROW_ALIVE] == 1).sum())
+  gc.sim_clock(world.t, world.p) -> text ; sg.render(world, view, pct, px) -> PIL image (view 'map', 'net', 'sphere')
+A. run_timelapse(world, steps, every, out_dir, view='map', px=2, pct=99.9, fps=8) -> list of (t, alive):
+   steps the world until world.t == (start t) + steps. A FRAME is made at every world.t that is a multiple of every,
+   INCLUDING the start t when it is one (frames only at multiples, never at other steps).
+   Frame = the render with a 24 px black caption strip ON TOP (white text: 't=<t>  <clock>  alive=<alive>
+   brains=<world.p.brains>'), saved as out_dir/frame_<t, 7 digits>.png (os.makedirs exist_ok). Also writes
+   out_dir/frames.csv (header t,alive; one row per frame) and out_dir/timelapse.gif (all frames in t order, Pillow
+   save_all, duration 1000 // fps ms, loop 0). No frames: out_dir is still made, frames.csv has only its header,
+   no gif, returns []. Rendering never changes the simulation.
+B. make_pair(dir_a, dir_b, out_dir, label_a='baseline', label_b='brains', fps=8) -> sorted list of t:
+   the t values that have a frame_<t>.png in BOTH folders. For each: a new black image, width = width A + 8 + width
+   B, height = 24 + the taller frame's height. A 24 px label strip at the top (white label_a text at x 4, label_b
+   text at x = width A + 12); below it frame A pasted at (0, 24) and frame B at (width A + 8, 24), both top-left
+   aligned (each frame keeps its own caption; a shorter frame leaves black below it). Saved as
+   out_dir/pair_<t, 7 digits>.png; then out_dir/pair.gif like A. No common t -> raise ValueError('no common frames').
+C. CLI: python -B timelapse.py --steps S --every K --out DIR [--view map] [--px 2] [--fps 8] [--N 128] [--n0 5]
+   [--cap 450000] [--sun 6000] [--seed 1] [--brains 0] [--brain-H 64] [--resume FILE.kin]
+   (--resume: start from that save instead of a new world; the world args are then ignored).
+   python -B timelapse.py --pair DIR_A DIR_B --out DIR_C [--labels A B] [--fps 8]: make_pair; ValueError -> print
+   TIMELAPSE FAIL <message> and exit 1. --labels takes exactly 2 values (argparse nargs=2).
+   Order: --selftest wins over everything; else --pair given -> pair mode; else run mode, which needs --steps,
+   --every and --out (missing -> print TIMELAPSE FAIL missing --steps/--every/--out, exit 1).
+   Output: run mode prints one line per frame 't=<t> alive=<alive>'; pair mode one line per pair 't=<t>'; both end
+   with one line holding the gif path (or 'no gif').
+D. --selftest: temp folder; GPU worlds N=16, n0=300, capacity=20000, seed=5, sun_total=6000: brains 0 and brains 1,
+   run_timelapse 40 steps every 10 each -> t 0, 10, 20, 30, 40 (5 png, gif with 5 frames: Image.open(gif).n_frames);
+   make_pair of the two -> 5 pair files, pair.gif 5 frames, pair width == width A + 8 + width B. Print TIMELAPSE
+   SELFTEST OK or TIMELAPSE SELFTEST FAIL <what> (exit 1).
+
+HOW TO WORK:
+- Read only small pieces (<= 40 lines) of snap_globe.py if you need to (render is at def render).
+- Write timelapse.py in parts: NEVER more than 150 lines in one command (a longer command can be cut off and lost).
+  First part cat > timelapse.py <<'EOF' , every next part cat >> timelapse.py <<'EOF' . Never write { and " together.
+- The ONLY command you may run is exactly:  python -B timelapse.py --selftest
+- Done = it prints TIMELAPSE SELFTEST OK.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints TIMELAPSE SELFTEST OK: one line.

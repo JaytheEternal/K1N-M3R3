@@ -1,0 +1,23 @@
+TOOLS proof job WATCHDOG-COMPACT-PROOF. Edit ONE file, test_job_watchdog.py, in this folder. Do not edit any other
+file. Do not read job_watchdog.py: prove it from THE SPEC below. If the code disagrees, the SPEC wins: keep the check.
+
+THE SPEC (new rule in job_watchdog.py): a log line that is a JSON object with type 'system', subtype 'status' and
+status 'compacting' is FATAL: the run prints a line starting WATCHDOG: FATAL and exits 2, and with the same --state
+file every later run exits 2 and prints nothing (exactly like the 'Prompt is too long' case in check5). A status line
+whose status is None (or any other value) is NOT fatal: exit 0, nothing printed.
+
+THE CHANGE: add a function check10() after check9() and call it in main() after check9(). Copy the style of check5
+(read check5 and the helpers jline, run, append, mkd first). Inside check10, three parts, each in its own new folder:
+  a) log = one line jline(dict(type='system', subtype='status', status='compacting')), context 1000, a state file:
+     exit 2 and stdout starts with 'WATCHDOG: FATAL '. Then append usage(10, 0, 0) and run again with the same
+     state: exit 2 and stdout == ''.
+  b) log = one line with status None (dict(type='system', subtype='status', status=None)): exit 0, stdout == ''.
+  c) log = one line with subtype 'status' and status 'idle': exit 0, stdout == ''.
+  Print ok(10, 'compacting') at the end. Use fail(10, reason) on any failure.
+
+HOW TO WORK:
+- Change test_job_watchdog.py with the Edit tool: small edits only. Never write { and " next to each other.
+- The ONLY command you may run is exactly:  python -B test_job_watchdog.py
+- Done = the last line it prints is WATCHDOG PROOF OK and you see OK: check10 compacting.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints WATCHDOG PROOF OK: one line.

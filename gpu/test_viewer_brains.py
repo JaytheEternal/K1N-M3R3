@@ -16,14 +16,15 @@ def args(**kw):
     return argparse.Namespace(**a)
 
 
-# 1. the command line offers both options, and the default is 0 (brains off)
+# 1. the command line offers both options, and the default is 1 (brains ON: Owner decision after the v0.5 impact
+#    study 12/11, runs/IMPACT-STUDY.md; was 0 in V5D2c2)
 h = subprocess.run([sys.executable, '-B', 'viewer.py', '--help'], capture_output=True, text=True).stdout
 if '--brains' not in h or '--brain-H' not in h:
     fail('1 --help does not list --brains and --brain-H')
 src = open('viewer.py', encoding='utf-8').read()
-if 'add_argument("--brains", type=int, default=0' not in src.replace("'", '"'):
-    fail('1 --brains must be type=int with default=0')
-print('OK 1 options + default 0')
+if 'add_argument("--brains", type=int, default=1' not in src.replace("'", '"'):
+    fail('1 --brains must be type=int with default=1')
+print('OK 1 options + default 1')
 
 # 2. brains 0 -> a world without brains (exactly as before)
 v0 = viewer.Viewer(args(brains=0), root=None)

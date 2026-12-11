@@ -1,0 +1,35 @@
+KINMERE job V5E-MP4-CODE. Edit ONE file, timelapse.py, in this folder. Do not edit any other file.
+
+WHY: GIFs are big and blurry for long runs. imageio-ffmpeg (Python package imageio_ffmpeg, version 0.8.2) is now
+installed; it writes small sharp MP4 videos. Keep the GIF output exactly as it is; ADD an MP4 next to it.
+
+THE CHANGE (keep everything else exactly as it is):
+1 Near the other imports:
+    try:
+        import imageio_ffmpeg
+    except ImportError:
+        imageio_ffmpeg = None
+2 New function _even(img): if img.width and img.height are both even, return img unchanged. Otherwise return a new
+  RGB image, black, of size (width + width % 2, height + height % 2), with img pasted at (0, 0). Never resize.
+3 New function _save_mp4(frames, path, fps) -> True or False:
+  if imageio_ffmpeg is None: print('no mp4 (imageio-ffmpeg not installed)') and return False.
+  Else: pad every frame with _even; size = the padded first frame's (width, height);
+    g = imageio_ffmpeg.write_frames(path, size, fps=fps, codec='libx264', macro_block_size=2)
+    g.send(None) once; then for each padded frame: g.send(np.asarray(frame.convert('RGB'), dtype=np.uint8).tobytes());
+    then g.close(); return True.
+4 run_timelapse: right after the GIF is saved (only when there are frames), call
+  _save_mp4(frames, os.path.join(out_dir, 'timelapse.mp4'), fps). No frames: no mp4, like no gif.
+5 make_pair: right after pair.gif is saved, call _save_mp4(frames, os.path.join(out_dir, 'pair.mp4'), fps).
+6 _selftest: when imageio_ffmpeg is not None, add these checks (raise RuntimeError with a clear message on failure):
+  dir_a/timelapse.mp4 and dir_c/pair.mp4 exist. Read one back with r = imageio_ffmpeg.read_frames(path);
+  meta = next(r); count the rest with n = sum(1 for _ in r). For timelapse.mp4: meta['size'] == the even-padded
+  (width, height) of the first frame png, and n == 5. For pair.mp4: n == 5.
+  (Probed 12/11: a 257 x 153 frame padded to 258 x 154 reads back as size (258, 154), 5 frames sent -> n == 5.)
+
+HOW TO WORK:
+- Read timelapse.py first (about 185 lines). Change it with the Edit tool: small edits only.
+- Never write { and " next to each other.
+- The ONLY command you may run is exactly:  python -B timelapse.py --selftest
+- Done = it prints TIMELAPSE SELFTEST OK.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints TIMELAPSE SELFTEST OK: one line.

@@ -28,7 +28,9 @@ def build_checks(dirpath, no_fixed):
         checks.append(('baseline_selftest', base + ['baseline_run.py', '--selftest']))
         checks.append(('headless_gpu', base + ['viewer.py', '--headless', '--world', 'gpu',
                                                 '--frames', '3', '--out', tmp + '/rc_gpu.png']))
-        checks.append(('headless_cpu', base + ['viewer.py', '--headless', '--world', 'cpu',
+        # --brains 0: this check times the 5/s speed limiter + the cpu painter; with the 12/11 default (brains ON)
+        # a cpu world steps at ~0.7/s (cpu brains = the exact reference path, not a fast one) and the timing fails
+        checks.append(('headless_cpu', base + ['viewer.py', '--headless', '--world', 'cpu', '--brains', '0',
                                                '--N', '32', '--cap', '60000', '--frames', '3',
                                                '--out', tmp + '/rc_cpu.png']))
         checks.append(('menutest', base + ['viewer.py', '--menutest']))
