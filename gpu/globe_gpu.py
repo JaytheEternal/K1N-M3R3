@@ -291,6 +291,7 @@ class GpuGlobe:
         else:
             self.brains = None
             self.bbufs = tuple(d.create_buffer(size=16, usage=st) for _ in range(3))
+        self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
         self._write_pparams()
 
         # Pipelines + explicit layout -------------------------------------
@@ -451,6 +452,9 @@ class GpuGlobe:
             n_alive, ov, _ns, _nf = [int(x) for x in pt]
 
         if self.brains is not None and births > 0:   # spec v0.5 D6: children get their parent's brain, mutated
+            if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite
+                slots = self.brains.listed_children(births)
+                self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
             self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size)
         total_after = field_sum + parts_sum
         overflow = bool(Lf["overflow"]) or bool(ov != 0)

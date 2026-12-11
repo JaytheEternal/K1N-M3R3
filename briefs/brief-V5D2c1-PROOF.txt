@@ -1,0 +1,29 @@
+KINMERE proof job V5D2c1. Write ONE new file, test_brain_memories.py, in this folder. Do not edit any other file.
+It proves new code in brain.py against THE SPEC below. If brain.py disagrees with the spec, the SPEC wins: keep the
+check as the spec says and report the mismatch in your reply. Never weaken a check to make it pass.
+
+THE SPEC (brain.py; GpuBrains and CpuBrains):
+A. x.get_memories() -> np.int8 array (capacity, H): every slot's memories. A value outside -127..127 -> ValueError.
+   On the CPU it is a new array (changing it does not change the brains).
+B. x.set_memories(M): M shape (capacity, H), any integer dtype; every slot's memories become M; the weights are not
+   touched. Wrong shape -> ValueError.
+
+API you can use: from brain import CpuBrains, GpuBrains
+  cpu = CpuBrains(H, cap, seed=11) ; gpu = GpuBrains(H, cap, seed=11, per=PER)  (small PER = several blocks)
+  x.randomize(slots, key) ; x.copy_mutate(children, parents, key, rate16, size) ; x.get_state() -> (W, HS) of all
+  slots (HS int32) ; x.set_state(W, HS). Build GPU and CPU the same way and they are equal.
+
+CHECKS (print OK: checkN <name>; on failure print FAIL: checkN <reason> and exit 1; last line BRAIN MEMORIES OK):
+1 read: H=16, cap=600, PER=250; set_state with random memories in -127..127 (np.random.default_rng): get_memories()
+  dtype int8, shape (600, 16), equals get_state()[1] exactly; GPU == CPU.
+2 write: set_memories(new random values) -> get_state()[1] equals them exactly and get_state()[0] (weights) is
+  unchanged; GPU and CPU; also with M given as int32 and as int8.
+3 copy: on the CPU, changing the array returned by get_memories() does not change cpu.get_state()[1].
+4 range: set_state with one memory value 200 -> get_memories() raises ValueError (GPU and CPU).
+5 shape: set_memories of shape (599, 16) raises ValueError and changes nothing (GPU and CPU).
+6 round trip at the extremes: memories -127 and 127 in some slots survive set_memories -> get_memories exactly.
+
+HOW TO WORK: write the file with  cat > test_brain_memories.py <<'EOF'  then  cat >> ... <<'EOF'  , at most ~150 lines
+per command. Do not read brain.py (the API above is all you need). Never write the two characters { and " together.
+No backslashes in the file. The ONLY command you may run is:  python -B test_brain_memories.py
+Reply AS SOON AS it prints BRAIN MEMORIES OK (or after 3 tries that fail only because brain.py breaks the spec): one line.

@@ -1,0 +1,36 @@
+JOB: write ONE new Python 3 file, mutate.py, in this folder (standard library only). It is the reusable PLANTED-BUG
+runner: it plants each bug from a list into a COPY of a project, runs the project's test, and reports whether the
+test caught it. The fixed proof is test_mutate.py: never edit it.
+
+HOW TO WORK:
+- Write the file with Bash:  cat > mutate.py <<'EOF'  then  cat >> mutate.py <<'EOF'  , at most ~150 lines per command.
+- NO BACKSLASHES anywhere in the file (Bash damages them): use chr(10) for a newline, str.splitlines(), and plain
+  string methods (startswith, endswith, rsplit) instead of regular expressions.
+- To fix a few lines later, Read those lines again, then use Edit. Never write the two characters { and " together.
+- The ONLY command you may run is:  python -B test_mutate.py   (do not read it unless a FAIL line is unclear)
+
+COMMAND LINE (argparse):  python mutate.py --dir DIR --test "CMD" --ok "TEXT" --mutants FILE [--timeout SECONDS]
+  --timeout default 900. CMD is split with shlex.split and run with cwd = the copy, capture_output, text, timeout.
+  PASSED = exit code 0 AND the --ok text appears in the output (stdout + stderr). A timeout = not passed.
+
+MUTANTS FILE (UTF-8). Each mutant:
+  a header line   === MUTANT <name> (<file>) ===      (name = text between 'MUTANT ' and the LAST ' (';
+                                                        file = text inside that last pair of brackets)
+  a line OLD:  then the old lines, up to a line NEW:  then the new lines, up to the next line starting with '==='
+  or the end of the file. Keep lines exactly; join with chr(10); drop empty lines only from the END of the new text.
+  Read project files with newline='' and replace chr(13)+chr(10) by chr(10) before matching.
+
+STEPS:
+1. Copy every FILE (not folders) of --dir into a new temp folder (tempfile.mkdtemp), run the test there.
+   Not passed -> print  REFERENCE FAIL | <last output line>  , exit 2, run no mutant. Passed -> print
+   REFERENCE PASS | <last output line>  (this must be the FIRST line printed).
+2. For each mutant, in file order: count OLD in its file (from --dir). Count is not 1 -> print
+   SKIP <name>: OLD found <count> times   and go on. Else make a fresh temp copy, write the file with OLD replaced
+   by NEW once, run the test. Not passed -> CAUGHT <name> | <why>  ; passed -> MISSED <name> | <last output line>.
+   <why> = 'timeout' for a timeout, else the first output line starting with 'FAIL', else the last output line.
+   Delete every temp folder when done with it (shutil.rmtree, ignore_errors=True). NEVER write inside --dir.
+3. Last line:  MUTANTS <caught>/<total> CAUGHT   (total = number of mutants in the file, skipped ones included).
+   Exit 0 only when every mutant was CAUGHT (no MISSED, no SKIP); else exit 1.
+
+Then run:  python -B test_mutate.py
+If it prints a FAIL line, fix and run again. Reply AS SOON AS it prints MUTATE OK: one line.

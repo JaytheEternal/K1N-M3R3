@@ -1,0 +1,25 @@
+KINMERE job V5D2c1-CODE. Edit ONLY brain.py in this folder. Do not edit any other file.
+
+WHY: rewind with brains (spec v0.5 V5D2) keeps the creatures' MEMORIES (hidden values) in every snapshot, 100 steps
+apart. get_state() also reads the whole weight table (4 GB at the Owner's world): far too slow. This job adds
+memories-only access. Keep everything that already exists unchanged.
+
+THE SPEC (write the code yourself; there is no edit list):
+A. get_memories() on BOTH classes -> np.int8 array, shape (capacity, H): every slot's memories. Memories always fit
+   one signed byte (-127..127); if any value does not, raise ValueError('a memory value does not fit one byte').
+   GPU: ONE queue.read_buffer of self.HSb (capacity * H * 4 bytes, int32), then check and convert to int8.
+   CPU: from self.HS (check and convert to int8; return a new array, never a view of self.HS).
+B. set_memories(M) on BOTH classes: M has shape (capacity, H) (any integer dtype); every slot's memories become M.
+   The weights (brains) are NOT touched. GPU: ONE queue.write_buffer of self.HSb with M as int32 (contiguous).
+   CPU: self.HS[...] = M as int32. Wrong shape -> raise ValueError('memories have the wrong shape').
+C. Add a short block to selftest() (before it prints BRAIN SELFTEST OK), for the GPU and CPU brains it already builds
+   there: get_memories() is equal on GPU and CPU and equals get_state()[1] as int8; then set_memories of new random
+   values in -127..127 (np.random.default_rng(6)), and check get_state(): memories changed to exactly those values and
+   the weights are exactly as before, on both. On a mismatch print BRAIN SELFTEST FAIL memories and return 1.
+
+HOW TO WORK:
+- Use small Reads (<= 60 lines) to find class CpuBrains, class GpuBrains (its get_rows_fast is a good model for buffer
+  reads) and def selftest.
+- Add code with the Edit tool. Never write the two characters { and " next to each other.
+- The ONLY command you may run is exactly:  python -B brain.py --selftest
+- Done = it prints BRAIN SELFTEST OK. Reply AS SOON AS it prints BRAIN SELFTEST OK: one line.

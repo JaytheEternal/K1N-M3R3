@@ -1,0 +1,25 @@
+KINMERE job V5D2b-CODE. Edit ONLY globe_gpu.py and globe_cpu.py in this folder. Do not edit any other file.
+
+WHY: rewind with brains (spec v0.5 V5D2) needs an UNDO LOG: the OLD brain of every slot a newborn child takes over,
+read just before the overwrite. brain.py already has what you need (do not change it):
+  brains.listed_children(count) -> np.int64 child slots of the GPU birth list
+  brains.get_rows_fast(slots) -> (W, HS) of those slots (W uint32 (n, BW))
+
+THE SPEC (write the code yourself; there is no edit list):
+1. In BOTH worlds' __init__ (the __init__ that sets self.brains; globe_gpu.py has another class first): self.undo = None   (off by default; a caller switches it on with world.undo = []).
+2. In BOTH worlds' step(), only when brains are on, there are births, and self.undo is not None: JUST BEFORE the
+   children get their parent's brain, append ONE entry for the step to self.undo:  (t, slots, W)
+     t     = the step's t (the local t that step() already has = world.t at the start of the step)
+     slots = np.int64 array of the child slots
+     W     = their OLD brains = self.brains.get_rows_fast(slots)[0]
+   GPU (globe_gpu.py): the place is  self.brains.mutate_listed(births, ...) ; slots = self.brains.listed_children(births)
+   CPU (globe_cpu.py): the place is  self.brains.copy_mutate(j, i, ...) ; slots = np.asarray(j, np.int64)
+3. Nothing else changes: steps without births add nothing, brains-off worlds add nothing, and the simulation results
+   must be exactly the same with the undo log on or off.
+
+HOW TO WORK:
+- Find the places with small Reads (<= 40 lines): __init__ of each world class, and the two lines named above.
+- Add code with the Edit tool. Never write the two characters { and " next to each other.
+- The ONLY command you may run is exactly:  python -B test_brains_globe.py
+  (it proves the worlds with brains still run exactly as before; it does not test the undo log).
+- Done = it prints BRAINS GLOBE OK. Reply AS SOON AS it prints BRAINS GLOBE OK: one line.

@@ -1,0 +1,22 @@
+KINMERE job V5D2c2-CODE. Edit ONLY viewer.py in this folder. Do not edit any other file.
+
+WHY (spec v0.5, Owner 12/11): the viewer must be able to open a world WITH brains. For now brains stay OFF by
+default (the v0.4 world, bit for bit); later the default becomes 1. No menu or panel changes in this job.
+
+THE SPEC:
+1. In main(), next to the other ap.add_argument lines, add exactly these two options:
+     ap.add_argument("--brains", type=int, default=0, choices=[0, 1],
+                     help="1 = every creature has a brain (spec v0.5); 0 = the v0.4 world")
+     ap.add_argument("--brain-H", type=int, default=64, dest="brain_H",
+                     help="hidden neurons per brain (memory size)")
+2. In Viewer.__init__, the gc.GlobeParams(...) call that builds self.params gets two more arguments:
+     brains=getattr(args, "brains", 0), brain_H=getattr(args, "brain_H", 64)
+   (getattr keeps older callers that build args by hand working).
+Nothing else changes: the New world panel already copies v.params, so a new world keeps the brains setting.
+
+HOW TO WORK:
+- Find the two places with small Reads (<= 40 lines): the ap.add_argument lines in main(), and the GlobeParams call
+  in Viewer.__init__ (around line 75).
+- Add code with the Edit tool. Never write the two characters { and " next to each other.
+- The ONLY command you may run is exactly:  python -B test_viewer_brains.py
+- Done = it prints VIEWER BRAINS OK. Reply AS SOON AS it prints VIEWER BRAINS OK: one line.

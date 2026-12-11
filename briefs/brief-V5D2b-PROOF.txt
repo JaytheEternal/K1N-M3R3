@@ -1,0 +1,34 @@
+KINMERE proof job V5D2b. Write ONE new file, test_brains_undo.py, in this folder. Do not edit any other file.
+It proves new world code against THE SPEC below. If the code disagrees with the spec, the SPEC wins: keep the check
+as the spec says and report the mismatch in your reply. Never weaken a check to make it pass.
+
+THE SPEC: both worlds (GPU and CPU) have an UNDO LOG of overwritten brains, off by default.
+- world.undo is None after the world is made. Setting world.undo = [] switches it on.
+- When on, every step that has births (and brains on) appends ONE entry (t, slots, W): t = world.t at the start of
+  that step, slots = np.int64 child slots, W = the OLD brains of those slots (uint32, shape (len(slots), BW)), read
+  just before the children got their parent's brain. Steps without births add nothing. Brains off: never anything.
+- The undo log never changes the simulation.
+- Putting entries back newest first restores the weights:  w.brains.put_rows(slots, W, w.brains.get_rows_fast(slots)[1])
+
+API: import numpy as np ; import globe_cpu as gc ; import savegame ; import brain
+  p = gc.GlobeParams(N=16, F=4, n0=300, capacity=60000, seed=5, sun_total=6000.0, brains=1, brain_H=16)
+  (brains=0 for a brains-off world) ; w = savegame.make(kind, p) with kind 'gpu' or 'cpu' ; info = w.step() is a dict
+  with info['t'] (the step's t) and info['births'] ; w.t ; w.get_parts() ; w.get_field() ; w.brains.get_state() ->
+  (W, HS) of every slot ; BW = brain.layout(16)['BW'].
+
+CHECKS (print OK: checkN <name>; on failure print FAIL: checkN <reason> and exit 1; last line BRAINS UNDO OK):
+1 default off: w.undo is None for a new GPU and a new CPU world.
+2 no effect: for gpu and cpu, world A (undo off) and world B (undo on) both run 40 steps: parts, field and both
+  brain tables (W and HS) are equal.
+3 entries: with undo on, 40 steps: one entry per step whose info['births'] > 0 and none for the others; entry t ==
+  that step's info['t']; len(slots) == info['births']; W dtype uint32 and shape (len(slots), BW); t strictly rises.
+  There must be at least 5 entries (else the check proves nothing: fail).
+4 GPU == CPU: same entry t list; for each entry, sorted by slot, the slots and the W rows are equal.
+5 exact undo: warm up 10 steps, W0 = w.brains.get_state()[0], undo = [], 40 more steps, then put every entry back
+  newest first (formula above): the whole weight table equals W0 exactly. GPU and CPU.
+6 brains off (brains=0): undo = [], 20 steps: the list is still empty. GPU and CPU.
+
+HOW TO WORK: write the file with  cat > test_brains_undo.py <<'EOF'  then  cat >> ... <<'EOF'  , at most ~150 lines
+per command. Do not read the world files (the API above is all you need). Never write the two characters { and "
+together. The ONLY command you may run is:  python -B test_brains_undo.py
+Reply AS SOON AS it prints BRAINS UNDO OK (or after 3 tries that fail only because the code breaks the spec): one line.

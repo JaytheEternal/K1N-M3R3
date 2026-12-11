@@ -166,6 +166,21 @@ copy_mutate, set_state for memories), several blocks via a small per (as brain.p
  5 empty lists: shapes (0, BW) / (0, H), nothing changed.
  6 speed: get_rows_fast of 240 slots on capacity 60000, H 64 is at least 5x faster than get_rows of the same slots.
 
+V5D2b WORLD UNDO LOG (spec v0.5 V5D2, stage b; flip-the-order: Qwen4 codes, Qwen3.8 proves).
+Both worlds (globe_gpu.py and globe_cpu.py) get an UNDO LOG of overwritten brains, off by default:
+- __init__ sets self.undo = None. Anyone may set world.undo = [] to switch it on (and None to switch it off).
+- In step(), when brains are on, there are births, and self.undo is not None: JUST BEFORE the children get their
+  parent's brain (GPU: before self.brains.mutate_listed(births, ...); CPU: before self.brains.copy_mutate(j, i, ...)),
+  read the children's OLD brains and append ONE entry for the step:
+      (t, slots, W)   t = the step's t (world.t at the start of the step), slots = np.int64 array of the child slots,
+                      W = their old brains, uint32 (n, BW).
+  GPU: slots = self.brains.listed_children(births); W = self.brains.get_rows_fast(slots)[0].
+  CPU: slots = np.asarray(j, np.int64); W = self.brains.get_rows_fast(slots)[0].
+- Steps without births add nothing. Brains off: nothing ever added. The undo log never changes the simulation.
+Use (stage c, the viewer): to go back to a time T, put the entries with t >= T back newest first:
+  brains.put_rows(slots, W, brains.get_rows_fast(slots)[1]); weights only change at birth (D6), so the whole weight
+  table is then exactly what it was at T.
+
 DECISION D12 (Owner): rewind memory budget with brains. OWNER CHOSE A (1 GB), 12/10 5:52 AM.
   A) 1 GB  -> ~5 snapshots = rewind up to ~500 steps at the Owner world (all 20 on small worlds). RECOMMENDED: safe
      beside everything else in RAM; can be raised later in one line.

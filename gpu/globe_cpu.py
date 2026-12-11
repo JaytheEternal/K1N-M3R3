@@ -220,6 +220,7 @@ class CpuGlobe:
         self.K = sun_K(p, self.geom)
         self.field = np.zeros((p.F, p.S), dtype=np.uint32)
         self._total = 0
+        self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
         self.reset()
 
     def reset(self):
@@ -440,6 +441,9 @@ class CpuGlobe:
             self.parts[ROW_W:ROW_W + F][:, j] = w_new.astype(np.uint32)
             # gr[:, j] unchanged
             if p.brains:   # spec v0.5 D6: the child gets its parent's brain with small changes
+                if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite
+                    slots = np.asarray(j, np.int64)
+                    self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
                 self.brains.copy_mutate(j, i, key, p.brain_rate16, p.brain_size)
 
         # ---- step 10: TOTALS

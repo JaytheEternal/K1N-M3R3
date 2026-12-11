@@ -74,7 +74,9 @@ class Viewer:
         self.root = root
         self.params = gc.GlobeParams(N=args.N, F=args.F, n0=args.n0,
                                      capacity=args.cap, seed=args.seed,
-                                     sun_total=args.sun)
+                                     sun_total=args.sun,
+                                     brains=getattr(args, "brains", 0),
+                                     brain_H=getattr(args, "brain_H", 64))
         self.world = make_world(args.world, self.params)
         # Painter selection: explicit --painter, else gpu for a gpu world,
         # cpu otherwise. The gpu painter requires a gpu world.
@@ -1332,6 +1334,10 @@ def main():
     ap.add_argument("--F", type=int, default=4)
     ap.add_argument("--n0", type=int, default=5)
     ap.add_argument("--cap", type=int, default=450000)
+    ap.add_argument("--brains", type=int, default=0, choices=[0, 1],
+                    help="1 = every creature has a brain (spec v0.5); 0 = the v0.4 world")
+    ap.add_argument("--brain-H", type=int, default=64, dest="brain_H",
+                    help="hidden neurons per brain (memory size)")
     ap.add_argument("--sun", type=float, default=6000.0,
                     help="total sunlight (planet total; built-in default 4000)")
     ap.add_argument("--seed", type=int, default=1)

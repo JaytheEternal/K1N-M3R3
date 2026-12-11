@@ -171,6 +171,21 @@ class CpuBrains:
         self.W[...] = W
         self.HS[...] = HS
 
+    def get_memories(self):
+        """Every slot's memories as int8, shape (capacity, H) -- a new array, never a view of self.HS.
+        A memory that does not fit one signed byte raises ValueError."""
+        HS = self.HS
+        if np.any((HS < -127) | (HS > 127)):
+            raise ValueError("a memory value does not fit one byte")
+        return HS.astype(np.int8)
+
+    def set_memories(self, M):
+        """Every slot's memories become M (any integer dtype, shape (capacity, H)); the weights are NOT touched."""
+        M = np.asarray(M)
+        if M.shape != (self.capacity, self.H):
+            raise ValueError("memories have the wrong shape")
+        self.HS[...] = M.astype(np.int32)
+
     def get_rows(self, slots):
         """Brains + memories of the listed slots (any order) -> (W rows, HS rows) in that order."""
         s = np.asarray(slots, np.int64)
@@ -330,6 +345,22 @@ class GpuBrains:
                 q.write_buffer(self.blocks[b], 0, W[b * self.per:b * self.per + n])
         q.write_buffer(self.HSb, 0, np.ascontiguousarray(HS, np.int32))
 
+    def get_memories(self):
+        """Every slot's memories as int8, shape (capacity, H): ONE read of the memory buffer, never the 4 GB
+        weight table. A memory that does not fit one signed byte raises ValueError."""
+        raw = np.frombuffer(self.device.queue.read_buffer(self.HSb, 0, self.capacity * self.H * 4), np.int32)
+        if np.any((raw < -127) | (raw > 127)):
+            raise ValueError("a memory value does not fit one byte")
+        return raw.reshape(self.capacity, self.H).astype(np.int8)
+
+    def set_memories(self, M):
+        """Every slot's memories become M (any integer dtype, shape (capacity, H)) with ONE contiguous write;
+        the weights are NOT touched."""
+        M = np.asarray(M)
+        if M.shape != (self.capacity, self.H):
+            raise ValueError("memories have the wrong shape")
+        self.device.queue.write_buffer(self.HSb, 0, np.ascontiguousarray(M, np.int32))
+
     def _pieces(self):
         """(block, first row in block, rows, first slot) pieces of at most ROWS_CHUNK rows covering every slot."""
         for b in range(4):
@@ -487,6 +518,22 @@ def selftest():
     if not (np.array_equal(cpu.get_state()[0], bc) and np.array_equal(cpu.get_state()[1], bh)
             and np.array_equal(gpu.get_state()[0], bg0) and np.array_equal(gpu.get_state()[1], bg1)):
         print("BRAIN SELFTEST FAIL undo")
+        return 1
+    cpu.think(slots, X)  # the last gpu.think above only wrote the GPU's memories; re-sync so both match again
+    mc, mg = cpu.get_memories(), gpu.get_memories()
+    if not (np.array_equal(mc, mg)
+            and np.array_equal(mc, cpu.get_state()[1].astype(np.int8))
+            and np.array_equal(mg, gpu.get_state()[1].astype(np.int8))):
+        print("BRAIN SELFTEST FAIL memories")
+        return 1
+    nm = np.random.default_rng(6).integers(-127, 128, size=(cap, H), dtype=np.int8)
+    cpu.set_memories(nm)
+    gpu.set_memories(nm)
+    if not (np.array_equal(cpu.get_state()[1], nm.astype(np.int32))
+            and np.array_equal(gpu.get_state()[1], nm.astype(np.int32))
+            and np.array_equal(cpu.get_state()[0], bc)
+            and np.array_equal(gpu.get_state()[0], bg0)):
+        print("BRAIN SELFTEST FAIL memories")
         return 1
     print("BRAIN SELFTEST OK")
     return 0

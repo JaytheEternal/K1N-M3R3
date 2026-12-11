@@ -73,6 +73,26 @@ Updated 12/10 5:20 AM. Usage at last screenshot: 5-hour <n>% (resets 5:20 AM), w
   (14 checks, ~2.5 min, CHECKS OK 13/14 + headless_gpu FLAKY). EVERY JOB NOW: run-job.ps1 ... -CheckCmd "python -B run_checks.py".
   Runbook sec 5 (lint) + sec 7 (one check suite per project). FOR OWNER COMMIT: gpu/brain.py, gpu/savegame.py, gpu/test_brains_save.py,
   gpu/run_checks.py, gpu/proof_run_checks.py, briefs/*, docs. NEXT = V5D2 (rewind with brains), V5D3 flip-the-order trial.
+- !!! PRODUCT DECISION (Owner 12/11 ~1 AM): the shipped viewer has BRAINS ON by default (brains in the cells = what sets
+  Kinmere apart from standard CA / Neural Kimchi). Path: V5D2c2 adds viewer --brains (default 0, NO panel UI; a new world
+  keeps the current setting) -> V5D2c3 rewind -> V5D3 recorder brain columns -> IMPACT STUDY (baseline vs brains, same
+  seeds, numbers + matched pictures, Claude writes the verdict; Owner relies on it) -> flip the default to 1 (baseline =
+  --brains 0 stays the control group). Learning = later feature (v0.5 D6: copy + mutate only). Stage everything.
+  + TIMELAPSES for the impact study (Owner 12/11: "side by side studying this sim together"): a headless script saves
+  a painter frame every N steps -> animated GIF/MP4; baseline vs brains, same seed + steps, with the recorder numbers.
+  Qwen4 writes it after V5D3 (spec + review = Claude). Owner watches the clips; Claude writes the verdict.
+- STATUS 12/11 ~1:1x AM (pre-compact): PUSHED e3605ff (V5D2a). UNCOMMITTED: V5D2b DONE (globe_gpu/cpu undo log, test_brains_undo.py,
+- STATUS 12/11 1:1x AM: V5D2b + V5D2c1 (proof 8/8 after edge probe) + V5D2c2 (--brains flag, default 0) ALL DONE, awaiting ONE Owner commit; then Claude ff-merge + push + anon 404. NEXT: V5D2c3 rewind-with-brains SPEC (flip: Qwen4 codes, Qwen3.8 proves; name exact edge values in specs), then V5D3 recorder brain columns -> timelapse tool -> impact study -> flip default to 1.
+  10/10 planted bugs via NEW coder-bench/tools/mutate.py); V5D2c1 code DONE (brain.get_memories/set_memories, suite 15/16) +
+  Qwen3.8 proof test_brain_memories.py IN FLIGHT (label kinmere-V5D2c1-proof-qwen38) -> then: mutate.py --dir gpu --test
+  "python -B test_brain_memories.py" --ok "BRAIN MEMORIES OK" --mutants proofwork/mutants-V5D2c1.txt (8 bugs). NEXT: V5D2c2 =
+  run-job.ps1 brief briefs/brief-V5D2c2-CODE.txt, -TestCmd "python -B test_viewer_brains.py" (proof by Claude, fails before),
+  -FreezeTest gpu/test_viewer_brains.py, -CheckCmd run_checks. Then ONE commit cmd (V5D2b+c1+c2+tool notes), push, V5D2c3 spec
+  (viewer snapshots keep get_memories int8 + per-snapshot undo list = world.undo list object; rewind = put_rows newest
+  first + set_memories; 1 GB budget drops oldest; headless rewind check with brains). TOOLS (all installed, runbook):
+  run-job.ps1 (-CheckCmd, -FreezeTest, lint first exit 5), brief_lint.py, mutate.py (bugs as data: === MUTANT name (file) ===
+  OLD:/NEW:), gpu/run_checks.py. FLIP workflow = default for self-contained stages (Qwen4 codes from spec, Qwen3.8 proves
+  without reading code, mutate.py judges). Usage: weekly ~<n>%+, Owner has 2 reset credits (expire Dec 15).
 - NEXT: (1) done. (2) V5D: save/load + rewind WITH brains (saves lack brains now) + recorder final
   save + brain measures in the log (split-yes share, mean push size, distance moved per 100 steps). !!! Qwen3.8
   writes the V5D proof file (rule resumed). (3) V5E viewer brain options + colour by brain family. (4) S1 run.
