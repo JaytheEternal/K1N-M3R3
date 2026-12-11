@@ -1,0 +1,46 @@
+TOOLS job MEMLINT-CODE. Create ONE new file, mem_lint.py, in this folder. Do not edit any other file.
+
+WHY: a housekeeping helper for a project's memory notes (markdown files a long-running AI session re-reads after its
+context is compacted). It REPORTS problems; it never changes a file: notes grown too big, too many STATUS lines left
+unfolded, live notes pointing at files that do not exist, and a memory folder whose index is out of step.
+
+CLI:  python -B mem_lint.py --root FOLDER [--memory MEMFOLDER] [--also DIR ...] [--live NAMES] [--kb-max 40]
+      [--status-max 3]          or      python -B mem_lint.py --selftest
+  --also may be given several times (action='append'). --live = comma-separated file names, default COMPACT-SUMMARY.md.
+  No --root (and no --selftest), or a given folder that does not exist: print MEMORY LINT FAIL <reason>, exit 1.
+  Otherwise exit 0.
+
+CHECKS (only the *.md files DIRECTLY in FOLDER, not subfolders; read as UTF-8, errors='replace', BOM stripped):
+1 SIZE: file size in bytes / 1024 > kb-max ->  SIZE <name> <size KB with 1 decimal> KB > <kb-max> KB
+2 STATUS: count the lines that start with exactly '- STATUS ' (no leading spaces). Count > status-max ->
+     STATUS <name> <count> STATUS lines > <status-max>
+3 POINTER (only files whose name is in --live): find paths in the text, line by line.
+  RELATIVE: regex (?<![\w/.:-])((?:[A-Za-z0-9_-]+/)+[A-Za-z0-9_.-]+\.(?:py|md|txt|csv|ps1|wgsl|json|mp4|png))
+    it is OK if os.path.exists(os.path.join(DIR, path)) for DIR = FOLDER or any --also DIR.
+  ABSOLUTE: regex (?<!\w)([A-Za-z]:[\\/][^\s"'`<>|,;()*]+?\.(?:py|md|txt|csv|ps1|wgsl|json|mp4|png))(?!\w)
+    it is OK if os.path.exists(path).
+  Not OK ->  POINTER <name>:<line number from 1> missing <path as written>   (one line per occurrence)
+4 MEMORY FOLDER (only with --memory; a --memory folder that does not exist = the CLI FAIL above, exit 1): when the
+  folder exists, MEMORY.md must exist in it, else  INDEX missing MEMORY.md  (and skip the rest of check 4).
+  Links in MEMORY.md = every match of the regex \]\(([^)]+\.md)\)  ->  each target file must exist in MEMFOLDER, else
+     INDEX missing <target>
+  Every *.md file in MEMFOLDER except MEMORY.md itself must be a link target, else  INDEX unlisted <file name>
+  Every *.md file in MEMFOLDER except MEMORY.md must start with a front-matter block: first line '---', then lines up
+  to the next '---' line. Inside it, for each key name, description, type: it is present if some line, after
+  .strip(), starts with key + ':'. Missing ->  FRONT <file name> missing <key>   (no block = all 3 missing; a first
+  line '---' with NO closing '---' line later also counts as no block)
+
+OUTPUT: all finding lines sorted (plain string sort), then a last line MEMORY LINT: <number of finding lines> findings.
+
+SELFTEST (--selftest): build a root folder and a memory folder in tempfile.mkdtemp() (write files with open().write),
+run the checks, compare with the exact expected lines; print MEMORY LINT SELFTEST OK or MEMORY LINT SELFTEST FAIL
+<what>, exit 0 or 1. Cover one case of every finding kind and one OK case of each.
+
+HOW TO WORK:
+- Write mem_lint.py in parts: NEVER more than 150 lines in one command (a longer command can be cut off and lost).
+  First part cat > mem_lint.py <<'EOF' , every next part cat >> mem_lint.py <<'EOF' .
+- Never write { and " next to each other. No backslashes except inside the regex strings named above.
+- The ONLY command you may run is exactly:  python -B mem_lint.py --selftest
+- Done = it prints MEMORY LINT SELFTEST OK.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints MEMORY LINT SELFTEST OK: one line.

@@ -1,0 +1,40 @@
+TOOLS proof job CODELINT-PROOF. Write ONE new file, test_code_lint.py, in this folder. Do not edit any other file.
+It proves code_lint.py against THE SPEC below by running it as a subprocess. If the code disagrees, the SPEC wins:
+keep the check, report the mismatch. Never weaken a check. Do not open ANY .py file (your memory is only 32K tokens).
+Keep each thinking step short: plan and write ONE part at a time, starting with part 1 right away.
+
+THE SPEC: python -B code_lint.py --root FOLDER scans every *.py under FOLDER (skipping folders named __pycache__,
+.git, saves, proofwork, archive at any depth) and prints finding lines, sorted by (kind, path, line) with kinds
+COPY < DEAD < IMPORT < PARSE, then a last line CODE LINT: <n> findings; exit 0. Paths relative, / separators.
+  COPY <path> (of <base path>) | COPY <path> (no base): file name matches ^(.+)\.([A-Z][A-Z0-9]*)\.py$ ; base =
+    group 1 + .py in the same folder. Lowercase tags (x.v2.py) are not copies.
+  IMPORT <path>:<line> unused <name>: an imported name (asname; or the part before the first dot of import a.b; or
+    the from-imported name; * skipped) never used as a Name in the module and not in a module-level __all__ list.
+    __init__.py files are skipped.
+  DEAD <path>:<line> def <name> | ... class <name>: a top-level def/class (not main) whose name appears as a whole
+    word only ONCE in the text of all scanned files together.
+  PARSE <path> <message>: a file ast cannot parse (check only that the line starts with PARSE <path> ).
+  No --root, or a FOLDER that does not exist: exit 1 and output contains CODE LINT FAIL.
+
+CHECKS (each builds its own tree in tempfile.mkdtemp(), files written with open().write; print OK: checkN <name>,
+on failure FAIL: checkN <reason> and exit 1; last line CODE LINT PROOF OK; remove temp folders at the end):
+1 copies: a/x.py, a/x.CC1.py, a/y.TW.py, a/z.v2.py, each containing only the line  V = 1  -> COPY lines are exactly
+  COPY a/x.CC1.py (of a/x.py) and COPY a/y.TW.py (no base). No line mentions z.v2.
+2 imports: m.py lines 1-6 = import os / import sys / from json import dumps as dd / import numpy as np /
+  import xml.dom / print(sys.argv, np, xml) ; n.py = import re / __all__ = ['re']  -> IMPORT lines exactly
+  IMPORT m.py:1 unused os and IMPORT m.py:3 unused dd (none for n.py).
+3 dead: p.py = def used(): / (indented) return 1 / def lonely_helper(): / (indented) return 2 / class Ghost: /
+  (indented) pass / def main(): / (indented) return used()   (8 lines) -> DEAD lines exactly
+  DEAD p.py:3 def lonely_helper and DEAD p.py:5 class Ghost.
+4 parse + skip: bad.py = def (  ; saves/s.CC1.py and __pycache__/q.CC1.py exist -> a line starting PARSE bad.py ;
+  no line mentions saves/ or __pycache__.
+5 whole output: tree = check 1 + check 2 files together -> output lines == the 2 COPY lines, then the 2 IMPORT lines
+  (in that order), then exactly CODE LINT: 4 findings; exit code 0.
+6 CLI: no --root -> exit 1 and CODE LINT FAIL in the output; --root of a missing folder -> exit 1 and CODE LINT FAIL.
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command (a longer command can be cut off and
+lost). First part cat > test_code_lint.py <<'EOF' , next parts cat >> test_code_lint.py <<'EOF' . Never write { and "
+together. No backslashes in the file (use chr(10) for a newline). The ONLY command you may run is:
+python -B test_code_lint.py
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints CODE LINT PROOF OK (or after 3 tries that fail only because the code breaks the spec): one line.

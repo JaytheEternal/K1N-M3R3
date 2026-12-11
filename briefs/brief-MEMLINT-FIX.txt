@@ -1,0 +1,12 @@
+TOOLS fix job MEMLINT-FIX. Edit ONE file, mem_lint.py, in this folder. Do not edit any other file.
+
+THE BUG (found by the independent proof test_mem_lint.py, check 3): run WITHOUT any --also option, mem_lint.py crashes
+(TypeError: 'NoneType' object is not iterable in check_pointers): argparse action='append' leaves args.also = None
+when the option is not given. The spec says --also is optional: no --also = check paths against FOLDER only. Fix it
+so None counts as an empty list. Change nothing else.
+
+HOW TO WORK: read mem_lint.py first; change it with the Edit tool (small edits only). Never write { and " together.
+The ONLY command you may run is exactly:  python -B test_mem_lint.py
+Done = its last line is MEMORY LINT PROOF OK.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints MEMORY LINT PROOF OK: one line.

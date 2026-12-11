@@ -1,0 +1,47 @@
+TOOLS job CODELINT-CODE. Create ONE new file, code_lint.py, in this folder. Do not edit any other file.
+
+WHY: a housekeeping helper. It REPORTS clutter in a Python project (it never changes or deletes anything): leftover
+copies of files, imports nobody uses, functions and classes nobody calls. A human decides what to remove.
+
+CLI:  python -B code_lint.py --root FOLDER     or     python -B code_lint.py --selftest
+  No --root (and no --selftest), or FOLDER is not a folder: print CODE LINT FAIL <reason>, exit 1. Otherwise exit 0.
+
+WHAT IT SCANS: every *.py file under FOLDER, recursively, EXCEPT inside any folder named __pycache__, .git, saves,
+proofwork or archive (at any depth). Paths in the output are relative to FOLDER with / separators.
+
+FINDINGS (one line each):
+1 COPY: a file whose NAME matches the regex ^(.+)\.([A-Z][A-Z0-9]*)\.py$ (e.g. world_cpu.CC1.py, test_globe.TW.py) is
+  a leftover copy. base = the group-1 name + .py in the SAME folder.
+    COPY <path> (of <base path>)     when the base file exists
+    COPY <path> (no base)            when it does not
+  A lowercase tag (x.v2.py) is NOT a copy. COPY files are still scanned by checks 2-4 like any other file.
+2 IMPORT: parse each file with ast. For every ast.Import and ast.ImportFrom anywhere in the module, each alias binds a
+  name: alias.asname if given; else for ast.Import the part of alias.name before the first dot (import xml.dom binds
+  xml); else (ImportFrom) alias.name. Skip alias.name == '*'. Files named __init__.py are skipped by THIS check only
+  (checks 1, 3, 4 treat them like any other file). The bound name is USED if
+  it is the id of any ast.Name node in the module, or a string in a module-level __all__ = [...] list. Unused:
+    IMPORT <path>:<line of the import statement> unused <bound name>
+3 DEAD: every TOP-LEVEL ast.FunctionDef, ast.AsyncFunctionDef or ast.ClassDef (direct child of the module body), except
+  the name main. Count whole-word matches of the name (regex \b + re.escape(name) + \b) in the TEXT of ALL scanned
+  files together. Count == 1 (only its own def line) ->
+    DEAD <path>:<line of the def> def <name>      (ClassDef prints class instead of def)
+4 PARSE: a file that ast cannot parse -> PARSE <path> <first line of the error message>; skip checks 2-3 for it (its
+  text still counts for check 3's word counts of other files).
+
+OUTPUT: all finding lines sorted by (kind, path, line number) with kinds in alphabetical order (COPY, DEAD, IMPORT,
+PARSE); COPY and PARSE findings have no line number: use 0 for sorting. Then a last line
+CODE LINT: <number of finding lines> findings. Read files as UTF-8 with errors='replace'.
+
+SELFTEST (--selftest): build a small project in tempfile.mkdtemp() (write files with open().write), run the checks on
+it, compare with the exact expected lines; print CODE LINT SELFTEST OK or CODE LINT SELFTEST FAIL <what>, exit 0 or 1.
+Cover: one COPY with base, one without, one lowercase tag; one unused import + one used; one dead def + one used def;
+one file that does not parse; a skipped saves folder.
+
+HOW TO WORK:
+- Write code_lint.py in parts: NEVER more than 150 lines in one command (a longer command can be cut off and lost).
+  First part cat > code_lint.py <<'EOF' , every next part cat >> code_lint.py <<'EOF' .
+- Never write { and " next to each other. No backslashes except inside the regex strings named above.
+- The ONLY command you may run is exactly:  python -B code_lint.py --selftest
+- Done = it prints CODE LINT SELFTEST OK.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints CODE LINT SELFTEST OK: one line.

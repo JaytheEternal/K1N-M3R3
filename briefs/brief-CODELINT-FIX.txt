@@ -1,0 +1,15 @@
+TOOLS fix job CODELINT-FIX. Edit ONE file, code_lint.py, in this folder. Do not edit any other file.
+
+THE BUG (found by the independent proof test_code_lint.py, check 1): a COPY file's base is looked up at the ROOT of the
+scanned folder, but the spec says: base = the group-1 name + .py in the SAME folder as the copy, and the output names
+the base by its path relative to the root with / separators:
+    a/x.py and a/x.CC1.py exist  ->  COPY a/x.CC1.py (of a/x.py)
+    a/y.TW.py exists, a/y.py does not  ->  COPY a/y.TW.py (no base)
+Your selftest only had copies at the top level, so it could not see this. Fix the COPY check (in run_checks, the
+lines that build target and note). Change nothing else.
+
+HOW TO WORK: read code_lint.py first; change it with the Edit tool (small edits only). Never write { and " together.
+The ONLY command you may run is exactly:  python -B test_code_lint.py
+Done = its last line is CODE LINT PROOF OK.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints CODE LINT PROOF OK: one line.

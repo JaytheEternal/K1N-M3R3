@@ -1,0 +1,43 @@
+TOOLS proof job MEMLINT-PROOF. Write ONE new file, test_mem_lint.py, in this folder. Do not edit any other file.
+It proves mem_lint.py against THE SPEC below by running it as a subprocess. If the code disagrees, the SPEC wins:
+keep the check, report the mismatch. Never weaken a check. Do not open ANY .py file (your memory is only 32K tokens).
+Keep each thinking step short: plan and write ONE part at a time, starting with part 1 right away.
+
+THE SPEC: python -B mem_lint.py --root FOLDER [--memory MEM] [--also DIR (repeatable)] [--live NAMES (comma list,
+default COMPACT-SUMMARY.md)] [--kb-max 40] [--status-max 3] checks the *.md files DIRECTLY in FOLDER and prints
+finding lines in plain sorted order, then a last line MEMORY LINT: <n> findings; exit 0.
+  SIZE <name> <KB, 1 decimal> KB > <kb-max> KB       when bytes / 1024 > kb-max
+  STATUS <name> <count> STATUS lines > <status-max>  count = lines starting exactly '- STATUS ' (no leading space)
+  POINTER <name>:<line> missing <path>  (only --live files) for a relative path like gpu/a.py (folders/name.ext,
+    ext py md txt csv ps1 wgsl json mp4 png) found under neither FOLDER nor any --also DIR, or an absolute path
+    (a drive letter, a colon, then / or a backslash, ending .py etc.) that does not exist.
+  With --memory MEM: INDEX missing MEMORY.md (if absent); INDEX missing <t> for a ](t.md) link in MEMORY.md whose
+    file is absent; INDEX unlisted <f> for a *.md in MEM (not MEMORY.md itself) that MEMORY.md does not link; FRONT <f> missing <key> for
+    key name / description / type not found in the front-matter block (first line ---, up to the next ---; a key
+    counts if a stripped line starts with key + ':').
+  No --root, or a folder that does not exist: exit 1 and output contains MEMORY LINT FAIL.
+
+CHECKS (each in its own tempfile.mkdtemp() tree, files written with open().write; print OK: checkN <name>, on
+failure FAIL: checkN <reason> and exit 1; last line MEMORY LINT PROOF OK; remove temp folders at the end):
+1 size: big.md = 'x' * (41 * 1024) and small.md = 'y' * 100 -> lines exactly SIZE big.md 41.0 KB > 40 KB ,
+  MEMORY LINT: 1 findings. With --kb-max 50 -> MEMORY LINT: 0 findings.
+2 status: COMPACT-SUMMARY.md = 4 lines '- STATUS a' .. '- STATUS d' plus '  - STATUS e' (indented) -> the line
+  STATUS COMPACT-SUMMARY.md 4 STATUS lines > 3 ; same file with --status-max 4 -> no STATUS line.
+3 pointers: folder gpu with gpu/real.py; COMPACT-SUMMARY.md line 1 = see gpu/real.py , line 2 = see gpu/gone.py ,
+  line 3 = see tools/extra.py ; NOTES.md = see gpu/gone.py ; a second temp folder X containing tools/extra.py.
+  Run with --also X -> the only POINTER line is POINTER COMPACT-SUMMARY.md:2 missing gpu/gone.py . Run without
+  --also -> also POINTER COMPACT-SUMMARY.md:3 missing tools/extra.py . Absolute: add line 4 = see <real absolute
+  path of gpu/real.py written with / separators> and line 5 = see <same folder>/nothere.py -> exactly one more
+  POINTER line, for line 5.
+4 memory folder: MEM with MEMORY.md = - [A](a.md) x / - [G](gone.md) y ; a.md and b.md both with a full block
+  (--- / name: a / description: d / metadata: / (2 spaces) type: user / ---); then rewrite b.md without its
+  description line -> lines include INDEX missing gone.md , INDEX unlisted b.md , FRONT b.md missing description ,
+  and no FRONT line for a.md. A MEM folder without MEMORY.md -> INDEX missing MEMORY.md .
+5 CLI: no --root -> exit 1 and MEMORY LINT FAIL; --root of a missing folder -> exit 1 and MEMORY LINT FAIL.
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command (a longer command can be cut off and
+lost). First part cat > test_mem_lint.py <<'EOF' , next parts cat >> test_mem_lint.py <<'EOF' . Never write { and "
+together. No backslashes in the file (use chr(10) for a newline). The ONLY command you may run is:
+python -B test_mem_lint.py
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints MEMORY LINT PROOF OK (or after 3 tries that fail only because the code breaks the spec): one line.
