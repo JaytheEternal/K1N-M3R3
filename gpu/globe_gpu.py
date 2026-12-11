@@ -365,14 +365,15 @@ class GpuGlobe:
 
     # ---------------------------------------------------------------- interface
 
-    def reset(self):
+    def reset(self, keep_brains=False):
+        # spec v0.5 V5D2c3: keep_brains=True keeps the SAME brain object, weights and memories untouched
         f0 = np.zeros((self.p.F, self.p.S), dtype=np.uint32)
         f0[0] = self.geom["init_q"].astype(np.uint32)
         self.fld.cur = 0
         self.fld.set_field(f0)
         self.queue.write_buffer(self.parts_buf, 0,
                                  np.ascontiguousarray(gc.make_initial_parts(self.p)))
-        if self.brains is not None:   # spec v0.5 D5: a new world = empty brains, random ones for the first creatures
+        if not keep_brains and self.brains is not None:   # spec v0.5 D5: a new world = empty brains, random ones for the first creatures
             self.brains.clear()
             self.brains.randomize(np.arange(self.p.n0), key=gc.BRAIN_KEY)
         enc = self.device.create_command_encoder()
@@ -403,6 +404,14 @@ class GpuGlobe:
 
     def n_alive(self):
         return int(np.count_nonzero(self.get_parts()[wc.ROW_ALIVE] == 1))
+
+    def last_outputs(self):
+        """Spec v0.5 V5D3: a copy of the LAST step's think outputs, shape (capacity, 8), int32.
+        None when brains are off."""
+        if self.brains is None:
+            return None
+        raw = self.device.queue.read_buffer(self.brains.OUT)
+        return np.frombuffer(raw, dtype=np.int32).reshape(self.p.capacity, 8).copy()
 
     def step(self):
         total_before = self._total

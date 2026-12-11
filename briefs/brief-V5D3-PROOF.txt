@@ -1,0 +1,40 @@
+KINMERE proof job V5D3. Write ONE new file, test_recorder_brains.py, in this folder. Do not edit any other file.
+It proves new code against THE SPEC below. If the code disagrees with the spec, the SPEC wins: keep the check as the
+spec says and report the mismatch in your reply. Never weaken a check to make it pass.
+
+THE SPEC (baseline_run.py recorder; w.last_outputs in both worlds):
+- w.last_outputs(): brains on -> np.int32 array (capacity, 8): every slot's outputs from the last step. Off -> None.
+- br.columns(F, brains=0): brains 0 = the OLD list (below), unchanged. brains 1 = the old list + 'split_share',
+  'push_mean', 'speed_mean'. OLD list for F=4: t clock n_alive births deaths max_abs_error sun_in crowd_squares
+  max_on_square a0_mean a1_mean a2_mean a3_mean a0_sd a1_sd a2_sd a3_sd w0_mean w1_mean w2_mean w3_mean.
+- br.snapshot_row(w, acc): brains off = old row (same length as the old list). Brains on: 3 more strings, each
+  f'{x:.5f}', over ALIVE creatures (P = w.get_parts(), alive = P[gc.ROW_ALIVE] == 1, O = w.last_outputs()):
+  split_share = count(alive with O[:,2] > 0) / n_alive (0 is NOT split);
+  push_mean = mean of sqrt(O0^2 + O1^2) * p.brain_push / 127 ;
+  speed_mean = mean of sqrt(vu^2 + vv^2) / 65536, vu = P[gc.ROW_VU].view(np.int32), vv likewise ROW_VV (float64 math).
+- br.run(w, steps_to, log_path, save_dir, log_every, save_every, quiet=True): one csv row every log_every steps; a save
+  file baseline_step{t:06d}.kin every save_every steps AND at the final step (once, never twice).
+- savegame.load(path, 'gpu') -> (world, history): continuing a saved brains run gives the same rows.
+
+API: import numpy as np ; import globe_cpu as gc ; import savegame ; import baseline_run as br
+  p = gc.GlobeParams(N=16, F=4, n0=300, capacity=60000, seed=5, sun_total=6000.0, brains=B, brain_H=16)
+  w = savegame.make(kind, p)   kind 'gpu' or 'cpu' ; w.step() ; w.t ; acc = dict(births=0, deaths=0, err=0, sun=0)
+  Use tempfile.mkdtemp() folders, removed at the end.
+
+CHECKS (print OK: checkN <name>; on failure FAIL: checkN <reason> and exit 1; last line RECORDER BRAINS OK):
+1 headers: columns(4) and columns(4, 0) == the OLD list exactly; columns(4, 1) == OLD + the 3 names in that order.
+2 outputs: B=1 GPU and CPU, 20 steps each: last_outputs equal, dtype int32, shape (60000, 8). B=0 -> None.
+3 values (GPU, B=1): step until at least one ALIVE creature has O[:,2] == 0 exactly (fail after 80 steps); then your
+  own 3 values (formatted f'{x:.5f}') == the last 3 items of snapshot_row; row length == len(columns(4, 1)).
+4 GPU row == CPU row (B=1, 20 steps, same acc), all items as strings.
+5 brains off row (GPU, B=0, 5 steps): len == len(OLD list).
+6 final save (GPU, B=1): run to 70 with log 25, save 40 -> save files exactly steps 40, 70. A new world run to 80 ->
+  exactly 40, 80.
+7 resume (GPU, B=1): run to 100 (log 25, save 40) into A.csv; load the step-40 save, run to 100 into B.csv: B's data
+  rows are t 50, 75, 100; rows 75 and 100 == A's exactly. Row 50: equal except births, deaths, sun_in (those sum the
+  steps since the previous row, and B only began at 40).
+
+HOW TO WORK: write the file with  cat > test_recorder_brains.py <<'EOF'  then  cat >> ... <<'EOF'  , at most ~150 lines
+per command. Do not read baseline_run.py or the world files (the API above is all you need). Never write { and "
+together. No backslashes in the file. The ONLY command you may run is:  python -B test_recorder_brains.py
+Reply AS SOON AS it prints RECORDER BRAINS OK (or after 3 tries that fail only because the code breaks the spec): one line.

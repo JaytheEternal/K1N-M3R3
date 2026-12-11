@@ -221,16 +221,19 @@ class CpuGlobe:
         self.field = np.zeros((p.F, p.S), dtype=np.uint32)
         self._total = 0
         self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
+        self.last_out = None   # spec v0.5 V5D3: outputs of the most recent think, (capacity, 8) int32
         self.reset()
 
-    def reset(self):
+    def reset(self, keep_brains=False):
+        # spec v0.5 V5D2c3: keep_brains=True keeps the SAME brain object, weights and memories untouched
         self.field = np.zeros((self.p.F, self.p.S), dtype=np.uint32)
         self.field[0] = self.geom["init_q"].astype(np.uint32)
         self.parts = make_initial_parts(self.p)
-        self.brains = None
-        if self.p.brains:   # spec v0.5 D5: the first creatures get random brains
-            self.brains = brain.CpuBrains(self.p.brain_H, self.p.capacity, self.p.seed)
-            self.brains.randomize(np.arange(self.p.n0), key=BRAIN_KEY)
+        if not keep_brains:
+            self.brains = None
+            if self.p.brains:   # spec v0.5 D5: the first creatures get random brains
+                self.brains = brain.CpuBrains(self.p.brain_H, self.p.capacity, self.p.seed)
+                self.brains.randomize(np.arange(self.p.n0), key=BRAIN_KEY)
         self.t = 0
         self._total = self._kept_total()
 
@@ -240,6 +243,13 @@ class CpuGlobe:
         X = np.zeros((cap, brain.I), np.int32)
         X[:, 0] = (wc.hash3(np.arange(cap), key, 9) % np.uint64(255)).astype(np.int32) - 127
         return self.brains.think(np.arange(cap), X)
+
+    def last_outputs(self):
+        """Spec v0.5 V5D3: a copy of the LAST step's think outputs, shape (capacity, 8), int32.
+        None when brains are off, or when no step has run yet."""
+        if self.brains is None or self.last_out is None:
+            return None
+        return self.last_out.copy()
 
     def _kept_total(self):
         a = self.parts[ROW_ALIVE] == 1
@@ -355,6 +365,7 @@ class CpuGlobe:
         vy = self.parts[ROW_VV, idx].view(np.int32).astype(np.int64)
         if p.brains:   # spec v0.5 D4: the brain's push replaces the fixed pull up the food slope
             out_all = self._think(key)
+            self.last_out = out_all   # spec v0.5 V5D3: keep this step's outputs for the recorder
             tu = out_all[idx, 0].astype(np.int64) * p.push_q
             tv = out_all[idx, 1].astype(np.int64) * p.push_q
         else:

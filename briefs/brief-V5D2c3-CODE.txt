@@ -1,0 +1,51 @@
+KINMERE job V5D2c3-CODE. Edit ONLY globe_gpu.py, globe_cpu.py and viewer.py, and create ONE new file rewind.py,
+all in this folder. Do not edit any other file.
+
+WHY: the viewer's rewind (key b) calls world.reset(), which in a brains world clears and re-randomizes EVERY brain.
+This job makes rewind exact with brains. Weights only change at birth; the world already keeps an UNDO LOG when
+world.undo is a list: one entry (t, slots, W) per step with births = the OLD brains (uint32 rows) of the child slots,
+taken just before they were overwritten. Brains-off worlds must behave exactly as today.
+
+THE SPEC (write the code yourself; there is no edit list):
+A. reset(self, keep_brains=False) in BOTH worlds (GpuGlobe in globe_gpu.py, CpuGlobe in globe_cpu.py). With
+   keep_brains=True the brains (weights AND memories) stay exactly as they are (CPU: keep the same self.brains
+   object, do not make a new one); everything else resets as before. keep_brains=False = today's code unchanged.
+B. NEW FILE rewind.py (spec v0.5 V5D2c3). import numpy as np. BUDGET = 1_000_000_000 (Owner decision D12: 1 GB).
+   class Snaps, __init__(self, keep=20, budget=BUDGET): self.keep, self.budget, self.items = [] .
+   A snapshot is the tuple (t, parts, field, mem, undo).
+   - take(self, world): brains on (world.brains is not None): mem = world.brains.get_memories(), undo = [] and
+     world.undo = undo (the SAME list object). Brains off: mem = None, undo = None, world.undo untouched.
+     Append (world.t, world.get_parts(), world.get_field(), mem, undo). Then drop the OLDEST snapshot while
+     len(self.items) > self.keep, or while len(self.items) > 1 and self.nbytes() > self.budget (equal = kept).
+   - nbytes(self): sum over snapshots of parts.nbytes + field.nbytes + (mem.nbytes if mem is not None) + for every
+     undo entry (t, slots, W): slots.nbytes + W.nbytes.
+   - rewind(self, world): k = index of the NEWEST snapshot with t < world.t; none -> return None, change nothing.
+     Brains on: for the snapshots k, k+1, ... last, taken NEWEST snapshot first, and inside each undo list NEWEST
+     entry first: world.brains.put_rows(slots, W, world.brains.get_rows_fast(slots)[1]). Then
+     world.reset(keep_brains=True), world.set_field(field), world.set_parts(parts), world.brains.set_memories(mem);
+     empty the target's undo list (list.clear(), same object) and set world.undo = that list.
+     Brains off: world.reset(), world.set_field(field), world.set_parts(parts).
+     Both: world.t = t; delete every snapshot after k; return t.
+   - clear(self): self.items = [] . __len__(self): len(self.items).
+   - selftest() + main: python -B rewind.py --selftest. GPU world:
+       import globe_cpu as gc ; import savegame
+       p = gc.GlobeParams(N=16, F=4, n0=300, capacity=60000, seed=5, sun_total=6000.0, brains=1, brain_H=16)
+       w = savegame.make("gpu", p)
+     s = Snaps(); s.take(w); step 30 (w.step()); s.take(w); remember parts, field, w.brains.get_state() (W, HS);
+     step 30; s.take(w); step 20. s.rewind(w) must return 60, again must return 30; then parts, field, W and HS
+     must equal the remembered ones exactly (np.array_equal) and w.t == 30. Same with brains=0 (parts and field).
+     On a mismatch print REWIND SELFTEST FAIL <what> and return 1; else print REWIND SELFTEST OK.
+C. viewer.py: import rewind as rw (top imports). In __init__ replace the deque line
+   self.snaps = collections.deque(maxlen=SNAP_KEEP) with self.snaps = rw.Snaps(keep=SNAP_KEEP).
+   take_snap(): self.snaps.take(self.world) (keep its next_snap line). rebuild() already calls self.snaps.clear().
+   rewind(): t = self.snaps.rewind(self.world); if t is None: the same 'nothing older to rewind to' message and return
+   False; then keep the rest as it is now (self.step = t, the HISTORY pops, next_snap, paused, status_msg). Remove the
+   old lines that picked the snapshot, popped self.snaps and called reset/set_field/set_parts/world.t = t.
+
+HOW TO WORK:
+- Use small Reads (<= 60 lines). Find: def reset in both worlds; in viewer.py the lines with self.snaps, take_snap
+  and def rewind.
+- Write rewind.py in parts of at most ~150 lines (cat > rewind.py <<'EOF' then cat >> rewind.py <<'EOF').
+  No backslashes in rewind.py. Change existing files with the Edit tool. Never write { and " next to each other.
+- The ONLY command you may run is exactly:  python -B rewind.py --selftest
+- Done = it prints REWIND SELFTEST OK. Reply AS SOON AS it prints REWIND SELFTEST OK: one line.

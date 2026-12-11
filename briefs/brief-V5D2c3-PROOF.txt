@@ -1,0 +1,44 @@
+KINMERE proof job V5D2c3. Write ONE new file, test_rewind_brains.py, in this folder. Do not edit any other file.
+It proves new code against THE SPEC below. If the code disagrees with the spec, the SPEC wins: keep the check as the
+spec says and report the mismatch in your reply. Never weaken a check to make it pass.
+
+THE SPEC (rewind.py class Snaps; world.reset in both worlds):
+- Snaps(keep=20, budget=1_000_000_000). s.items = list of snapshots (t, parts, field, mem, undo). len(s).
+- s.take(w): brains on: mem = memories, undo = a NEW empty list and w.undo IS that list. Brains off: mem and undo
+  None, w.undo untouched (None). Then the OLDEST is dropped while len > keep, or while len > 1 and s.nbytes() > budget.
+- s.nbytes() = sum of parts.nbytes + field.nbytes + mem.nbytes (if any) + slots.nbytes + W.nbytes of every undo
+  entry (t, slots, W).
+- s.rewind(w): goes to the NEWEST snapshot with t < w.t and returns its t (none: returns None, nothing changes).
+  Brains on: undo entries are put back NEWEST FIRST, so the brains (W and HS) are exactly as at that snapshot. After
+  it the target's undo list is empty and w.undo IS it. Newer snapshots are removed. w.t = t.
+- w.reset(keep_brains=True): brains (W and HS) unchanged, the rest reset (t 0, parts as a new world). w.reset():
+  brains as a new world's.
+
+API: import numpy as np ; import globe_cpu as gc ; import savegame ; import rewind as rw
+  p = gc.GlobeParams(N=16, F=4, n0=300, capacity=60000, seed=5, sun_total=6000.0, brains=B, brain_H=16)
+  w = savegame.make(kind, p)   kind 'gpu' or 'cpu' ; w.step() -> dict with 'births' ; w.t ; w.undo
+  w.get_parts() ; w.get_field() ; w.brains.get_state() -> (W, HS) ; w.brains.get_rows_fast(slots) -> (W, HS) rows
+  w.brains.put_rows(slots, W, HS) ; slots = np.array([...], np.int64)
+
+CHECKS (print OK: checkN <name>; on failure FAIL: checkN <reason> and exit 1; last line REWIND BRAINS OK):
+1 exact (GPU and CPU, B=1): take; 30 steps; take; remember parts, field, W, HS (A30); 30 steps; take; 20 steps (births
+  in steps 30..80 must be > 0). rewind returns 60, rewind returns 30; state == A30 exactly; w.t == 30; len(s) == 2.
+  Then 50 steps == a second world run 80 steps straight (parts, field, W, HS).
+2 brains off (GPU, B=0): same as check 1 for parts and field; every snapshot has mem None and undo None; w.undo None.
+3 newest first (GPU, B=1): take at t 0; 10 steps; take; slot x = 7, orig = its W row. Two fake overwrites, each
+  logged like the world does: append (w.t, [x], current W row of x) to w.undo, then put_rows a DIFFERENT row
+  (orig xor 0x55, then orig xor 0xAA, as uint32). 5 steps; rewind returns 10; slot x W row == orig.
+4 again (continue check 1, GPU): right after the rewind to 30, w.undo is s.items[-1][4] and empty; 20 steps; rewind
+  returns 30; state == A30 again.
+5 keep (GPU, B=0): Snaps(keep=3); take, 1 step, 5 times: len 3 and the t of the snapshots are the newest three.
+6 budget edges (GPU, B=0; every snapshot has the same size sz = parts.nbytes + field.nbytes): budget 2*sz, 3 takes
+  (1 step between) -> len 2 and nbytes() == 2*sz; budget 2*sz - 1 -> len 1. Brains on: nbytes() equals the sum you
+  compute yourself from s.items.
+7 reset (GPU and CPU, B=1): 20 steps; reset(keep_brains=True): get_state equal to before, w.t 0, parts == a new
+  world's parts; then reset(): get_state == a new world's get_state.
+8 nothing older (GPU): new Snaps, take at t 0: rewind returns None, w.t 0, len 1.
+
+HOW TO WORK: write the file with  cat > test_rewind_brains.py <<'EOF'  then  cat >> ... <<'EOF'  , at most ~150 lines
+per command. Do not read rewind.py or the world files (the API above is all you need). Never write { and " together.
+No backslashes in the file. The ONLY command you may run is:  python -B test_rewind_brains.py
+Reply AS SOON AS it prints REWIND BRAINS OK (or after 3 tries that fail only because the code breaks the spec): one line.

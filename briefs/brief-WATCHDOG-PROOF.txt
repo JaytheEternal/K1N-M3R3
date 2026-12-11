@@ -1,0 +1,41 @@
+TOOLS proof job WATCHDOG. Write ONE new file, test_job_watchdog.py, in this folder. Do not edit any other file.
+It proves job_watchdog.py against THE SPEC below. If the code disagrees, the SPEC wins: keep the check, report the
+mismatch. Never weaken a check to make it pass. Do not read job_watchdog.py and do not open any .jsonl log.
+
+THE SPEC: run  [sys.executable, '-B', 'job_watchdog.py', '--log', LOG, '--context', C, '--state', STATE]  (subprocess,
+capture stdout). It reads the NEW complete lines of a JSON-lines log (a last line without newline waits) and prints
+only lines starting 'WATCHDOG: WARN ' or 'WATCHDOG: FATAL '. Exit 2 once anything was FATAL (and every later call:
+exit 2, nothing new printed); else 0. Events (build each with json.dumps(dict(...)) + newline):
+  usage: dict(type='assistant', message=dict(usage=dict(input_tokens=a, cache_read_input_tokens=b,
+         cache_creation_input_tokens=c), content=[])) -> ctx = a+b+c when > 0; thinking resets to 0.
+  thinking: dict(type='system', subtype='thinking_tokens', estimated_tokens=n) -> thinking of this turn = n.
+  error/ok: dict(type='user', message=dict(content=[dict(type='tool_result', is_error=True or False, content=TEXT)]))
+  text: assistant content [dict(type='text', text=T)] ; bash: [dict(type='tool_use', name='Bash',
+        input=dict(command=CMD))].
+Rules: WARN context once per job when ctx + thinking >= 90% of C (C 0 = never). FATAL on 3 identical tool errors in a
+row (a different error or an ok result restarts the count). FATAL when a text contains 'Prompt is too long'. WARN
+each time a Bash command is longer than 10000 characters. A missing log: nothing, exit 0.
+
+CHECKS (print OK: checkN <name>; on failure FAIL: checkN <reason> and exit 1; last line WATCHDOG PROOF OK). Use a
+temp folder per check (tempfile.mkdtemp, removed at the end). C = 1000 unless said:
+1 edge: usage 899 -> nothing; then thinking 1 (900) -> one WARN with 'context'; more events, same state -> no new
+  WARN; exit 0.
+2 sum: usage a=500, b=300, c=100 -> WARN. C=0 with usage 5000 -> nothing.
+3 reset: usage 800, thinking 99 -> nothing; usage 0,0,0 then thinking 100 (800 + 100) -> WARN.
+4 errors: same error twice -> exit 0, no FATAL; third -> FATAL, exit 2. Fresh: A A B A A -> no FATAL. Fresh:
+  A A ok A A -> no FATAL.
+5 overflow: text 'Prompt is too long' -> FATAL exit 2; add a usage 950 event, call again -> no output, exit 2.
+6 bash: command of 10000 characters -> nothing; then two of 10001 -> exactly two WARN lines.
+7 partial: write the overflow line WITHOUT newline -> nothing, exit 0; append the newline -> FATAL.
+8 missing log path -> no output, exit 0.
+9 real logs, replay = NO --state (folder = os.path.join('<WORKSPACE>', 'DSH Outputs', 'local-agent'), never open them):
+  kinmere-V5D3-proof-qwen38.log.jsonl with C 32768 -> a FATAL line containing 'too long', exit 2;
+  kinmere-V5D2c3-code-qwen4.log.jsonl with C 65536 -> exactly one WARN (context), no FATAL, exit 0;
+  kinmere-V5D2c2-code-qwen4.log.jsonl with C 65536 -> no output, exit 0.
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command (a longer command can be cut off and
+lost). First part cat > test_job_watchdog.py <<'EOF' , next parts cat >> test_job_watchdog.py <<'EOF' . Never write
+{ and " together. No backslashes in the file (use os.path.join; chr(10) for a newline).
+The ONLY command you may run is:  python -B test_job_watchdog.py
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints WATCHDOG PROOF OK (or after 3 tries that fail only because the code breaks the spec): one line.

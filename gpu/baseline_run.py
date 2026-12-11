@@ -19,11 +19,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CROWD = 100                       # a square with >= 100 creatures counts as a crowd (as in track_clusters)
 
 
-def columns(F):
+def columns(F, brains=0):
     cols = ["t", "clock", "n_alive", "births", "deaths", "max_abs_error", "sun_in",
             "crowd_squares", "max_on_square"]
     cols += [f"a{c}_mean" for c in range(F)] + [f"a{c}_sd" for c in range(F)]
     cols += [f"w{c}_mean" for c in range(F)]
+    if brains:
+        cols += ["split_share", "push_mean", "speed_mean"]
     return cols
 
 
@@ -44,6 +46,18 @@ def snapshot_row(world, acc):
     row += [f"{x:.5f}" for x in (a.mean(axis=1) if n else np.zeros(p.F))]
     row += [f"{x:.5f}" for x in (a.std(axis=1) if n else np.zeros(p.F))]
     row += [f"{x:.5f}" for x in (w.mean(axis=1) if n else np.zeros(p.F))]
+    if p.brains:   # spec v0.5 V5D3: what the brains do, over the ALIVE creatures only
+        O = world.last_outputs()
+        if O is None or n == 0:
+            row += ["0.00000", "0.00000", "0.00000"]
+        else:
+            Oa = O[alive]
+            vu = P[gc.ROW_VU, alive].view(np.int32).astype(np.float64)
+            vv = P[gc.ROW_VV, alive].view(np.int32).astype(np.float64)
+            push = np.sqrt(Oa[:, 0].astype(np.float64) ** 2 + Oa[:, 1].astype(np.float64) ** 2)
+            row += [f"{int((Oa[:, 2] > 0).sum()) / n:.5f}",
+                    f"{float(push.mean()) * p.brain_push / 127.0:.5f}",
+                    f"{float(np.sqrt(vu ** 2 + vv ** 2).mean()) / 65536.0:.5f}"]
     return row
 
 
@@ -57,7 +71,7 @@ def run(world, steps_to, log_path, save_dir, log_every, save_every, quiet=False)
     with open(log_path, "a", newline="") as fh:
         out = csv.writer(fh)
         if new_file:
-            out.writerow(columns(p.F))
+            out.writerow(columns(p.F, p.brains))
         while world.t < steps_to:
             L = world.step()
             acc["births"] += int(L["births"])
@@ -73,6 +87,8 @@ def run(world, steps_to, log_path, save_dir, log_every, save_every, quiet=False)
                     print(f"step {world.t} ({row[1]}) alive {row[2]} err {row[5]}", flush=True)
             if world.t % save_every == 0:
                 savegame.save(world, os.path.join(save_dir, f"baseline_step{world.t:06d}.kin"))
+        if world.t % save_every != 0:   # spec v0.5 V5D3: always save the final step too
+            savegame.save(world, os.path.join(save_dir, f"baseline_step{world.t:06d}.kin"))
     return time.time() - t0
 
 
@@ -101,6 +117,50 @@ def selftest():
         if not (int(ra[-1][2]) > 0 and float(ra[-1][9]) > 0):
             print("BASELINE SELFTEST FAIL empty world or gene columns")
             return 1
+        # ---- spec v0.5 V5D3: brains block, in a fresh temp folder ----
+        db = tempfile.mkdtemp(prefix="kin_brains_")
+        try:
+            qb = gc.GlobeParams(N=16, F=4, n0=300, capacity=60000, seed=5,
+                                sun_total=6000.0, brains=1, brain_H=16)
+            wa = savegame.make("gpu", qb)
+            run(wa, 100, os.path.join(db, "A.csv"), os.path.join(db, "A"), 25, 40, quiet=True)
+            saves = sorted(os.listdir(os.path.join(db, "A")))
+            if saves != ["baseline_step000040.kin", "baseline_step000080.kin", "baseline_step000100.kin"]:
+                print(f"BASELINE SELFTEST FAIL brains saves {saves}")
+                return 1
+            with open(os.path.join(db, "A.csv")) as fa:
+                bra = list(csv.reader(fa))
+            if bra[0][-3:] != ["split_share", "push_mean", "speed_mean"]:
+                print(f"BASELINE SELFTEST FAIL brains header {bra[0][-3:]}")
+                return 1
+            wb, _ = savegame.load(os.path.join(db, "A", "baseline_step000040.kin"), "gpu")
+            run(wb, 100, os.path.join(db, "B.csv"), os.path.join(db, "B"), 25, 40, quiet=True)
+            with open(os.path.join(db, "B.csv")) as fb:
+                brb = list(csv.reader(fb))
+            at = {r[0]: r for r in bra[1:]}
+            bt = {r[0]: r for r in brb[1:]}
+            if [r[0] for r in brb[1:]] != ["50", "75", "100"]:
+                print(f"BASELINE SELFTEST FAIL brains rows {[r[0] for r in brb[1:]]}")
+                return 1
+            for t in ("50", "75", "100"):
+                ra_t, rb_t = at.get(t), bt.get(t)
+                if ra_t is None or rb_t is None:
+                    print(f"BASELINE SELFTEST FAIL brains missing row t {t}")
+                    return 1
+                # B's first row (t=50) sums only the steps since the save (41..50), while A's row
+                # sums the steps since its last log (26..50). births/deaths/sun_in are window sums,
+                # so they necessarily differ there; every other column must match exactly.
+                if t == "50":
+                    same = all(x == y for i, (x, y) in enumerate(zip(ra_t, rb_t)) if i not in (3, 4, 6))
+                else:
+                    same = ra_t == rb_t
+                if not same:
+                    print(f"BASELINE SELFTEST FAIL brains rows differ at t {t}")
+                    print(f"  A: {ra_t}")
+                    print(f"  B: {rb_t}")
+                    return 1
+        finally:
+            shutil.rmtree(db, ignore_errors=True)
         print(f"BASELINE SELFTEST OK rows={len(ra) - 1} alive={ra[-1][2]} clock='{ra[-1][1]}'")
         return 0
     finally:
@@ -117,22 +177,26 @@ def main():
     ap.add_argument("--steps", type=int, default=0, help="stop at this step (default: one sim year)")
     ap.add_argument("--log-every", type=int, default=100)
     ap.add_argument("--save-every", type=int, default=10000)
-    ap.add_argument("--name", default="baseline_y1")
+    ap.add_argument("--brains", type=int, default=0, choices=(0, 1))
+    ap.add_argument("--brain-H", type=int, default=64, dest="brain_H")
+    ap.add_argument("--name", default="")
     ap.add_argument("--resume", default="")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
+    name = a.name if a.name else ("baseline_y1" if a.brains == 0 else "brains_y1")
     if a.selftest:
         return selftest()
     if a.resume:
         world, _ = savegame.load(a.resume, "gpu")
     else:
-        p = gc.GlobeParams(N=a.N, F=4, n0=a.n0, capacity=a.cap, seed=a.seed, sun_total=a.sun)
+        p = gc.GlobeParams(N=a.N, F=4, n0=a.n0, capacity=a.cap, seed=a.seed, sun_total=a.sun,
+                           brains=a.brains, brain_H=a.brain_H)
         world = savegame.make("gpu", p)
     steps_to = a.steps if a.steps else world.p.day_steps * world.p.year_days
     root = os.path.normpath(os.path.join(HERE, ".."))
-    log_path = os.path.join(root, "runs", a.name, "log.csv")
+    log_path = os.path.join(root, "runs", name, "log.csv")
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
-    save_dir = os.path.join(root, "saves", a.name)
+    save_dir = os.path.join(root, "saves", name)
     secs = run(world, steps_to, log_path, save_dir, a.log_every, a.save_every)
     print(f"BASELINE DONE step {world.t} ({gc.sim_clock(world.t, world.p)}) in {secs:.0f} s -> {log_path}")
     return 0

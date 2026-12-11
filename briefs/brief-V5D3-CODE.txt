@@ -1,0 +1,43 @@
+KINMERE job V5D3-CODE. Edit ONLY globe_gpu.py, globe_cpu.py and baseline_run.py in this folder. Do not edit any
+other file.
+
+WHY: the recorder (baseline_run.py) writes one CSV row every --log-every steps. For the brains impact study it must
+also record what the brains do. Brains-off rows must stay EXACTLY as today: another test compares them with the
+recorded baseline year, character for character.
+
+THE SPEC (write the code yourself; there is no edit list):
+A. last_outputs(self) in BOTH worlds. Brains off (self.brains is None) -> None. Brains on -> np.int32 array, shape
+   (capacity, 8): every slot's outputs from the LAST step's think, a copy.
+   GPU (globe_gpu.py): one self.device.queue.read_buffer(self.brains.OUT), np.frombuffer as int32, reshape
+   (self.p.capacity, 8), .copy().
+   CPU (globe_cpu.py): in step(), where out_all = self._think(key) is made, also keep self.last_out = out_all; then
+   last_outputs returns self.last_out.copy(). (Only defined after a step.)
+B. baseline_run.py:
+   1. columns(F, brains=0): today's list; when brains is 1 append 'split_share', 'push_mean', 'speed_mean'.
+      run() writes the header with columns(p.F, p.brains).
+   2. snapshot_row(world, acc): today's row unchanged; when world.p.brains is 1 append three values, each
+      f'{x:.5f}' (all three '0.00000' when no creature is alive), over the ALIVE creatures only:
+        O = world.last_outputs()
+        split_share = (number of alive with O[slot, 2] > 0) / n_alive      (0 is NOT split)
+        push_mean   = mean of sqrt(O[slot,0]**2 + O[slot,1]**2) * p.brain_push / 127
+        speed_mean  = mean of sqrt(vu**2 + vv**2) / 65536, where vu = P[gc.ROW_VU] and vv = P[gc.ROW_VV] viewed as
+                      np.int32 (use float64 for the math).
+   3. run(): after the loop, if world.t % save_every != 0, also save at the final step with the same file name
+      pattern (baseline_step{t:06d}.kin).
+   4. main(): --brains (int, default 0, choices 0 1) and --brain-H (int, default 64, dest brain_H) passed into
+      GlobeParams for a fresh run (brains=..., brain_H=...). --name default '' : when empty use 'baseline_y1' if
+      brains is 0 else 'brains_y1'. --resume loads as today (a brains save keeps its brains).
+   5. selftest(): keep today's check and its last line format exactly (BASELINE SELFTEST OK rows=... alive=...
+      clock=...). Before that line add a brains block in a new temp folder: q = gc.GlobeParams(N=16, F=4, n0=300,
+      capacity=60000, seed=5, sun_total=6000.0, brains=1, brain_H=16); world A = savegame.make('gpu', q);
+      run(A, 100, ..., log_every=25, save_every=40, quiet=True); saves must be exactly steps 40, 80, 100; the header
+      must end with the three new names; then load the step-40 save with savegame.load(path, 'gpu'), run it to 100
+      into a second csv: its rows must equal the first csv's rows for t 50, 75, 100. On a failure print
+      BASELINE SELFTEST FAIL brains <what> and return 1.
+
+HOW TO WORK:
+- Use small Reads (<= 60 lines). Find: def step and _think in globe_cpu.py, the brains lines in globe_gpu.py
+  (self.brains = brain.GpuBrains), and in baseline_run.py: columns, snapshot_row, run, selftest, main.
+- Change files with the Edit tool. Never write { and " next to each other. No backslashes in new code.
+- The ONLY command you may run is exactly:  python -B baseline_run.py --selftest
+- Done = it prints BASELINE SELFTEST OK. Reply AS SOON AS it prints BASELINE SELFTEST OK: one line.

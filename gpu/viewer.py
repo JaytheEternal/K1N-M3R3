@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image, ImageTk
 
 import globe_cpu as gc
+import rewind as rw
 import snap_globe as sg
 import painter
 
@@ -116,7 +117,7 @@ class Viewer:
         self.pending_save = None     # path the worker should save to (spec v0.4 V4B)
         self.pending_load = None     # path the worker should load from
         self.status_msg = ""         # last save / load result, shown in the status line
-        self.snaps = collections.deque(maxlen=SNAP_KEEP)   # (t, parts, field) rewind snapshots
+        self.snaps = rw.Snaps(keep=SNAP_KEEP)   # (t, parts, field, mem, undo) rewind snapshots
         self.pending_rewind = False  # set by key b; the worker rewinds
         self.next_snap = 0
         self.take_snap()
@@ -262,22 +263,15 @@ class Viewer:
 
     def take_snap(self):
         """Keep a rewind snapshot of the world as it is now."""
-        self.snaps.append((self.world.t, self.world.get_parts(), self.world.get_field()))
+        self.snaps.take(self.world)
         self.next_snap = self.world.t + SNAP_EVERY
 
     def rewind(self):
         """Worker thread only. Go back to the newest snapshot older than now (spec v0.4 D4-D6)."""
-        older = [s for s in self.snaps if s[0] < self.world.t]
-        if not older:
+        t = self.snaps.rewind(self.world)
+        if t is None:
             self.status_msg = "nothing older to rewind to"
             return False
-        t, parts, field = older[-1]
-        while self.snaps and self.snaps[-1][0] > t:
-            self.snaps.pop()
-        self.world.reset()
-        self.world.set_field(field)
-        self.world.set_parts(parts)
-        self.world.t = t
         self.step = t
         while self.HISTORY and self.HISTORY[-1][0] >= t:
             self.HISTORY.pop()

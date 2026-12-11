@@ -1,0 +1,44 @@
+TOOLS job RUNNER-WATCHDOG. Edit ONLY run-local-agent.ps1 in this folder. Do not edit any other file.
+
+WHY: the runner's WATCHER loop (every 15 s) only kills a worker whose log stopped growing or ran past its time. A new
+tool, job_watchdog.py, reads the live log and exits 2 when the job is surely doomed (context overflow, the same tool
+error 3 times). This job makes the loop call it on every pass. Make exactly these three edits with the Edit tool,
+in order. Read the lines again (small Read) before each Edit.
+
+=== EDIT 1 (run-local-agent.ps1) ===
+OLD:
+    [int]$MaxMinutes = 20,
+NEW:
+    [int]$MaxMinutes = 20,
+    [int]$ContextTokens = -1,   # job watchdog: the model's context size; -1 = from the model name (32k/64k/128k)
+
+=== EDIT 2 (run-local-agent.ps1) ===
+OLD:
+$watch = 'ok'
+NEW:
+$watch = 'ok'
+# JOB WATCHDOG (12/11): job_watchdog.py reads the NEW lines of the live log each pass; exit 2 = doomed, kill now
+$wdScript = "$docs/coder-bench/tools/job_watchdog.py"
+$wdState = Join-Path $outDir "$Label.watchdog.json"
+if (Test-Path -LiteralPath $wdState) { Remove-Item -LiteralPath $wdState -Force }
+$ctxTok = $ContextTokens
+if ($ctxTok -lt 0) {
+    $ctxTok = 0
+    if ($Model -match '128k') { $ctxTok = 131072 } elseif ($Model -match '64k') { $ctxTok = 65536 } elseif ($Model -match '32k') { $ctxTok = 32768 }
+}
+
+=== EDIT 3 (run-local-agent.ps1) ===
+OLD:
+    if ($watch -ne 'ok') {
+NEW:
+    if ($watch -eq 'ok' -and (Test-Path -LiteralPath $wdScript)) {
+        $wdOut = & python -B $wdScript --log $log --context $ctxTok --state $wdState
+        foreach ($wl in @($wdOut)) { if ($wl) { Write-Host $wl } }
+        if ($LASTEXITCODE -eq 2) { $watch = 'WATCHDOG FATAL' }
+    }
+    if ($watch -ne 'ok') {
+
+The ONLY command you may run is exactly:  python -B parse_check.py
+Done = it prints PARSE OK.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints PARSE OK: one line.

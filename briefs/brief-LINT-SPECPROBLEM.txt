@@ -1,0 +1,20 @@
+TOOLS job LINT-SPECPROBLEM. Edit ONLY brief_lint.py in this folder. Do not edit any other file.
+
+WHY: every worker brief must end with a SPEC PROBLEM exit line, so a worker that finds an impossible spec rule stops
+early and says so instead of burning its turns. The linter must enforce it, so nobody has to remember it.
+
+THE SPEC (write the code yourself; there is no edit list):
+- New function check_specproblem(text): if the exact upper-case words SPEC PROBLEM do not appear in text, return one
+  problem ('ERROR', 'specproblem', "no 'SPEC PROBLEM' exit line (add: If a spec rule cannot be true, stop after 3
+  tries and reply SPEC PROBLEM: one line)"); else return an empty list. Lower case does not count.
+- Call it from main() together with the other checks, the same way they are called, so its problems are counted and
+  printed like the others (an ERROR makes the linter exit 1).
+- Change nothing else.
+
+HOW TO WORK:
+- Use small Reads (<= 60 lines): find def check_ending and def main in brief_lint.py.
+- Change the file with the Edit tool. Never write { and " next to each other.
+- The ONLY command you may run is exactly:  python -B test_brief_lint.py
+- Done = it prints BRIEF-LINT OK.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BRIEF-LINT OK: one line.

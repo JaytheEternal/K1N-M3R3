@@ -181,6 +181,43 @@ Use (stage c, the viewer): to go back to a time T, put the entries with t >= T b
   brains.put_rows(slots, W, brains.get_rows_fast(slots)[1]); weights only change at birth (D6), so the whole weight
   table is then exactly what it was at T.
 
+V5D2c3 REWIND WITH BRAINS IN THE VIEWER (spec v0.5 V5D2, stage c3; flip: Qwen4 codes, Qwen3.8 proves; BATCH with V5D3).
+FOUND 12/11: the viewer's rewind calls world.reset(), which in a brains world clears and re-randomizes EVERY brain.
+A. world.reset(keep_brains=False) on BOTH worlds (globe_gpu.py, globe_cpu.py). keep_brains=True: brains (weights AND
+   memories) stay exactly as they are (CPU: the same CpuBrains object); everything else resets as before. Default False
+   = today's behavior, bit for bit.
+B. NEW gpu/rewind.py, class Snaps(keep=20, budget=1_000_000_000) (D12 = A, 1 GB):
+   - snapshot = (t, parts, field, mem, undo). take(world): brains on -> mem = world.brains.get_memories(), undo = a new
+     empty list, world.undo = that list; brains off -> mem = None, undo = None (world.undo untouched).
+     Append, then drop the OLDEST while len > keep, or while len > 1 and nbytes() > budget (equal = kept).
+   - nbytes(): sum over snapshots of parts.nbytes + field.nbytes + mem.nbytes (if any) + for every undo entry
+     (t, slots, W): slots.nbytes + W.nbytes.
+   - rewind(world) -> the step t gone back to, or None (no snapshot with t < world.t; nothing changes). Target =
+     the NEWEST snapshot with t < world.t. Brains on: every undo entry of the target and of every newer snapshot is
+     put back NEWEST FIRST (put_rows(slots, W, get_rows_fast(slots)[1])), then reset(keep_brains=True), set_field,
+     set_parts, brains.set_memories(mem); the target's undo list is emptied and becomes world.undo. Brains off:
+     reset(), set_field, set_parts (as today). Both: world.t = t; snapshots newer than the target are removed.
+   - clear(), len(Snaps).
+C. viewer.py uses Snaps(keep=SNAP_KEEP) instead of its deque; take_snap/rewind/rebuild call it; the rest of rewind()
+   (step, HISTORY, next_snap, paused, status) stays.
+Proof (Qwen3.8, gpu/test_rewind_brains.py, REWIND BRAINS OK): exact rewind with brains (state == the state at the
+snapshot, then replay == a straight run; the span must hold one slot overwritten twice), brains off unchanged, rewind
+twice, keep, budget edges (exactly 2 sizes kept / one byte less kept 1), reset(keep_brains), nothing older -> None.
+
+V5D3 RECORDER BRAIN COLUMNS (flip: Qwen4 codes, Qwen3.8 proves; BATCH with V5D2c3).
+A. world.last_outputs() on BOTH worlds: brains on -> np.int32 array (capacity, 8), a copy of every slot's outputs from
+   the last step's think (GPU: one read of brains.OUT; CPU: keep the think result of step()); brains off -> None.
+   Only defined after a step.
+B. baseline_run.py: brains off = every row and header EXACTLY as today (test_brains_globe compares rows with the
+   recorded baseline year). Brains on: three columns appended: split_share (alive creatures with output 2 > 0, over
+   alive; 0 is NOT split), push_mean (mean over alive of sqrt(o0^2 + o1^2) * brain_push / 127, squares per step),
+   speed_mean (mean over alive of sqrt(vu^2 + vv^2) / 65536, velocity rows as int32); all f"{x:.5f}", no alive ->
+   0.00000. --brains 0|1 (default 0) and --brain-H (default 64) for a fresh run; default --name is baseline_y1 for
+   brains off, brains_y1 for brains on. run() also saves at the final step when it is not already a save step.
+   --resume of a brains save continues exactly. (Baseline speed for the impact study comes from the .kin saves.)
+Proof (Qwen3.8, gpu/test_recorder_brains.py, RECORDER BRAINS OK): headers, last_outputs GPU == CPU, the three values
+recomputed by hand (incl. a creature with output 2 exactly 0), GPU row == CPU row, final-step save, exact resume.
+
 DECISION D12 (Owner): rewind memory budget with brains. OWNER CHOSE A (1 GB), 12/10 5:52 AM.
   A) 1 GB  -> ~5 snapshots = rewind up to ~500 steps at the Owner world (all 20 on small worlds). RECOMMENDED: safe
      beside everything else in RAM; can be raised later in one line.
