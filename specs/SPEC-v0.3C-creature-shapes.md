@@ -77,7 +77,7 @@ P5b SYMBOLS (paint_globe.wgsl entry paint_glyphs + painter.py). One thread per a
     D5 centre dot (fixed 12/9 9:21 PM for the brief): pixels with dx^2+dy^2 <= (0.3 r)^2 when r >= 5, colour by the
     OUTPUT-gene group (green / brown / blue / grey). One colour per pixel, priority: tick > centre dot > fill >
     outline > ground. Wq.pad0 renamed vmax16 (u32). Proof file: gpu/check_glyphs.py g1-g7 (g6 = centre dot colour,
-    g7 = map + sphere smoke test); brief: briefs/brief-P5b-GLYPHS.txt.
+    g7 = map + sphere smoke test); brief: archive/briefs/v0.3/brief-P5b-GLYPHS.txt.
     Proof (check_shapes.py g1-g5, Claude): a hand-built world (GpuGlobe N=32 F=4; all slots dead except 8 placed
     on chosen empty squares with chosen genes / energy / velocity, written straight into parts_buf; painter
     refresh=1): g1 each symbol's pixel mask == CPU reference raster of the formulas above (>= 97% IoU, float edges);

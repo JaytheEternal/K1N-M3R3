@@ -8,29 +8,24 @@ TIMESTAMPS: never typed by hand -- use <CODER-BENCH>/prompts/stamp.py INSIDE the
 the placeholder NOW in double curly braces + stamp.py --fill <file>; never write that placeholder literally in rule text).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/11 ~6:1x AM (session since 12/10 evening). Usage: weekly <n>%, 5-hour <n>% (5:42 AM). Effort High.
+Updated 12/11 ~2:4x PM. Usage: Owner used BOTH Duet resets (12/11 PM) -> fresh weekly until Sun 12/13 11 PM: POWER
+through real sim work. Effort: High; Max for the brain-size study design + next version spec (Owner OK'd any level).
 - WHERE: WORKTREE <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4 (branch
   claude/kinmere-fresh-session-e13eb4). Owner commits there with Claude's paste-ready Set-Location command (+ Co-Authored-By
   line); then Claude, in the main checkout <KINMERE>: git merge --ff-only
   claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3 = 404.
-- REPO: main == origin/main == 13f4979 (tidy; 77f1e47 = v0.5 SHIPPED (brains ON by default; impact study runs/IMPACT-STUDY.md; timelapse
-  gpu/timelapse.py + MP4; watchdog compacting=FATAL; runner kill-race fix)). Suite 20/21 + known-flaky headless_gpu.
-- HOUSEKEEPING PASS 12/11 (Owner OK ~6 AM): DONE = code_lint.py + mem_lint.py proven (10/10, 8/8) + INSTALLED in
-  coder-bench/tools; memory restructured (this file 29.6 -> 15.5 KB, NK-NOTES 113 -> 24 KB, old parts in archive/);
-  9 open items gathered in the docket. Owner OK'd the tidy table -> done (6 copies deleted, 4 items to
-  archive/v0.5-tidy/; pushed as 13f4979); rules on trial -> permanent; briefs add "Rerunning an unchanged test
-  is not a try..." (runbook sec 6 item 8). 004d3ad pushed (housekeeping memory + linters).
-- AFTER THE COMPACT: the Owner sends a usage screenshot + a question on how effective the housekeeping was (answer
-  with numbers: summary 29.6 -> 15.5 KB, NK-NOTES 113 -> 24 KB, mem_lint 0 findings, code_lint 20 -> 10 after tidy = 6 frozen tests + frozen import pair kept + 2 imports to fix).
-  Next session: PONDER the briefs/ bloat (docket), the 2 unused-import fixes (small Qwen4 job), then BRAIN-SIZE STUDY.
-- !!! FIRST THING NEXT SESSION (Owner 12/11, usage weekly <n>% / 5-hour <n>% at 7:17 AM): (1) DONE 12/11 PM: section 2 HARD RULES
-  64 -> 32 lines (workflow/housekeeping/snapshots/repo -> sec 3; old text verbatim in archive/); (2) THEORYCRAFT a tool so section 1 NOW is not
-  stale (e.g. mem_lint flags NOW when its commit != git HEAD); (3) code_lint 'keep on purpose' list so it reports only
-  real findings. Owner rule: we never ignore our tools; a tool people ignore = re-evaluate / repurpose it.
+  AFTER EACH PUSH: write the pushed hash into this section (the pre-commit hook warns at the next commit otherwise).
+- REPO: last pushed dea7f25 (hard rules trim). v0.5 SHIPPED at 77f1e47. Suite 20/21 + known-flaky headless_gpu (12/11 PM).
+- 12/11 PM DONE (awaiting Owner commit): hard rules trim; code_lint KEEP list (code_lint_keep.txt) + mem_lint
+  --now-check, proven 12/12 + 12/12 planted bugs, installed (coder-bench/tools, .bak-2026-12-11d); warn-only pre-commit
+  hook (git-hooks/pre-commit -> .git/hooks/pre-commit, tested 3 ways); 2 unused imports removed; briefs: 135 moved to
+  archive/briefs/<version>/ + generated briefs/INDEX.md. Linters on the repo: code 0 (8 kept), memory 0.
 - NEXT: BRAIN-SIZE STUDY (Owner: balance speed vs brain size, LEAN TOWARD SIZE): H16/H32/H64/H96-128 on the Owner world,
-  steps/s + VRAM + do the impact-study separations hold. Brains H64 = ~85 steps/s vs ~410 without.
-- CREDITS: 2 Duet full resets, expire Dec 15 11:59 PM EST: #1 at weekly <n>% (likely Fri), #2 Mon evening.
-- OPEN OWNER ITEMS: M1N1 brains default (docket); briefs/ bloat idea (docket, ponder together).
+  steps/s + VRAM + do the impact-study separations hold. Brains H64 = ~85 steps/s vs ~410 without. Design at MAX effort.
+- M1N1: Owner made branch cpu-sim (= dea7f25) and private repo github.com/JaytheEternal/K1N-M3R3-M1N1 (anon 404).
+  M1N1 is a finished product, own repo likely soon; NO action until the Owner says (5-step plan in the docket).
+- OPEN: M1N1 brains default (docket); KINMERE-DOCKET.md has mixed line endings (133 CRLF / 26 LF) -> next housekeeping;
+  someday: local orchestrator experiment = run TRIAGE by a local model, graded on our history (docket).
 
 ## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)
 - PLACE: work ONLY in the Kinmere folder. Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared
@@ -76,6 +71,7 @@ Updated 12/11 ~6:1x AM (session since 12/10 evening). Usage: weekly <n>%, 5-hour
 - HOUSEKEEPING PASS (version boundary or a file feels hard to read; never mid-experiment): (a) memory audit + mem_lint,
   (b) code tidy + code_lint -> table keep/archive/delete + why -> Owner OKs -> deletions via his commit (frozen-test
   copies only after the code they guard is retired). Useful-but-outdated text goes to archive/, not deleted.
+  Also: move the shipped version's briefs to archive/briefs/<version>/ and rerun python -B briefs/make_index.py.
 - SNAPSHOTS: each milestone -> snapshots/NN_date_milestone/ + row in snapshots/PROGRESS.md + SendUserFile.
 - REPO: private github.com/JaytheEternal/K1N-M3R3 (main); gh = "/c/Program Files/GitHub CLI/gh.exe". Owner setup: start
   Unsloth Studio BEFORE Claude (the MCP link connects only at session start).
@@ -95,7 +91,8 @@ Updated 12/11 ~6:1x AM (session since 12/10 evening). Usage: weekly <n>%, 5-hour
 - HOUSEKEEPING LINTERS (report only, never change files): python -B <CODER-BENCH>/tools/mem_lint.py
   --root . --memory <HOME>/.claude/projects/<PROJECT-MEMORY>/memory --also
   <WORKSPACE> --also <CODER-BENCH>   (run before each checkpoint: 0 findings = good) and
-  python -B <CODER-BENCH>/tools/code_lint.py --root .   (COPY / DEAD / IMPORT / PARSE).
+  python -B <CODER-BENCH>/tools/code_lint.py --root .   (COPY / DEAD / IMPORT / PARSE; code_lint_keep.txt = kept on purpose,
+  every line needs a reason). mem_lint --now-check = section 1 names the last non-memory commit (the hook runs it).
 - BRIEFS: self-contained (no "read the spec"); paste exact snippets/APIs; "edit ONLY <file>"; write in parts of <= 150
   lines (with the WHY); never { and " together; no backslashes in proof files; the ONLY command they may run.
 - REVIEW PANEL (DeadLeagueBot method, for big code reviews): reviews/<job>/build_prompts.py + run-panel.ps1 (gpt-oss-64k
@@ -117,7 +114,8 @@ Updated 12/11 ~6:1x AM (session since 12/10 evening). Usage: weekly <n>%, 5-hour
   viewer.py (--brains default 1). Spec: specs/SPEC-v0.5-brains.md.
 - Frozen: test_globe_geom.TW.py 5738a0ad; test_globe.TW.py 34e3b686 (T7-T12); test_field_globe.TW.py 6f8b5c38;
   test_cross_globe.TW.py 6f12a0b1; flat world: test_field.TW.py, test_world.TW.py.
-- Records: LOCAL-TEAM-SCORECARD.md (row per job), runs/ (recorder years + REPORTs + IMPACT-STUDY.md), reviews/, briefs/.
+- Records: LOCAL-TEAM-SCORECARD.md (row per job), runs/ (recorder years + REPORTs + IMPACT-STUDY.md), reviews/, briefs/ (current
+  work only; briefs/INDEX.md lists ALL briefs, old ones in archive/briefs/<version>/; rebuild: python -B briefs/make_index.py).
 - Cleanup candidates: see the housekeeping code-tidy table (12/11 pass).
 
 ## 5. LESSONS (short; details in NK-NOTES)
@@ -130,6 +128,7 @@ Updated 12/11 ~6:1x AM (session since 12/10 evening). Usage: weekly <n>%, 5-hour
 - Symmetric / equal-size test cases hide bugs (identity frames, equal pair heights): use asymmetric cases.
 - My own checks must call the worker's real code, not my re-typed formula.
 - Check our own files before answering what is planned.
+- A proof writer killed by the watchdog may still have written a COMPLETE file: run it before retrying (12/11).
 
 ## 6. POINTERS
 - !!! HANDBOOK = <HANDOFFS>/ENVIRONMENT-RUNBOOK-V2.md (shared by all windows; V2 wins over

@@ -1,7 +1,6 @@
 # world_cpu.py -- integer CPU answer key + shared helpers for SPEC-M4-particles-gpu.md.
 # numpy + math only. Hash/energy math in np.uint64; motion math in np.int64.
 # Particles stored as ONE uint32 array, shape (NROWS, capacity).
-import math
 from dataclasses import dataclass
 
 import numpy as np

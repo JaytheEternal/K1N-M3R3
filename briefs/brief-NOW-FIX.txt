@@ -1,0 +1,15 @@
+TOOLS fix job NOW-FIX. Edit ONE file, mem_lint.py, in this folder. Do not edit any other file.
+
+THE BUG (found by the independent proof test_mem_lint_now.py, check 10): the spec for now_check(root, name) says,
+right after finding section 1 and BEFORE looking at any tokens:
+  3. Run git -C FOLDER rev-parse --verify HEAD. Exit code not 0 (no repo, no commits, git missing = OSError) ->
+     return ['NOW ' + name + ' no git HEAD in root']
+now_check skips this step, so a folder that is not a git repo reports 'names no commit of HEAD history' instead.
+Add the step with the existing helper git_run(root, ['rev-parse', '--verify', 'HEAD']) (it already returns code 1
+on OSError). Change nothing else.
+
+HOW TO WORK: read mem_lint.py first; change it with the Edit tool (one small edit). Never write { and " together.
+The ONLY command you may run is exactly:  python -B test_mem_lint_now.py
+Done = its last line is MEM LINT NOW PROOF OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints MEM LINT NOW PROOF OK: one line.

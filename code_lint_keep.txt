@@ -1,0 +1,11 @@
+# code_lint keep list: findings we keep ON PURPOSE (Owner 12/11: we never ignore our tools).
+# Format: <start of the finding> # <reason>. code_lint reports stale (KEEP-UNUSED) and bad (KEEP-BAD) lines.
+# Re-check this list at every housekeeping pass; a frozen copy leaves when the code it guards is retired.
+COPY gpu/test_cross_globe.TW.py # frozen judge copy: cmp against the live test before trusting a result
+COPY gpu/test_field.TW.py # frozen judge copy (flat world)
+COPY gpu/test_field_globe.TW.py # frozen judge copy
+COPY gpu/test_globe.TW.py # frozen judge copy (T7-T12)
+COPY gpu/test_globe_geom.TW.py # frozen judge copy
+COPY gpu/test_world.TW.py # frozen judge copy (flat world)
+IMPORT gpu/test_field_globe.TW.py:5 unused math # frozen copy must stay byte-identical
+IMPORT gpu/test_field_globe.py:5 unused math # pair of the frozen copy above (fixing one breaks the cmp)

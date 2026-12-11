@@ -1,0 +1,44 @@
+TOOLS code job KEEP-CODE. Edit ONE file, code_lint.py, in this folder. Do not edit any other file.
+code_lint.py works today (its proof test_code_lint.py passes). Add the feature in THE SPEC below; change nothing else.
+Read code_lint.py first (it is 270 lines). The SPEC wins over anything else.
+
+THE SPEC:
+SPEC K: code_lint.py KEEP LIST (change to an existing, working file)
+WHY: the Owner's rule is "we never ignore our tools". Some findings are kept ON PURPOSE (frozen judge copies); today
+they are printed every run, so people learn to skip the output. A keep list hides ONLY findings with a written reason
+and reports keep lines that went stale, so the list cannot rot.
+
+CLI (new): python -B code_lint.py --root FOLDER [--keep FILE]      (python -B code_lint.py --selftest is unchanged)
+  Exactly these token shapes are valid: --selftest | --root FOLDER | --root FOLDER --keep FILE. Anything else
+  (unknown or extra tokens, --keep without FILE) -> print CODE LINT FAIL usage: --root FOLDER [--keep FILE] or
+  --selftest , exit 1. FOLDER not a folder -> CODE LINT FAIL not a folder: FOLDER , exit 1 (as today).
+  --keep FILE given but FILE does not exist -> CODE LINT FAIL keep file missing: FILE , exit 1.
+  No --keep: if FOLDER/code_lint_keep.txt exists it is used; else NO keep file (output exactly as today).
+
+KEEP FILE FORMAT: read as UTF-8, a leading BOM ignored, split into lines (any line ending). Line numbers start at 1
+  and count EVERY line. Each line is stripped of outer whitespace. Empty lines and lines starting with # are skipped.
+  Every other line must contain ' # ' (space, hash, space): PATTERN = text before the FIRST ' # ', stripped;
+  REASON = text after it, stripped. No ' # ', or PATTERN empty, or REASON empty -> a BAD line.
+MATCHING: the normal findings are made exactly as today (run_checks, same order). A finding F is KEPT when some
+  valid PATTERN P has F == P or F starts with P + ' ' (so IMPORT a.py:2 keeps IMPORT a.py:2 unused json but NOT
+  IMPORT a.py:24 unused csv). One pattern may keep several findings.
+OUTPUT with a keep file, in this order:
+  1. the findings that are NOT kept, in today's order;
+  2. then ONE list, sorted by keep-file line number (the two kinds interleaved): KEEP-BAD <n>: <stripped line>
+     for each BAD line, and KEEP-UNUSED <n>: <PATTERN> for each valid line whose PATTERN keeps no finding;
+  3. last line: CODE LINT: <count of lines printed in 1 and 2> findings (<number of KEPT findings> kept on purpose)
+     (KEEP-BAD / KEEP-UNUSED lines ARE counted as findings on purpose: they are things a human must fix.)
+  Exit 0 even with KEEP-BAD lines: the tool only reports, like every other finding. Without a keep file the last
+  line stays exactly CODE LINT: <n> findings . A keep file that EXISTS but is empty (or only comments) still counts
+  as a keep file: everything is printed and the last line ends (0 kept on purpose).
+CODE SHAPE: put the keep logic in a new function apply_keep(findings, keep_text) -> (lines, kept_count), where lines
+  = the whole block of parts 1 and 2 in order (not the last line), so
+  run_checks, the selftest and its EXPECTED list stay unchanged (the selftest must still print CODE LINT SELFTEST OK).
+  Keep the file free of backslash escapes in new strings where possible; the module still has no third-party imports.
+
+HOW TO WORK: change code_lint.py with the Edit tool, in small edits (new function apply_keep, then main). Never write
+{ and " next to each other. The ONLY command you may run is exactly:  python -B test_code_lint.py
+(the existing proof: it must still end with its OK line; the new feature is proven by a separate test later).
+Done = its last line is the OK line. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS the test passes: one line.

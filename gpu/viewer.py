@@ -821,7 +821,6 @@ def run_gui(v):
     root.bind_all("<Control-o>", lambda e: open_dialog())
 
     # ---- menu bar (spec v0.3E D6): every item does the same as its key
-    from tkinter import messagebox
     menubar = tk.Menu(root)
     mvars = {"paused": tk.BooleanVar(), "speed": tk.IntVar(), "view": tk.StringVar(),
              "shapes": tk.BooleanVar(), "graphs": tk.BooleanVar(), "rotate": tk.BooleanVar(),

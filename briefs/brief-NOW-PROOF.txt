@@ -1,0 +1,68 @@
+TOOLS proof job NOW-PROOF. Write ONE new file, test_mem_lint_now.py, in this folder. Do not edit any other file.
+It proves the --now-check flag of mem_lint.py against THE SPEC below by running it as a subprocess
+(sys.executable, -B, mem_lint.py, args; capture stdout). If the code disagrees, the SPEC wins: keep the check, report
+the mismatch. Never weaken a check. Do not open ANY .py file (your memory is only 32K tokens).
+Keep each thinking step short: plan and write ONE part at a time, starting with part 1 right away.
+
+THE SPEC:
+SPEC N: mem_lint.py --now-check (change to an existing, working file)
+
+CLI (new flag): --now-check (argparse store_true, default off). Off -> output exactly as today. On -> one extra
+  check on NAME = the FIRST name of the --live list (default COMPACT-SUMMARY.md) in --root. Its findings join the
+  others (same sorted list, same last line MEMORY LINT: <n> findings, exit 0). All findings start NOW <NAME>.
+STEPS (stop at the first finding):
+  1. FOLDER/NAME does not exist -> NOW <NAME> missing
+  2. Section 1 = the lines AFTER the first line that starts with '## 1.' up to (not including) the next line that
+     starts with '## ' (or the end of the file). No line starting with '## 1.' -> NOW <NAME> has no section 1
+  3. Run git -C FOLDER rev-parse --verify HEAD. Exit code not 0 (no repo, no commits, git missing = OSError) ->
+     NOW <NAME> no git HEAD in root
+  4. TOKENS = every match of the regex (?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z]) in section 1, in text order,
+     repeats dropped. A token is a CANDIDATE when git -C FOLDER merge-base --is-ancestor TOKEN HEAD exits 0 (unknown
+     tokens simply fail). Its DISTANCE = the integer printed by git -C FOLDER rev-list --count TOKEN..HEAD
+  5. No candidate -> NOW <NAME> names no commit of HEAD history
+  6. BEST = the candidate with the smallest DISTANCE (tie: the earlier one in the text). CHANGED = the non-empty lines
+     of git -C FOLDER diff --name-only --relative BEST HEAD in git's order (--relative: paths are relative to
+     FOLDER even when FOLDER is a subfolder of the repository, with / separators; changes outside FOLDER are left out).
+  7. A path is MEMORY when it has no / and ends with .md, or starts with archive/ . OTHERS = CHANGED paths that are
+     not MEMORY, in order. OTHERS not empty ->
+     NOW <NAME> stale: <len(OTHERS)> files changed since <BEST as written in the text> outside memory, first <OTHERS[0]>
+
+HELPERS: NL = chr(10). R = tempfile.mkdtemp(). git(*args) = subprocess.run(['git', '-C', R] + list(args),
+capture_output=True, text=True). Setup: git('init', '-q'); git('config', 'user.name', 't'); git('config',
+'user.email', 't@t'); git('config', 'core.autocrlf', 'false'). commit() = git('add', '-A'); git('commit', '-q', '-m',
+'m'); return git('rev-parse', '--short=7', 'HEAD').stdout.strip(). put(rel, text) writes R/rel (make folders).
+summary(s1, s2) = put('COMPACT-SUMMARY.md', '# t' NL '## 1. NOW' NL s1 NL '## 2. RULES' NL s2 NL).
+nowlines(root, extra) = run mem_lint.py --root root --now-check + extra; return the stdout lines that start 'NOW '.
+Print OK: checkN <name>; on failure FAIL: checkN <got vs want> and exit 1. Last line MEM LINT NOW PROOF OK. At the end
+shutil.rmtree(folder, ignore_errors=True) for every temp folder (git files can be read-only on Windows).
+
+CHECKS (in this order, on the same repo R):
+1 summary('- nothing yet', '- rule'); put('gpu/a.py', 'x = 1' NL); put('NK-NOTES.md', 'log' NL); C1 = commit().
+  nowlines == ['NOW COMPACT-SUMMARY.md names no commit of HEAD history']; WITHOUT --now-check no line starts 'NOW '.
+2 summary('- pushed ' + C1, '- rule') -> nowlines == [] and the last stdout line is MEMORY LINT: 0 findings.
+3 put('gpu/a.py', 'x = 2' NL); put('gpu/b.py', 'y = 1' NL); C2 = commit() -> nowlines ==
+  ['NOW COMPACT-SUMMARY.md stale: 2 files changed since ' + C1 + ' outside memory, first gpu/a.py']
+4 memory-only commit: summary('- pushed ' + C2, '- rule'); put('NK-NOTES.md', 'log 2' NL); put('archive/old.md',
+  'x' NL); C3 = commit() -> nowlines == []
+5 a .md inside a folder is NOT memory: put('docs/x.md', 'x' NL); C4 = commit() -> nowlines ==
+  ['NOW COMPACT-SUMMARY.md stale: 1 files changed since ' + C2 + ' outside memory, first docs/x.md']
+6 newest wins: summary('- old ' + C1 + ' new ' + C4, '- rule') -> []; summary('- new ' + C4 + ' old ' + C1,
+  '- rule') -> []
+7 only section 2 names it: summary('- none', '- ' + C4) -> ['NOW COMPACT-SUMMARY.md names no commit of HEAD history']
+8 not real tokens: summary('- abcdef1', '- rule') -> names no commit (same line as check 7);
+  summary('- x' + C4, '- rule') -> names no commit (a letter right before the hash).
+9 put('COMPACT-SUMMARY.md', '# t' NL '## 2. RULES' NL) -> ['NOW COMPACT-SUMMARY.md has no section 1'];
+  delete R/COMPACT-SUMMARY.md -> ['NOW COMPACT-SUMMARY.md missing'];
+  nowlines(R, ['--live', 'X.md,COMPACT-SUMMARY.md']) -> ['NOW X.md missing']
+10 not a repo: N = tempfile.mkdtemp(); write N/COMPACT-SUMMARY.md the same way with section 1 '- pushed ' + C4 ->
+  nowlines(N, []) == ['NOW COMPACT-SUMMARY.md no git HEAD in root']
+11 subfolder root: write R/gpu/COMPACT-SUMMARY.md the same way with section 1 '- pushed ' + C3 (do not commit it) ->
+  nowlines(R/gpu, []) == []   (docs/x.md changed after C3 but lies OUTSIDE gpu, so --relative leaves it out)
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command (a longer command can be cut off and
+lost). First part cat > test_mem_lint_now.py <<'EOF' , next parts cat >> test_mem_lint_now.py <<'EOF' . Never write
+{ and " together. No backslashes in the file (use chr(10) for a newline). The ONLY command you may run is:
+python -B test_mem_lint_now.py
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints MEM LINT NOW PROOF OK (or after 3 tries that fail only because the code breaks the spec;
+rerunning an unchanged test is not a try): one line.
