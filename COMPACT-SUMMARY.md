@@ -13,86 +13,72 @@ Updated 12/11 ~6:1x AM (session since 12/10 evening). Usage: weekly <n>%, 5-hour
   claude/kinmere-fresh-session-e13eb4). Owner commits there with Claude's paste-ready Set-Location command (+ Co-Authored-By
   line); then Claude, in the main checkout <KINMERE>: git merge --ff-only
   claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3 = 404.
-- REPO: main == origin/main == 77f1e47 = v0.5 SHIPPED (brains ON by default; impact study runs/IMPACT-STUDY.md; timelapse
-  gpu/timelapse.py + MP4; watchdog compacting=FATAL; runner kill-race fix). Suite 20/21 + known-flaky headless_gpu.
+- REPO: main == origin/main == 13f4979 (tidy; 77f1e47 = v0.5 SHIPPED (brains ON by default; impact study runs/IMPACT-STUDY.md; timelapse
+  gpu/timelapse.py + MP4; watchdog compacting=FATAL; runner kill-race fix)). Suite 20/21 + known-flaky headless_gpu.
 - HOUSEKEEPING PASS 12/11 (Owner OK ~6 AM): DONE = code_lint.py + mem_lint.py proven (10/10, 8/8) + INSTALLED in
   coder-bench/tools; memory restructured (this file 29.6 -> 15.5 KB, NK-NOTES 113 -> 24 KB, old parts in archive/);
   9 open items gathered in the docket. Owner OK'd the tidy table -> done (6 copies deleted, 4 items to
-  archive/v0.5-tidy/; awaiting his commit + push); rules on trial -> permanent; briefs add "Rerunning an unchanged test
+  archive/v0.5-tidy/; pushed as 13f4979); rules on trial -> permanent; briefs add "Rerunning an unchanged test
   is not a try..." (runbook sec 6 item 8). 004d3ad pushed (housekeeping memory + linters).
 - AFTER THE COMPACT: the Owner sends a usage screenshot + a question on how effective the housekeeping was (answer
   with numbers: summary 29.6 -> 15.5 KB, NK-NOTES 113 -> 24 KB, mem_lint 0 findings, code_lint 20 -> 10 after tidy = 6 frozen tests + frozen import pair kept + 2 imports to fix).
   Next session: PONDER the briefs/ bloat (docket), the 2 unused-import fixes (small Qwen4 job), then BRAIN-SIZE STUDY.
+- !!! FIRST THING NEXT SESSION (Owner 12/11, usage weekly <n>% / 5-hour <n>% at 7:17 AM): (1) DONE 12/11 PM: section 2 HARD RULES
+  64 -> 32 lines (workflow/housekeeping/snapshots/repo -> sec 3; old text verbatim in archive/); (2) THEORYCRAFT a tool so section 1 NOW is not
+  stale (e.g. mem_lint flags NOW when its commit != git HEAD); (3) code_lint 'keep on purpose' list so it reports only
+  real findings. Owner rule: we never ignore our tools; a tool people ignore = re-evaluate / repurpose it.
 - NEXT: BRAIN-SIZE STUDY (Owner: balance speed vs brain size, LEAN TOWARD SIZE): H16/H32/H64/H96-128 on the Owner world,
   steps/s + VRAM + do the impact-study separations hold. Brains H64 = ~85 steps/s vs ~410 without.
 - CREDITS: 2 Duet full resets, expire Dec 15 11:59 PM EST: #1 at weekly <n>% (likely Fri), #2 Mon evening.
 - OPEN OWNER ITEMS: M1N1 brains default (docket); briefs/ bloat idea (docket, ponder together).
 
-## 2. HARD RULES (Owner)
-- Work ONLY in <DEV-ROOT>\Documents\deepseek-harness\Kinmere (from 12/9 the session itself starts here).
-  Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared bot memory folder.
-- The Owner decides everything and COMMITS (Claude never commits). Claude gives a paste-ready commit command at each
-  passing job, then PUSHES after every Owner commit and checks the anonymous view = 404 (private repo
-  github.com/JaytheEternal/K1N-M3R3, branch main, MIT 'Jay the Eternal'; gh = "/c/Program Files/GitHub CLI/gh.exe").
-  Ask before irreversible repo actions (delete, make public, rename, revert a worker's change).
-- Local models write ALL sizeable Python and WGSL. Claude writes specs, briefs, reviews, docs, and small run/check
-  scripts; Claude may do mechanical file setup (placeholders, copies, assembling proven pieces) and add a missing
-  proof check when planted bugs expose a gap in Claude's own spec.
-- Retry ladder: try 1-2 whole job, try 3 = the job split into smaller pieces (local team), then Sonnet/Haiku or Claude,
-  whichever costs less usage.
-- PROOF RULE (Owner 12/9): claims (AI or human) count only when tested; every check must be able to fail. When Claude
-  disagrees, Claude TESTS it. Picture checks must call the REAL code and compare with physics.
-- Never read .env/keys/credentials; never print a key (UNSLOTH_API_KEY only into a process variable). No downloads/
-  installs/GPU model loads without OK, EXCEPT the MCP free-use tools studio_status, list_models, plan_load, load_model,
-  unload_model, chat, cancel. Other Studio tools (e.g. download_model): ask every time.
-- Never touch ACLs/admin/blocked folders (<UNSLOTH-DIR>, Ollama, "DONT LOOK HERE"); never edit the bot repo or the
-  fine-tune project. Shared files (runbook, coder-bench): change only the needed lines, back up before rewriting, tell
-  the Owner. Runbook = rules EVERY window follows; Kinmere-only practice (spec review, reviewer lineup, proofs) lives
-  in KINMERE-DOCKET + NK-NOTES (Owner 12/11).
-- Owner is not a coder: paste-ready commands (one per powershell block) or numbered clicks. Every technical result =
-  table technical | value | plain English. Explanatory style with Insight blocks. Report own slips openly. SPEAK UP
-  about choices and blockers (Owner 12/11: "don't be afraid to speak up"); when blocked, ASK.
-- !!! END OF DAY (Owner 12/10): before the Owner logs off, REMIND him to screenshot usage (5-hour + weekly); at session
-  start ask for one too. Late sessions: one gentle bedtime reminder.
-- Usage: the WEEKLY limit matters; the 5-hour one only for not stopping work. Delegate to the local team.
-- Science partnership: translate the Owner's real-world ideas into accurate sim physics; correct facts gently.
-- Snapshots: every milestone -> snapshots/NN_date_milestone/ + row in snapshots/PROGRESS.md + SendUserFile (file cards
-  are the Owner's preferred way to watch along: timelapse MP4s, pictures, reports).
-- EFFORT (Owner 12/9): assume the effort shown in the Owner's latest usage screenshot. Routine runs/logs = medium, specs
-  + GPU/maths reviews = high, big architecture calls = max. Say when to switch.
-- MEMORY FIRST (Owner 12/9): memory/rules/protocol work comes before project work. No 'Continue in project' (Projects Beta).
-- PRODUCT (Owner 12/11): the shipped viewer has BRAINS ON by default (--brains 0 = the control group; recorder and
-  timelapse keep default 0). CPU/GPU co-development ENDED at v0.5: the CPU sim is FROZEN (answer key for what it has);
-  new features are GPU-only and need other proof anchors (energy ledger, bit-exact replay, brute-force tiny worlds,
-  planted bugs). Public idea: CPU sim ships separately as K1N-M3R3-M1N1.
-- TABLE ACCURACY is extremely important to the Owner: every run (also killed/stopped) has a runs.csv row.
-RULES ON TRIAL -> PERMANENT (Owner 12/11 after the audit): stamp.py timestamps, Qwen3.8 proof writer, co-author line,
-  junk-delete OK. New rules start on trial again: at each housekeeping audit report used? helped? confused?
-CURRENT LOCAL-TEAM WORKFLOW (FLIP, default since 12/11; details runbook sec 5-6 + NK-NOTES):
-  spec (Claude; ~10 s PROBE for anything comparing runs or testing a limit; name exact edge values) -> Qwen4 spec
-  review inside its batch (spec + WHOLE functions it touches, "AT MOST 5, most serious first"; gpt-oss-64k medium as a
-  2nd reviewer for BIG/high-stakes specs only, tune its prompt to cut false alarms) -> Claude fixes the spec -> Qwen4
-  codes from the spec -> Qwen3.8 writes the proof FROM THE SPEC without reading the code (no file reads on 32K, write in
-  parts) -> mutate.py planted bugs judge the proof (a miss = usually Claude's spec gap: add the check) -> install.
-  ALL local work BATCHED BY MODEL (-KeepLoaded on every job but the last); the FULL suite (-CheckCmd) once, on the last
-  job of a batch. Every brief ends with the SPEC PROBLEM line (linter enforces). The job watchdog kills doomed runs.
-  The local team also writes TOOLS for Claude (linters, wrapper, watchdog) to remove variance. 'Don't suffer in
-  silence': when the workflow gets bothersome, say so and brainstorm a fix. The Owner may ask 'how is the local setup
-  going?': answer with an honest table.
-HOUSEKEEPING (Owner 12/10): the CODE gets the same periodic care as the memory (economical to read and write, for a
-  human AND for Claude, not overbuilt). One HOUSEKEEPING PASS = (a) memory audit + (b) code tidy: list old/unneeded
-  tests, dead code, superseded *.CC1/*.SNAP1/*.TW copies, stray scripts, stale briefs/runs; table per item (keep /
-  archive / delete + why); Owner OKs the list; deletions via the Owner's commit (frozen-test copies only after the code
-  they guard is retired). WHEN: at each version boundary or when a file/folder feels hard to read; never mid-experiment.
-- CO-AUTHOR (Owner 12/9: "we're a team"): EVERY commit command ends with
-  -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>". Commits before 1d17f3b lack it; never rewrite history
-  for it unless the Owner asks. "Sylas" = TEAM SYLAS (Owner + local team + all Claude-Project variants); no separate
-  Qwen4 credit line. Cloud Council = brainstorm/research advisors, not contributors.
-- JUNK (Owner 12/9): Claude may delete junk files (worker leftovers, stray scratch scripts) without asking; look first,
-  say what went. Generated output folders go in .gitignore instead (gpu/snaps/, saves/, proofwork/).
-- Owner setup note: start Unsloth Studio BEFORE Claude (the MCP link connects only at session start).
+## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)
+- PLACE: work ONLY in the Kinmere folder. Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared
+  bot memory folder.
+- OWNER DECIDES + COMMITS (Claude never commits): paste-ready commit command ending with -m "Co-Authored-By: Claude
+  Opus 5.5 <noreply@anthropic.com>"; after each Owner commit Claude pushes and checks the anonymous view = 404 (recipe
+  sec 3). Ask before irreversible repo actions (delete, make public, rename, revert a worker's change).
+- LOCAL MODELS write ALL sizeable Python and WGSL. Claude writes specs, briefs, reviews, docs, small run/check scripts,
+  mechanical file setup, and a missing proof check when planted bugs expose Claude's own spec gap. Retry ladder: tries
+  1-2 whole job, try 3 = split into pieces, then Sonnet/Haiku or Claude (whichever costs less usage).
+- PROOF RULE: claims (AI or human) count only when tested; every check must be able to fail; when Claude disagrees,
+  Claude TESTS it; picture checks call the REAL code and compare with physics.
+- SECRETS + INSTALLS: never read .env/keys/credentials; never print a key (UNSLOTH_API_KEY only into a process
+  variable). No downloads/installs/GPU model loads without OK, EXCEPT the MCP free-use tools studio_status, list_models,
+  plan_load, load_model, unload_model, chat, cancel. Other Studio tools: ask every time.
+- OFF LIMITS: ACLs/admin/blocked folders (<UNSLOTH-DIR>, Ollama, "DONT LOOK HERE"); the bot repo; the fine-tune project.
+  Shared files (runbook, coder-bench): change only the needed lines, back up before rewriting, tell the Owner.
+  Runbook = rules EVERY window follows; Kinmere-only practice lives in KINMERE-DOCKET + NK-NOTES.
+- TALKING TO THE OWNER (not a coder): paste-ready commands (one per powershell block) or numbered clicks; every
+  technical result = table technical | value | plain English; Explanatory style; report own slips openly; SPEAK UP
+  about choices and blockers; when blocked, ASK.
+- USAGE: the WEEKLY limit matters (5-hour only for not stopping work). Session start: ask for a usage screenshot;
+  before he logs off: remind him to screenshot; late sessions: one gentle bedtime reminder. Effort = what his latest
+  screenshot shows (routine = medium, specs + GPU maths = high, big architecture = max; say when to switch).
+- TABLE ACCURACY is extremely important: every run (also killed/stopped) gets a runs.csv row.
+- MEMORY FIRST: memory/rules/protocol work before project work. Housekeeping pass at each version boundary (sec 3).
+  We never ignore our own tools: a tool people ignore = re-evaluate / repurpose it (Owner 12/11).
+- CPU sim FROZEN since v0.5 (answer key for what it has); new features are GPU-only and need other proof anchors
+  (energy ledger, bit-exact replay, brute-force tiny worlds, planted bugs).
+- JUNK: Claude may delete junk (worker leftovers, stray scratch scripts) without asking; look first, say what went.
+  Generated output folders go in .gitignore.
+- New rules start ON TRIAL: at each housekeeping pass report used? helped? confused?
+- Science partnership: turn the Owner's real-world ideas into accurate sim physics; correct facts gently.
 
 ## 3. RECIPES
+- LOCAL-TEAM WORKFLOW (FLIP; details runbook sec 5-6): spec (Claude; ~10 s PROBE for anything comparing runs or testing
+  a limit; exact edge values) -> Qwen4 spec review inside its batch (spec + WHOLE functions it touches, "AT MOST 5, most
+  serious first"; gpt-oss-64k medium 2nd reviewer for BIG specs only) -> Claude fixes the spec -> Qwen4 codes -> Qwen3.8
+  writes the proof FROM THE SPEC (no file reads on 32K, write in parts) -> mutate.py planted bugs judge the proof (a miss
+  = usually Claude's spec gap) -> install. Batch by model (-KeepLoaded on all jobs but the last); full suite once at the
+  end. Every brief ends with the SPEC PROBLEM line. Workflow bothersome -> say so. "How is the local setup going?" ->
+  honest table.
+- HOUSEKEEPING PASS (version boundary or a file feels hard to read; never mid-experiment): (a) memory audit + mem_lint,
+  (b) code tidy + code_lint -> table keep/archive/delete + why -> Owner OKs -> deletions via his commit (frozen-test
+  copies only after the code they guard is retired). Useful-but-outdated text goes to archive/, not deleted.
+- SNAPSHOTS: each milestone -> snapshots/NN_date_milestone/ + row in snapshots/PROGRESS.md + SendUserFile.
+- REPO: private github.com/JaytheEternal/K1N-M3R3 (main); gh = "/c/Program Files/GitHub CLI/gh.exe". Owner setup: start
+  Unsloth Studio BEFORE Claude (the MCP link connects only at session start).
 - EVERY LOCAL JOB = ONE wrapper call (lint first, busy/Studio check, book, run with the watchdog, -TestCmd, optional
   -CheckCmd, after-run, release, unload):
   & "<DEV-ROOT>\Documents\coder-bench\prompts\run-job.ps1" -Window KINMERE -PromptFile <brief> -WorkDir <folder>
