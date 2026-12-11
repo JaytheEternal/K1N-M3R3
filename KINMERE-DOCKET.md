@@ -148,3 +148,11 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
   with a space ("DSH Outputs"); (7) scratchpad tools run_s0.py / render_run.py (pictures from saves) can be wiped:
   promote render_run into the repo or drop (the recorder replaced run_s0); (8) zoomed timelapse (square-level view) so
   the crowding difference shows in pictures; (9) M1N1 brains default for the cpu world.
+- 12/11 6:55 AM OWNER DECIDED (housekeeping): (1) tidy table OK -> done (6 copies deleted, cpu-sim v0 + probe + budget_world + first handoff/plan
+  moved to archive/v0.5-tidy/); the 2 unused-import fixes (viewer.py:824, world_cpu.py:4) = a small Qwen4 job later. (2) RULES ON
+  TRIAL -> all four PERMANENT (stamp.py, Qwen3.8 proof writer, co-author line, junk-delete). (3) Watchdog vs "3 tries" collision:
+  briefs add "Rerunning an unchanged test is not a try: if it fails only because the code breaks the spec, reply at once"
+  (runbook sec 6 item 8, cross-window because the watchdog is). (4) PONDER NEXT SESSION (Owner): briefs/ grows forever
+  (133 files) -> keep every detail but stop the bloat; Owner recalls DSH kept ~1,000 prompts archived in a compact format
+  inside DSH without much space. Ideas to weigh: per-version zip/tar.xz of old briefs + an index (label -> file -> scorecard
+  row), or one compressed JSONL per version; measure the actual sizes first.

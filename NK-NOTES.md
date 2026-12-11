@@ -113,3 +113,4 @@ This window shares the Twitch bot's memory folder: NEVER write Neural Kimchi mem
   world_cpu.py:4 math (+ frozen test_field_globe pair = keep). Tidy table section D filled. Use:
   python -B <CODER-BENCH>/tools/mem_lint.py --root <proj> --memory <memdir> --also <WORKSPACE>
   python -B <CODER-BENCH>/tools/code_lint.py --root <proj>
+- 12/11 6:55 AM Pushed 004d3ad. Owner OK'd the tidy table: 6 copies deleted, cpu-sim v0 + probe + budget_world + budget-runs + first handoff/plan -> archive/v0.5-tidy/ (git mv-equivalent; history keeps all). Rules on trial -> permanent. Runbook sec 6 item 8 + 'rerunning an unchanged test is not a try' (BOM/CRLF kept, 208 lines). Briefs bloat = ponder next session (docket). Full suite running after the moves.

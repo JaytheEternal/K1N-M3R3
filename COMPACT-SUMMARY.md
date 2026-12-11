@@ -17,14 +17,16 @@ Updated 12/11 ~6:1x AM (session since 12/10 evening). Usage: weekly <n>%, 5-hour
   gpu/timelapse.py + MP4; watchdog compacting=FATAL; runner kill-race fix). Suite 20/21 + known-flaky headless_gpu.
 - HOUSEKEEPING PASS 12/11 (Owner OK ~6 AM): DONE = code_lint.py + mem_lint.py proven (10/10, 8/8) + INSTALLED in
   coder-bench/tools; memory restructured (this file 29.6 -> 15.5 KB, NK-NOTES 113 -> 24 KB, old parts in archive/);
-  9 open items gathered in the docket. WAITING FOR THE OWNER: the code-tidy table HOUSEKEEPING-2026-12-11.md (OK per
-  line, then Claude moves/deletes, Owner commits; 2 unused-import fixes = a small Qwen4 job) + rules-on-trial verdicts
-  + the watchdog/"3 tries" rule collision fix (NK-NOTES 12/11 ~6:35 AM: preferred = brief wording "rerunning an
-  unchanged test is not a try").
+  9 open items gathered in the docket. Owner OK'd the tidy table -> done (6 copies deleted, 4 items to
+  archive/v0.5-tidy/; awaiting his commit + push); rules on trial -> permanent; briefs add "Rerunning an unchanged test
+  is not a try..." (runbook sec 6 item 8). 004d3ad pushed (housekeeping memory + linters).
+- AFTER THE COMPACT: the Owner sends a usage screenshot + a question on how effective the housekeeping was (answer
+  with numbers: summary 29.6 -> 15.5 KB, NK-NOTES 113 -> 24 KB, mem_lint 0 findings, code_lint 20 -> 10 after tidy = 6 frozen tests + frozen import pair kept + 2 imports to fix).
+  Next session: PONDER the briefs/ bloat (docket), the 2 unused-import fixes (small Qwen4 job), then BRAIN-SIZE STUDY.
 - NEXT: BRAIN-SIZE STUDY (Owner: balance speed vs brain size, LEAN TOWARD SIZE): H16/H32/H64/H96-128 on the Owner world,
   steps/s + VRAM + do the impact-study separations hold. Brains H64 = ~85 steps/s vs ~410 without.
 - CREDITS: 2 Duet full resets, expire Dec 15 11:59 PM EST: #1 at weekly <n>% (likely Fri), #2 Mon evening.
-- OPEN OWNER ITEMS: rules-on-trial verdicts (section 2); code-tidy table approval; M1N1 brains default (docket).
+- OPEN OWNER ITEMS: M1N1 brains default (docket); briefs/ bloat idea (docket, ponder together).
 
 ## 2. HARD RULES (Owner)
 - Work ONLY in <DEV-ROOT>\Documents\deepseek-harness\Kinmere (from 12/9 the session itself starts here).
@@ -64,10 +66,8 @@ Updated 12/11 ~6:1x AM (session since 12/10 evening). Usage: weekly <n>%, 5-hour
   new features are GPU-only and need other proof anchors (energy ledger, bit-exact replay, brute-force tiny worlds,
   planted bugs). Public idea: CPU sim ships separately as K1N-M3R3-M1N1.
 - TABLE ACCURACY is extremely important to the Owner: every run (also killed/stopped) has a runs.csv row.
-RULES ON TRIAL (Owner 12/9: prove rule changes help, not confuse). AUDIT 12/11 (Claude's report, Owner decides):
-  stamp.py = used every log line, 0 hand-typed times since 12/9 -> KEEP (permanent); Qwen3.8 proof writer = 9+ proofs,
-  never read the code, planted bugs 8/8..16/16 -> KEEP; co-author line = every commit -> KEEP; junk-delete OK = rarely
-  needed, no confusion -> KEEP. Proposal: promote all four to permanent rules.
+RULES ON TRIAL -> PERMANENT (Owner 12/11 after the audit): stamp.py timestamps, Qwen3.8 proof writer, co-author line,
+  junk-delete OK. New rules start on trial again: at each housekeeping audit report used? helped? confused?
 CURRENT LOCAL-TEAM WORKFLOW (FLIP, default since 12/11; details runbook sec 5-6 + NK-NOTES):
   spec (Claude; ~10 s PROBE for anything comparing runs or testing a limit; name exact edge values) -> Qwen4 spec
   review inside its batch (spec + WHOLE functions it touches, "AT MOST 5, most serious first"; gpt-oss-64k medium as a
