@@ -7,9 +7,11 @@ import json
 
 import numpy as np
 
+import brain
 import globe_cpu as gc
 
-FORMAT = 1
+FORMAT = 1            # worlds without brains (unchanged since v0.4)
+FORMAT_BRAINS = 2     # worlds with brains: + the living creatures' brains and memories (spec v0.5 V5D1)
 
 
 def make(kind, p):
@@ -26,10 +28,22 @@ def save(world, path, history=()):
     settings = {f.name: getattr(p, f.name) for f in dataclasses.fields(p) if f.init}
     hist = np.array([tuple(float(x) for x in row) for row in history],
                     dtype=np.float64).reshape(-1, 8)
+    parts = world.get_parts()
+    extra = dict()
+    fmt = FORMAT
+    if p.brains:
+        fmt = FORMAT_BRAINS
+        slots = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
+        W, HS = world.brains.get_rows(slots)
+        assert int(np.abs(HS).max(initial=0)) <= 127, "a memory value does not fit one byte"
+        order, data = brain.pack_rows(W)
+        del W
+        extra = dict(bslots=slots[order].astype(np.int32), bpack=np.frombuffer(data, np.uint8),
+                     bmem=HS[order].astype(np.int8))
     with open(path, "wb") as fh:
-        np.savez_compressed(fh, format=np.array(FORMAT), settings=np.array(json.dumps(settings)),
-                            t=np.array(world.t, dtype=np.int64), parts=world.get_parts(),
-                            field=world.get_field(), history=hist)
+        np.savez_compressed(fh, format=np.array(fmt), settings=np.array(json.dumps(settings)),
+                            t=np.array(world.t, dtype=np.int64), parts=parts,
+                            field=world.get_field(), history=hist, **extra)
 
 
 def load(path, kind="gpu"):
@@ -42,21 +56,35 @@ def load(path, kind="gpu"):
             parts = z["parts"]
             field = z["field"]
             hist = z["history"]
+            if fmt == FORMAT_BRAINS:
+                bslots, bpack, bmem = z["bslots"], z["bpack"], z["bmem"]
     except Exception as e:
         raise ValueError(f"not a Kinmere save file ({type(e).__name__}: {e})")
-    if fmt != FORMAT:
-        raise ValueError(f"save file format {fmt}, this viewer reads format {FORMAT}")
+    if fmt not in (FORMAT, FORMAT_BRAINS):
+        raise ValueError(f"save file format {fmt}, this viewer reads formats {FORMAT} and {FORMAT_BRAINS}")
     try:
         p = gc.GlobeParams(**settings)
     except Exception as e:
         raise ValueError(f"save file settings are invalid ({type(e).__name__}: {e})")
     if parts.shape != (p.NROWS, p.capacity) or field.shape != (p.F, p.S):
         raise ValueError("save file sizes do not match its settings")
+    if p.brains and fmt != FORMAT_BRAINS:
+        raise ValueError("this save has brains switched on but holds no brains (made before v0.5 V5D)")
+    if fmt == FORMAT_BRAINS:
+        if not p.brains:
+            raise ValueError("save file holds brains but its settings have brains switched off")
+        alive = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
+        if (bslots.ndim != 1 or bmem.shape != (bslots.size, p.brain_H)
+                or not np.array_equal(np.sort(bslots.astype(np.int64)), alive)):
+            raise ValueError("save file brains do not match its living creatures")
+        W = brain.unpack_rows(bpack, bslots.size, brain.layout(p.brain_H)["BW"])
     world = make(kind, p)
     world.reset()
     world.set_field(field.astype(np.uint32))
     world.set_parts(parts.astype(np.uint32))
     world.t = t
+    if fmt == FORMAT_BRAINS:
+        world.brains.load_rows(bslots, W, bmem.astype(np.int32))
     return world, [tuple(row) for row in hist.tolist()]
 
 

@@ -1,0 +1,40 @@
+JOB: finish PART 2 of run-job.ps1 (Windows PowerShell 5.1) in this folder. Everything above the line
+# PART 2 GOES HERE  is done and tested (param block, Read-Booking / Write-Booking helpers, busy check, Studio check,
+dry run, booking line written). Do not change those lines. Variables you can use: all params, $bookLine, and (when
+-NoStudio is NOT set) $hd = the Authorization header hashtable.
+
+HOW TO ADD CODE (important):
+- Use ONLY the Edit tool to add code. Never write files with Bash (the runner refuses PowerShell braces in Bash).
+- Add at most ~30 lines per Edit: replace the line  # PART 2 GOES HERE  with your new lines followed by the line
+  # PART 2 GOES HERE  again, so the next Edit can add more. When PART 2 is complete, remove that marker line.
+- The ONLY shell command you may run is:  python -B test_run_job.py
+- Do not read test_run_job.py unless a FAIL line is unclear. Before fixing code, Read those lines of run-job.ps1 again.
+- Use Write-Host for every printed line.
+
+PART 2 = these steps, in this order:
+A. $runExit = 0 ; $checkWord = 'none'
+B. try { ... } finally { ... }
+   TRY part:
+   1. Run the worker inside its own try/catch: set $global:LASTEXITCODE = 0, then
+      & $RunnerScript -PromptFile $PromptFile -WorkDir $WorkDir -Label $Label -Role $Role -Model $Model -MaxTurns $MaxTurns -TestCmd $TestCmd -StallMinutes $StallMinutes -MaxMinutes $MaxMinutes
+      then $runExit = $LASTEXITCODE. In the catch: $runExit = 99 and print  RUN crashed: <message>.
+      After that print  RUN exit $runExit
+   2. Check: if $CheckCmd is empty: print  CHECK none . Otherwise: Push-Location $WorkDir ;
+      $out = cmd.exe /c "$CheckCmd 2>&1" ; $code = $LASTEXITCODE ; Pop-Location ; print the last 5 lines of $out ;
+      if $code is 0: $checkWord = 'PASS' and print  CHECK PASS ; else $checkWord = 'FAIL' and print  CHECK FAIL (exit $code)
+   FINALLY part (runs even if the try part crashed):
+   3. $fullNote = "$Note (check $checkWord)" when $Note is not empty, else "auto (check $checkWord)"
+   4. $ar = @{ Label = $Label; Note = $fullNote; ReleaseBooking = $Window } ; add TestFile and ApprovedTest keys only
+      when those params are not empty. Inside try/catch:  & $AfterRunScript @ar . In the catch print  AFTER-RUN failed: <message>
+   5. Read-Booking again, keep only lines that do NOT start with "$Window |", Write-Booking -Lines <them>.
+      Print  RELEASE $Window
+   6. Unless -KeepLoaded or -NoStudio: inside try/catch: $st = Invoke-RestMethod "$StudioUrl/api/inference/status"
+      -Headers $hd -TimeoutSec 10 ; $body = ConvertTo-Json @{ model_path = $st.model_identifier } ;
+      Invoke-RestMethod -Method Post "$StudioUrl/api/inference/unload" -Headers $hd -ContentType 'application/json'
+      -Body $body -TimeoutSec 60 ; print  UNLOAD <model_identifier> . In the catch print  UNLOAD failed: <message>
+      Then set $key and $hd to $null.
+C. AFTER the try/finally: $final = 0 if $runExit is 0 and $checkWord is not 'FAIL', else 1.
+   Print  JOB $Label DONE exit $final  and then  exit $final
+
+Then run:  python -B test_run_job.py
+If it prints a FAIL line, fix and run again. Reply AS SOON AS it prints RUN-JOB OK: one line.

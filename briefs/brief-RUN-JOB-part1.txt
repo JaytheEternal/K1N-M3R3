@@ -1,0 +1,29 @@
+JOB: finish PART 1 of run-job.ps1 (Windows PowerShell 5.1) in this folder. The file already has its header, the param
+block and two helpers: Read-Booking (returns the booking file's non-empty lines; remembers $script:hadBom) and
+Write-Booking -Lines <array> (writes them back with CRLF and the BOM if there was one). Do not change those lines.
+
+HOW TO ADD CODE (important):
+- Use ONLY the Edit tool to add code. Never write files with Bash (the runner refuses PowerShell braces in Bash).
+- Add at most ~30 lines per Edit: replace the line  # PART 1 GOES HERE  with your new lines followed by the line
+  # PART 1 GOES HERE  again, so the next Edit can add more. When PART 1 is complete, remove that marker line.
+- Leave the line  # PART 2 GOES HERE  untouched (another job writes part 2).
+- The ONLY shell command you may run is:  python -B test_run_job.py part1
+- Do not read test_run_job.py unless a FAIL line is unclear. Before fixing code, Read those lines of run-job.ps1 again.
+- Use Write-Host for every printed line.
+
+"Our" booking lines start with "$Window |". "Other" lines contain ' | ', do not start with '#', and are not ours.
+
+PART 1 = these steps, in this order:
+1. $lines = Read-Booking. If there are Other lines: for each print  BUSY <line>  then print  JOB <Label> DONE exit 3
+   and exit 3. Change nothing.
+2. Unless -NoStudio: $key = [Environment]::GetEnvironmentVariable('UNSLOTH_API_KEY', 'User') (NEVER print it);
+   $hd = @{ Authorization = "Bearer $key" }; Invoke-RestMethod "$StudioUrl/api/inference/status" -Headers $hd
+   -TimeoutSec 10 inside try/catch. In the catch: print  STUDIO DOWN <message>  then  JOB <Label> DONE exit 4  and exit 4.
+3. $since = Get-Date -Format 'M/d h:mm tt'; $end = (Get-Date).AddMinutes($MaxMinutes + 5).ToString('h:mm tt');
+   $bookLine = "$Window | $Model | $since | ~$end | $Label"
+4. If -DryRun: print  DRY book: $bookLine ,  DRY run: $RunnerScript $Label $Model ,  DRY check: $CheckCmd ,
+   DRY after-run: release $Window ,  DRY unload , then  JOB <Label> DONE exit 0  and exit 0. Write NOTHING.
+5. Keep the lines that are NOT ours, add $bookLine at the end, Write-Booking -Lines <that list>. Print  BOOK $bookLine
+
+Then run:  python -B test_run_job.py part1
+If it prints a FAIL line, fix and run again. Reply AS SOON AS it prints RUN-JOB PART1 OK: one line.

@@ -43,6 +43,36 @@ Updated 12/10 5:20 AM. Usage at last screenshot: 5-hour <n>% (resets 5:20 AM), w
   Nemotron-3.5-Bolt-E4B (unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF UD-Q8_K_XL; Owner saved 'custom settings 2' =
   pinned 7800XT, vision off; asked Owner to tick 'Always load with these settings'). Score: mutations caught, turns,
   minutes, overflow yes/no. RAM tight (13.6/15.1 GB used): never use 48K Qwen3.8 alias.
+- STATUS 12/10 5:44 PM LINEUP (council advice folded in; all ALREADY on disk, no downloads): 1 Qwen3.8 qwen3.8-27b-32k
+  (incumbent) 2 ibm-granite/granite-4.2-8b-GGUF Q8_0 3 Nemotron (custom settings 2) 4 ministral-3-8b-32k 5 qwen3.5-9b-64k.
+  gemma-4-26B-A4B DROPPED (~14-17 GB whole weights; A4B = active, not size). Proof test world is tiny, so Q8 fits the 16 GB card.
+- STATUS 12/10 6:5x PM BAKE-OFF PHASE 1 DONE (scores /9, see LOCAL-TEAM-SCORECARD): Qwen3.8 8/9 (15 min) STAYS proof writer;
+  Ministral 3 8B 6/9; Gemma 4 12B 4/9; Granite FAKED checks; Nemotron E4B + Qwen3.5 9B fail on correct code. Booking released.
+  BRIEF FIXES DUE (Claude's errors): line 56 .npz trap -> write via open(path,'wb'); 6b = same count, one slot swapped to dead.
+  ROUND 2 needs Owner OK to DOWNLOAD: Ministral 3 14B Instruct Q4_K_M 8.24 GB, Nemotron Nano 9B v2 Q4_K_M 6.53 GB.
+  Gate: approach 8/9; FAKED CHECKS = disqualifying (tracked category). Proof writing never needs to run beside the sim.
+- !!! BAKE-OFF ROUND 2 RULE (Owner 12/10 7:4x PM): >= 6/9 = second fair shot on the FIXED brief + a family-tuned addendum
+  (work habits from its own log only; NEVER hint at edge cases = planted bugs stay secret). Briefs carry Qwen habits
+  GLM-4.7-Flash: R1 runner clash, R2 LOOPED (Q3 + Studio default sampling) -> Owner: NOT out; later trial on a REAL job with a
+  larger build (UD-Q4_K_XL 17.5 GB, experts partly in RAM) + Unsloth's GLM tool-calling sampling (read its HF card first).
+- STATUS 12/10 9:5x PM ROUND 2 DONE: Qwen3.8 10/10 STAYS TEST WRITER (its test = proofwork/attempts/r2_qwen38_test_brains_save.py,
+  passes on correct code, all 10 planted bugs caught). Gemma 26B / Ministral 8B / Devstral 2 tests fail on correct code; GLM looped.
+  Scorecard row + NK-NOTES + runbook V2 (sec 4 one bake-off line, sec 6 items 6-7) done; GPU released; GLM UD-Q4_K_XL + Q3_K_M
+  downloaded (parked for a real-job fit check). NEXT = V5D1 coder job: copy r2_qwen38 test -> gpu/test_brains_save.py, book GPU,
+  run briefs/brief-V5D1-BRAINS-SAVE.txt (Qwen4), checks per handoff. OPEN Q to Owner: wrapper between V5D1/V5D2, linters at the
+  post-v0.5 housekeeping pass (GLM fit check = a linter job)?
+- STATUS 12/10 11:1x PM WRAPPER DONE + INSTALLED: coder-bench\prompts\run-job.ps1 (Qwen4 wrote it in 2 parts; test_run_job.py 8/8;
+  real smoke OK). USE IT for every job from now: ONE call = busy/Studio check, book, run, -CheckCmd, after-run, release (BOM kept), unload.
+  Runbook sec 5 has the usage. NEXT = V5D1 coder job THROUGH run-job.ps1 (-CheckCmd "python -B test_brains_save.py").
+- STATUS 12/10 11:3x PM V5D1 DONE (via run-job.ps1, byte-identical to reference, 7/8 checks; HEADLESS gpu fails on OLD code too =
+  environment after the Windows Update restart, see NK-NOTES; Owner to eyeball symbols when zoomed). Owner commits gpu/brain.py,
+  gpu/savegame.py, gpu/test_brains_save.py. QUEUE: (1) brief_lint.py (proof written: proofwork/brieflint/test_brief_lint.py,
+  part1 = checks 1-6) + hook into run-job.ps1; (2) project CHECK SUITE gpu/run_checks.py (Owner idea: post-run checks in one
+  call; = -CheckCmd); then V5D2 (rewind with brains), V5D3 flip-the-order trial.
+- STATUS 12/10 11:36 PM TOOLS DONE: brief_lint.py (coder-bench/tools; run-job.ps1 lints FIRST, exit 5, -SkipLint) + gpu/run_checks.py
+  (14 checks, ~2.5 min, CHECKS OK 13/14 + headless_gpu FLAKY). EVERY JOB NOW: run-job.ps1 ... -CheckCmd "python -B run_checks.py".
+  Runbook sec 5 (lint) + sec 7 (one check suite per project). FOR OWNER COMMIT: gpu/brain.py, gpu/savegame.py, gpu/test_brains_save.py,
+  gpu/run_checks.py, gpu/proof_run_checks.py, briefs/*, docs. NEXT = V5D2 (rewind with brains), V5D3 flip-the-order trial.
 - NEXT: (1) done. (2) V5D: save/load + rewind WITH brains (saves lack brains now) + recorder final
   save + brain measures in the log (split-yes share, mean push size, distance moved per 100 steps). !!! Qwen3.8
   writes the V5D proof file (rule resumed). (3) V5E viewer brain options + colour by brain family. (4) S1 run.
@@ -73,6 +103,9 @@ Updated 12/10 5:20 AM. Usage at last screenshot: 5-hour <n>% (resets 5:20 AM), w
   fine-tune project.
 - Owner is not a coder: paste-ready commands (one per powershell block) or numbered clicks. Every technical result =
   table technical | value | plain English. Explanatory style with Insight blocks. Report own slips openly.
+- !!! END OF DAY (Owner 12/10 5:39 PM): before the Owner logs off, REMIND him to screenshot usage (5-hour + weekly), so the
+  next session can tell overnight drift from our own use. Seen: weekly <n>% at 6:49 AM -> 74% at 5:37 PM with 5-hour <n>%.
+  AND at session start ask for one too (Owner 12/10 5:44 PM: both ends settle it; he doubts our 3 small turns cost 5%).
 - Usage: the WEEKLY limit matters; the 5-hour one only for not stopping work. Delegate to the local team.
 - Science partnership: translate the Owner's real-world ideas into accurate sim physics; correct facts gently.
 - Snapshots: every milestone -> snapshots/NN_date_milestone/ + row in snapshots/PROGRESS.md + SendUserFile sheet.

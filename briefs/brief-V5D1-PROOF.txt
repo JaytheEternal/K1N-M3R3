@@ -7,7 +7,9 @@ ONLY command you may run:   python -B test_brains_save.py   (no python -c, no ot
 In tool calls use the plain file name test_brains_save.py, never a full Windows path (backslashes break the call).
 DO NOT READ the .py files in the folder: everything you need is in this brief. Your memory is small (32K): reading
 brain.py / globe_cpu.py whole fills it and the job fails. Write the test FIRST, run it, then fix from its output.
-Create the file with a shell heredoc (cat > test_brains_save.py << 'EOF' ... EOF). Avoid the two characters brace +
+Create the file with a shell heredoc (cat > test_brains_save.py << 'EOF' ... EOF). ONE command may hold at most ~150 lines
+(longer commands are REFUSED by the runner): write the first part with cat >, then add the rest with cat >> in more parts.
+To fix a few lines later, use the Edit tool instead of rewriting the whole file. Avoid the two characters brace +
 double quote next to each other anywhere (write dict(a=1) instead of a dict literal with string keys).
 Done = the command prints exactly "BRAINS SAVE OK" as its last line.
 
@@ -52,6 +54,10 @@ THE TEST MUST CHECK (each check prints a clear FAIL line and exits 1 when it fai
    file as kind2, run 30 steps;
    compare with A: t, get_parts(), get_field(), the living slot list, and get_rows(living) W and HS -- all identical.
 6. Refusals: (a) take the brains save, rewrite it without bslots/bpack/bmem and with format 1 -> load raises
-   ValueError; (b) rewrite it with one entry removed from bslots and bmem -> load raises ValueError.
-   (Rewrite = z = np.load(path); d = dict of its arrays; change d; np.savez_compressed(new_path, **d).)
+   ValueError; (b) rewrite it with ONE bslots entry replaced by a slot number that is NOT living (same count; bpack and
+   bmem unchanged) -> load raises ValueError.
+   (Rewrite = z = np.load(path); d = dict of its arrays; change d; then: with open(new_path, 'wb') as fh:
+   np.savez_compressed(fh, **d) -- given a plain path, numpy ADDS '.npz' to the name and load would test the wrong file.)
+BEFORE YOU FINISH: for each check, picture one WRONG version of the code that would still pass it; if you can,
+make the check stricter.
 Print one OK line per check, then "BRAINS SAVE OK". Use tempfile for files. Keep the file under ~200 lines.

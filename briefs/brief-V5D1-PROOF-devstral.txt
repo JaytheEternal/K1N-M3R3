@@ -1,0 +1,68 @@
+KINMERE job V5D1-PROOF (you are the TEST WRITER). Create ONE NEW file in your work folder: test_brains_save.py
+Do NOT edit any other file. The code under test is already in the folder and believed correct; your test must PASS on
+it and must be able to FAIL if that code were wrong. If the test fails, find out whether the test or the code is wrong;
+fix only the test; if you believe the code is wrong, STOP and report what you found.
+
+ONLY command you may run:   python -B test_brains_save.py   (no python -c, no other command: refused).
+In tool calls use the plain file name test_brains_save.py, never a full Windows path (backslashes break the call).
+DO NOT READ the .py files in the folder: everything you need is in this brief. Your memory is small (32K): reading
+brain.py / globe_cpu.py whole fills it and the job fails. Write the test FIRST, run it, then fix from its output.
+Create the file with a shell heredoc (cat > test_brains_save.py << 'EOF' ... EOF). ONE command may hold at most ~150 lines
+(longer commands are REFUSED by the runner): write the first part with cat >, then add the rest with cat >> in more parts.
+To fix a few lines later, use the Edit tool instead of rewriting the whole file. Avoid the two characters brace +
+double quote next to each other anywhere (write dict(a=1) instead of a dict literal with string keys).
+Done = the command prints exactly "BRAINS SAVE OK" as its last line.
+
+WHAT THE CODE DOES (spec v0.5 V5D1): a Kinmere world (a simulated planet of creatures) can now be saved WITH brains.
+Each creature slot has a brain = one row of BW uint32 words (weights) plus H int32 memory values (each in -127..127).
+
+API (modules in the folder; import brain, savegame, and globe_cpu as gc; numpy as np):
+- brain.layout(H)["BW"] = words per brain row.  brain.ROWS_CHUNK = module number (default 16384) = rows per piece;
+  pack_rows / unpack_rows / get_rows / load_rows read it at call time, so a test may set it small (e.g. 1000).
+- order, data = brain.pack_rows(W): W = (n, BW) uint32 rows. order = permutation of range(n); data = bytes.
+- brain.unpack_rows(data, n, BW) -> (n, BW) uint32 array equal to W[order] exactly. Damaged, cut-short or
+  too-long data raises ValueError.
+- brain.CpuBrains(H, capacity, seed) and brain.GpuBrains(H, capacity, seed, per=P) (per = slots per GPU memory block;
+  a small per gives several blocks). Both have: randomize(slots, key); get_state() -> (W (capacity, BW) uint32,
+  HS (capacity, H) int32); get_rows(slots) -> (W rows, HS rows) for the listed slots in the GIVEN order (any order);
+  load_rows(slots, W, HS) -> the whole table becomes: listed slots get those rows, EVERY OTHER slot is all 0 (W and HS).
+- p = gc.GlobeParams(N=16, F=4, n0=300, capacity=60000, seed=5, sun_total=6000.0, brains=1, brain_H=16)
+  (brains=0 = no brains). w = savegame.make(kind, p) with kind "gpu" or "cpu" = a fresh world ready to run;
+  w.step() advances one step; w.t = step number; w.get_parts() (rows x capacity uint32), w.get_field();
+  living slots = np.flatnonzero(w.get_parts()[gc.ROW_ALIVE] == 1); w.brains = that world's brain table.
+- savegame.save(w, path) writes a .kin file (numpy npz). Worlds WITHOUT brains: format 1, keys exactly
+  field, format, history, parts, settings, t (unchanged from before). Worlds WITH brains: format 2 = those keys plus
+  bslots, bpack, bmem. savegame.load(path, kind) -> (world, history rows). A bad file raises ValueError.
+
+THE TEST MUST CHECK (each check prints a clear FAIL line and exits 1 when it fails):
+1. pack/unpack round trip, with brain.ROWS_CHUNK = 1000: n = 0, 1, 5 random rows, and n = 2500 'family' rows
+   (copies of 3 random base rows where each copy has about 1% of its BYTES changed by a small random amount), BW of
+   H=16. unpack_rows(data, n, BW) == W[order] exactly; sorted(order) == range(n). For the 2500 family rows the data
+   must be smaller than 25% of W.nbytes (the point of the method).
+2. Damaged data raises ValueError: the first half of data only; data plus one extra byte; data with a middle byte
+   changed (either ValueError or a result different from W[order] is acceptable for that one).
+3. GPU == CPU for get_rows / load_rows with several blocks and pieces: H=16, capacity=900, GpuBrains per=300,
+   ROWS_CHUNK=100, same seed; randomize the same slots (e.g. every 3rd slot) on both with the same key; get_rows on
+   a SHUFFLED slot list gives identical results on both and equals get_state() rows of those slots; then load_rows
+   the same (slots, W, HS) (HS any values in -127..127) on both: get_state() identical on both, listed slots hold the
+   given rows, all other slots are 0.
+4. Brains-off save: a world with brains=0 (same p otherwise), 5 steps, saved -> file format 1 and its keys are
+   exactly field, format, history, parts, settings, t.
+5. Exact continue WITH brains (ROWS_CHUNK back to 16384): for kind in gpu, cpu: world A runs 40 steps; world B runs
+   10 steps then is saved (file format must be 2); after the save CHECK that living count < capacity (the test needs
+   empty slots; if not, FAIL 'test world is full'; at step 10 this world has room). For kind2 in gpu, cpu: load the
+   file as kind2, run 30 steps;
+   compare with A: t, get_parts(), get_field(), the living slot list, and get_rows(living) W and HS -- all identical.
+6. Refusals: (a) take the brains save, rewrite it without bslots/bpack/bmem and with format 1 -> load raises
+   ValueError; (b) rewrite it with ONE bslots entry replaced by a slot number that is NOT living (same count; bpack and
+   bmem unchanged) -> load raises ValueError.
+   (Rewrite = z = np.load(path); d = dict of its arrays; change d; then: with open(new_path, 'wb') as fh:
+   np.savez_compressed(fh, **d) -- given a plain path, numpy ADDS '.npz' to the name and load would test the wrong file.)
+BEFORE YOU FINISH: for each check, picture one WRONG version of the code that would still pass it; if you can,
+make the check stricter.
+Print one OK line per check, then "BRAINS SAVE OK". Use tempfile for files. Keep the file under ~200 lines.
+
+NOTES FOR YOUR MODEL FAMILY (from your last run):
+- Your write-run-fix loop with small Edits worked well: keep it.
+- One command was refused because it held a brace directly followed by a double quote. Never write that pair:
+  use dict(key=value), and single quotes for strings inside braces.

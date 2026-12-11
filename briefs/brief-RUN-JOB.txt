@@ -1,0 +1,62 @@
+JOB: write ONE new file, run-job.ps1 (Windows PowerShell 5.1), in this folder. It runs one local-agent job end to end:
+book the GPU -> run the worker -> run a check -> after-run -> release the booking -> unload the model.
+The fixed test is test_run_job.py. Do NOT edit it. You may read it. Do not read any other file.
+
+HOW TO WRITE: ONE command may hold at most ~150 lines. Write the first part with  cat > run-job.ps1 <<'EOF'  and add
+the rest with  cat >> run-job.ps1 <<'EOF'  (quoted EOF, so $ signs stay as they are). To fix a few lines later, Read
+those lines again first, then use the Edit tool. Never write the two characters { and " next to each other: put a space
+after every { (write @{ Label = $Label } not @{Label=...}).
+
+PARAMETERS (param block, exactly these names):
+  Mandatory strings: Window, PromptFile, WorkDir, Label, Model
+  [string]Role = 'coder'   [int]MaxTurns = 30   [string]TestCmd = ''   [int]StallMinutes = 6   [int]MaxMinutes = 20
+  [string]CheckCmd = ''   [string]Note = ''   [string]TestFile = ''   [string]ApprovedTest = ''
+  [switch]KeepLoaded   [switch]NoStudio   [switch]DryRun
+  [string]RunnerScript = '<DEV-ROOT>\Documents\coder-bench\prompts\run-local-agent.ps1'
+  [string]AfterRunScript = '<DEV-ROOT>\Documents\coder-bench\prompts\after-run.ps1'
+  [string]BookingFile = '<DEV-ROOT>\Documents\Claude-Handoffs\GPU-BOOKING.md'
+  [string]StudioUrl = 'http://127.0.0.1:8888'
+
+BOOKING FILE HELPERS (write two small functions):
+  Read: bytes = [IO.File]::ReadAllBytes; it HAS A BOM if the first 3 bytes are 0xEF 0xBB 0xBF; decode the rest as UTF-8;
+    split on line breaks (`r`n or `n); drop empty lines. Remember $hadBom ONCE at the start of the job.
+  Write: join the lines with "`r`n", add a final "`r`n", encode UTF-8, put the 3 BOM bytes in front if $hadBom,
+    [IO.File]::WriteAllBytes. (The after-run script drops the BOM: our final write must put it back.)
+  "Our" lines start with "$Window |". "Other" lines contain ' | ', do not start with '#', and are not ours.
+
+STEPS, IN THIS ORDER:
+1. Read the booking file. If there are Other lines: for each print  BUSY <line>  then print  JOB <Label> DONE exit 3
+   and exit 3. Change nothing.
+2. Unless -NoStudio: read the key with [Environment]::GetEnvironmentVariable('UNSLOTH_API_KEY','User') (NEVER print it),
+   Invoke-RestMethod "$StudioUrl/api/inference/status" with header Authorization = "Bearer <key>", -TimeoutSec 10.
+   If that throws: print  STUDIO DOWN <message>  then  JOB <Label> DONE exit 4  and exit 4. Change nothing.
+3. Booking line: since = Get-Date -Format 'M/d h:mm tt'; end = (Get-Date).AddMinutes(MaxMinutes + 5) as 'h:mm tt';
+   line = "$Window | $Model | $since | ~$end | $Label".
+4. If -DryRun: print lines that start with  DRY  (DRY book: <line>, DRY run: <runner + label + model>, DRY check:
+   <CheckCmd>, DRY after-run: release <Window>, DRY unload), then  JOB <Label> DONE exit 0, exit 0. Write NOTHING.
+5. Remove Our old lines, add the new line, write the file. Print  BOOK <line>.
+6. try { ... } finally { ... }:
+   try part:
+   a. Run the worker inside its own try/catch:  $global:LASTEXITCODE = 0  then
+      & $RunnerScript -PromptFile $PromptFile -WorkDir $WorkDir -Label $Label -Role $Role -Model $Model
+        -MaxTurns $MaxTurns -TestCmd $TestCmd -StallMinutes $StallMinutes -MaxMinutes $MaxMinutes
+      runExit = $LASTEXITCODE. If it throws: runExit = 99 and print  RUN crashed: <message>. Print  RUN exit <runExit>.
+   b. Check: if CheckCmd is empty: checkWord = 'none', print  CHECK none. Else Push-Location $WorkDir,
+      $out = cmd.exe /c "$CheckCmd 2>&1", code = $LASTEXITCODE, Pop-Location, print the last 5 output lines;
+      code 0 -> checkWord = 'PASS', print  CHECK PASS ; else checkWord = 'FAIL', print  CHECK FAIL (exit <code>).
+   finally part (runs even if something above crashed; set checkWord = 'none' before the try):
+   c. fullNote = "$Note (check $checkWord)" if Note was given, else "auto (check $checkWord)".
+   d. After-run inside try/catch, with a splat hashtable: Label, Note = fullNote, ReleaseBooking = Window, plus TestFile
+      and ApprovedTest only when given:  & $AfterRunScript @ar . If it throws print  AFTER-RUN failed: <message>.
+   e. Read the booking file again, remove Our lines, write it (BOM back if $hadBom, CRLF). Print  RELEASE <Window>.
+   f. Unless -KeepLoaded or -NoStudio: get status again, then Invoke-RestMethod -Method Post
+      "$StudioUrl/api/inference/unload" -ContentType 'application/json' -Body (ConvertTo-Json @{ model_path = <status
+      model_identifier> }) with the same header; print  UNLOAD <model_identifier>; on error print  UNLOAD failed: <message>.
+      Set the key variable to $null when done.
+7. AFTER the try/finally: final = 0 if runExit is 0 and checkWord is not 'FAIL', else 1.
+   Print  JOB <Label> DONE exit <final>  and exit <final>.
+
+Use Write-Host for every printed line. Start the file with a 3-line comment: what it does, and one usage example.
+
+After writing, run exactly:  python -B test_run_job.py
+If it prints a FAIL line, fix run-job.ps1 and run it again. Reply AS SOON AS it prints RUN-JOB OK: one line.

@@ -6,6 +6,7 @@
 
 import argparse
 import os
+import zlib
 
 import numpy as np
 
@@ -13,6 +14,7 @@ I = 64                 # sense slots (senses are added one at a time; unused slo
 O = 8                  # outputs (v0.5 uses 3: push u, push v, ready to split)
 SHIFT = 9
 M = 0xFFFFFFFF
+ROWS_CHUNK = 16384     # rows per piece when moving many brains at once (keeps memory use small)
 
 
 def layout(H):
@@ -38,6 +40,58 @@ def mix32(x):
 
 def hash3(a, b, c):
     return mix32(np.uint64(a & M) ^ mix32(np.asarray(b, np.uint64) ^ mix32(c)))
+
+
+def pack_rows(W):
+    """Brains (rows of BW words) -> (order, data). Sorted by family (first 16 words) so relatives sit side by side,
+    each row stored as its byte difference from the row before, then zipped. unpack_rows gives the rows back EXACTLY,
+    in the sorted order: row k of the result = W[order[k]]."""
+    W = np.ascontiguousarray(W, np.uint32)
+    n, BW = W.shape
+    order = np.lexsort(tuple(W[:, k] for k in range(min(16, BW) - 1, -1, -1))) if n else np.zeros(0, np.int64)
+    z = zlib.compressobj(1)
+    out = []
+    prev = np.zeros(BW * 4, np.uint8)
+    for a in range(0, n, ROWS_CHUNK):
+        S = W[order[a:a + ROWS_CHUNK]].view(np.uint8)
+        D = S.copy()
+        D[0] -= prev
+        D[1:] -= S[:-1]
+        prev = S[-1].copy()
+        out.append(z.compress(D.tobytes()))
+    out.append(z.flush())
+    return order, b"".join(out)
+
+
+def unpack_rows(data, n, BW):
+    """The inverse of pack_rows: data -> (n, BW) uint32 rows in the packed (sorted) order. Bad data raises ValueError."""
+    W = np.empty((n, BW), np.uint32)
+    B = W.view(np.uint8)
+    rb = BW * 4
+    d = zlib.decompressobj()
+    mv = memoryview(data)
+    pos = 0
+    pending = bytearray()
+    prev = np.zeros(rb, np.uint8)
+    try:
+        for a in range(0, n, ROWS_CHUNK):
+            m = min(ROWS_CHUNK, n - a)
+            need = m * rb
+            while len(pending) < need:
+                if pos >= len(mv):
+                    raise ValueError("brain data is cut short")
+                pending += d.decompress(mv[pos:pos + (1 << 20)])
+                pos += 1 << 20
+            D = np.frombuffer(bytes(pending[:need]), np.uint8).reshape(m, rb)
+            del pending[:need]
+            S = np.cumsum(np.concatenate([prev[None, :], D]), axis=0, dtype=np.uint8)[1:]
+            B[a:a + m] = S
+            prev = S[-1].copy()
+        if pending or d.unused_data or (pos < len(mv) and d.decompress(mv[pos:])):
+            raise ValueError("brain data is longer than expected")
+    except zlib.error as e:
+        raise ValueError(f"brain data is damaged ({e})")
+    return W
 
 
 class CpuBrains:
@@ -116,6 +170,19 @@ class CpuBrains:
     def set_state(self, W, HS):
         self.W[...] = W
         self.HS[...] = HS
+
+    def get_rows(self, slots):
+        """Brains + memories of the listed slots (any order) -> (W rows, HS rows) in that order."""
+        s = np.asarray(slots, np.int64)
+        return self.W[s].copy(), self.HS[s].copy()
+
+    def load_rows(self, slots, W, HS):
+        """A fresh table: the listed slots get W / HS rows, every other slot is 0 (load of a save)."""
+        s = np.asarray(slots, np.int64)
+        self.W[...] = 0
+        self.HS[...] = 0
+        self.W[s] = W
+        self.HS[s] = HS
 
 
 class GpuBrains:
@@ -250,6 +317,46 @@ class GpuBrains:
             if n > 0:
                 q.write_buffer(self.blocks[b], 0, W[b * self.per:b * self.per + n])
         q.write_buffer(self.HSb, 0, np.ascontiguousarray(HS, np.int32))
+
+    def _pieces(self):
+        """(block, first row in block, rows, first slot) pieces of at most ROWS_CHUNK rows covering every slot."""
+        for b in range(4):
+            n = min(self.per, self.capacity - b * self.per)
+            for a in range(0, max(n, 0), ROWS_CHUNK):
+                yield b, a, min(ROWS_CHUNK, n - a), b * self.per + a
+
+    def get_rows(self, slots):
+        """Brains + memories of the listed slots (any order) -> (W rows, HS rows) in that order.
+        Reads the table piece by piece, so memory use stays small even for a 4 GB table."""
+        BW, q = self.L["BW"], self.device.queue
+        s = np.asarray(slots, np.int64)
+        idx = np.argsort(s, kind="stable")
+        ss = s[idx]
+        W = np.empty((s.size, BW), np.uint32)
+        for b, a, m, first in self._pieces():
+            i0, i1 = np.searchsorted(ss, [first, first + m])
+            if i1 > i0:
+                rows = np.frombuffer(q.read_buffer(self.blocks[b], a * BW * 4, m * BW * 4), np.uint32).reshape(m, BW)
+                W[idx[i0:i1]] = rows[ss[i0:i1] - first]
+        HS = np.frombuffer(q.read_buffer(self.HSb, 0, self.capacity * self.H * 4), np.int32).reshape(self.capacity,
+                                                                                                    self.H)
+        return W, HS[s].copy()
+
+    def load_rows(self, slots, W, HS):
+        """A fresh table: the listed slots (any order) get W / HS rows, every other slot is 0 (load of a save)."""
+        BW, q = self.L["BW"], self.device.queue
+        s = np.asarray(slots, np.int64)
+        idx = np.argsort(s, kind="stable")
+        ss = s[idx]
+        for b, a, m, first in self._pieces():
+            piece = np.zeros((m, BW), np.uint32)
+            i0, i1 = np.searchsorted(ss, [first, first + m])
+            if i1 > i0:
+                piece[ss[i0:i1] - first] = W[idx[i0:i1]]
+            q.write_buffer(self.blocks[b], a * BW * 4, piece)
+        hs = np.zeros((self.capacity, self.H), np.int32)
+        hs[s] = HS
+        q.write_buffer(self.HSb, 0, hs)
 
 
 def selftest():

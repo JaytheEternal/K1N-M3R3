@@ -1,0 +1,44 @@
+JOB: write ONE new Python 3 file, run_checks.py, in this folder (standard library only). It is Kinmere's one-call
+check suite: it runs every check one after another and prints one line per check plus a summary.
+The fixed proof is proof_run_checks.py: never edit it, and do not edit any other file.
+
+HOW TO WORK:
+- Write the file with Bash:  cat > run_checks.py <<'EOF'  for the first part, then  cat >> run_checks.py <<'EOF'
+  for more. ONE command may hold at most ~150 lines. To fix a few lines later, Read those lines again, then use Edit.
+- Never write the two characters { and " next to each other.
+- The ONLY command you may run is:  python -B proof_run_checks.py
+- Do not read proof_run_checks.py or any other file unless a FAIL line is unclear.
+
+COMMAND LINE (argparse):
+  python run_checks.py [--dir DIR] [--only a,b] [--flaky a,b] [--timeout SECONDS] [--no-fixed] [--list]
+  --dir: folder to run in (default: the folder of run_checks.py). --timeout default 600.
+
+THE CHECKS, in this order (each is a name + a command list; every command runs with cwd = --dir):
+1. Discovered: every file in --dir whose name starts with 'test_' and ends with '.py' but NOT '.TW.py', sorted by
+   name. Name = file name without '.py'. Command = [sys.executable, '-B', <file name>].
+2. Fixed (skip them all with --no-fixed). Use tempfile.gettempdir() as TMP for the pictures:
+   brain_selftest     [sys.executable, '-B', 'brain.py', '--selftest']
+   savegame_selftest  [sys.executable, '-B', 'savegame.py']
+   baseline_selftest  [sys.executable, '-B', 'baseline_run.py', '--selftest']
+   headless_gpu       [sys.executable, '-B', 'viewer.py', '--headless', '--world', 'gpu', '--frames', '3', '--out', TMP + '/rc_gpu.png']
+   headless_cpu       [sys.executable, '-B', 'viewer.py', '--headless', '--world', 'cpu', '--N', '32', '--cap', '60000', '--frames', '3', '--out', TMP + '/rc_cpu.png']
+   menutest           [sys.executable, '-B', 'viewer.py', '--menutest']
+FLAKY names = the --flaky names plus, ALWAYS, 'headless_gpu' (known environment issue, 12/10).
+
+--list: print one check name per line (add ' (flaky)' after a flaky one), exit 0, run nothing.
+--only a,b: run only those names. If a name is not a check: print  unknown check: <name>  and exit 2, run nothing.
+
+RUN each check with subprocess.run(cmd, cwd=dir, capture_output=True, text=True, timeout=timeout). Time it.
+  last = the last non-empty output line (stdout then stderr), cut to 100 characters.
+  PASSED = exit code 0 AND no output line starts with 'FAIL'.
+  TimeoutExpired = not passed, and use the word timeout in place of the exit code.
+Print one line per check, as it finishes (flush):
+  PASS <name> <seconds>s | <last>
+  FAIL <name> exit <code or timeout> <seconds>s | <last>
+  FLAKY <name> exit <code or timeout> <seconds>s | <last>     (a flaky check that did not pass)
+SUMMARY (last line):
+  no real failures:  CHECKS OK <passed>/<total>   plus  ' (flaky failed: <names, comma + space>)'  if any FLAKY. exit 0
+  else:              CHECKS FAIL <count> of <total>: <failed names in run order, comma + space>.  exit 1
+
+Then run:  python -B proof_run_checks.py
+If it prints a FAIL line, fix run_checks.py and run again. Reply AS SOON AS it prints RUN-CHECKS PROOF OK: one line.

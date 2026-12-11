@@ -1,0 +1,36 @@
+JOB: add PART 2 to brief_lint.py in this folder (Python 3, standard library only). PART 1 is done and tested: rule
+functions check_braces ... check_tools, and main() which collects (level, rule, message) problems, prints them and
+the last line. Do not change PART 1 behaviour. The fixed test is test_brief_lint.py: never edit it.
+
+HOW TO WORK:
+- Add code ONLY with the Edit tool (no Bash writes: Bash damages backslashes in regex text).
+  New functions: Edit the line  def main():  into  <your new function>  + a blank line +  def main():
+  (one function per Edit). New calls: Edit the line  # PART 2 RULES GO HERE  into your calls (keep using
+  problems.extend(...)); then that marker line may go.
+- Add  import os  at the top with an Edit.
+- Never write the two characters { and " next to each other.
+- The ONLY test command you may run is:  python -B test_brief_lint.py
+- Do not read test_brief_lint.py unless a FAIL line is unclear. Before fixing code, Read those lines again.
+
+PART 2 RULES:
+7. edit (needs --workdir). An EDIT block starts at a line matching  ^=== EDIT (\d+) \((.+?)\) ===\s*$  (number,
+   file name). Inside it: a line  OLD:  then the old lines up to a line  NEW:  then the new lines up to the next
+   line that starts with  ===  or the end of the text. Keep every line EXACTLY (never strip spaces); join with
+   newline; drop empty lines only from the END of the new text.
+   If there are EDIT blocks and no --workdir: WARN edit: no --workdir given: EDIT blocks not checked
+   Otherwise simulate the edits IN ORDER, in memory only (NEVER write any file): for each file read it once as
+   UTF-8 and replace every CR LF with LF. For each edit:
+     file missing          -> ERROR edit: EDIT <n>: file <name> not found in <workdir>
+     block has no OLD: or NEW: line -> ERROR edit: EDIT <n>: no OLD:/NEW: lines
+     old text count is 0   -> ERROR edit: EDIT <n> (<name>): OLD text not found
+     count above 1         -> ERROR edit: EDIT <n> (<name>): OLD text found <count> times (must be exactly 1)
+     count 1               -> replace it with the new text (so a later edit may use an earlier edit's new text)
+8. heredoc: if the brief contains '.ps1' AND 'cat >' ->
+   ERROR heredoc: PowerShell (.ps1) written with a cat > heredoc: Bash refuses PowerShell braces; add the code
+   with the Edit tool at a marker line
+9. path: find absolute paths with the regex  [A-Za-z]:[\\/][^\s'"<>|]*  ; strip trailing . , ; : ) characters;
+   skip a path that contains '...' or '<'. Each remaining path that does not exist (os.path.exists) ->
+   ERROR path: <path> does not exist   (report each different path once)
+
+Then run:  python -B test_brief_lint.py
+If it prints a FAIL line, fix and run again. Reply AS SOON AS it prints BRIEF-LINT OK: one line.

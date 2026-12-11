@@ -1,0 +1,40 @@
+JOB: write PART 1 of a new Python 3 file, brief_lint.py, in this folder. It checks a local-agent brief (a .txt prompt)
+BEFORE the GPU is booked, and prints every problem it finds. The fixed test is test_brief_lint.py: never edit it.
+
+HOW TO WORK:
+- Write the file with Bash:  cat > brief_lint.py <<'EOF'  for the first part, then  cat >> brief_lint.py <<'EOF'
+  for more. ONE command may hold at most ~150 lines. To fix a few lines later, Read those lines again, then use Edit.
+- Never write the two characters { and " next to each other (write { "a": 1 } with a space, or use dict()).
+- The ONLY test command you may run is:  python -B test_brief_lint.py part1
+- Do not read test_brief_lint.py unless a FAIL line is unclear. Use only the Python standard library.
+
+COMMAND LINE (argparse):
+  python brief_lint.py BRIEF [--model NAME] [--testcmd CMD] [--workdir DIR]
+  Read BRIEF as UTF-8 text. Keep a list of problems; each is (level, rule, message), level 'ERROR' or 'WARN'.
+  Run EVERY rule (never stop at the first problem). Then print each problem as one line:
+      ERROR <rule>: <message>      or      WARN <rule>: <message>
+  Last line:  BRIEF LINT OK (<w> warnings)  and exit 0 when there are no errors, else
+              BRIEF LINT FAIL (<e> errors, <w> warnings)  and exit 1.
+
+PART 1 RULES (one small function each; line numbers start at 1):
+1. braces: every line that contains the two characters { and " next to each other ({ immediately followed by ") ->
+   ERROR braces: line <n>: '{' followed by '"' (Qwen's tools cannot write it; put a space after the brace)
+2. nonascii: every character with ord > 127 -> ERROR nonascii: line <n> col <c> U+<4 hex digits, upper case>
+   (col starts at 1)
+3. size: words = len(text.split()). Limits by --model: if the name contains '64k': warn above 1200, error above 2000;
+   otherwise (32k models and unknown names): warn above 600, error above 1000.
+   Above the error limit -> ERROR size: <words> words is too long for <model> (limit <n>): split the job into parts
+   Above the warn limit only -> WARN size: <words> words is near the limit for <model> (warn above <n>)
+4. testcmd: if --testcmd was given and that exact text is not in the brief ->
+   ERROR testcmd: the test command '<cmd>' is not in the brief
+5. ending: if the brief does not contain 'Reply AS SOON AS' ->
+   WARN ending: no 'Reply AS SOON AS ...' line (workers keep thinking after the test passes)
+6. tools: look for the words 'Write tool', 'Grep', 'Glob' (case sensitive). If any are found, ONE warning:
+   WARN tools: mentions <the names found, comma separated>: lean workers have Read, Edit and Bash only
+   (A plain lower-case 'write' is fine.)
+
+Leave room for PART 2: put the line  # PART 2 RULES GO HERE  where the rule functions are called, right after the
+part 1 rule calls.
+
+Then run:  python -B test_brief_lint.py part1
+If it prints a FAIL line, fix and run again. Reply AS SOON AS it prints BRIEF-LINT PART1 OK: one line.
