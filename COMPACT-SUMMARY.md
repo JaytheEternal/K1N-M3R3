@@ -8,44 +8,41 @@ TIMESTAMPS: never typed by hand -- use <CODER-BENCH>/prompts/stamp.py INSIDE the
 the placeholder NOW in double curly braces + stamp.py --fill <file>; never write that placeholder literally in rule text).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/12 2:3x AM. Usage: weekly <n>%+, 5-hour window from 12:30 AM. Effort HIGH (Owner: Max burned the
-5-hour limit while AFK -> Max only for short named design bursts; memory effort-pacing.md). Ultracode stays OFF.
+Updated 12/12 3:49 PM (shared tools DONE + installed). Usage last seen 10:10 AM: 5-hour <n>%, weekly <n>%. Effort HIGH.
+Owner awake; asked for observation only on Qwen4 timings (no watcher task).
 - WHERE: WORKTREE <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4 (branch
-  claude/kinmere-fresh-session-e13eb4). Owner commits there with Claude's paste-ready Set-Location command (+ Co-Authored-By
-  line); then Claude, in the main checkout <KINMERE>: git merge --ff-only
+  claude/kinmere-fresh-session-e13eb4). Owner commits there with Claude's paste-ready Set-Location command (+ trailers,
+  sec 2); then Claude, in the main checkout <KINMERE>: git merge --ff-only
   claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3 = 404.
-  AFTER EACH PUSH: write the pushed hash into this section (the pre-commit hook warns at the next commit otherwise).
-- REPO: last pushed 406f9e3 (brain-size study Phase A + Phase B cap H128), anon 404. UNCOMMITTED: FAIR (CLOSED, below) + notes -> Owner commit.
-- WEEKEND 12/11-12/13 (bot window status via Owner, 8:15 PM): DeadLeagueBot v1.1 launches Sun 12/13 -> BOT has the
-  GPU booked through Sunday night (GPU-BOOKING.md line "BOT"; released between batches when idle): NO model loads
-  here unless the Owner says. Burn weekend (reset 3 of 3 left, expires 12/15): Claude SUBAGENTS allowed this weekend
-  (Owner OK, lifts the no-subagents rule for now); stop starting NEW ones once the 5-hour bar passes ~<n>% (get_usage);
-  aim ~60-70% of each 5-hour window incl. overnight AFK. Local-team FLIP jobs wait for the GPU (or a subagent does them).
-- BRAIN-SIZE STUDY (runs/BRAIN-SIZE-STUDY.md = design, probe, Phase A results): bigger S0 brains are LOUDER, not
-  smarter (memory-loop gain ~73.6*sqrt(H)/512 crosses 1 at H~49; tested proofwork/gain_probe.py). Year time law =
-  51,600 x (4.4 ms + 0.83 ms per KB of brain). H96 = biggest the Owner world fits (4 x 2 GiB buffers).
-- PHASE B (raise cap to H128) CODED + PROVEN FIRST TRY (batch g, 12/11 7:42 PM): Qwen4 91 s 15 t (brain.py assert,
-  brain.wgsl think workgroup __WG__ = max(64, H), xi/hi/hni sized I/H, guarded sense load; selftest + 96/128),
-  Qwen3.8 proof gpu/test_brain_big.py BRAIN BIG OK 276 s 5 t. CLOSED 12/11 7:58 PM: planted bugs 7/7 first try,
-  endings LF unchanged, suite 21/22 + flaky (test_brain_big auto-discovered), scorecard row. Pushed 406f9e3.
-- OWNER DECISION 12/11 7:43 PM: OPTION B = SIZE-FAIR WIRING as a WORLD OPTION, off by default (today's worlds and
-  saves unchanged): new brains start with memory (W_hh) and output (W_out) weights scaled by size so every H starts
-  at the same loop gain (proposal 0.9; i8 caps H16 at 0.57). Changes randomize() on GPU + CPU (bit-exact proof).
-  SPEC WRITTEN 12/11 PM: proofwork/spec-FAIR.txt (probe fair_probe.py: brain_gain 90 -> H48..H128 all gain 0.95,
-  push 18-21; H16/H32 capped = today). Owner OK: globe_cpu.py pass-through allowed. ROUTE (Owner 8:5x PM): Claude
-  SUBAGENTS this weekend (Sonnet codes from spec-FAIR.txt; a separate subagent writes the proof from the spec only;
-  planted bugs; GPU proof check only in a BOT "idle until" gap).
-  FAIR CPU HALF DONE 12/12 12:3x AM: Sonnet coder (6 files ~40 lines, smoke OK, diff = spec), Sonnet proof
-  gpu/test_brain_fair.py from spec only (BRAIN FAIR CPU PART OK first run; gain90 H64/96/128 = 0.95/0.95/0.94),
-  CPU planted bugs 13/13 (proofwork/mutants-FAIR-CPU.txt). GPU HALF DONE 12/12 2:26 AM in a BOT idle gap: BRAIN
-  FAIR OK (GPU==CPU gain 90/57/200 x H16-128, GpuGlobe), selftest OK, GPU planted bugs 6/6; one test fix = MY brief
-  error (check4 per 40 -> 5 blocks > 4; now 50). Suite 22/23 + flaky headless_gpu. FAIR CLOSED -> Owner commit.
-  S1 SCALE DONE (slope_probe.py): sense = clamp(d >> 10, -127, 127), slots 1-2. Then PHASE C = S1 food-slope sense (GPU-only feature -> brute-force proof:
-  read field + creatures back, compute the sense in numpy), random brains, H64 vs H96 with size-fair wiring ON.
-  Future speed job: think only living slots (~25%).
-- M1N1: branch cpu-sim (= dea7f25) + private repo github.com/JaytheEternal/K1N-M3R3-M1N1 (anon 404). NO action until
-  the Owner says (5-step plan in the docket).
-- OPEN: KINMERE-DOCKET.md mixed line endings (next housekeeping); someday: local orchestrator = run TRIAGE (docket).
+  AFTER EACH PUSH: write the pushed hash here.
+- REPO: last pushed 6ab412f. Uncommitted: notes/docket/summary only (proofwork gitignored; tools live in coder-bench).
+- GPU: KINMERE FIRST, DeadLeagueBot second (sec 3); bot books only while running. Studio MCP disconnected in this session
+  -> REST http://127.0.0.1:8888, key in a PROCESS var only. HARDWARE: plan against RX 7800 XT 16 GB (Studio's "22 GB"
+  adds a ~6 GB iGPU borrowing 16 GB system RAM; memory home-hardware.md).
+- SLOT BENCH DONE (Owner stopped 6-slot run 9:46 AM): 1 slot 82.3 tok/s, 2 = 41.8, 4 = 22.6 -> Qwen4 ONE slot always, NO
+  slot picker. Keep Qwen4 loaded between jobs of a batch (-KeepLoaded; each request is a fresh context); unload at the end.
+- SHARED TOOLS v2 DONE (12/12 10:00 AM - 3:45 PM, all code + proofs by Qwen4, Team Sylas): INSTALLED as NEW files
+  coder-bench/tools: brief_make.py (8/8 planted bugs), brief_fix.py (11/11), test_check.py (25 cases, 14/14),
+  SPEC-TEMPLATE.md, test_brief_make.py, test_brief_fix.py, test_test_check.py; coder-bench/prompts: run-job-priority.ps1
+  + stop-job.ps1 + test_run_job_priority.py (19/19). Every proof passes from its installed folder. Claude-Handoffs/
+  GPU-PRIORITY.txt created (first line KINMERE). DeadLeagueBot window told (2 rule changes: stop-job skips only
+  'unsloth' + its own ancestors; test_check fixes). Staging + specs + batch logs: proofwork/shared-tools/ (fix/ = briefs).
+- HOW IT WENT: 64k Qwen4 cannot write a 700-line tool + proof in one job (T3 hit the wall twice) -> part-jobs with
+  BOUNDED READING in the brief. Exact-line fix briefs = 1.5-3 min each; vague ones time out. Proof agents refused to
+  edit code every time (rule held 6x). Planted bugs found 4 spec gaps (PREFIX, ancestors, studio word, T3 edge cases).
+  Slips logged: batch unloaded before a chained batch; skip path left Qwen4 loaded w/o booking (fixed: unload-after-
+  skip); PS one-job array flattening (use ,@(...)); FIX3 brief promised a pass I had not traced (rule: verify first).
+- NEXT TOOL IDEAS (docket-level, not started): brief_make kind 'extend' (add cases to an existing proof); code_lint
+  rules for PS .Split(' | ') and single-item @(@()) flattening.
+- THEN: S1 (proofwork/spec-S1.txt, Owner OK D1-D3; fix it with slotbench/slots1/s1-*.txt review answers; briefs via
+  brief_make, test files judged with test_check) -> BRAIN-GATED FIELD WRITES (Owner OK: next phase after S1) -> REAL BONDING B1-B7
+  (specs/IDEA-bonds-eating.md). Docket also: CONTROLLED EXTINCTIONS (Owner OK, 1-5% survive), emergence metrics,
+  plateau detector, timelapse HUD, colour-by-family, white/black view toggle; Owner OK later: FIGHTING/SHARING/PUSHING
+  OTHERS, controlled RANDOM IMMIGRATION, late-phase ALT CHEMISTRIES. Method: ONE mechanic per phase (memory kinmere-mission.md).
+- FRASER (3 videos + thread watched frame by frame; NK-NOTES 12/12 9:14 + 9:38): field tensor 1k x 1k x 32, NN write
+  gate + aim, ~40k steps per world, pop pinned 3M, wipe -> new forms. Owner: "we arent copy cats" (real bonds).
+- HOUSEKEEPING: NK-NOTES 43.5 KB > 40 KB (mem_lint) -> archive older lines at next pass. OPEN: runs.csv BACKFILLED rows
+  for subagent runs (Owner unanswered). M1N1: no action until the Owner says.
 
 ## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)
 - PLACE: work ONLY in the Kinmere folder. Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared
@@ -125,6 +122,8 @@ Updated 12/12 2:3x AM. Usage: weekly <n>%+, 5-hour window from 12:30 AM. Effort 
   BOT line saying 'IDLE since' / 'idle until' = GO (Owner 12/12 2:3x AM, agreed with the bot window): short Kinmere
   sim runs (no model, ~1-2 GB, <=5 min) start AT ONCE: studio_status nothing loaded -> book own line -> run -> release.
   Do NOT wait for the BOT line to vanish. 'ACTIVE' or a model loaded = wait (watcher: grep -E 'IDLE since|idle until').
+  PRIORITY (Owner 12/12 4:24 AM): KINMERE FIRST, DeadLeagueBot second (bot in end phases). Bot asked (msg 4:24 AM) to
+  book only while a batch runs; a Kinmere line = bot waits. We still never touch the BOT line or unload its models.
 - WGSL 64-bit: u32 -> i64 only via u64; shift amounts u32; literals li/lu; no early return before a barrier; 2-D
   dispatch index gid.y*(groups_x*256)+gid.x; explicit layouts need BufferBindingType.read_only_storage for every
   var<storage, read>; layout "auto" = each entry point uses exactly its bindings.
