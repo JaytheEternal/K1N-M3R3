@@ -1,0 +1,54 @@
+SIM proof job FAIR-PROOF (spec v0.6 F1, size-fair wiring). Worker: Claude subagent (weekend exception, Owner OK).
+Folder: <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4
+Write ONE new file, gpu/test_brain_fair.py. Do not edit any other file.
+
+It proves THE SPEC (proofwork/spec-FAIR.txt: read it all, it is your only source of truth) by calling the real code.
+INDEPENDENCE RULE: do NOT open gpu/brain.py, gpu/brain.wgsl, gpu/globe_cpu.py, gpu/globe_gpu.py, gpu/savegame.py,
+gpu/baseline_run.py or gpu/viewer.py. Another worker just changed them; your test must judge them from the spec, not
+copy them. Everything you need beyond the spec is the API below. If the code disagrees with the spec, the SPEC wins:
+keep the check, report the mismatch. Never weaken a check to make it pass. Every check must be able to fail.
+
+API (exact; run from the gpu folder, so plain imports work): import numpy as np, zlib, dataclasses, tempfile, os
+  import brain, globe_cpu as gc, savegame        (import globe_gpu ONLY inside GPU checks)
+  brain.I == 64, brain.O == 8. brain.layout(H) -> dict with keys OFF_WIN, OFF_WHH, OFF_WOUT, OFF_BH, OFF_BO, BW
+    (word offsets inside one brain row; W_in = words [OFF_WIN, OFF_WHH), W_hh = [OFF_WHH, OFF_WOUT) holding H*H bytes,
+    W_out = [OFF_WOUT, OFF_BH), biases = [OFF_BH, BW) as whole int32 words, one number per word).
+  brain.fair_scale(H, gain100), brain.SIGMA.
+  cpu = brain.CpuBrains(H, capacity, seed, gain100=0);  gpu = brain.GpuBrains(H, capacity, seed, per=per, gain100=0)
+  both: randomize(slots, key); think(slots, X) -> int32 (n, 8), X = int32 (n, 64) in -127..127;
+        get_state() -> (W uint32 (capacity, BW), HS int32 (capacity, H)).
+  Weight bytes: W[s].view(np.int8) is the row as signed bytes, 4 per word, little-endian: byte b of word w is index
+    w*4 + b. W_hh as a matrix: W[s, OFF_WHH:OFF_WOUT].view(np.int8).reshape(H, H) (orientation does not matter for
+    the spectral radius).
+  World: q = gc.GlobeParams(N=32, F=4, n0=400, capacity=3000, seed=3, sun_total=4000.0, brains=1, brain_H=64,
+    brain_gain=90); c = gc.CpuGlobe(q) (already reset: the first n0 creatures have random brains made with key
+    gc.BRAIN_KEY); c.p is its GlobeParams; c.brains is its CpuBrains. g = globe_gpu.GpuGlobe(q) is the same on GPU.
+  savegame.save(world, path) writes a file; savegame.load(path, kind="cpu") -> (world, history).
+  Old settings: {f.name: getattr(q, f.name) for f in dataclasses.fields(q) if f.init} minus the brain_gain key;
+    gc.GlobeParams(**that) must give brain_gain == 0.
+
+GPU RULE: another window owns the GPU tonight. If the environment variable KIN_NO_GPU is "1", every GPU part prints
+  SKIP: checkN <name> (GPU)   and is not run; the last line is then  BRAIN FAIR CPU PART OK .
+  Without KIN_NO_GPU, all parts run and the last line is  BRAIN FAIR OK .
+  GPU parts: the GpuBrains crc in check 2, all of check 4, the GpuGlobe part of check 6. All else is CPU.
+
+CHECKS = spec section F, items 1-6, with these details. Print OK: checkN <name> per passing part; on failure print
+FAIL: checkN <got vs want> and exit 1 at once. rng = np.random.default_rng(5) for random arrays.
+1 every value in section A's exact table (all 4 gain rows, 200 and 0 for H 4..128 step 4) and the 3 AssertionError cases.
+2 as F2 (CPU default AND gain100=0; GPU with per=0 and gain100=0). Also: gain100=90 at H64 gives a DIFFERENT crc.
+3 as F3, slots range(0, 300, 3), key 5, seed 11, capacity 300; check EVERY slot that was randomized, byte by byte
+  with plain Python ints for at least 3 of them and numpy-vectorized for all; HS rows of B are all 0.
+  Also check the two worked examples of section B (f 200: 127 -> 99 etc.) with your own plain-int formula.
+4 as F4: per = 50 (4 blocks; was 40 = 5 blocks, rejected by the 4-buffer rule: Claude brief error 12/12), capacity 200, seed 7, slots np.arange(150), key 11; 3 think rounds, a NEW X each
+  round, X asymmetric (rows differ). W equal after randomize; outputs and HS equal each round.
+5 as F5, 200 brains each (capacity 200, seed 13, key 3); print the measured means.
+6 as F6: CPU world first (c.brains rows 0..n0-1 of W equal CpuBrains(64, 3000, 3, gain100=90) randomized with
+  np.arange(400), gc.BRAIN_KEY; and those rows are NOT equal to gain100=0 brains), save/load round trip
+  (loaded world's p.brain_gain == 90), old settings -> 0; then the GPU world (g.brains.get_state()[0][:400] equal).
+
+HOW TO WORK: write the file in parts of at most 150 lines (first part with the Write tool, then Edit to append).
+The ONLY commands you may run:   cd gpu && KIN_NO_GPU=1 python -B test_brain_fair.py
+Never run it without KIN_NO_GPU=1 (that would load the GPU). Never commit. No downloads or installs.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply when it prints BRAIN FAIR CPU PART OK (or after 3 tries that fail only because the code breaks the spec;
+rerunning an unchanged test is not a try): a short reply with the last 15 lines of output and any spec mismatch.

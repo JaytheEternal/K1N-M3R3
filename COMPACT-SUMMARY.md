@@ -8,27 +8,41 @@ TIMESTAMPS: never typed by hand -- use <CODER-BENCH>/prompts/stamp.py INSIDE the
 the placeholder NOW in double curly braces + stamp.py --fill <file>; never write that placeholder literally in rule text).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/11 7:58 PM (post-compact). Usage: weekly <n>%, 5-hour <n>%. Effort HIGH (Owner: Max burned the
+Updated 12/12 2:3x AM. Usage: weekly <n>%+, 5-hour window from 12:30 AM. Effort HIGH (Owner: Max burned the
 5-hour limit while AFK -> Max only for short named design bursts; memory effort-pacing.md). Ultracode stays OFF.
 - WHERE: WORKTREE <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4 (branch
   claude/kinmere-fresh-session-e13eb4). Owner commits there with Claude's paste-ready Set-Location command (+ Co-Authored-By
   line); then Claude, in the main checkout <KINMERE>: git merge --ff-only
   claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3 = 404.
   AFTER EACH PUSH: write the pushed hash into this section (the pre-commit hook warns at the next commit otherwise).
-- REPO: last pushed fda11fe (linter upgrades + briefs archive). Uncommitted now: brain-size study files + Phase B code.
+- REPO: last pushed 406f9e3 (brain-size study Phase A + Phase B cap H128), anon 404. UNCOMMITTED: FAIR (CLOSED, below) + notes -> Owner commit.
+- WEEKEND 12/11-12/13 (bot window status via Owner, 8:15 PM): DeadLeagueBot v1.1 launches Sun 12/13 -> BOT has the
+  GPU booked through Sunday night (GPU-BOOKING.md line "BOT"; released between batches when idle): NO model loads
+  here unless the Owner says. Burn weekend (reset 3 of 3 left, expires 12/15): Claude SUBAGENTS allowed this weekend
+  (Owner OK, lifts the no-subagents rule for now); stop starting NEW ones once the 5-hour bar passes ~<n>% (get_usage);
+  aim ~60-70% of each 5-hour window incl. overnight AFK. Local-team FLIP jobs wait for the GPU (or a subagent does them).
 - BRAIN-SIZE STUDY (runs/BRAIN-SIZE-STUDY.md = design, probe, Phase A results): bigger S0 brains are LOUDER, not
   smarter (memory-loop gain ~73.6*sqrt(H)/512 crosses 1 at H~49; tested proofwork/gain_probe.py). Year time law =
   51,600 x (4.4 ms + 0.83 ms per KB of brain). H96 = biggest the Owner world fits (4 x 2 GiB buffers).
 - PHASE B (raise cap to H128) CODED + PROVEN FIRST TRY (batch g, 12/11 7:42 PM): Qwen4 91 s 15 t (brain.py assert,
   brain.wgsl think workgroup __WG__ = max(64, H), xi/hi/hni sized I/H, guarded sense load; selftest + 96/128),
   Qwen3.8 proof gpu/test_brain_big.py BRAIN BIG OK 276 s 5 t. CLOSED 12/11 7:58 PM: planted bugs 7/7 first try,
-  endings LF unchanged, suite 21/22 + flaky (test_brain_big auto-discovered), scorecard row. AWAITING OWNER COMMIT.
+  endings LF unchanged, suite 21/22 + flaky (test_brain_big auto-discovered), scorecard row. Pushed 406f9e3.
 - OWNER DECISION 12/11 7:43 PM: OPTION B = SIZE-FAIR WIRING as a WORLD OPTION, off by default (today's worlds and
   saves unchanged): new brains start with memory (W_hh) and output (W_out) weights scaled by size so every H starts
   at the same loop gain (proposal 0.9; i8 caps H16 at 0.57). Changes randomize() on GPU + CPU (bit-exact proof).
-  NEXT after the TODOs: spec it (FLIP), then PHASE C = S1 food-slope sense (GPU-only feature -> brute-force proof:
+  SPEC WRITTEN 12/11 PM: proofwork/spec-FAIR.txt (probe fair_probe.py: brain_gain 90 -> H48..H128 all gain 0.95,
+  push 18-21; H16/H32 capped = today). Owner OK: globe_cpu.py pass-through allowed. ROUTE (Owner 8:5x PM): Claude
+  SUBAGENTS this weekend (Sonnet codes from spec-FAIR.txt; a separate subagent writes the proof from the spec only;
+  planted bugs; GPU proof check only in a BOT "idle until" gap).
+  FAIR CPU HALF DONE 12/12 12:3x AM: Sonnet coder (6 files ~40 lines, smoke OK, diff = spec), Sonnet proof
+  gpu/test_brain_fair.py from spec only (BRAIN FAIR CPU PART OK first run; gain90 H64/96/128 = 0.95/0.95/0.94),
+  CPU planted bugs 13/13 (proofwork/mutants-FAIR-CPU.txt). GPU HALF DONE 12/12 2:26 AM in a BOT idle gap: BRAIN
+  FAIR OK (GPU==CPU gain 90/57/200 x H16-128, GpuGlobe), selftest OK, GPU planted bugs 6/6; one test fix = MY brief
+  error (check4 per 40 -> 5 blocks > 4; now 50). Suite 22/23 + flaky headless_gpu. FAIR CLOSED -> Owner commit.
+  S1 SCALE DONE (slope_probe.py): sense = clamp(d >> 10, -127, 127), slots 1-2. Then PHASE C = S1 food-slope sense (GPU-only feature -> brute-force proof:
   read field + creatures back, compute the sense in numpy), random brains, H64 vs H96 with size-fair wiring ON.
-  S1 needs a slope-scale probe first (fit real slopes into -127..127). Future speed job: think only living slots (~25%).
+  Future speed job: think only living slots (~25%).
 - M1N1: branch cpu-sim (= dea7f25) + private repo github.com/JaytheEternal/K1N-M3R3-M1N1 (anon 404). NO action until
   the Owner says (5-step plan in the docket).
 - OPEN: KINMERE-DOCKET.md mixed line endings (next housekeeping); someday: local orchestrator = run TRIAGE (docket).
@@ -37,7 +51,10 @@ Updated 12/11 7:58 PM (post-compact). Usage: weekly <n>%, 5-hour <n>%. Effort HI
 - PLACE: work ONLY in the Kinmere folder. Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared
   bot memory folder.
 - OWNER DECIDES + COMMITS (Claude never commits): paste-ready commit command ending with -m "Co-Authored-By: Claude
-  Opus 5.5 <noreply@anthropic.com>"; after each Owner commit Claude pushes and checks the anonymous view = 404 (recipe
+  Opus 5.5 <noreply@anthropic.com>" + (when the commit holds LOCAL-TEAM work: code, proofs, reviews by local models)
+  -m "Co-Authored-By: Team Sylas <368143261+teamsylas-local@users.noreply.github.com>" (account teamsylas-local, Owner
+  12/12; names of the models go in the message/CREDITS). BOTH trailers in ONE last -m, joined by PowerShell `n (git reads
+  trailers only from the final paragraph); after each Owner commit Claude pushes and checks the anonymous view = 404 (recipe
   sec 3). Ask before irreversible repo actions (delete, make public, rename, revert a worker's change).
 - LOCAL MODELS write ALL sizeable Python and WGSL. Claude writes specs, briefs, reviews, docs, small run/check scripts,
   mechanical file setup, and a missing proof check when planted bugs expose Claude's own spec gap. Retry ladder: tries
@@ -105,6 +122,9 @@ Updated 12/11 7:58 PM (post-compact). Usage: weekly <n>%, 5-hour <n>%. Effort HI
   medium 12000, gemma4-12b-64k 16000, ministral-3-8b-32k 4000); log claims in coder-bench\prompts\REVIEWER-FINDINGS.csv.
 - GPU BOOKING: Claude-Handoffs\GPU-BOOKING.md, one line per window, UTF-8 BOM + CRLF. Own line only; never unload another
   window's model; big sim runs (impact/brain studies) need ALL LLMs unloaded and a booked line ('none (sim)').
+  BOT line saying 'IDLE since' / 'idle until' = GO (Owner 12/12 2:3x AM, agreed with the bot window): short Kinmere
+  sim runs (no model, ~1-2 GB, <=5 min) start AT ONCE: studio_status nothing loaded -> book own line -> run -> release.
+  Do NOT wait for the BOT line to vanish. 'ACTIVE' or a model loaded = wait (watcher: grep -E 'IDLE since|idle until').
 - WGSL 64-bit: u32 -> i64 only via u64; shift amounts u32; literals li/lu; no early return before a barrier; 2-D
   dispatch index gid.y*(groups_x*256)+gid.x; explicit layouts need BufferBindingType.read_only_storage for every
   var<storage, read>; layout "auto" = each entry point uses exactly its bindings.

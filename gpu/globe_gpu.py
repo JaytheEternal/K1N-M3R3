@@ -286,7 +286,7 @@ class GpuGlobe:
         self.em_buf = d.create_buffer_with_data(data=self.em_data, usage=wgpu.BufferUsage.STORAGE)
         # brains (spec v0.5): one i8 brain per slot on THIS device; small stand-in buffers when brains are off
         if p.brains:
-            self.brains = brain.GpuBrains(p.brain_H, cap, p.seed, device=d)
+            self.brains = brain.GpuBrains(p.brain_H, cap, p.seed, device=d, gain100=p.brain_gain)
             self.bbufs = (self.brains.X, self.brains.OUT, self.brains.LIST)
         else:
             self.brains = None

@@ -51,6 +51,7 @@ class GlobeParams:
     brain_rate16: int = 655   # chance per number to change at a birth, out of 65536 (~1%)
     brain_size: int = 4       # largest change of one number at a birth
     brain_push: float = 0.25  # strongest brain push (output 127), squares per step
+    brain_gain: int = 0       # spec v0.6 F1: size-fair wiring of NEW random brains (hundredths of loop gain); 0 = off
 
     def __post_init__(self):
         wp = wc.WorldParams(G=self.N, F=self.F, Q=self.Q, n0=self.n0,
@@ -232,7 +233,7 @@ class CpuGlobe:
         if not keep_brains:
             self.brains = None
             if self.p.brains:   # spec v0.5 D5: the first creatures get random brains
-                self.brains = brain.CpuBrains(self.p.brain_H, self.p.capacity, self.p.seed)
+                self.brains = brain.CpuBrains(self.p.brain_H, self.p.capacity, self.p.seed, gain100=self.p.brain_gain)
                 self.brains.randomize(np.arange(self.p.n0), key=BRAIN_KEY)
         self.t = 0
         self._total = self._kept_total()

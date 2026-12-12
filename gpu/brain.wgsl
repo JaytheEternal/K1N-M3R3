@@ -29,7 +29,7 @@ struct Params {
     size: u32,     // copy_mutate: largest change
     seed: u32,     // world seed (randomize)
     pad0: u32,
-    pad1: u32,
+    fair: u32,     // randomize: size-fair factor 1..256, 256 = unchanged
 }
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -106,7 +106,10 @@ fn randomize(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgro
     if (w < OFF_BH) {
         for (var p = 0u; p < 4u; p++) {
             let h = hash3(P.seed ^ P.key, s, w * 4u + p);
-            let v = i32(h % 255u) - 127;
+            var v = i32(h % 255u) - 127;
+            if (w >= OFF_WHH) {
+                v = sign(v) * ((abs(v) * i32(P.fair) + 128) >> 8u);
+            }
             word = word | ((bitcast<u32>(v) & 0xffu) << (8u * p));
         }
     } else {

@@ -28,6 +28,19 @@ def layout(H):
     return L
 
 
+SIGMA = float(np.sqrt((255 ** 2 - 1) / 12.0))     # 73.6115932898254 = spread of uniform -127..127
+
+
+def fair_scale(H, gain100):
+    """Size-fair wiring (spec v0.6 F1): the factor f (1..256, out of 256) for W_hh and W_out of NEW random brains.
+    gain100 = 0 -> 256 (today's brains, unchanged). Else the factor that gives loop gain gain100/100 at size H,
+    capped at 256 because numbers cannot grow past +-127."""
+    assert isinstance(gain100, (int, np.integer)) and 0 <= gain100 <= 200, "brain_gain must be a whole number 0..200"
+    if gain100 == 0:
+        return 256
+    return int(min(256, max(1, np.floor(gain100 * 512 * 256 / (100 * SIGMA * np.sqrt(H)) + 0.5))))
+
+
 def mix32(x):
     x = np.asarray(x, dtype=np.uint64) & np.uint64(M)
     x = x ^ (x >> np.uint64(16))
@@ -95,8 +108,10 @@ def unpack_rows(data, n, BW):
 
 
 class CpuBrains:
-    def __init__(self, H, capacity, seed):
+    def __init__(self, H, capacity, seed, gain100=0):
         self.H, self.capacity, self.seed = H, capacity, seed & M
+        self.gain100 = gain100
+        self.fair = fair_scale(H, gain100)
         self.L = layout(H)
         self.W = np.zeros((capacity, self.L["BW"]), np.uint32)
         self.HS = np.zeros((capacity, H), np.int32)
@@ -110,6 +125,10 @@ class CpuBrains:
             c = wq[None, :, None] * np.uint64(4) + np.arange(4, dtype=np.uint64)[None, None, :]
             h = hash3((self.seed ^ key) & M, s[:, None, None], c)
             v = ((h % np.uint64(255)).astype(np.int64) - 127).astype(np.int8)
+            # size-fair wiring (spec v0.6 F1): scale W_hh and W_out (words OFF_WHH .. OFF_BH - 1); f 256 = unchanged
+            vw = v[:, L["OFF_WHH"]:L["OFF_BH"]].astype(np.int32)
+            vw = np.sign(vw) * ((np.abs(vw) * self.fair + 128) >> 8)
+            v[:, L["OFF_WHH"]:L["OFF_BH"]] = vw.astype(np.int8)
             blk = np.zeros((s.size, BW), np.uint32)
             blk[:, :L["OFF_BH"]] = np.ascontiguousarray(v).view(np.uint32).reshape(s.size, L["OFF_BH"])
             hb = hash3((self.seed ^ key ^ 0xb1a5b1a5) & M, s[:, None],
@@ -213,10 +232,12 @@ class CpuBrains:
 
 
 class GpuBrains:
-    def __init__(self, H, capacity, seed, device=None, per=0):
+    def __init__(self, H, capacity, seed, device=None, per=0, gain100=0):
         import wgpu
         self.wgpu = wgpu
         self.H, self.capacity, self.seed = H, capacity, seed & M
+        self.gain100 = gain100
+        self.fair = fair_scale(H, gain100)
         self.L = layout(H)
         BW = self.L["BW"]
         if device is None:
@@ -264,7 +285,7 @@ class GpuBrains:
             return
         q = self.device.queue
         q.write_buffer(self.LIST, 0, np.asarray(pairs, np.uint32))
-        q.write_buffer(self.P, 0, np.array([count, self.per, key & M, rate16, size, self.seed, 0, 0], np.uint32))
+        q.write_buffer(self.P, 0, np.array([count, self.per, key & M, rate16, size, self.seed, 0, self.fair], np.uint32))
         groups = (count * self.L["BW"] + 63) // 64 if per_word else count
         gx = min(groups, 32768)
         gy = (groups + gx - 1) // gx
@@ -302,7 +323,7 @@ class GpuBrains:
 
     def prepare_think_all(self):
         """World use (spec v0.5): the next think_all_pass makes EVERY slot think (slot k = row k of X and OUT)."""
-        self.device.queue.write_buffer(self.P, 0, np.array([self.capacity, self.per, 0, 0, 0, self.seed, 1, 0],
+        self.device.queue.write_buffer(self.P, 0, np.array([self.capacity, self.per, 0, 0, 0, self.seed, 1, self.fair],
                                                             np.uint32))
 
     def think_all_pass(self, cp):
@@ -315,7 +336,7 @@ class GpuBrains:
     def mutate_listed(self, count, key, rate16, size):
         """World use: the world's birth kernel already wrote (child, parent) pairs into LIST; copy + mutate them."""
         q = self.device.queue
-        q.write_buffer(self.P, 0, np.array([count, self.per, key & M, rate16, size, self.seed, 0, 0], np.uint32))
+        q.write_buffer(self.P, 0, np.array([count, self.per, key & M, rate16, size, self.seed, 0, self.fair], np.uint32))
         groups = (count * self.L["BW"] + 63) // 64
         gx = min(groups, 32768)
         enc = self.device.create_command_encoder()

@@ -110,3 +110,6 @@ and the world holds fewer creatures. H96 (gain 1.41) and H128 (1.63) would be lo
    it over many years); (b) SIZE-FAIR WIRING: new brains start with weights scaled so every size starts at the same
    gain (e.g. 0.9, just below the edge where the loop feeds itself; i8 weights cap H16 at 0.57). New worlds only;
    saved worlds keep their weights. It changes randomize() in brain.py, which both the GPU and the CPU answer key use.
+
+## S1 slope scale (probe 12/11 8:36 PM, proofwork/slope_probe.py, year-end saves)
+Creatures feel channel-0 slopes |d| (f[+u]-f[-u], f[+v]-f[-v], raw field units) of median ~22-26k in every world. 99th percentile: brain worlds 125-135k, no-brain worlds 549-570k (crowds dig steep food holes; my "no-brain worlds are gentler" prediction failed). Shift k = 10 puts the brain-world p99 right at 127 (127 << 10 = 130,048): about 1% clipped, 4% read as 0 (worst world: 7.4% clipped). Proposal for S1: sense = clamp(d >> 10, -127, 127), slots 1 (u) and 2 (v).

@@ -1,0 +1,24 @@
+SIM code job FAIR-CODE (spec v0.6 F1, size-fair wiring). Worker: Claude subagent (weekend exception, Owner OK).
+Folder: <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4
+THE SPEC is proofwork/spec-FAIR.txt: read it first, all of it. The SPEC wins over anything else.
+
+Edit ONLY these files, ONLY as the spec's sections A-E say:
+  gpu/brain.py        (A fair_scale + SIGMA; C CpuBrains gain100; D GpuBrains gain100 + Params word 7 = self.fair)
+  gpu/brain.wgsl      (D: struct Params pad1 -> fair; randomize scale step on words >= OFF_WHH)
+  gpu/globe_cpu.py    (E: GlobeParams.brain_gain field right after brain_push; the ONE pass-through at ~line 235.
+                       The CPU sim is FROZEN: change nothing else in this file.)
+  gpu/globe_gpu.py    (E: the one pass-through at ~line 289)
+  gpu/baseline_run.py and gpu/viewer.py   (E: --brain-gain flag, passed exactly where brain_H is passed)
+Do NOT touch savegame.py, any test_*.py, or any other file. Do not reformat, rename or "tidy" anything else.
+Keep each file's line endings as they are (check with: file gpu/brain.py).
+
+Rules:
+- Read the parts of each file you change first; make small Edit-tool edits.
+- Do NOT run anything that uses the GPU (no brain.py --selftest, no viewer, no baseline_run, no GpuBrains): another
+  window owns the GPU tonight. The ONLY command you may run is:  python -B proofwork/fair_smoke.py
+  (CPU only). It must print FAIR SMOKE OK. It fails today (no fair_scale yet); that is expected.
+- Never commit, stash, or change branches. No downloads or installs.
+- If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+
+Reply when done, short: (1) FAIR SMOKE OK or the failure; (2) per file, one line on what you changed;
+(3) anything in the spec you found unclear or had to interpret. Do not paste the code.
