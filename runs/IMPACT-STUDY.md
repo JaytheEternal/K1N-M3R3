@@ -59,3 +59,5 @@ leaning toward brain size (brains are the key feature) -> next: a brain-size stu
 same world, measuring steps per second AND whether behaviour still separates.
 
 Written by Claude, 12/11 (study run 4:48-5:3x AM, GPU booked as KINMERE, no model loaded).
+
+**Update 12/11 PM (brain-size study, runs/BRAIN-SIZE-STUDY.md):** "no crowds" holds at every brain size (it comes from brains replacing the food-smell pull). The "leaner world" above is mostly H64 brains being LOUD: their memory loop feeds itself (gain ~1.15 > 1), so they push hard and burn energy moving. Quiet H16 brains keep ~99% of the creatures (386,600 vs 389,845).

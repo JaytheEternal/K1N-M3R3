@@ -8,24 +8,30 @@ TIMESTAMPS: never typed by hand -- use <CODER-BENCH>/prompts/stamp.py INSIDE the
 the placeholder NOW in double curly braces + stamp.py --fill <file>; never write that placeholder literally in rule text).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/11 ~2:4x PM. Usage: Owner used BOTH Duet resets (12/11 PM) -> fresh weekly until Sun 12/13 11 PM: POWER
-through real sim work. Effort: High; Max for the brain-size study design + next version spec (Owner OK'd any level).
+Updated 12/11 7:58 PM (post-compact). Usage: weekly <n>%, 5-hour <n>%. Effort HIGH (Owner: Max burned the
+5-hour limit while AFK -> Max only for short named design bursts; memory effort-pacing.md). Ultracode stays OFF.
 - WHERE: WORKTREE <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4 (branch
   claude/kinmere-fresh-session-e13eb4). Owner commits there with Claude's paste-ready Set-Location command (+ Co-Authored-By
   line); then Claude, in the main checkout <KINMERE>: git merge --ff-only
   claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3 = 404.
   AFTER EACH PUSH: write the pushed hash into this section (the pre-commit hook warns at the next commit otherwise).
-- REPO: last pushed dea7f25 (hard rules trim). v0.5 SHIPPED at 77f1e47. Suite 20/21 + known-flaky headless_gpu (12/11 PM).
-- 12/11 PM DONE (awaiting Owner commit): hard rules trim; code_lint KEEP list (code_lint_keep.txt) + mem_lint
-  --now-check, proven 12/12 + 12/12 planted bugs, installed (coder-bench/tools, .bak-2026-12-11d); warn-only pre-commit
-  hook (git-hooks/pre-commit -> .git/hooks/pre-commit, tested 3 ways); 2 unused imports removed; briefs: 135 moved to
-  archive/briefs/<version>/ + generated briefs/INDEX.md. Linters on the repo: code 0 (8 kept), memory 0.
-- NEXT: BRAIN-SIZE STUDY (Owner: balance speed vs brain size, LEAN TOWARD SIZE): H16/H32/H64/H96-128 on the Owner world,
-  steps/s + VRAM + do the impact-study separations hold. Brains H64 = ~85 steps/s vs ~410 without. Design at MAX effort.
-- M1N1: Owner made branch cpu-sim (= dea7f25) and private repo github.com/JaytheEternal/K1N-M3R3-M1N1 (anon 404).
-  M1N1 is a finished product, own repo likely soon; NO action until the Owner says (5-step plan in the docket).
-- OPEN: M1N1 brains default (docket); KINMERE-DOCKET.md has mixed line endings (133 CRLF / 26 LF) -> next housekeeping;
-  someday: local orchestrator experiment = run TRIAGE by a local model, graded on our history (docket).
+- REPO: last pushed fda11fe (linter upgrades + briefs archive). Uncommitted now: brain-size study files + Phase B code.
+- BRAIN-SIZE STUDY (runs/BRAIN-SIZE-STUDY.md = design, probe, Phase A results): bigger S0 brains are LOUDER, not
+  smarter (memory-loop gain ~73.6*sqrt(H)/512 crosses 1 at H~49; tested proofwork/gain_probe.py). Year time law =
+  51,600 x (4.4 ms + 0.83 ms per KB of brain). H96 = biggest the Owner world fits (4 x 2 GiB buffers).
+- PHASE B (raise cap to H128) CODED + PROVEN FIRST TRY (batch g, 12/11 7:42 PM): Qwen4 91 s 15 t (brain.py assert,
+  brain.wgsl think workgroup __WG__ = max(64, H), xi/hi/hni sized I/H, guarded sense load; selftest + 96/128),
+  Qwen3.8 proof gpu/test_brain_big.py BRAIN BIG OK 276 s 5 t. CLOSED 12/11 7:58 PM: planted bugs 7/7 first try,
+  endings LF unchanged, suite 21/22 + flaky (test_brain_big auto-discovered), scorecard row. AWAITING OWNER COMMIT.
+- OWNER DECISION 12/11 7:43 PM: OPTION B = SIZE-FAIR WIRING as a WORLD OPTION, off by default (today's worlds and
+  saves unchanged): new brains start with memory (W_hh) and output (W_out) weights scaled by size so every H starts
+  at the same loop gain (proposal 0.9; i8 caps H16 at 0.57). Changes randomize() on GPU + CPU (bit-exact proof).
+  NEXT after the TODOs: spec it (FLIP), then PHASE C = S1 food-slope sense (GPU-only feature -> brute-force proof:
+  read field + creatures back, compute the sense in numpy), random brains, H64 vs H96 with size-fair wiring ON.
+  S1 needs a slope-scale probe first (fit real slopes into -127..127). Future speed job: think only living slots (~25%).
+- M1N1: branch cpu-sim (= dea7f25) + private repo github.com/JaytheEternal/K1N-M3R3-M1N1 (anon 404). NO action until
+  the Owner says (5-step plan in the docket).
+- OPEN: KINMERE-DOCKET.md mixed line endings (next housekeeping); someday: local orchestrator = run TRIAGE (docket).
 
 ## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)
 - PLACE: work ONLY in the Kinmere folder. Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared

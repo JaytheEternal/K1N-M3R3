@@ -18,7 +18,7 @@ ROWS_CHUNK = 16384     # rows per piece when moving many brains at once (keeps m
 
 
 def layout(H):
-    assert H % 4 == 0 and 4 <= H <= 64, "H must be 4..64 and divisible by 4"
+    assert H % 4 == 0 and 4 <= H <= 128, "H must be 4..128 and divisible by 4"
     L = {"OFF_WIN": 0, "OFF_WHH": (I // 4) * H}
     L["OFF_WOUT"] = L["OFF_WHH"] + (H // 4) * H
     L["OFF_BH"] = L["OFF_WOUT"] + (H // 4) * O
@@ -243,7 +243,7 @@ class GpuBrains:
         self.P = device.create_buffer(size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain.wgsl")
         with open(path, "r") as f:
-            code = f.read().replace("__H__", str(int(H)))
+            code = f.read().replace("__H__", str(int(H))).replace("__WG__", str(max(I, int(H))))
         module = device.create_shader_module(code=code)
         entries = [{"binding": 0, "visibility": wgpu.ShaderStage.COMPUTE,
                     "buffer": {"type": wgpu.BufferBindingType.uniform}}]
@@ -447,7 +447,7 @@ class GpuBrains:
 
 def selftest():
     rng = np.random.default_rng(7)
-    for H, cap, per in ((16, 600, 0), (40, 600, 250), (64, 900, 300)):
+    for H, cap, per in ((16, 600, 0), (40, 600, 250), (64, 900, 300), (96, 700, 0), (128, 700, 200)):
         cpu = CpuBrains(H, cap, seed=11)
         gpu = GpuBrains(H, cap, seed=11, per=per)
         born = np.arange(0, cap, 3)

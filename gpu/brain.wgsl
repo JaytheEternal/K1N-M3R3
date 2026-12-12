@@ -42,9 +42,9 @@ struct Params {
 @group(0) @binding(7) var<storage, read_write> OUT: array<u32>;   // outputs, row k (i32)
 @group(0) @binding(8) var<storage, read_write> LIST: array<u32>;
 
-var<workgroup> xi: array<i32, 64>;
-var<workgroup> hi: array<i32, 64>;
-var<workgroup> hni: array<i32, 64>;
+var<workgroup> xi: array<i32, I>;
+var<workgroup> hi: array<i32, H>;
+var<workgroup> hni: array<i32, H>;
 
 fn mix32(x0: u32) -> u32 {
     var x = x0;
@@ -158,7 +158,7 @@ fn copy_mutate(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workg
 }
 
 // ---- think: one workgroup per listed creature. Reads X row k + its memory, writes OUT row k + new memory.
-@compute @workgroup_size(64)
+@compute @workgroup_size(__WG__)
 fn think(@builtin(workgroup_id) wid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>,
          @builtin(local_invocation_index) j: u32) {
     let k = wid.x + wid.y * nwg.x;
@@ -166,7 +166,7 @@ fn think(@builtin(workgroup_id) wid: vec3<u32>, @builtin(num_workgroups) nwg: ve
         return;
     }
     let s = select(LIST[2u * k], k, P.pad0 == 1u);   // pad0 = 1: every slot thinks, slot k = row k (world use)
-    xi[j] = bitcast<i32>(X[k * I + j]);
+    if (j < I) { xi[j] = bitcast<i32>(X[k * I + j]); }
     if (j < H) { hi[j] = bitcast<i32>(HS[s * H + j]); }
     workgroupBarrier();
     if (j < H) {
