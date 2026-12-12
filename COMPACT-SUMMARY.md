@@ -15,7 +15,7 @@ Owner awake; asked for observation only on Qwen4 timings (no watcher task).
   sec 2); then Claude, in the main checkout <KINMERE>: git merge --ff-only
   claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3 = 404.
   AFTER EACH PUSH: write the pushed hash here.
-- REPO: last pushed 6ab412f. Uncommitted: notes/docket/summary only (proofwork gitignored; tools live in coder-bench).
+- REPO: last pushed ad2953a (shared tools; Team Sylas co-author). Uncommitted: housekeeping (NK-NOTES 12/11 archived).
 - GPU: KINMERE FIRST, DeadLeagueBot second (sec 3); bot books only while running. Studio MCP disconnected in this session
   -> REST http://127.0.0.1:8888, key in a PROCESS var only. HARDWARE: plan against RX 7800 XT 16 GB (Studio's "22 GB"
   adds a ~6 GB iGPU borrowing 16 GB system RAM; memory home-hardware.md).
@@ -41,7 +41,7 @@ Owner awake; asked for observation only on Qwen4 timings (no watcher task).
   OTHERS, controlled RANDOM IMMIGRATION, late-phase ALT CHEMISTRIES. Method: ONE mechanic per phase (memory kinmere-mission.md).
 - FRASER (3 videos + thread watched frame by frame; NK-NOTES 12/12 9:14 + 9:38): field tensor 1k x 1k x 32, NN write
   gate + aim, ~40k steps per world, pop pinned 3M, wipe -> new forms. Owner: "we arent copy cats" (real bonds).
-- HOUSEKEEPING: NK-NOTES 43.5 KB > 40 KB (mem_lint) -> archive older lines at next pass. OPEN: runs.csv BACKFILLED rows
+- HOUSEKEEPING DONE 12/12: NK-NOTES 12/11 entries -> archive/NK-NOTES.ARCHIVE-2026-12-12.md (53.8 -> 26 KB). OPEN: runs.csv BACKFILLED rows
   for subagent runs (Owner unanswered). M1N1: no action until the Owner says.
 
 ## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)
@@ -154,7 +154,11 @@ Owner awake; asked for observation only on Qwen4 timings (no watcher task).
 - My own checks must call the worker's real code, not my re-typed formula.
 - Check our own files before answering what is planned.
 - A proof writer killed by the watchdog may still have written a COMPLETE file: run it before retrying (12/11).
-
+- 64K Qwen4 cannot write a ~700-line tool + proof in one job: split into part-jobs and BOUND THE READING in the brief
+  ('read only lines 1-80 and from # == RUNNER == on'). Exact-line fix briefs: 1.5-3 min; vague ones time out (12/12).
+- Before a brief promises 'the test passes after this edit', apply the edit to a SCRATCH copy and run the proof (12/12).
+- Skip-by-WORD safety rules break on this PC ('claude' in every user path, 'studio' in every -NoStudio): test the
+  word appearing innocently. PowerShell 5.1: $x.Split(' | ') splits per character; @(@(a,b)) flattens (use ,@(...)).
 ## 6. POINTERS
 - !!! HANDBOOK = <HANDOFFS>/ENVIRONMENT-RUNBOOK-V2.md (shared by all windows; V2 wins over
   V1). NEVER read it whole: grep '^## ' for the outline, then Read ONLY the section the moment calls for:
