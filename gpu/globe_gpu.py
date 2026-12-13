@@ -349,7 +349,7 @@ class GpuGlobe:
         arr = np.array([p.N, p.F, p.capacity, p.S, self.n_blocks, self.pgx,
                         self.n_cells, self.cgx, p.L, p.ar16, p.wf16, p.tg16, p.vd16,
                         p.n16, p.vmax16, p.cm16, p.cb_q, p.death_q, p.split_q, p.ms16,
-                        p.so16, 1 if p.brains else 0, p.push_q, 0], dtype=np.uint32)
+                        p.so16, 1 if p.brains else 0, p.push_q, int(p.brain_senses)], dtype=np.uint32)
         self.queue.write_buffer(self.pparams_buf, 0, arr)
 
     def _write_pstep(self, key, t):

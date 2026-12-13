@@ -52,8 +52,10 @@ class GlobeParams:
     brain_size: int = 4       # largest change of one number at a birth
     brain_push: float = 0.25  # strongest brain push (output 127), squares per step
     brain_gain: int = 0       # spec v0.6 F1: size-fair wiring of NEW random brains (hundredths of loop gain); 0 = off
+    brain_senses: int = 0     # spec v0.6 C1: senses ladder stage: 0 = S0 (random number only), 1 = S1 (+ food slope)
 
     def __post_init__(self):
+        assert self.brain_senses in (0, 1), "brain_senses must be 0 or 1"
         wp = wc.WorldParams(G=self.N, F=self.F, Q=self.Q, n0=self.n0,
                             capacity=self.capacity, absorb_r=self.absorb_r,
                             write_frac=self.write_frac, c_basal=self.c_basal,
@@ -214,6 +216,7 @@ def make_initial_parts(p):
 
 class CpuGlobe:
     def __init__(self, p, geom=None):
+        if p.brain_senses != 0: raise ValueError("sense stage S1 is GPU-only: the CPU world thinks with S0 senses")
         self.p = p
         self.t = 0
         self.geom = (gg.build_geom(p.N, d16=p.d16, init_amount=p.field_init * p.Q)

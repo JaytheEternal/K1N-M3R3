@@ -78,7 +78,8 @@ class Viewer:
                                      sun_total=args.sun,
                                      brains=getattr(args, "brains", 0),
                                      brain_H=getattr(args, "brain_H", 64),
-                                     brain_gain=getattr(args, "brain_gain", 0))
+                                     brain_gain=getattr(args, "brain_gain", 0),
+                                     brain_senses=getattr(args, "brain_senses", 0))
         self.world = make_world(args.world, self.params)
         # Painter selection: explicit --painter, else gpu for a gpu world,
         # cpu otherwise. The gpu painter requires a gpu world.
@@ -1335,6 +1336,8 @@ def main():
                     help="hidden neurons per brain (memory size)")
     ap.add_argument("--brain-gain", type=int, default=0, dest="brain_gain",
                     help="size-fair wiring of new brains: loop gain x100 (0 = off; 90 = every size starts near 0.9; spec v0.6 F1)")
+    ap.add_argument("--brain-senses", type=int, default=0, choices=(0, 1), dest="brain_senses",
+                    help="senses ladder stage: 0 = S0 random number only, 1 = S1 + food slope (GPU worlds only; spec v0.6 C1)")
     ap.add_argument("--sun", type=float, default=6000.0,
                     help="total sunlight (planet total; built-in default 4000)")
     ap.add_argument("--seed", type=int, default=1)

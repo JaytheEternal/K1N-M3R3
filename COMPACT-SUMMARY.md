@@ -8,41 +8,31 @@ TIMESTAMPS: never typed by hand -- use <CODER-BENCH>/prompts/stamp.py INSIDE the
 the placeholder NOW in double curly braces + stamp.py --fill <file>; never write that placeholder literally in rule text).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/12 3:49 PM (shared tools DONE + installed). Usage last seen 10:10 AM: 5-hour <n>%, weekly <n>%. Effort HIGH.
-Owner awake; asked for observation only on Qwen4 timings (no watcher task).
+Updated 12/12 6:35 PM (S1 built + proven, awaiting Owner commit). Usage (Owner 5:07 PM): 5-hour <n>% (resets 5:30 PM), weekly <n>%
+(resets Sun 11 PM). Owner WANTS to burn weekly -> effort High, Max OK for named S1/Phase C design bursts.
 - WHERE: WORKTREE <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4 (branch
   claude/kinmere-fresh-session-e13eb4). Owner commits there with Claude's paste-ready Set-Location command (+ trailers,
   sec 2); then Claude, in the main checkout <KINMERE>: git merge --ff-only
   claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3 = 404.
   AFTER EACH PUSH: write the pushed hash here.
-- REPO: last pushed ad2953a (shared tools; Team Sylas co-author). Uncommitted: housekeeping (NK-NOTES 12/11 archived).
-- GPU: KINMERE FIRST, DeadLeagueBot second (sec 3); bot books only while running. Studio MCP disconnected in this session
-  -> REST http://127.0.0.1:8888, key in a PROCESS var only. HARDWARE: plan against RX 7800 XT 16 GB (Studio's "22 GB"
-  adds a ~6 GB iGPU borrowing 16 GB system RAM; memory home-hardware.md).
-- SLOT BENCH DONE (Owner stopped 6-slot run 9:46 AM): 1 slot 82.3 tok/s, 2 = 41.8, 4 = 22.6 -> Qwen4 ONE slot always, NO
-  slot picker. Keep Qwen4 loaded between jobs of a batch (-KeepLoaded; each request is a fresh context); unload at the end.
-- SHARED TOOLS v2 DONE (12/12 10:00 AM - 3:45 PM, all code + proofs by Qwen4, Team Sylas): INSTALLED as NEW files
-  coder-bench/tools: brief_make.py (8/8 planted bugs), brief_fix.py (11/11), test_check.py (25 cases, 14/14),
-  SPEC-TEMPLATE.md, test_brief_make.py, test_brief_fix.py, test_test_check.py; coder-bench/prompts: run-job-priority.ps1
-  + stop-job.ps1 + test_run_job_priority.py (19/19). Every proof passes from its installed folder. Claude-Handoffs/
-  GPU-PRIORITY.txt created (first line KINMERE). DeadLeagueBot window told (2 rule changes: stop-job skips only
-  'unsloth' + its own ancestors; test_check fixes). Staging + specs + batch logs: proofwork/shared-tools/ (fix/ = briefs).
-- HOW IT WENT: 64k Qwen4 cannot write a 700-line tool + proof in one job (T3 hit the wall twice) -> part-jobs with
-  BOUNDED READING in the brief. Exact-line fix briefs = 1.5-3 min each; vague ones time out. Proof agents refused to
-  edit code every time (rule held 6x). Planted bugs found 4 spec gaps (PREFIX, ancestors, studio word, T3 edge cases).
-  Slips logged: batch unloaded before a chained batch; skip path left Qwen4 loaded w/o booking (fixed: unload-after-
-  skip); PS one-job array flattening (use ,@(...)); FIX3 brief promised a pass I had not traced (rule: verify first).
-- NEXT TOOL IDEAS (docket-level, not started): brief_make kind 'extend' (add cases to an existing proof); code_lint
-  rules for PS .Split(' | ') and single-item @(@()) flattening.
-- THEN: S1 (proofwork/spec-S1.txt, Owner OK D1-D3; fix it with slotbench/slots1/s1-*.txt review answers; briefs via
-  brief_make, test files judged with test_check) -> BRAIN-GATED FIELD WRITES (Owner OK: next phase after S1) -> REAL BONDING B1-B7
-  (specs/IDEA-bonds-eating.md). Docket also: CONTROLLED EXTINCTIONS (Owner OK, 1-5% survive), emergence metrics,
-  plateau detector, timelapse HUD, colour-by-family, white/black view toggle; Owner OK later: FIGHTING/SHARING/PUSHING
-  OTHERS, controlled RANDOM IMMIGRATION, late-phase ALT CHEMISTRIES. Method: ONE mechanic per phase (memory kinmere-mission.md).
-- FRASER (3 videos + thread watched frame by frame; NK-NOTES 12/12 9:14 + 9:38): field tensor 1k x 1k x 32, NN write
-  gate + aim, ~40k steps per world, pop pinned 3M, wipe -> new forms. Owner: "we arent copy cats" (real bonds).
-- HOUSEKEEPING DONE 12/12: NK-NOTES 12/11 entries -> archive/NK-NOTES.ARCHIVE-2026-12-12.md (53.8 -> 26 KB). OPEN: runs.csv BACKFILLED rows
-  for subagent runs (Owner unanswered). M1N1: no action until the Owner says.
+- REPO: last pushed 820b2ec. UNCOMMITTED: S1 (gpu/ 5 files + gpu/test_senses_s1.py) + notes/docket/scorecard/this file.
+- GPU: KINMERE FIRST, DeadLeagueBot second (sec 3). Studio MCP disconnected -> REST http://127.0.0.1:8888, key in a
+  PROCESS var only. Qwen4 ONE slot; -KeepLoaded inside a batch, unload at the end. HARDWARE: RX 7800 XT 16 GB.
+- S1 FOOD SLOPE DONE (spec proofwork/spec-S1.txt v2.1; staging proofwork/s1/): world option brain_senses (0 = S0, bit for
+  bit; 1 = S1: slot 1/2 = sign(d)*min(127,|d|>>10) of the channel-0 slope along u/v, GPU only; CPU world refuses S1 with
+  ValueError), --brain-senses flag (baseline_run + viewer). Qwen4 code (try 2, 155 s) + Qwen4 proof A/B from spec parts
+  only; proof 9 s; planted bugs 16/16 (after Claude fixed his 2b spec gap: 3e9 decays < 2^31 before the senses read it);
+  suite 23/24 + known flaky headless_gpu. test_check: 3 checks SKIP (spec predates SPEC-TEMPLATE) -> fail-before by hand.
+- S1 LESSONS: a brief may point ONLY inside the job's WorkDir (try 1 lost 30 min: spec unreadable); whole spec > lint
+  2,000-word limit -> embed the needed spec sections; exact old/new code between BEGIN/END BLOCK markers worked first try.
+- S1 FINDINGS (docket): S1b sense scale is world-size dependent (N 32 proof world median |d| 3.5M, 88% at cap vs ~24k at
+  N 128); field step WRAPS values near u32 max (4,294,967,295 -> ~9M in one step; harmless at real values).
+- NEXT: Owner commit (with Team Sylas trailer) -> PHASE C RUNS (spec-S1 section G, D2 = 3 arms x 3 seeds, ~105 min GPU,
+  ALL LLMs unloaded: Sunday night or long BOT gaps; predictions P1-P3 written in the spec before any run) -> BRAIN-GATED
+  FIELD WRITES -> REAL BONDING B1-B7. Owner OK later: fighting/sharing/pushing, controlled immigration, alt chemistries,
+  controlled extinctions. Method: ONE mechanic per phase. Rate shared-tools impact at the next big sim milestone.
+- OPEN: runs.csv BACKFILLED rows for subagent runs (Owner unanswered). Tool ideas (docket): brief_make 'extend';
+  code_lint PS 5.1 traps; brief_lint flags read paths outside the WorkDir. M1N1: no action until the Owner says.
 
 ## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)
 - PLACE: work ONLY in the Kinmere folder. Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared

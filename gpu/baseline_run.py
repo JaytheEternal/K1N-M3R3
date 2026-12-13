@@ -181,6 +181,8 @@ def main():
     ap.add_argument("--brain-H", type=int, default=64, dest="brain_H")
     ap.add_argument("--brain-gain", type=int, default=0, dest="brain_gain",
                     help="size-fair wiring of new brains: loop gain x100 (0 = off; 90 = every size starts near 0.9; spec v0.6 F1)")
+    ap.add_argument("--brain-senses", type=int, default=0, choices=(0, 1), dest="brain_senses",
+                    help="senses ladder stage: 0 = S0 random number only, 1 = S1 + food slope (GPU worlds only; spec v0.6 C1)")
     ap.add_argument("--name", default="")
     ap.add_argument("--resume", default="")
     ap.add_argument("--selftest", action="store_true")
@@ -192,7 +194,7 @@ def main():
         world, _ = savegame.load(a.resume, "gpu")
     else:
         p = gc.GlobeParams(N=a.N, F=4, n0=a.n0, capacity=a.cap, seed=a.seed, sun_total=a.sun,
-                           brains=a.brains, brain_H=a.brain_H, brain_gain=a.brain_gain)
+                           brains=a.brains, brain_H=a.brain_H, brain_gain=a.brain_gain, brain_senses=a.brain_senses)
         world = savegame.make("gpu", p)
     steps_to = a.steps if a.steps else world.p.day_steps * world.p.year_days
     root = os.path.normpath(os.path.join(HERE, ".."))

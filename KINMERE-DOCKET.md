@@ -20,6 +20,13 @@ specs/IDEA-bonds-eating.md (B1-B9). Add new ideas at the bottom of their section
 - i8 whole-number brains, ~10k numbers per creature (fits: ~4 GB at 400k creatures). Real brains come after the globe
   because senses depend on the world's geometry.
 - IDEA: energy cost that grows with brain size, so complexity must earn its keep.
+- S1b SENSE SCALE (Claude 12/12 5:21 PM, fixture probe): S1 reads slope >> 10, tuned for N 128 / sun 6000 year-end worlds
+  (median |d| ~24k). Food per square grows like sun_total / squares, so a small N 32 world reads the cap ~88% of the
+  time (median |d| ~3.5M). A size-free sense would scale by the mean food per square. Not needed for Phase C (fixed
+  settings); revisit before worlds of other sizes are compared.
+- FIELD OVERFLOW NEAR u32 MAX (Claude 12/12 6:27 PM, S1 planted-bug work): a square set to 4,294,967,295 reads ~9 million after ONE
+  field step (diffusion/decay wraps). Real values are ~millions, so harmless today; a guard (or a proof that values
+  can never get near 2^32) belongs with any feature that piles food up (bonds, storage, sun boosts).
 
 ## 3. Multicellularity: bonds, eating, stealing (Owner OK as direction 12/9; specs/IDEA-bonds-eating.md)
 Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEFORE brains with plain genes.
@@ -185,5 +192,5 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
 - 12/12 10:52 AM IDEAS from Fraser original thread (Owner decides order; all after S1 -> field writes -> bonding): SHARING (energy passed along a bond; fits B-phase) and FIGHTING (take energy from a neighbour) as brain outputs; RANDOM-AGENT IMMIGRATION knob (spawn fresh random brains at a low rate; also a restart source after controlled extinctions); BANDING check (do bonded bodies grow differentiated rings? needs colour-by-family + bonds).
 - 12/12 10:57 AM OWNER OK FEATURES (from Fraser original thread): FIGHTING, SHARING, PUSHING OTHERS as brain outputs ('realistic'); RANDOM NEW LIFE (immigration) OK only combined + controlled for research (knob, default off, rate logged; pairs with controlled extinctions). Owner on method: Fraser 'jumped the gun' adding many features at once -> hard to study; Kinmere = the opposite, STUDY AS WE BUILD (one change per phase, observe before the next). Order still: S1 -> field writes -> bonding -> these.
 - 12/12 11:11 AM OWNER OK, LATE PHASE (with/after universe search): ALTERNATIVE CHEMISTRIES / 'life as it could be' (e.g. silicon-style life). Kinmere's core is abstract (energy in, harvest, pay, field channels as invented chemistry, death at 0); variants = rule-sets, not rewrites: energy from gradients (vents) not patches; slow/never-decaying chemistry (reef-builders); heavy slow long-lived bodies; death by damage not starvation. Needs emergence metrics first (no reference life to judge exotic worlds). Also the basis for hardware-friendly spinoffs.
-- 12/12 3:50 PM TOOL IDEAS (from shared-tools build): brief_make kind 'extend' (add cases to an existing proof, bounded reading built in); code_lint rules for PowerShell 5.1 traps: $x.Split(' | ') splits per CHARACTER, @(@(a,b)) flattens a one-item list (use ,@(...)).
+- 12/12 3:50 PM TOOL IDEAS (from shared-tools build): brief_make kind 'extend' (add cases to an existing proof, bounded reading built in); code_lint rules for PowerShell 5.1 traps: $x.Split(' | ') splits per CHARACTER, @(@(a,b)) flattens a one-item list (use ,@(...)). + brief_lint rule (12/12 S1 slip): flag any read path outside the WorkDir (../ etc.) - the local agent cannot open it.
 - 12/12 4:47 PM OWNER: rate the IMPACT of shared tools v2 (brief_make, brief_fix, test_check, run-job-priority, stop-job) at the next big sim milestone (time per job, briefs lint-clean first try, tests read via test_check, manual stops).

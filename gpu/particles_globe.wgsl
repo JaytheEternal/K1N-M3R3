@@ -31,7 +31,7 @@ struct PParams {
     so16: u32,      // child offset sigma / 65536
     brains: u32,    // spec v0.5: 1 = brains steer and choose when to split
     push_q: u32,    // brain push per output unit (1/65536 square per step)
-    pad2: u32,
+    senses: u32,   // spec v0.6 C1: 0 = S0, 1 = S1
 }
 
 struct PStep {
@@ -115,6 +115,22 @@ fn ix(r: u32, i: u32) -> u32 {
 
 fn u2i(x: u32) -> i64 {
     return i64(u64(x));
+}
+
+// spec v0.6 C1: food slope -> sense, cut toward zero then capped: sign(d) * min(127, |d| >> 10)
+fn slope_sense(d: i64) -> i32 {
+    var m = d;
+    if (m < 0li) {
+        m = -m;
+    }
+    m = m >> 10u;
+    if (m > 127li) {
+        m = 127li;
+    }
+    if (d < 0li) {
+        m = -m;
+    }
+    return i32(m);
 }
 
 fn vget(bits: u32) -> i64 {
@@ -428,6 +444,7 @@ fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
 // ------------------------------------------------------------------ 6. MOVE + PAY, 7. DEATH
 
 // spec v0.5 stage S0 senses: slot 0 = a random number (-127..127), the other 63 read 0.
+// S1 (PP.senses = 1): slot 1 = food slope along u, slot 2 along v.
 @compute @workgroup_size(256)
 fn b_senses(@builtin(global_invocation_id) gid: vec3<u32>) {
     let i = slot_id(gid);
@@ -435,6 +452,13 @@ fn b_senses(@builtin(global_invocation_id) gid: vec3<u32>) {
         bx[i * 64u] = bitcast<u32>(i32(h3(i, 9u) % 255u) - 127);
         for (var c = 1u; c < 64u; c++) {
             bx[i * 64u + c] = 0u;
+        }
+        if (PP.senses >= 1u && is_alive(i)) {      // spec v0.6 C1: S1 = the food slope
+            let sq = cell_of(i);
+            let du = u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]])) - u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]]));
+            let dv = u2i(atomicLoad(&fld[nbr[sq * 4u + 2u]])) - u2i(atomicLoad(&fld[nbr[sq * 4u + 3u]]));
+            bx[i * 64u + 1u] = bitcast<u32>(slope_sense(du));
+            bx[i * 64u + 2u] = bitcast<u32>(slope_sense(dv));
         }
     }
 }
