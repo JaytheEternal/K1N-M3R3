@@ -124,6 +124,10 @@ class FieldRig:
             usage=(wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
                    | wgpu.BufferUsage.COPY_DST),
         )
+        # spec FP1 S3/D9: sun_planet also writes the sunlight layer and reads the weather multiplier (all 1.0 here)
+        self.light_buf = device.create_buffer(size=4 * S, usage=wgpu.BufferUsage.STORAGE)
+        self.mult_buf = device.create_buffer_with_data(data=np.full(S, 65536, np.uint32),
+                                                       usage=wgpu.BufferUsage.STORAGE)
 
         # Pipelines --------------------------------------------------------
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "field_globe.wgsl")
@@ -157,6 +161,8 @@ class FieldRig:
                     e(7, self.nq_buf, nq_size),
                     e(8, self.aq_buf, aq_size),
                     e(9, self.totals_buf, self.totals_size),
+                    e(10, self.light_buf, 4 * S),
+                    e(11, self.mult_buf, 4 * S),
                 ]))
             self.bg_diff.append(device.create_bind_group(
                 layout=self.pipe_diff.get_bind_group_layout(0), entries=[

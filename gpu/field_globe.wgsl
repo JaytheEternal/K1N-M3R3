@@ -44,6 +44,8 @@ struct Totals {
 @group(0) @binding(7) var<storage, read> nq: array<i32>;      // (S, 3)
 @group(0) @binding(8) var<storage, read> aq: array<u32>;      // (S,)
 @group(0) @binding(9) var<storage, read_write> T: Totals;
+@group(0) @binding(10) var<storage, read_write> lt: array<u32>;   // spec FP1 S3: this step's sunlight per square (senses read it)
+@group(0) @binding(11) var<storage, read> lm: array<u32>;         // spec FP1 D9: weather hook, light x lm/65536 (65536 = today)
 
 const U32_MAX: u64 = 4294967295lu;
 
@@ -78,7 +80,9 @@ fn sun_planet(@builtin(global_invocation_id) gid: vec3<u32>,
             }
             let K = u64(S.k_lo) | (u64(S.k_hi) << 32u);
             light = (K * u64(cb) * u64(aq[sq])) >> 27u;
+            light = (light * u64(lm[sq])) >> 16u;   // spec FP1 D9: exact when lm = 65536 (light < 2^48)
         }
+        lt[sq] = u32(min(light, U32_MAX));   // spec FP1 S3 (sense only; the field gets the full value)
         let v = u64(src[sq]) + light;
         if (v > U32_MAX) {
             atomicOr(&T.overflow, 1lu);

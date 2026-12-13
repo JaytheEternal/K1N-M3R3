@@ -37,6 +37,11 @@ struct PParams {
     shift: u32,    // spec LS1 B5: slope-sense shift (10 = today)
     follow: u32,   // spec CT1 (competition test hook): 0 = everyone follows the food slope (today); 1..10 = only
                    // families with fam % 10 < follow follow it, the rest wander (no pull). Brainless worlds only matter.
+    n_rows: u32,   // spec FP1 S1: sense rows used (gpu/senses.py)
+    ecap_q: u32,   // spec FP1 E1: energy cap in quanta (0 = no cap = today)
+    pad_r1: u32,
+    pad_r2: u32,
+    rows: array<vec4<u32>, 32>,   // x = slot | kind << 8 | layer << 16 | flags << 24, y = a, z = b, w = rel salt
 }
 
 struct PStep {
@@ -65,6 +70,7 @@ struct PTot {
 @group(0) @binding(12) var<storage, read_write> bout: array<u32>;   // brain outputs (cap, 8) i32
 @group(0) @binding(13) var<storage, read_write> blist: array<u32>;  // births this step: (child, parent) pairs
 @group(0) @binding(14) var<storage, read_write> fam: array<u32>;    // spec LS1 F1: family ID (founder slot) per slot
+@group(0) @binding(15) var<storage, read> lt: array<u32>;   // spec FP1 S3: this step's sunlight per square
 @group(0) @binding(0) var<uniform> PP: PParams;
 @group(0) @binding(1) var<uniform> PS: PStep;
 @group(0) @binding(2) var<storage, read_write> fld: array<atomic<u32>>;       // CURRENT field buffer
@@ -124,12 +130,12 @@ fn u2i(x: u32) -> i64 {
 }
 
 // spec v0.6 C1: food slope -> sense, cut toward zero then capped: sign(d) * min(127, |d| >> 10)
-fn slope_sense(d: i64) -> i32 {
+fn slope_sense(d: i64, shift: u32) -> i32 {
     var m = d;
     if (m < 0li) {
         m = -m;
     }
-    m = m >> PP.shift;   // spec LS1 B5 (10 = today)
+    m = m >> shift;   // spec LS1 B5 (10 = today); spec FP1 S1: per row
     if (m > 127li) {
         m = 127li;
     }
@@ -374,6 +380,11 @@ fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
     if (is_alive(i)) {
         let cell = cell_of(i);
         let rgr = ROW_A + 2u * PP.f;
+        let e0 = u64(parts[ix(ROW_E, i)]);
+        var room: u64 = 0lu;
+        if (u64(PP.ecap_q) > e0) {
+            room = u64(PP.ecap_q) - e0;
+        }
         for (var c = 0u; c < PP.f; c += 1u) {
             let k = c * PP.gg + cell;
             let fv = u64(atomicLoad(&fld[k]));
@@ -382,6 +393,12 @@ fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
             var gr = req;
             if (d > fv) {
                 gr = (req * fv) / d;
+            }
+            if (PP.ecap_q != 0u) {   // spec FP1 E1: trim to the room under the cap, channel 0 first; the rest stays put
+                if (gr > room) {
+                    gr = room;
+                }
+                room = room - gr;
             }
             parts[ix(rgr + c, i)] = u32(gr);
             tot = tot + gr;
@@ -450,35 +467,82 @@ fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
 // ------------------------------------------------------------------ 6. MOVE + PAY, 7. DEATH
 
 // spec v0.5 stage S0 senses: slot 0 = a random number (-127..127), the other 63 read 0.
-// S1 (PP.senses = 1): slot 1 = food slope along u, slot 2 along v. LS1: S2 scramble, noise, const, shift.
+// S1: slot 1 = food slope along u, slot 2 along v. LS1: S2 scramble, noise, const, shift. Since FP1 these are
+// the DEFAULT ROWS of the sense table (gpu/senses.py); PP.senses/noise/konst/shift are no longer read here.
+// spec FP1 S1: the value of LAYER on square sq: field channel 0..F-1, or 32 = this step's sunlight
+fn layer_at(layer: u32, sq: u32) -> i64 {
+    if (layer == 32u) {
+        return u2i(lt[sq]);
+    }
+    return u2i(atomicLoad(&fld[layer * PP.gg + sq]));
+}
+
+// spec FP1 S2: relative slope = d * scale / (here + floor), cut toward zero, capped +-127
+fn rel_sense(d: i64, here: i64, scale: u32, flr: u32) -> i32 {
+    var m = (d * u2i(scale)) / (here + u2i(flr));
+    if (m > 127li) {
+        m = 127li;
+    }
+    if (m < -127li) {
+        m = -127li;
+    }
+    return i32(m);
+}
+
+// spec LS1 B1 scrambled control, per row: size kept, sign random per creature, step and salt
+fn scramble(v: i32, flags: u32, salt: u32, i: u32) -> i32 {
+    if ((flags & 2u) == 0u) {
+        return v;
+    }
+    var s = abs(v);
+    if ((h3(i, salt) & 1u) == 1u) {
+        s = -s;
+    }
+    return s;
+}
+
+// spec FP1 S1: senses from the TABLE (PP.rows). Every slot < cap: all 64 inputs 0, then noise and constant rows;
+// the sensing rows only for living creatures. Default rows (gpu/senses.py default_text) = spec v0.6 C1 + LS1, bit for bit.
 @compute @workgroup_size(256)
 fn b_senses(@builtin(global_invocation_id) gid: vec3<u32>) {
     let i = slot_id(gid);
     if (i < PP.cap) {
-        let r = i32(h3(i, 9u) % 255u) - 127;
-        bx[i * 64u] = bitcast<u32>((r * i32(PP.noise)) / 127);   // spec LS1 B2 (127 = today); i32 / cuts toward zero
-        for (var c = 1u; c < 64u; c++) {
+        for (var c = 0u; c < 64u; c++) {
             bx[i * 64u + c] = 0u;
         }
-        bx[i * 64u + 3u] = bitcast<u32>(i32(PP.konst));   // spec LS1 B4: constant input (0 = today)
-        if (PP.senses >= 1u && is_alive(i)) {      // spec v0.6 C1: S1 = the food slope
-            let sq = cell_of(i);
-            let du = u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]])) - u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]]));
-            let dv = u2i(atomicLoad(&fld[nbr[sq * 4u + 2u]])) - u2i(atomicLoad(&fld[nbr[sq * 4u + 3u]]));
-            var su = slope_sense(du);
-            var sv = slope_sense(dv);
-            if (PP.senses == 2u) {   // spec LS1 B1: scrambled = size kept, sign random per creature, step, axis
-                su = abs(su);
-                sv = abs(sv);
-                if ((h3(i, 300u) & 1u) == 1u) {
-                    su = -su;
-                }
-                if ((h3(i, 301u) & 1u) == 1u) {
-                    sv = -sv;
+        let alive = is_alive(i);
+        var sq = 0u;
+        if (alive) {
+            sq = cell_of(i);
+        }
+        for (var k = 0u; k < PP.n_rows; k++) {
+            let row = PP.rows[k];
+            let slot = row.x & 255u;
+            let kind = (row.x >> 8u) & 255u;
+            let layer = (row.x >> 16u) & 255u;
+            let flags = row.x >> 24u;
+            var v: i32 = 0;
+            if (kind == 1u) {   // noise (spec LS1 B2; salt 9 = today)
+                let r = i32(h3(i, row.z) % 255u) - 127;
+                v = (r * i32(row.y)) / 127;   // i32 / cuts toward zero
+            } else if (kind == 2u) {   // constant (spec LS1 B4)
+                v = bitcast<i32>(row.y);
+            } else if (alive) {
+                if (kind == 3u || kind == 4u) {   // slope / relative slope along u (dirs 0, 1) or v (dirs 2, 3)
+                    let d0 = (flags & 1u) * 2u;
+                    let d = layer_at(layer, nbr[sq * 4u + d0]) - layer_at(layer, nbr[sq * 4u + d0 + 1u]);
+                    if (kind == 3u) {
+                        v = scramble(slope_sense(d, row.y), flags, row.z, i);
+                    } else {
+                        v = scramble(rel_sense(d, layer_at(layer, sq), row.y, row.z), flags, row.w, i);
+                    }
+                } else if (kind == 5u) {   // level here
+                    v = i32(min(u64(layer_at(layer, sq)) >> row.y, 127lu));
+                } else if (kind == 6u) {   // own energy: at_split at the split threshold, capped 127
+                    v = i32(min(u64(parts[ix(ROW_E, i)]) * u64(row.y) / u64(PP.split_q), 127lu));
                 }
             }
-            bx[i * 64u + 1u] = bitcast<u32>(su);
-            bx[i * 64u + 2u] = bitcast<u32>(sv);
+            bx[i * 64u + slot] = bitcast<u32>(v);
         }
     }
 }

@@ -8,31 +8,66 @@ TIMESTAMPS: never typed by hand -- use <CODER-BENCH>/prompts/stamp.py INSIDE the
 the placeholder NOW in double curly braces + stamp.py --fill <file>; never write that placeholder literally in rule text).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/13 4:49 AM - FRESH FOCUS: ONE LAST EXPERIMENT (BRAIN GATE), THEN FEATURES.
+Updated 12/13 9:21 AM - CF1 (colour-by-family + overflow guard) proven; Owner asleep (AFK). Brains are a REQUIREMENT.
 - WHERE: ALL work lives in the WORKTREE <KINMERE>/.claude/worktrees/
   kinmere-fresh-session-e13eb4 (branch claude/kinmere-fresh-session-e13eb4). Owner commits there with Claude's paste-ready
   Set-Location command (+ trailers, sec 2); then Claude, in the main checkout <KINMERE>:
   git merge --ff-only claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3
   = 404. AFTER EACH PUSH: write the pushed hash here. Claude Science answer files may land in the MAIN checkout reviews/ ->
   move them into the worktree reviews/ before any ff-merge.
-- REPO: last pushed 9c64d57 (12/13 5:05 AM: tools/watch_file.py + consult 03); before it 759d21e (Claude Science inbox +
-  consults 01-02, experiment rules, new order); before it cdac326: LS1 (family IDs always on + blocked births + 5 brain settings) and Phase CT
-  (competition test, smell mechanism, gentle gains, CT1 hook set_follow, founder slider, snapshots/13). UNCOMMITTED: notes,
-  docket, reviews/inbox/ (README + consults 01, 02) and both Claude Science answers (reviews/0*_answer_claude_science.md).
-- STATUS 12/13 6:34 AM:
-  - BRAIN GATE = NO-GO (runs/brain_gate/RESULT.md; Claude Science 05 agrees). The same founder wins the land rush in
-    both arms (a birthplace / chemistry lottery).
-  - Brains REPLACE the smell (spec v0.5 D4), so every brain world is already smell-free; my opposite claim was wrong
-    and is corrected.
-  - Smell toggle built (--taxis + New-world panel row; 5/5 planted bugs caught).
-  - visual reference folder: research/visual-reference/.
-  - tools/watch_file.py: proven.
-  - OWNER DECIDES NEXT, from consult 05:
-    (a) full-start gate (n0 300k, ~80 min);
-    (b) CPU land-rush trait check;
-    (c) no-brain chemotactic baseline (smell 0 vs 0.5);
-    (d) smell default OFF for no-brain feature studies;
-    (e) brain-free track in parallel: colour-by-family + overflow guard -> patches / moving sources -> poison.
+- REPO: last pushed 3fbeee7 (12/13 ~6:40 AM: brain gate NO-GO + smell toggle + visual folder + consults 04-05). UNCOMMITTED:
+  everything since (gate files, runs/brain_rework, proofwork scripts, spec CF1 + CF1 code in gpu/, consults 06-08, notes).
+- STATUS 12/13 11:07 AM (RESUME HERE; supersedes the blocks below). OWNER ASLEEP; AFK. Owner orders (post-compaction 10:47):
+  STOP AT <n>% WEEKLY (he wants to talk when he wakes); leave commits to him; main focus = clear the BLOCKERS to brain v2,
+  designed with v2 in mind; consult Claude Science as needed; at v2: co-write the final v2 spec WITH Claude Science, and
+  the Owner wants a VOICE in brain design decisions (do not decide v2 design alone). Viewer idea logged (docket sec 4:
+  tree/cloud opacity sliders, B/W background modes).
+  - FP1 PART S CODED + PROVEN (uncommitted): gpu/senses.py (table parser), GlobeParams.brain_table, PParams 640 bytes with
+    32 rows, b_senses = table loop, sunlight layer (FieldRig light_buf, binding 15) + weather hook set_light_mult (D9),
+    --brain-table in baseline_run/viewer. gpu/test_fp1s.py: FP1S OK 7/7 (T1 pre-FP1 fingerprints of 3 worlds, T2 written-out
+    rows, T3 13 rows vs numpy on 2 states incl dead slots, T4 light+multiplier, T5 parser, T6 CPU guard, T7 saves).
+    Reference: proofwork/fp1s_reference.py on a pre-FP1 gpu copy (scratchpad preFP1/). Planted bugs: proofwork/fp1s_plant.py
+    (16 incl P6b): ALL CAUGHT. Suite 29/30 (known flaky) after fixing 2 test rigs (test_field_globe, test_cross_globe
+    build their own bindings: + light/mult buffers, PParams 640). proofwork/suite-fp1s.log.
+  - E1 ENERGY CAP BUILT + PROVEN (uncommitted, 12/13 11:28 AM): GlobeParams.energy_cap (0 = off), PParams ecap_q, p_grant trims
+    grants channel 0 first, trimmed food stays in the field; --energy-cap in baseline_run/viewer. gpu/test_fp1e.py 6/6 (E2: at the
+    Owner world's density cap 4 == cap 0 byte for byte; E4: crowded brain world held <= 3.96x split, ledger 0). Planted bugs
+    proofwork/fp1e_plant.py: 7/7 CAUGHT (proofwork/fp1e-plant.log); suite 30/31 known flaky (proofwork/suite-fp1e.log). GPU released 12/13 11:39 AM. FINDING: the fp1s 'plain' N32 world is FULL by step 30 and
+    blocked births pile energy to ~100x split even WITHOUT brains (CF1 finding again) - the cap binds in any full world.
+  - FINDINGS (part S): brain worlds hold > 32x split energy by step 2400 (E1 cap needed, energy sense default at_split=31
+    so the 4x cap reads 124); absolute food slope 99% saturated at step 2400 (S1b; rel slope answers it); N32 brain world
+    fills 150,000 slots by step 200.
+  - NOT DONE in S: S4 recorder (--record-io) deferred to the v2 build (budget); rel-slope scale calibration on a save (S2).
+  - PART F INTERFACE DRAFT + TEST LIST written (12/13 11:40 AM, spec-FP1.txt end; not coded). STOPPED at <n>% weekly to leave the
+    Owner talk room (his line: 96%).
+  - NEXT: F (forests: F1-F5 per spec) is the last FP1 part; it likely needs the weekly reset (Owner stop line <n>%).
+    Then the D8' forest study, then brain v2 spec WITH Claude Science + Owner voice. Owner commits S + E1 + CF1 together.
+- STATUS 12/13 10:42 AM (superseded). Owner going to REAL sleep after consult 11's answer + a
+  compaction. AFK protocols after that; watch usage (5-hour ~<n>% at 10:30, resets 2:10 PM; weekly <n>%, resets 11 PM).
+  - CF1 DONE + PROVEN, uncommitted (test_cf1 13/13, planted 11/11, suite 28/29 + known flaky; proofwork/suite-cf1.log).
+  - SPEC FP1 v0.2 (proofwork/spec-FP1.txt) OWNER OK on D1-D10 (D8 REVISED = no-brain forest mechanic study with 5 pre-written
+    'forests work' checks; today's brains only inside the v2 study) + OWNER OK to edit globe_cpu.py ONLY for GlobeParams
+    fields (defaults = today) + extending the CpuGlobe GPU-only guard (LS1 P1 pattern), no CPU sim change.
+    Owner prediction for D8' recorded in the spec. Consults 09 + 10 answered and folded in.
+  - RESEARCH GOAL (memory kinmere-mission): study creatures WITH brains; features = lean (spec, proof, one safety/fit study).
+    Team style (memory owner-profile): alignment optional, discussion welcome - say plainly when Claude disagrees.
+  - CONSULT 11 ANSWERED (12/13 10:43 AM): aligned; 'what decision does it give a creature?' principle; neighbour sense proposal +
+    5 first v2 questions -> KINMERE-DOCKET sec 0 item 4. Told the Owner; compaction next, then he sleeps.
+  - NEXT (AFK OK - Owner approved the spec): FP1 interface table + TEST LIST for part S (sense table: GlobeParams
+    brain_table rows, PParams/buffer, b_senses reads the table, default = today bit-identical; kinds noise/const/slope/
+    rel slope/level here/light here/tree cover here/energy), proof first-class (pre-FP1 fingerprints like CF1:
+    proofwork/cf1_reference.py pattern), then code S; then F (forests: integer two-state rule, setting W, own hash
+    stream, capture-and-release energy + ledger, spin-up, occupancy log), then E1 (energy cap 4x split_at). Each part:
+    spec rows -> code -> proof -> planted bugs -> suite. NEVER edit gpu/ while a batch runs; book the GPU.
+  - Forest prototype + pictures: proofwork/fp1_forest_proto.py (8 runs), snapshots/14 (R rings, W rings + spirals).
+- STATUS 12/13 9:00 AM (RESUME HERE; supersedes the blocks below):
+  - FULL-START GATE DONE: REWORK-CHECK (7/8 counted, mean S1 +0.26; runs/brain_gate_full/GATE.md FINAL). Q1 churn + evolvability
+    in runs/brain_rework/. Claude Science 07: stop brain tests, build; drop rule A + C>=2 bar for future (its own errors).
+  - OWNER 12/13 ~8:57 AM: adopted 07's plan + 'the neural part of our sim is a requirement' (memory kinmere-mission; docket sec 0).
+  - NEXT: code CF1 (proofwork/spec-CF1.txt, Owner OK D1-D4; GPU free, no batch running) -> food patches / moving sources with
+    S1 vs SCR arms bundled (05 tune) -> poison. Brain v2 design track in parallel: consult 08 sent ~9:00 AM (watcher running).
+  - Uncommitted: everything since 3fbeee7 (gate files, proofwork scripts, spec CF1, consults 06-08, notes). Owner commits.
+- (STATUS 12/13 6:43 AM block retired 12/13 11:07 AM: brain gate NO-GO + order of work, all done; full text in git 3fbeee7 + NK-NOTES.)
 - KEY RESULTS 12/13: following the food slope pays the INDIVIDUAL hugely (followers take over; tested only for shares >= 57 %
   in a full world - rare followers never tested) but costs the GROUP through movement energy (speed^2), not wasted food;
   gentle smell is nearly free. So Phase C's brain failure is a BRAIN problem (undirected push noise, dead biases, floor

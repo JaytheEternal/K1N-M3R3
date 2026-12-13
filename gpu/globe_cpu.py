@@ -58,6 +58,8 @@ class GlobeParams:
     brain_round: int = 0      # spec LS1 B3: 0 = activations floor (today), 1 = round to nearest
     brain_const: int = 0      # spec LS1 B4: constant input in slot 3, 0..127 (0 = today)
     sense_shift: int = 10     # spec LS1 B5: slope sense = |d| >> sense_shift (10 = today)
+    brain_table: str = ""     # spec FP1 S1: sense rows (gpu/senses.py); "" = rows from the four knobs above (today)
+    energy_cap: float = 0.0   # spec FP1 E1 (D10): most energy a creature holds, x split_at (0 = no cap = today)
 
     def __post_init__(self):
         assert self.brain_senses in (0, 1, 2), "brain_senses must be 0, 1 or 2"
@@ -226,8 +228,10 @@ def make_initial_parts(p):
 class CpuGlobe:
     def __init__(self, p, geom=None):
         if (p.brain_senses != 0 or p.brain_noise != 127 or p.brain_round != 0 or p.brain_const != 0
-                or p.sense_shift != 10):   # spec LS1 P1
-            raise ValueError("brain settings (senses S1/S2, noise, rounding, constant input, sense shift) are "
+                or p.sense_shift != 10 or p.brain_table != ""
+                or p.energy_cap != 0.0):   # spec LS1 P1; spec FP1 S1, E1
+            raise ValueError("brain settings (senses S1/S2, noise, rounding, constant input, sense shift, sense "
+                             "table, energy cap) are "
                              "GPU-only: the CPU world thinks with S0 senses")
         self.p = p
         self.t = 0

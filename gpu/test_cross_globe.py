@@ -61,7 +61,7 @@ class CrossRig:
         self.pgy = math.ceil(self.nwg / self.pgx)
 
         # params: 28 uint32 = 112 bytes (spec LS1 B5 added noise, konst, shift, pad_a)
-        params = np.zeros(28, dtype=np.uint32)
+        params = np.zeros(160, dtype=np.uint32)   # spec FP1 S1: PParams = 640 bytes (sense rows unused here)
         params[0] = N
         params[1] = F
         params[2] = cap
@@ -72,7 +72,7 @@ class CrossRig:
         params[7] = 0
         params[8] = self.L
         # params[9..23] stay 0
-        self.params_buf = device.create_buffer(size=112,
+        self.params_buf = device.create_buffer(size=640,
                                                usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
         self.queue.write_buffer(self.params_buf, 0, params.tobytes())
 
@@ -99,7 +99,7 @@ class CrossRig:
             compute={"module": module, "entry_point": "cross_check"})
         bgl = self.pipeline.get_bind_group_layout(0)
         self.bind_group = device.create_bind_group(layout=bgl, entries=[
-            e(0, self.params_buf, 112),
+            e(0, self.params_buf, 640),
             e(3, self.parts_buf, self.parts_size),
             e(10, self.em_buf, self.em_size),
         ])

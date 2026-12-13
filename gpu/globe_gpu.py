@@ -11,6 +11,7 @@ import world_cpu as wc
 import globe_geom as gg
 import globe_cpu as gc
 import brain
+import senses   # spec FP1 S1
 
 NO_FAMILY = 0xFFFFFFFF   # spec LS1 F1: family ID of an empty slot
 
@@ -107,6 +108,18 @@ class FieldRig:
             usage=(wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
                    | wgpu.BufferUsage.COPY_DST),
         )
+        # spec FP1 S3 + D9: this step's sunlight per square (written by sun_planet, read by the senses) and the
+        # per-square weather multiplier (16.16; all 65536 = today, bit for bit)
+        self.light_size = 4 * S
+        self.light_buf = device.create_buffer(
+            size=self.light_size,
+            usage=(wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
+                   | wgpu.BufferUsage.COPY_DST),
+        )
+        self.mult_buf = device.create_buffer_with_data(
+            data=np.full(S, 65536, np.uint32),
+            usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST,
+        )
 
         # Pipelines --------------------------------------------------------
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "field_globe.wgsl")
@@ -140,6 +153,8 @@ class FieldRig:
                     e(7, self.nq_buf, nq_size),
                     e(8, self.aq_buf, aq_size),
                     e(9, self.totals_buf, self.totals_size),
+                    e(10, self.light_buf, self.light_size),
+                    e(11, self.mult_buf, self.light_size),
                 ]))
             self.bg_diff.append(device.create_bind_group(
                 layout=self.pipe_diff.get_bind_group_layout(0), entries=[
@@ -255,7 +270,13 @@ class GpuGlobe:
         d = self.device
         st = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST
 
-        self.pparams_size = 112   # spec LS1 B5: 28 u32
+        self.pparams_size = 640   # spec LS1 B5: 28 u32; spec FP1 S1: + n_rows, 3 pad, 32 sense rows x vec4<u32>
+        self.sense_rows, self.n_sense = senses.rows(p)   # spec FP1 S1 (a bad table raises ValueError here)
+        if p.energy_cap != 0.0 and not 1.0 <= p.energy_cap <= 64.0:   # spec FP1 E1
+            raise ValueError("energy_cap must be 0 (off) or 1..64 times split_at")
+        self.ecap_q = round(p.energy_cap * p.split_q)
+        if self.ecap_q >= 2 ** 32:
+            raise ValueError("energy_cap x split_at is too large for a creature's 32-bit energy")
         self.pparams_buf = d.create_buffer(
             size=self.pparams_size,
             usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
@@ -307,10 +328,10 @@ class GpuGlobe:
             module = d.create_shader_module(code=f.read())
 
         entries = []
-        for b in range(15):   # spec LS1 F1: + binding 14 (family IDs)
+        for b in range(16):   # spec LS1 F1: + binding 14 (family IDs); spec FP1 S3: + 15 (sunlight per square)
             if b < 2:
                 bt = wgpu.BufferBindingType.uniform
-            elif b in (9, 10):
+            elif b in (9, 10, 15):
                 bt = wgpu.BufferBindingType.read_only_storage   # nbr, em: var<storage, read> in the shader
             else:
                 bt = wgpu.BufferBindingType.storage
@@ -345,6 +366,7 @@ class GpuGlobe:
                 e(12, self.bbufs[1], self.bbufs[1].size),
                 e(13, self.bbufs[2], self.bbufs[2].size),
                 e(14, self.fam_buf, self.fam_size),
+                e(15, self.fld.light_buf, self.fld.light_size),
             ]))
 
         self._total = 0
@@ -359,8 +381,11 @@ class GpuGlobe:
                         p.n16, p.vmax16, p.cm16, p.cb_q, p.death_q, p.split_q, p.ms16,
                         p.so16, 1 if p.brains else 0, p.push_q, int(p.brain_senses),
                         int(p.brain_noise), int(p.brain_const), int(p.sense_shift),   # spec LS1 B2/B4/B5
-                        int(self.follow)],   # spec CT1
+                        int(self.follow),   # spec CT1
+                        self.n_sense, self.ecap_q, 0, 0],   # spec FP1 S1, E1
                        dtype=np.uint32)
+        arr = np.concatenate([arr, self.sense_rows.ravel()])
+        assert arr.nbytes == self.pparams_size
         self.queue.write_buffer(self.pparams_buf, 0, arr)
 
     def _write_pstep(self, key, t):
@@ -394,6 +419,7 @@ class GpuGlobe:
         enc.clear_buffer(self.demand_buf)
         self.device.queue.submit([enc.finish()])
         self.t = 0
+        self.overflow_at = None   # spec CF1 G1: step of the FIRST overflow since reset / load (a load calls reset)
         self._total = self._recompute_total()
 
     def set_parts(self, arr):
@@ -420,6 +446,22 @@ class GpuGlobe:
         assert isinstance(tenths, (int, np.integer)) and 0 <= tenths <= 10, "follow tenths must be 0..10"
         self.follow = int(tenths)
         self._write_pparams()
+
+    def light(self):
+        """Spec FP1 S3: the sunlight each square got in the last step (after the weather multiplier), uint32 (S,)."""
+        return np.frombuffer(self.queue.read_buffer(self.fld.light_buf), np.uint32).copy()
+
+    def light_mult(self):
+        """Spec FP1 D9: the per-square sun multiplier, 16.16 fixed point (65536 = 1.0), uint32 (S,)."""
+        return np.frombuffer(self.queue.read_buffer(self.fld.mult_buf), np.uint32).copy()
+
+    def set_light_mult(self, arr):
+        """Spec FP1 D9 weather hook: sun on square k is multiplied by arr[k] / 65536 (0..16x). Experiment hook
+        until weather is a world option: NOT saved; a new or loaded world starts at all 65536 (today)."""
+        a = np.asarray(arr)
+        assert a.shape == (self.p.S,) and a.dtype.kind in "ui", "light multiplier: one whole number per square"
+        assert int(a.min()) >= 0 and int(a.max()) <= 16 * 65536, "light multiplier must be 0..16x (0..1048576)"
+        self.queue.write_buffer(self.fld.mult_buf, 0, np.ascontiguousarray(a, np.uint32))
 
     def family(self):
         """Spec LS1 F1: a copy of every slot's family ID (founder slot it descends from), uint32 (capacity,);
@@ -502,6 +544,8 @@ class GpuGlobe:
             self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size)
         total_after = field_sum + parts_sum
         overflow = bool(Lf["overflow"]) or bool(ov != 0)
+        if overflow and self.overflow_at is None:   # spec CF1 G1: latch the first one; rewind keeps it
+            self.overflow_at = t
         self.t = t + 1
         self._total = total_after
 
@@ -525,6 +569,14 @@ class GpuGlobe:
         }
 
     # ---------------------------------------------------------------- extras
+
+    def headroom(self):
+        """Spec CF1 G2: how far today's numbers are from the u32 limit = 2^32 / max(1, field max, living energy max).
+        Reads the field and the creatures back (call it at most about once a second)."""
+        P = self.get_parts()
+        alive = P[gc.ROW_ALIVE] == 1
+        emax = int(P[gc.ROW_E][alive].max()) if alive.any() else 0
+        return float(2 ** 32) / max(1, int(self.get_field().max()), emax)
 
     def math_check(self, key):
         """Runs ONLY the math_check entry point; OVERWRITES the particle state."""

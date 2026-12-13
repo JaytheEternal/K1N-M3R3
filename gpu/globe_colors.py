@@ -77,20 +77,32 @@ def _hsv_to_rgb(h, s, v):
     return r, g, b
 
 
-def creature_rgb(parts, F, group=None, mode="relative"):
+def family_hue(fam):
+    """Spec CF1 C1: one stable hue per family id, in [0, 1). (pcg(fam ^ 0x9E3779B9) >> 8) / 2^24 is exact in f32,
+    so paint_globe.wgsl fam_hue() gives the same value bit for bit."""
+    import field_cpu
+    h = field_cpu.pcg(np.asarray(fam).astype(np.uint64) ^ np.uint64(0x9E3779B9)) >> np.uint64(8)
+    return h.astype(np.float64) / 16777216.0
+
+
+def creature_rgb(parts, F, group=None, mode="relative", family=None):
     """For alive slots (ROW_ALIVE == 1) in slot order: (idx, (n, 3) uint8 RGB).
     Hue comes from the diet genes so relatives match; `group` (array of group
     ids, for future bonded bodies) overrides the hue. Value from energy.
     mode="relative" shows SMALL genetic differences: hue from each creature's
     angle relative to the population mean diet angle, ranked among the alive;
     mode="absolute" is today's hue (angle of the diet vector itself)."""
+    if mode == "family" and family is None:   # spec CF1 C2: checked before anything else
+        raise ValueError("family mode needs family ids")
     parts = np.asarray(parts)
     idx = np.flatnonzero(parts[_ROW_ALIVE] == 1)
     n = int(idx.size)
     if n == 0:
         return idx, np.zeros((0, 3), np.uint8)
     E = parts[_ROW_E][idx].astype(np.float64)
-    if group is None:
+    if mode == "family":   # spec CF1 C2
+        hue = family_hue(np.asarray(family)[idx])
+    elif group is None:
         aff = parts[_ROW_A:_ROW_A + F].view(np.int32)      # (F, capacity)
         a = aff[:, idx].astype(np.float64)                 # (F, n)
         c = np.arange(F, dtype=np.float64)

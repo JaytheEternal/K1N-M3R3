@@ -105,6 +105,9 @@ def run(world, steps_to, log_path, save_dir, log_every, save_every, quiet=False)
             ff.flush()
         while world.t < steps_to:
             L = world.step()
+            if L["overflow"]:   # spec CF1 G4: never run on past a wrapped number (log rows so far are already flushed)
+                print(f"OVERFLOW at step {L['t']}; stopping (spec CF1 G4)", flush=True)
+                raise SystemExit(5)
             acc["births"] += int(L["births"])
             acc["deaths"] += int(L["deaths"])
             acc["err"] = max(acc["err"], abs(int(L["error"])))
@@ -234,6 +237,11 @@ def main():
                     help="constant input in sense slot 3, 0..127 (0 = today; GPU only; spec LS1 B4)")
     ap.add_argument("--sense-shift", type=int, default=10, dest="sense_shift",
                     help="slope sense = |slope| >> shift (10 = today; GPU only; spec LS1 B5)")
+    ap.add_argument("--brain-table", default="", dest="brain_table",
+                    help="sense table rows, e.g. \"0 noise size=127; 1 slope_u food; 2 slope_v food\" "
+                    "(empty = from the sense settings above; GPU only; spec FP1 S1, gpu/senses.py)")
+    ap.add_argument("--energy-cap", type=float, default=0.0, dest="energy_cap",
+                    help="most energy a creature can hold, x split_at (0 = no cap = today; 4 = spec FP1 D10; GPU only)")
     ap.add_argument("--taxis", type=float, default=0.5, dest="taxis",
                     help="food smell = the built-in pull toward food (world option taxis_gain): 0 = off (no built-in "
                     "survival instinct), 0.5 = today's default; NO effect with brains on, the brain push replaces it (Owner toggle 12/13)")
@@ -250,7 +258,8 @@ def main():
         p = gc.GlobeParams(N=a.N, F=4, n0=a.n0, capacity=a.cap, seed=a.seed, sun_total=a.sun,
                            brains=a.brains, brain_H=a.brain_H, brain_gain=a.brain_gain, brain_senses=a.brain_senses,
                            brain_noise=a.brain_noise, brain_round=a.brain_round, brain_const=a.brain_const,
-                           sense_shift=a.sense_shift, taxis_gain=a.taxis)
+                           sense_shift=a.sense_shift, taxis_gain=a.taxis,
+                           brain_table=a.brain_table, energy_cap=a.energy_cap)
         world = savegame.make("gpu", p)
     steps_to = a.steps if a.steps else world.p.day_steps * world.p.year_days
     root = os.path.normpath(os.path.join(HERE, ".."))
@@ -259,6 +268,8 @@ def main():
     save_dir = os.path.join(root, "saves", name)
     secs = run(world, steps_to, log_path, save_dir, a.log_every, a.save_every)
     print(f"BASELINE DONE step {world.t} ({gc.sim_clock(world.t, world.p)}) in {secs:.0f} s -> {log_path}")
+    if hasattr(world, "headroom"):   # spec CF1 G4 (GPU worlds)
+        print(f"headroom x{round(world.headroom())}")
     return 0
 
 

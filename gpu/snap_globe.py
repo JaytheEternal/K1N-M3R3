@@ -76,7 +76,8 @@ def render(world, view, pct, px, hue="relative", yaw=None, pitch=None, dim=1.0):
         colour = (colour.astype(np.float32) * dim).astype(np.uint8)
     P = world.get_parts()
     live = P[gc.ROW_ALIVE] == 1
-    _, colr = globe_colors.creature_rgb(P, F, mode=hue)
+    fam = world.family() if hue == "family" else None   # spec CF1 C2: the family hue needs family ids
+    _, colr = globe_colors.creature_rgb(P, F, mode=hue, family=fam)
     pu = P[gc.ROW_PU][live]
     pv = P[gc.ROW_PV][live]
     cu = (pu >> 16) % N

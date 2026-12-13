@@ -41,6 +41,21 @@ struct Wq { x0: f32, y0: f32, sx: f32, sy: f32, sq_px: f32, shapes: u32, vmax16:
 
 @group(0) @binding(12) var<uniform> wq: Wq;
 
+// Spec CF1 C3: family id per slot (GpuGlobe.fam_buf); hue mode 2 colours each family with one stable hue.
+@group(0) @binding(13) var<storage, read> fam: array<u32>;
+
+// Same PCG as field.wgsl pcg() and field_cpu.pcg (bit for bit).
+fn pcg_cf1(v: u32) -> u32 {
+  let s = v * 747796405u + 2891336453u;
+  let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+  return (w >> 22u) ^ w;
+}
+
+// globe_colors.family_hue: (pcg(f ^ 0x9E3779B9) >> 8) / 2^24, exact in f32.
+fn fam_hue(f: u32) -> f32 {
+  return f32(pcg_cf1(f ^ 0x9E3779B9u) >> 8u) / 16777216.0;
+}
+
 fn stretch(x: f32, lo: f32, hi: f32) -> f32 {
   if (hi <= lo) { return 0.0; }
   return clamp((x - lo) / (hi - lo), 0.0, 1.0);
@@ -351,7 +366,9 @@ fn paint_dots(@builtin(global_invocation_id) gid: vec3<u32>) {
 
   // hue: absolute angle, or rank among the alive (relative to the mean diet)
   var h = 0.0;
-  if (dq.mode == 0u) {
+  if (dq.mode == 2u) {
+    h = fam_hue(fam[k]);
+  } else if (dq.mode == 0u) {
     h = atan2(yy, xx) / (2.0 * PI);
     h = h - floor(h);
   } else {

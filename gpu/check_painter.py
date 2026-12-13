@@ -52,7 +52,8 @@ if stage == "p2":
 if stage == "p3":
     import snap_globe as sg
     px = 3; sun = np.array(gc.sun_vector(p, w.t), np.float64); sun /= np.linalg.norm(sun)
-    for view, hue in (("net", "relative"), ("map", "relative"), ("sphere", "relative"), ("map", "absolute")):
+    for view, hue in (("net", "relative"), ("map", "relative"), ("sphere", "relative"), ("map", "absolute"),
+                      ("net", "family"), ("sphere", "family")):   # spec CF1 C3: family hue, GPU == CPU
         ref = np.asarray(sg.render(w, view, 99.9, px, hue, yaw=100.0, pitch=-30.0, dim=0.5)).astype(np.int64)
         ground = np.asarray(P.paint(view, px, sun, dim=0.5, pct=99.9, yaw=100.0, pitch=-30.0)).astype(np.int64)
         got = np.asarray(P.paint(view, px, sun, dim=0.5, pct=99.9, yaw=100.0, pitch=-30.0, dots=True, hue=hue)).astype(np.int64)

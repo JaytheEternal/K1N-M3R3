@@ -4,7 +4,37 @@ Status: DONE / NOW / NEXT / LATER / IDEA (not decided). "Owner OK" = the Owner a
 Sources folded in: HANDOFF-2026-12-06 (goals), PLAN-PROPOSAL-2026-12-07, COMPACT-SUMMARY decisions,
 specs/IDEA-bonds-eating.md (B1-B9). Add new ideas at the bottom of their section with a date.
 
-## 0. ORDER NOW (Owner OK 12/13 4:49 AM, Claude Science consult 02 + Owner re-evaluation)
+## 0. ORDER NOW (Owner OK 12/13 8:57 AM, Claude Science consult 07; replaces the 4:49 AM order below)
+BRAINS ARE A REQUIREMENT (Owner 12/13): features below are groundwork, not a stop on brain work; a brain design track runs
+alongside (Claude-Project + Claude Science), drafts in runs/brain_rework/ + reviews/06-07.
+1. CF1: viewer colour-by-family + overflow guard (proofwork/spec-CF1.txt, Owner OK on D1-D4) BUILT + PROVEN 12/13 9:27 AM: test_cf1 13/13, planted 11/11; awaits Owner commit.
+1b. FP1 part S (sense table + sunlight layer + weather hook; brain v2 groundwork) BUILT + PROVEN 12/13 11:07 AM: test_fp1s 7/7, planted 16/16; awaits Owner commit. 1c. FP1 E1 energy cap BUILT + PROVEN 12/13 11:39 AM: test_fp1e 6/6, planted 7/7, suite 30/31; awaits Owner commit. Next: F forests (last FP1 part).
+2. [OWNER 12/13 9:50 AM: FORESTS replace vents - spec draft proofwork/spec-FP1.txt, prototype runs/fp1_forest_proto/] Food patches / moving sun sources + ONE on/off study that ALSO carries S1 vs SCR brain arms (moving food = free chance for
+   today's brains to pay; Claude Science 07 Q4).
+3. Poison trails + ONE small on/off study.
+4. Brain design v2 (in parallel, built after groundwork): 05 tune first (zero code), then reflex + leak with a larger reflex
+   scale, judged by the corrected bars (V/L >= 2x, M/V >= 0.03); its study bundled into a feature study.
+   BRAIN v2 DRAFT (Claude Science 08, 12/13 9:02 AM; reviews/08-owner-direction-brains_answer_claude_science.md): sense TABLE in world
+   params (new senses = rows, not shader code), RELATIVE slope (per cent better over there; fixes S1b), reflex 64x8 (+-64),
+   leaky memory H32 (h += (new - h) >> 2), O 16 typed outputs (push, split, child share, field write 4-7, bond 8-11, message
+   12-15), rare big mutation steps, brain-format version in saves. Estimate ~0.53x numbers/brain -> 4-day run ~150-180 s
+   (vs 256 s): v2 may make the sim FASTER (cf. Owner's speed-for-brains prediction). Adopt if delta >= +1.5, >= 7/8 seeds,
+   reflex weight rises in S1 only, no slower than today.
+   GROUNDWORK HOOKS for item 2 (patches spec must include): senses pass built around the sense table (today's rows only;
+   relative slope + 'light on own square' as rows, default off = bit-identical); log chemotactic index with smell-0 and
+   smell-0.5 controls + channel-0 intake per creature-step; recorder samples ~2,000 (inputs, outputs) rows per quarter day.
+   Poison: senses read ANY channel (slots 4-11 reserved). Field writes, if before v2: output rows 4-7 of a 16-output layout.
+   CF1 hook (empty family.csv summary column) NOT added: CF1 is Owner-approved as written; add the column with v2.
+   CLAUDE SCIENCE 11 (12/13 10:43 AM, research alignment): design principle - ask of every feature 'what new DECISION does this give a
+   creature?'. Proposal for v2's sense table (NOT in FP1 unless the Owner adds it): 'neighbours here' + 'neighbour slope u/v'
+   (crowd density + gradient; shortest route to flocking / crowd avoidance without bonds). First v2 questions: (1) does habitat
+   choice evolve, how fast; (2) do lineages split into behavioural species (per-family fingerprints; colour-by-behaviour view);
+   (3) is memory used (night vs day, no clock sense); (4) evolvability on a new rule (poison); (5) collective behaviour with a
+   neighbour sense (neighbour-velocity correlation).
+Brain gate DONE: weak real pull (~+0.4 units, ~1/7 of smell), not enough for brain-output features yet
+(runs/brain_gate_full/GATE.md). Future full-start gates: no rule A; effective families + bootstrap CI.
+
+## 0b. PREVIOUS ORDER (Owner OK 12/13 4:49 AM, Claude Science consult 02 + Owner re-evaluation) - superseded
 1. BRAIN GATE (last experiment before feature work; result decides whether brain-output features - field writes, bond
    messages, fighting, sharing, pushing - can be built on brains or need a brain rework / the brain-free route first).
 2. Viewer colour-by-family + field-overflow guard (guard is a prerequisite for poison).
@@ -36,6 +66,13 @@ before emergence metrics.
 - FIELD OVERFLOW NEAR u32 MAX (Claude 12/12 6:27 PM, S1 planted-bug work): a square set to 4,294,967,295 reads ~9 million after ONE
   field step (diffusion/decay wraps). Real values are ~millions, so harmless today; a guard (or a proof that values
   can never get near 2^32) belongs with any feature that piles food up (bonds, storage, sun boosts).
+  UPDATE 12/13 7:25 AM: DETECTION ALREADY EXISTS (CPU + GPU overflow flag at every pile-up point, proven by test_field_globe J1d);
+  we both forgot it. What was missing is the REACTION -> spec CF1 G1-G4 (Owner OK). Headroom today ~10,000x.
+  FINDING 12/13 9:27 AM (CF1 proof): CREATURE ENERGY, not the field, is the real overflow risk in SMALL worlds. N16, room 4,000,
+  sun 6,000 overflows at step 393: once the world is full, births are blocked and energy piles up (E max 58M -> 410M by
+  step 100). Owner N128 / 450k world: E max ~2.4M (fine). The guard now stops it. OPEN (Owner's call, sim change): cap
+  creature energy, or let a full world's surplus go somewhere (decay / spill to the ground)? Matters for small test worlds
+  and for any feature that lets energy pile up (storage).
 
 ## 3. Multicellularity: bonds, eating, stealing (Owner OK as direction 12/9; specs/IDEA-bonds-eating.md)
 Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEFORE brains with plain genes.
@@ -53,6 +90,8 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
 ## 4. Richer environments (HANDOFF goal 2; one variable at a time, each must be SENSABLE)
 - IDEA: walls/barriers (isolated regions -> populations diverge).
 - IDEA: several resource types or patches (more ways to make a living); sunlight "flavours" per region.
+- 12/13 9:50 AM OWNER IDEA: WEATHER limits the sun's reach (clouds, overcast, rain, thunderstorms). Claude: a slow moving cloud field that shades sunlight; rain could be what REFILLS forest soil -> a second, independent driver of forest movement (FP1 forests first, weather as the next layer).
+- 12/13 10:55 AM OWNER IDEA (viewer, for the later graphics pass): trees and clouds drawn in nice detail, BUT (a) an OPACITY SLIDER for trees and one for clouds is a MUST-HAVE, so creatures can still be studied accurately under forest/weather cover; (b) their look must work on BOTH the Black and White background modes. Groundwork now: FP1 draws forests as their own layer (never baked into the ground colour), so a per-layer opacity is just a blend weight later.
 - IDEA: movement-cost zones (thick/thin medium); terrain = read-only field channels (walls, viscosity, minerals).
 - IDEA: hazard zones that drain energy.
 - IDEA: change over time: seasons (the globe already has tilt + year), drifting hazards.

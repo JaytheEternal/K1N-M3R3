@@ -36,7 +36,7 @@ KEYS = [
     ("View", "v", "net / map / sphere", ("v",)),
     ("View", "c", "creature symbols on / off", ("c",)),
     ("View", "g", "graphs on / off", ("g",)),
-    ("View", "h", "hue: relative / absolute", ("h",)),
+    ("View", "h", "hue: relative / absolute / family", ("h",)),
     ("View", "d", "ground brightness", ("d",)),
     ("View", "r", "auto-rotate the sphere", ("r",)),
     ("Move", "mouse wheel", "zoom at the mouse", ()),
@@ -84,7 +84,9 @@ class Viewer:
                                      brain_round=getattr(args, "brain_round", 0),
                                      brain_const=getattr(args, "brain_const", 0),
                                      sense_shift=getattr(args, "sense_shift", 10),
-                                     taxis_gain=getattr(args, "taxis", 0.5))   # food smell toggle (Owner 12/13)
+                                     taxis_gain=getattr(args, "taxis", 0.5),   # food smell toggle (Owner 12/13)
+                                     brain_table=getattr(args, "brain_table", ""),   # spec FP1 S1
+                                     energy_cap=getattr(args, "energy_cap", 0.0))   # spec FP1 E1
         self.world = make_world(args.world, self.params)
         # Painter selection: explicit --painter, else gpu for a gpu world,
         # cpu otherwise. The gpu painter requires a gpu world.
@@ -107,6 +109,8 @@ class Viewer:
         self.rate_n = 0                             # steps done in the window
         self.view = "net"
         self.hue = "relative"
+        self.overflow_cpu = None   # spec CF1 G3 (CPU worlds have no overflow_at)
+        self._headroom = None
         self.show_graphs = True
         self.pct = args.pct
         self.HISTORY = collections.deque(maxlen=3000)
@@ -164,9 +168,14 @@ class Viewer:
             self.take_snap()
         self.step += 1
         self.ledger = L
+        if L.get("overflow"):   # spec CF1 G3: stop at once, show the banner
+            self.paused = True
+            if self.overflow_cpu is None and not hasattr(self.world, "overflow_at"):
+                self.overflow_cpu = int(L["t"])
         self.HISTORY.append((L["t"], L["n_alive"], L["births"], L["deaths"],
                              L["sun_in"], L["decay_out"], L["metabolism_out"],
                              L["error"]))
+        self.refresh_headroom()
 
     def single_step(self):
         self.append_ledger(self.world.step())
@@ -224,6 +233,10 @@ class Viewer:
             w, h = self.screen_wh
             self.px = max(1, min((w - 560) // (4 * p.N), (h - 200) // (3 * p.N)))
         self.step = 0
+        self.overflow_cpu = None           # spec CF1 G3: a new world starts with no overflow ...
+        self._headroom = None              # ... and a fresh headroom reading
+        if self.hue == "family" and not self.has_family():
+            self.hue = "relative"          # spec CF1 C5: family hue needs family ids
         self.ledger = None
         self.HISTORY.clear()
         self.SAMPLES.clear()
@@ -238,6 +251,7 @@ class Viewer:
         self.rebuilds += 1
         self.snaps.clear()
         self.take_snap()
+        self.refresh_headroom(force=True)
         return True
 
     def save_world(self, path):
@@ -265,6 +279,7 @@ class Viewer:
             return False
         self.step = world.t
         self.HISTORY.extend(hist)
+        self.refresh_headroom(force=True)
         self.status_msg = f"loaded {os.path.basename(path)} at step {world.t}"
         return True
 
@@ -284,6 +299,7 @@ class Viewer:
             self.HISTORY.pop()
         self.next_snap = t + SNAP_EVERY
         self.paused = True
+        self.refresh_headroom(force=True)
         self.status_msg = f"rewound to step {t}"
         return True
 
@@ -291,8 +307,39 @@ class Viewer:
         order = ["net", "map", "sphere"]
         self.view = order[(order.index(self.view) + 1) % len(order)]
 
+    def has_family(self):
+        return hasattr(self.world, "family")   # spec CF1 C5: GPU worlds carry family ids (LS1)
+
     def toggle_hue(self):
-        self.hue = "absolute" if self.hue == "relative" else "relative"
+        order = ["relative", "absolute", "family"]   # spec CF1 C5
+        h = order[(order.index(self.hue) + 1) % 3]
+        if h == "family" and not self.has_family():
+            h = "relative"
+        self.hue = h
+
+    def overflow_banner(self):
+        """Spec CF1 G3: exact banner text while the world has overflowed, else empty."""
+        t = getattr(self.world, "overflow_at", None)
+        if t is None:
+            t = self.overflow_cpu
+        if t is None:
+            return ""
+        return ("FIELD OVERFLOW at step %d: numbers after this step are wrong (a value passed 4,294,967,295). "
+                "Start a new world." % t)
+
+    def refresh_headroom(self, force=False):
+        """Worker thread only (it reads the GPU): re-read world.headroom() at most once a second (spec CF1 G3)."""
+        if not hasattr(self.world, "headroom"):
+            self._headroom = None
+            return
+        now = time.monotonic()
+        if force or self._headroom is None or now - self._headroom[0] >= 1.0:
+            self._headroom = (now, round(self.world.headroom()))
+
+    def headroom_text(self):
+        """Spec CF1 G3: 'headroom x<N>' from the last worker reading; empty for worlds without headroom()."""
+        h = self._headroom
+        return "" if h is None else "headroom x%d" % h[1]
 
     def toggle_graphs(self):
         self.show_graphs = not self.show_graphs
@@ -339,6 +386,8 @@ class Viewer:
                     self.last_step_t += 1.0 / self.rate_cap  # exact average rate (no drift)
                 for _ in range(self.speed):
                     self.append_ledger(self.world.step())
+                    if self.paused:   # spec CF1 G3: an overflow paused the world mid-batch
+                        break
                 self.rate_n += self.speed
             dt = now - self.rate_t0                 # REAL rate: steps / wall time (stepping + drawing)
             if dt >= (0.5 if self.rate_cap is None else max(0.5, 5.0 / self.rate_cap)):
@@ -603,6 +652,8 @@ def run_gui(v):
 
     main = tk.Frame(root)
     main.pack(side="top", fill="both", expand=True)
+    banner = tk.Label(root, text="", anchor="w", bg="#b00000", fg="white", padx=12, pady=4,
+                      font=("TkDefaultFont", 10, "bold"))   # spec CF1 G3 (packed only after an overflow)
 
     gcanvas = tk.Canvas(main, background="black", highlightthickness=0)
     pic = tk.Label(main, background="black")
@@ -838,13 +889,22 @@ def run_gui(v):
                               f"steps/s {v.last_sps:.1f} | births {int(L['births'])} "
                               f"deaths {int(L['deaths'])} | energy error {L['error']:g} | "
                               f"speed {v.speed_label()}{pause} | zoom x{v.zoom:.1f}{extra} | "
-                              f"painter {v.painter_name} | world N{v.params.N} "
+                              f"painter {v.painter_name} | hue {v.hue} | world N{v.params.N} "
                               f"sun {v.params.sun_total:g} cap {v.params.capacity:,}"
+                              + (f" | {v.headroom_text()}" if v.headroom_text() else "")
                               + (f" | NEW WORLD FAILED: {v.rebuild_error}" if v.rebuild_error else "")
                               + (f" | {v.status_msg}" if v.status_msg else "")))
         if v.show_graphs and time.monotonic() - v.last_draw >= 0.5:
             v.last_draw = time.monotonic()
             refresh_graphs()
+        btxt = v.overflow_banner()          # spec CF1 G3: red banner while the world has overflowed
+        if btxt:
+            if banner.cget("text") != btxt:
+                banner.configure(text=btxt)
+            if not banner.winfo_manager():
+                banner.pack(side="top", fill="x", before=main)
+        elif banner.winfo_manager():
+            banner.pack_forget()
         sync_menu()
         root.after(33, loop)
 
@@ -945,7 +1005,7 @@ def run_gui(v):
     menubar = tk.Menu(root)
     mvars = {"paused": tk.BooleanVar(), "speed": tk.IntVar(), "view": tk.StringVar(),
              "shapes": tk.BooleanVar(), "graphs": tk.BooleanVar(), "rotate": tk.BooleanVar(),
-             "hue": tk.BooleanVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True)}
+             "hue": tk.StringVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True)}
 
     def sync_menu():
         mvars["paused"].set(v.paused)
@@ -954,8 +1014,11 @@ def run_gui(v):
         mvars["shapes"].set(v.shapes)
         mvars["graphs"].set(v.show_graphs)
         mvars["rotate"].set(v.auto_rotate)
-        mvars["hue"].set(v.hue == "relative")
+        mvars["hue"].set(v.hue)
         mvars["dim"].set(v.dim)
+        fam_ok = "normal" if v.has_family() else "disabled"   # spec CF1 C5: greyed on CPU worlds
+        if view_menu.entrycget("Family hue", "state") != fam_ok:
+            view_menu.entryconfigure("Family hue", state=fam_ok)
 
     def act(k):
         do_key(k)
@@ -970,6 +1033,13 @@ def run_gui(v):
 
     def set_dim():
         v.dim = mvars["dim"].get()
+
+    def set_hue():
+        h = mvars["hue"].get()
+        if h == "family" and not v.has_family():
+            h = "relative"
+        v.hue = h
+        sync_menu()
 
     def set_bars():
         """View -> Show bottom bars (spec v0.4.1 D4): hide / show the keys bar and the symbols guide."""
@@ -1049,8 +1119,9 @@ def run_gui(v):
                       command=lambda: act("g"))
     m.add_checkbutton(label="Auto-rotate (sphere)", accelerator="R", variable=mvars["rotate"],
                       command=lambda: act("r"))
-    m.add_checkbutton(label="Relative hue", accelerator="H", variable=mvars["hue"],
-                      command=lambda: act("h"))
+    for h_ in ("relative", "absolute", "family"):   # spec CF1 C5: 3 radio items, H cycles them
+        m.add_radiobutton(label=f"{h_.capitalize()} hue", accelerator="H", variable=mvars["hue"],
+                          value=h_, command=set_hue)
     m.add_separator()
     for d_ in (1.0, 0.5, 0.25):
         m.add_radiobutton(label=f"Ground brightness x{d_:g}", accelerator="D",
@@ -1059,6 +1130,7 @@ def run_gui(v):
     m.add_separator()
     m.add_checkbutton(label="Show bottom bars", variable=mvars["bars"], command=set_bars)
     menubar.add_cascade(label="View", menu=m)
+    view_menu = m
     m = tk.Menu(menubar, tearoff=0)
     m.add_command(label="Controls...", accelerator="F1", command=open_controls)
     menubar.add_cascade(label="Help", menu=m)
@@ -1090,7 +1162,24 @@ def run_gui(v):
         click("View", "Graphs"); want("graphs", v.show_graphs != g0)
         r0 = v.auto_rotate
         click("View", "Auto-rotate (sphere)"); want("rotate", v.auto_rotate != r0)
-        click("View", "Relative hue"); want("hue", v.hue == "absolute")
+        click("View", "Absolute hue"); want("hue absolute", v.hue == "absolute" and mvars["hue"].get() == "absolute")
+        click("View", "Relative hue"); want("hue relative", v.hue == "relative")
+        fstate = view_menu.entrycget("Family hue", "state")
+        click("View", "Family hue")   # spec CF1 C5: works on GPU worlds, greyed (no effect) on CPU worlds
+        if v.has_family():
+            want("family hue item", fstate == "normal" and v.hue == "family")
+        else:
+            want("family hue greyed on a CPU world", fstate == "disabled" and v.hue == "relative")
+        v.hue = "relative"; sync_menu()
+        seen = []
+        for _ in range(3 if v.has_family() else 2):   # CPU worlds skip family: a 2-step cycle
+            do_key("h"); sync_menu(); seen.append(v.hue)
+        want(f"H cycles the hues {seen}", mvars["hue"].get() == "relative"
+             and seen == (["absolute", "family", "relative"] if v.has_family() else ["absolute", "relative"]))
+        if v.has_family():
+            do_key("h"); do_key("h"); sync_menu()
+            want("family hue reaches the menu", mvars["hue"].get() == "family")
+            do_key("h"); sync_menu()
         click("View", "Ground brightness x0.25"); want("ground", v.dim == 0.25)
         v.zoom = 4.0
         click("View", "Reset zoom"); want("reset zoom", v.zoom == 1.0)
@@ -1523,6 +1612,11 @@ def main():
                     help="constant input in sense slot 3, 0..127 (0 = today; GPU only; spec LS1 B4)")
     ap.add_argument("--sense-shift", type=int, default=10, dest="sense_shift",
                     help="slope sense = |slope| >> shift (10 = today; GPU only; spec LS1 B5)")
+    ap.add_argument("--brain-table", default="", dest="brain_table",
+                    help="sense table rows, e.g. \"0 noise size=127; 1 slope_u food; 2 slope_v food\" "
+                    "(empty = from the sense settings above; GPU only; spec FP1 S1, gpu/senses.py)")
+    ap.add_argument("--energy-cap", type=float, default=0.0, dest="energy_cap",
+                    help="most energy a creature can hold, x split_at (0 = no cap = today; 4 = spec FP1 D10; GPU only)")
     ap.add_argument("--taxis", type=float, default=0.5, dest="taxis",
                     help="food smell = the built-in pull toward food (world option taxis_gain): 0 = off (no built-in "
                     "survival instinct), 0.5 = today's default; NO effect with brains on, the brain push replaces it (Owner toggle 12/13)")

@@ -65,6 +65,7 @@ class GpuPainter:
             ent(10, wgpu.BufferBindingType.storage),
             ent(11, wgpu.BufferBindingType.uniform),
             ent(12, wgpu.BufferBindingType.uniform),
+            ent(13, wgpu.BufferBindingType.read_only_storage),   # spec CF1 C3: family ids
         ])
         self.bgl = bgl
         pl = d.create_pipeline_layout(bind_group_layouts=[bgl])
@@ -126,6 +127,12 @@ class GpuPainter:
 
         def e(b, buf, size):
             return {"binding": b, "resource": {"buffer": buf, "offset": 0, "size": size}}
+        # spec CF1 C3/C4: GPU worlds always carry family ids (LS1); a world without them binds a 4-byte dummy
+        fam_buf = getattr(world, "fam_buf", None)
+        fam_size = getattr(world, "fam_size", 4)
+        if fam_buf is None:
+            fam_buf = world.device.create_buffer(size=4, usage=wgpu.BufferUsage.STORAGE)
+        self.has_family = hasattr(world, "fam_buf")
         self.bind_groups = []
         for c in range(2):
             self.bind_groups.append(world.device.create_bind_group(layout=self.bgl, entries=[
@@ -142,6 +149,7 @@ class GpuPainter:
                 e(10, self.xyl_buf, self.xyl_size),
                 e(11, self.dq_buf, self.dq_size),
                 e(12, self.wq_buf, 32),
+                e(13, fam_buf, fam_size),
             ]))
 
     def _ensure_image(self, px):
@@ -233,7 +241,9 @@ class GpuPainter:
         groups = (cap + 255) // 256
         gx = min(groups, 65535)
         gy = (groups + gx - 1) // gx
-        mode = 1 if hue == "relative" else 0
+        mode = {"relative": 1, "absolute": 0, "family": 2}[hue]   # spec CF1 C4
+        if mode == 2 and not self.has_family:
+            raise ValueError("family mode needs family ids")
 
         world.device.queue.write_buffer(
             self.dq_buf, 0, np.array([cap, p.F, mode, gx], np.uint32))
