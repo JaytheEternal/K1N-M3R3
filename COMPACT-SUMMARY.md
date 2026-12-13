@@ -15,7 +15,7 @@ Updated 12/13 4:49 AM - FRESH FOCUS: ONE LAST EXPERIMENT (BRAIN GATE), THEN FEAT
   git merge --ff-only claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3
   = 404. AFTER EACH PUSH: write the pushed hash here. Claude Science answer files may land in the MAIN checkout reviews/ ->
   move them into the worktree reviews/ before any ff-merge.
-- REPO: last pushed cdac326 (12/13 4:28 AM): LS1 (family IDs always on + blocked births + 5 brain settings) and Phase CT
+- REPO: last pushed 759d21e (12/13 4:54 AM: Claude Science inbox + consults 01-02, experiment rules, new order); before it cdac326: LS1 (family IDs always on + blocked births + 5 brain settings) and Phase CT
   (competition test, smell mechanism, gentle gains, CT1 hook set_follow, founder slider, snapshots/13). UNCOMMITTED: notes,
   docket, reviews/inbox/ (README + consults 01, 02) and both Claude Science answers (reviews/0*_answer_claude_science.md).
 - KEY RESULTS 12/13: following the food slope pays the INDIVIDUAL hugely (followers take over; tested only for shares >= 57 %
@@ -38,7 +38,10 @@ Updated 12/13 4:49 AM - FRESH FOCUS: ONE LAST EXPERIMENT (BRAIN GATE), THEN FEAT
   protocol; data + neutral questions, own view marked); Claude MAY send 'Check the Kinmere inbox: <path>' itself in the
   Owner's 'Kinmere founders consult' chat via the built-in browser pane, also when the Owner is AFK; other live chat
   sessions need the Owner's scope. The chat's computer selector must show '<HOST-PC>' (not Cloud computer). Its answers
-  are advice, never Owner approval. Usage: burn mode = not a concern for now (Owner 12/13).
+  are advice, never Owner approval. Usage: burn mode = not a concern for now (Owner 12/13). WAIT for an answer with
+  python -B tools/watch_file.py --consult NN (background; watches both checkouts' reviews/, moves the file into the
+  worktree, exit 0 found / 2 timeout / 3 move refused), never by polling the chat page. tools/ = Claude-Project's own
+  tools (Owner 12/13: other windows do not use them until further notice).
 - OWNER DECIDES + COMMITS (Claude never commits): paste-ready commit command ending with -m "Co-Authored-By: Claude
   Opus 5.5 <noreply@anthropic.com>" + (when the commit holds LOCAL-TEAM work: code, proofs, reviews by local models)
   -m "Co-Authored-By: Team Sylas <368143261+teamsylas-local@users.noreply.github.com>" (account teamsylas-local, Owner

@@ -12,5 +12,6 @@ Folder: <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/reviews/inbox/
 (none)
 
 ## DONE
+- 03-brain-gate-plan.md -> reviews/03-brain-gate-plan_answer_claude_science.md (12/13 5:02 AM, High)
 - 02-balance-and-next-steps.md -> reviews/02-balance-and-next-steps_answer_claude_science.md (12/13 4:41 AM, High)
 - 01-competition-test.md -> reviews/01-competition-test_answer_claude_science.md (12/13 4:31 AM)
