@@ -35,7 +35,8 @@ struct PParams {
     noise: u32,    // spec LS1 B2: slot-0 noise size 0..127 (127 = today)
     konst: u32,    // spec LS1 B4: slot 3 constant input 0..127 (0 = today)
     shift: u32,    // spec LS1 B5: slope-sense shift (10 = today)
-    pad_a: u32,
+    follow: u32,   // spec CT1 (competition test hook): 0 = everyone follows the food slope (today); 1..10 = only
+                   // families with fam % 10 < follow follow it, the rest wander (no pull). Brainless worlds only matter.
 }
 
 struct PStep {
@@ -502,6 +503,10 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
         let tg = u2i(PP.tg16);
         var tx = ((fxp - fxm) * tg) >> 21u;
         var ty = ((fyp - fym) * tg) >> 21u;
+        if (PP.follow != 0u && (fam[i] % 10u) >= PP.follow) {   // spec CT1: a wanderer family feels no pull
+            tx = 0li;
+            ty = 0li;
+        }
         if (PP.brains != 0u) {   // spec v0.5 D4: the brain's push replaces the pull up the food slope
             tx = i64(bitcast<i32>(bout[i * 8u])) * u2i(PP.push_q);
             ty = i64(bitcast<i32>(bout[i * 8u + 1u])) * u2i(PP.push_q);

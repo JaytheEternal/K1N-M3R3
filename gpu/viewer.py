@@ -440,6 +440,26 @@ class Viewer:
 
 # ---------------------------------------------------------------- new world panel values
 
+FOUNDER_STEPS = 1000                        # founder slider positions 0..1000 (Owner OK 12/13: founder slider)
+FOUNDER_PICKS = (5, 1000, 25000, 300000)    # quick picks; the user chooses, these are only shortcuts
+FOUNDER_HINT = "Few founders: one lineage's story. Many: selection among variety."
+
+
+def founder_from_slider(pos, cap):
+    """Log-scale founder slider: position 0..FOUNDER_STEPS -> start creatures 1..cap (never more than the room)."""
+    cap = max(1, int(cap))
+    pos = min(max(int(pos), 0), FOUNDER_STEPS)
+    n = int(round(10 ** (pos / FOUNDER_STEPS * np.log10(cap)))) if cap > 1 else 1
+    return min(max(n, 1), cap)
+
+
+def slider_from_founder(n, cap):
+    """Inverse of founder_from_slider: start creatures -> nearest slider position (clamped to 1..cap)."""
+    cap = max(1, int(cap))
+    n = min(max(int(n), 1), cap)
+    return 0 if cap == 1 else int(round(np.log10(n) / np.log10(cap) * FOUNDER_STEPS))
+
+
 def params_from_text(v, N, start, cap, sun, seed):
     """New-world panel texts -> (GlobeParams, None), or (None, error message). Commas are allowed."""
     try:
@@ -616,8 +636,57 @@ def run_gui(v):
             ent.insert(0, str(val))
             ent.grid(row=i, column=1, padx=6, pady=2)
             ents.append(ent)
+        # founder slider (Owner OK 12/13): log scale 1..cap + quick picks; kept in step with the 'start creatures' box
+        fbox = tk.Frame(top)
+        fbox.grid(row=5, column=0, columnspan=2, sticky="we", padx=6, pady=(6, 0))
+        tk.Label(fbox, text="founders (log scale)", anchor="w").pack(anchor="w")
+        syncing = [False]
+
+        def room():
+            try:
+                return max(1, int(ents[2].get().replace(",", "")))
+            except ValueError:
+                return max(1, v.params.capacity)
+
+        def put_start(n, from_slider=False):
+            syncing[0] = from_slider   # a slider move must not snap the slider back to the rounded count
+            ents[1].delete(0, "end")
+            ents[1].insert(0, f"{n:,}")
+            syncing[0] = False
+            update_info()
+
+        fpos = tk.IntVar(top, value=0)
+
+        def on_slide(*_):   # a variable trace runs at once (a Scale command would run later, from the event loop)
+            if not syncing[0]:
+                put_start(founder_from_slider(fpos.get(), room()), from_slider=True)
+
+        scale = tk.Scale(fbox, from_=0, to=FOUNDER_STEPS, orient="horizontal", showvalue=0, length=280, variable=fpos)
+        fpos.trace_add("write", on_slide)
+        scale.pack(fill="x")
+        picks = tk.Frame(fbox)
+        picks.pack(anchor="w")
+        pick_btns = []
+        for n in FOUNDER_PICKS:
+            b = tk.Button(picks, text=f"{n:,}", width=8, command=lambda n=n: (put_start(min(n, room())), sync_slider()))
+            b.pack(side="left", padx=2)
+            pick_btns.append(b)
+        tk.Label(fbox, text=FOUNDER_HINT, anchor="w", fg="gray40").pack(anchor="w")
+
+        def sync_slider(*_):
+            if syncing[0]:
+                return
+            try:
+                n = int(ents[1].get().replace(",", ""))
+            except ValueError:
+                return
+            syncing[0] = True
+            fpos.set(slider_from_founder(n, room()))
+            syncing[0] = False
+        v.founder_scale, v.founder_entry, v.founder_room = scale, ents[1], ents[2]   # for the menu self-test
+        v.founder_picks = pick_btns
         info = tk.Label(top, text="", anchor="w", justify="left")
-        info.grid(row=5, column=0, columnspan=2, sticky="w", padx=6)
+        info.grid(row=6, column=0, columnspan=2, sticky="w", padx=6)
 
         def update_info(*_):
             q, err = params_from_text(v, *[ent.get() for ent in ents])
@@ -639,13 +708,19 @@ def run_gui(v):
 
         for ent in ents:
             ent.bind("<KeyRelease>", update_info)
+        for k in (1, 2):   # start / cap text -> slider on ANY change (typed, pasted or set by code)
+            tv = tk.StringVar(top, value=ents[k].get())
+            ents[k].configure(textvariable=tv)
+            tv.trace_add("write", sync_slider)
+            ents[k]._kin_var = tv
         btns = tk.Frame(top)
-        btns.grid(row=6, column=0, columnspan=2, pady=6)
+        btns.grid(row=7, column=0, columnspan=2, pady=6)
         tk.Button(btns, text="Create", width=10, command=create).pack(side="left", padx=4)
         tk.Button(btns, text="Cancel", width=10, command=cancel).pack(side="left", padx=4)
         top.bind("<Return>", create)
         top.bind("<Escape>", cancel)
         update_info()
+        sync_slider()
         ents[0].focus_set()
 
     def on_close():
@@ -983,7 +1058,37 @@ def run_gui(v):
         fm = menubar.nametowidget(menubar.entrycget("File", "menu"))
         want("file menu items", fm.index("Open world...") is not None and fm.index("Save world...") is not None)
         click("File", "New world..."); want("new world panel", panel[0] is not None and panel[0].winfo_exists())
-        if panel[0] is not None and panel[0].winfo_exists():
+        if panel[0] is not None and panel[0].winfo_exists():   # founder slider (Owner OK 12/13)
+            def start_now():
+                root.update()
+                return int(v.founder_entry.get().replace(",", ""))
+            room_now = int(v.founder_room.get().replace(",", ""))
+            want("founder slider opens at the world's start count", v.founder_scale.get() == slider_from_founder(
+                v.params.n0, room_now))
+            v.founder_scale.set(FOUNDER_STEPS)
+            want("founder slider top = the world's room", start_now() == room_now)
+            v.founder_scale.set(0)
+            want("founder slider bottom = 1 founder", start_now() == 1)
+            v.founder_scale.set(FOUNDER_STEPS // 2)
+            mid = start_now()
+            want("founder slider middle is log scale (about sqrt(room))", abs(mid - room_now ** 0.5) <= 0.02 * room_now ** 0.5 + 1)
+            v.founder_entry.delete(0, "end")
+            v.founder_entry.insert(0, "25,000")
+            root.update()
+            want("typing a start count moves the slider", v.founder_scale.get() == slider_from_founder(25000, room_now))
+            v.founder_room.delete(0, "end")
+            v.founder_room.insert(0, "1000")
+            v.founder_scale.set(0)
+            v.founder_scale.set(FOUNDER_STEPS)
+            want("slider never picks more founders than the room", start_now() == 1000)
+            v.founder_scale.set(1)   # positions 0 and 1 both mean 1 founder in a 1,000 room: the slider must stay put
+            start_now()
+            want("slider stays where it is put (no snap back)", v.founder_scale.get() == 1)
+            v.founder_picks[0].invoke()
+            want("quick pick 5 sets 5 founders and moves the slider", start_now() == 5
+                 and v.founder_scale.get() == slider_from_founder(5, 1000))
+            v.founder_picks[-1].invoke()
+            want("quick pick 300,000 in a 1,000-room world gives the whole room", start_now() == 1000)
             panel[0].destroy()
         # spec v0.4.1 proof 1: every key in KEYS changes something (quit and picture-save are skipped)
         def state():

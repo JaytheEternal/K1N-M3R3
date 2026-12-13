@@ -298,6 +298,7 @@ class GpuGlobe:
             self.brains = None
             self.bbufs = tuple(d.create_buffer(size=16, usage=st) for _ in range(3))
         self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
+        self.follow = 0    # spec CT1 experiment hook (NOT a world option, NOT saved): see set_follow()
         self._write_pparams()
 
         # Pipelines + explicit layout -------------------------------------
@@ -357,7 +358,8 @@ class GpuGlobe:
                         self.n_cells, self.cgx, p.L, p.ar16, p.wf16, p.tg16, p.vd16,
                         p.n16, p.vmax16, p.cm16, p.cb_q, p.death_q, p.split_q, p.ms16,
                         p.so16, 1 if p.brains else 0, p.push_q, int(p.brain_senses),
-                        int(p.brain_noise), int(p.brain_const), int(p.sense_shift), 0],   # spec LS1 B2/B4/B5
+                        int(p.brain_noise), int(p.brain_const), int(p.sense_shift),   # spec LS1 B2/B4/B5
+                        int(self.follow)],   # spec CT1
                        dtype=np.uint32)
         self.queue.write_buffer(self.pparams_buf, 0, arr)
 
@@ -410,6 +412,14 @@ class GpuGlobe:
 
     def get_field(self):
         return self.fld.get_field()
+
+    def set_follow(self, tenths):
+        """Spec CT1 competition-test hook: 0 = everyone follows the food slope (today); 1..10 = only creatures whose
+        family ID % 10 < tenths follow it, the others wander (no pull). Experiment use only: not a world option and
+        not stored in saves (a loaded world follows everywhere again)."""
+        assert isinstance(tenths, (int, np.integer)) and 0 <= tenths <= 10, "follow tenths must be 0..10"
+        self.follow = int(tenths)
+        self._write_pparams()
 
     def family(self):
         """Spec LS1 F1: a copy of every slot's family ID (founder slot it descends from), uint32 (capacity,);

@@ -114,6 +114,8 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
   viewer, P5d bench). APPROVED 8:50 PM: D1-D5 as recommended; Owner: must not limit multicell shapes
   later -> forward rule in the spec (display only, one symbol per cell, bond lines drawn on top).
 
+- DONE 12/13 (founder slider built, MENUTEST OK) FOUNDER SLIDER (Owner OK 12/13 3:50 AM): New world panel 'start creatures' box -> log-scale slider 1..capacity + quick picks 5 / 1,000 / 25,000 / 300,000 + a hint line (few founders = one lineage's history; many = selection among variety). Default stays; the user chooses, no guardrails (Owner: freedom and choice for the end user, in the spirit of Kinmere). Founder k is the same creature at every n0 (nested), so turning the wheel ADDS founders. Science runs keep fixing n0 per experiment. Build after phase CT (gpu/ untouched while a batch runs).
+
 ## 8. Speed + scale
 - Measured 12/9 (G6): globe N=418 (1,048,344 squares), F=32: ~225k creatures at 91-93 steps/s, ledger error 0.
 - Flat world 12/8: ~255k at 94-183 steps/s. Memory-bandwidth bound; adding the CPU would give <= ~10% (not worth it).

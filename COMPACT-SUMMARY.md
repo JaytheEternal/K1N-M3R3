@@ -15,15 +15,16 @@ Updated 12/13 3:03 AM - LS1 CODED + PROVEN, WAITING FOR THE OWNER COMMIT.
   git merge --ff-only claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3
   = 404. AFTER EACH PUSH: write the pushed hash here. Claude Science files land in the MAIN checkout reviews/ -> move them into
   the worktree reviews/ before any ff-merge.
-- REPO: last pushed 6b77343 (12/13 ~1:20 AM). UNCOMMITTED = LS1 (spec proofwork/spec-LS1.txt v2): family IDs ALWAYS ON (GPU fam
+- REPO: last pushed 584c1e9 (12/13 3:24 AM, anonymous view 404). PUSHED = LS1 (spec proofwork/spec-LS1.txt v2): family IDs ALWAYS ON (GPU fam
   buffer binding 14; saves key 'fam'; rewind snapshots; runs/<name>/family.csv with lineages / biggest family / effective families /
   BLOCKED births) + brain settings (brain_senses 2 scramble, brain_noise, brain_round, brain_const, sense_shift; defaults = today).
   Code Claude; proofs gpu/test_family.py + gpu/test_brain_settings.py by a Sonnet subagent from the spec only (FAMILY OK / BRAIN
   SETTINGS OK, ~16 s each); planted bugs 19/19 (proofwork/ls1-plant.log); 4 old proofs updated for LS1 shapes (NK-NOTES 12/13 3:03 AM);
   + taxis test runs/tx0_*, notes, two Claude Science reviews. Suite log: proofwork/suite-ls1-final.log.
-- NEXT (docket): competition test (followers vs non-followers in ONE world, start shares 10/50/90 %, write the frequency prediction
-  first); mechanism check smell on vs off (ledger decay vs metabolism per day); gentler smell gains 0.1 / 0.25 before calling
-  'following hurts the group' general; relative-slope S1b; founder ladder; poison trails (field-overflow guard first).
+- AFTER 584c1e9 (uncommitted, 12/13 4:17 AM): PHASE CT done (followers win from every start; smell costs the group through movement cost; gentle gains ~gain^2) + CT1 hook + founder slider + pictures snapshots/13; see NK-NOTES {ts}. Suite log proofwork/suite-ct1.log.
+- NEXT (docket): brains + taxis competition (do S1 brains learn to follow? the Phase C population drop fits a tragedy of the
+  commons); viewer colour-by-family; relative-slope S1b; founder ladder (the slider makes it a user choice too); poison trails
+  (field-overflow guard first); send Claude Science the CT results (prediction was wrong: followers win at every share).
 
 ## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)
 - PLACE: work ONLY in the Kinmere folder. Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared
