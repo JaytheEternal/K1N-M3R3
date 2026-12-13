@@ -8,31 +8,40 @@ TIMESTAMPS: never typed by hand -- use <CODER-BENCH>/prompts/stamp.py INSIDE the
 the placeholder NOW in double curly braces + stamp.py --fill <file>; never write that placeholder literally in rule text).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/12 6:35 PM (S1 built + proven, awaiting Owner commit). Usage (Owner 5:07 PM): 5-hour <n>% (resets 5:30 PM), weekly <n>%
-(resets Sun 11 PM). Owner WANTS to burn weekly -> effort High, Max OK for named S1/Phase C design bursts.
-- WHERE: WORKTREE <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4 (branch
-  claude/kinmere-fresh-session-e13eb4). Owner commits there with Claude's paste-ready Set-Location command (+ trailers,
-  sec 2); then Claude, in the main checkout <KINMERE>: git merge --ff-only
-  claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3 = 404.
-  AFTER EACH PUSH: write the pushed hash here.
-- REPO: last pushed 820b2ec. UNCOMMITTED: S1 (gpu/ 5 files + gpu/test_senses_s1.py) + notes/docket/scorecard/this file.
-- GPU: KINMERE FIRST, DeadLeagueBot second (sec 3). Studio MCP disconnected -> REST http://127.0.0.1:8888, key in a
-  PROCESS var only. Qwen4 ONE slot; -KeepLoaded inside a batch, unload at the end. HARDWARE: RX 7800 XT 16 GB.
-- S1 FOOD SLOPE DONE (spec proofwork/spec-S1.txt v2.1; staging proofwork/s1/): world option brain_senses (0 = S0, bit for
-  bit; 1 = S1: slot 1/2 = sign(d)*min(127,|d|>>10) of the channel-0 slope along u/v, GPU only; CPU world refuses S1 with
-  ValueError), --brain-senses flag (baseline_run + viewer). Qwen4 code (try 2, 155 s) + Qwen4 proof A/B from spec parts
-  only; proof 9 s; planted bugs 16/16 (after Claude fixed his 2b spec gap: 3e9 decays < 2^31 before the senses read it);
-  suite 23/24 + known flaky headless_gpu. test_check: 3 checks SKIP (spec predates SPEC-TEMPLATE) -> fail-before by hand.
-- S1 LESSONS: a brief may point ONLY inside the job's WorkDir (try 1 lost 30 min: spec unreadable); whole spec > lint
-  2,000-word limit -> embed the needed spec sections; exact old/new code between BEGIN/END BLOCK markers worked first try.
-- S1 FINDINGS (docket): S1b sense scale is world-size dependent (N 32 proof world median |d| 3.5M, 88% at cap vs ~24k at
-  N 128); field step WRAPS values near u32 max (4,294,967,295 -> ~9M in one step; harmless at real values).
-- NEXT: Owner commit (with Team Sylas trailer) -> PHASE C RUNS (spec-S1 section G, D2 = 3 arms x 3 seeds, ~105 min GPU,
-  ALL LLMs unloaded: Sunday night or long BOT gaps; predictions P1-P3 written in the spec before any run) -> BRAIN-GATED
-  FIELD WRITES -> REAL BONDING B1-B7. Owner OK later: fighting/sharing/pushing, controlled immigration, alt chemistries,
-  controlled extinctions. Method: ONE mechanic per phase. Rate shared-tools impact at the next big sim milestone.
-- OPEN: runs.csv BACKFILLED rows for subagent runs (Owner unanswered). Tool ideas (docket): brief_make 'extend';
-  code_lint PS 5.1 traps; brief_lint flags read paths outside the WorkDir. M1N1: no action until the Owner says.
+Updated 12/12 11:40 PM - HANDOFF FOR A FRESH WINDOW (Owner wants Claude Science, which this window cannot see).
+- WHERE: ALL uncommitted work lives in the WORKTREE <KINMERE>/.claude/worktrees/
+  kinmere-fresh-session-e13eb4 (branch claude/kinmere-fresh-session-e13eb4). A fresh window that opens a NEW worktree
+  must work in THIS folder (every read, run and commit command), not its own. Owner commits there with Claude's
+  paste-ready Set-Location command (+ trailers, sec 2); then Claude, in the main checkout <WORKSPACE>/
+  deepseek-harness/Kinmere: git merge --ff-only claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl
+  https://github.com/JaytheEternal/K1N-M3R3 = 404. AFTER EACH PUSH: write the pushed hash here.
+- REPO: last pushed 369a46b (S1 food slope). UNCOMMITTED: RF1 (gpu/baseline_run.py + gpu/test_recorder_eaten.py, Qwen4),
+  runs/c_* + runs/cr_*, snapshots/12_2026-12-12_phase-C-food-slope, NK-NOTES, DOCKET, scorecard, this file.
+- PHASE C2 DONE 12/13 12:39 AM (9/9, booking released, every re-run log.csv IDENTICAL; food table proofwork/phase-C2-analysis.md;
+  eaten_q = ALL-channel gross absorption, not sunlight food - see NK-NOTES 12/13 12:40 AM). Claude Science = claude.ai CHAT only (Owner
+  runs it; it reads the worktree, writes to the MAIN checkout reviews/ -> Claude moves files into the worktree reviews/ before any
+  ff-merge). Audit #1 + consult 2 (founders) done: reviews/phase_C_audit_claude_science.md, reviews/founders_consult_claude_science.md.
+- FIRST JOBS FOR THE FRESH WINDOW: (1) confirm Claude Science tools/skills are visible (ListPlugins / skills list); if not,
+  tell the Owner plainly. (2) When C2 is done: python -B proofwork/phase_c_analyze.py (writes proofwork/phase-C-analysis.md:
+  slope agreement, food eaten per creature-day = P2 DIRECT, determinism cr_* vs c_* log.csv must be IDENTICAL; cr_s1_h64_s1
+  already is). (runs.csv = LOCAL-AGENT jobs only, sim runs need no row.) (3) Study write-up = new markdown file in runs/ named IMPACT-STUDY-S1 (read the dataviz skill
+  before any chart) + PROGRESS row for snapshot 12. First Claude Science job: its reviewer audits the write-up against
+  the small CSVs (log.csv / eaten.csv), independent check. (4) Suite re-run: python -B gpu/run_checks.py (GPU free only).
+  (5) Owner commit command (RF1 = Team Sylas trailer) -> push.
+- OWNER DECISION 12/12 11:40 PM: SIZE-FAIR WIRING OFF PERMANENTLY. All future runs: brain_gain 0 (code default; do NOT pass
+  --brain-gain). Code kept dormant unless the Owner asks for removal. Trade-off (told): H > ~49 brains get memory-loop gain
+  > 1 again (louder) - selection must tame it. NEXT (Claude Science update 3 order, NK-NOTES 12/13 1 AM; ladder ON HOLD):
+  (1) Qwen4 code jobs: founder-ID column + S1-scrambled sense (+ slot-0 noise size as a setting) (2) competition test sweeping push
+  strength, follower vs random-direction push of the same size (3) S1b relative-slope sense (4) founder ladder 5/25k/300k. Random-brain
+  test done (proofwork/random-brain-test.md: typical slope too quiet). Later features: POISON TRAILS (Owner OK) -> brain-gated writes -> bonding.
+- PHASE C RESULTS (gain 90; NK-NOTES 12/12 9:47 PM): P1 FAILED (agreement ~50%) but S1 worlds hold frozen per-seed biases
+  41.6..60.2% the blind S0 control never shows (49.0..49.8%) -> sense reaches behaviour, direction = FOUNDER EFFECT (n0 5).
+  P2 (births stand-in) FAILED (H96 3.02 vs H64 2.87 < seed spread). P3 HELD. Push at gain 90 = 0.05-0.13 vs 0.21 at gain 0.
+- OPEN (older): runs.csv BACKFILLED rows for subagent runs (Owner unanswered). M1N1: no action until the Owner says.
+  Later: BRAIN-GATED FIELD WRITES -> REAL BONDING. Docket adds 12/12: S1b size-free sense scale, field wraps near u32 max,
+  brief_lint flags read paths outside the WorkDir, year law under-predicts H96.
+- S1/RF1 LESSONS: briefs self-contained inside the WorkDir; exact BEGIN/END blocks verified on a scratch copy first; plan
+  every planted bug's fixture in the spec; heredocs eat backslashes -> use Write/Edit for text with backslashes.
 
 ## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)
 - PLACE: work ONLY in the Kinmere folder. Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared

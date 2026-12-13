@@ -16,6 +16,7 @@ import globe_cpu as gc
 import savegame
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+EATEN_COLUMNS = ["t", "n_alive", "steps", "eaten_q"]   # spec RF1: runs/<name>/eaten.csv
 CROWD = 100                       # a square with >= 100 creatures counts as a crowd (as in track_clusters)
 
 
@@ -66,22 +67,34 @@ def run(world, steps_to, log_path, save_dir, log_every, save_every, quiet=False)
     p = world.p
     os.makedirs(save_dir, exist_ok=True)
     new_file = not os.path.exists(log_path)
+    eat_path = os.path.join(os.path.dirname(log_path), "eaten.csv")   # spec RF1
+    eat_new = not os.path.exists(eat_path)
+    eaten = 0
+    t_last = world.t
     acc = {"births": 0, "deaths": 0, "err": 0, "sun": 0}
     t0 = time.time()
-    with open(log_path, "a", newline="") as fh:
+    with open(log_path, "a", newline="") as fh, open(eat_path, "a", newline="") as fe:
         out = csv.writer(fh)
+        eout = csv.writer(fe)
         if new_file:
             out.writerow(columns(p.F, p.brains))
+        if eat_new:
+            eout.writerow(EATEN_COLUMNS)
         while world.t < steps_to:
             L = world.step()
             acc["births"] += int(L["births"])
             acc["deaths"] += int(L["deaths"])
             acc["err"] = max(acc["err"], abs(int(L["error"])))
             acc["sun"] += int(L["sun_in"])
+            eaten += int(L["absorbed"])
             if world.t % log_every == 0:
                 row = snapshot_row(world, acc)
                 out.writerow(row)
                 fh.flush()
+                eout.writerow([world.t, row[2], world.t - t_last, eaten])
+                fe.flush()
+                eaten = 0
+                t_last = world.t
                 acc = {"births": 0, "deaths": 0, "err": 0, "sun": 0}
                 if not quiet:
                     print(f"step {world.t} ({row[1]}) alive {row[2]} err {row[5]}", flush=True)
