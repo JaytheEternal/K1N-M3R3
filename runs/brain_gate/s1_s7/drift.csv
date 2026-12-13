@@ -1,0 +1,2 @@
+n,mean_r_direct,mean_r_founder,mean_drift,mean_abs_drift,corr,loudness,felt_p50,felt_p90,felt_p99,seconds,settings
+2000,0.6965520833333333,1.6771250000000004,-0.9805729166666668,1.23603125,0.03174010719177571,42.64759375,14925,45855,87563,249,noise 0 const 64 shift 10 round 1 n0 10000

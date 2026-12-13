@@ -234,6 +234,9 @@ def main():
                     help="constant input in sense slot 3, 0..127 (0 = today; GPU only; spec LS1 B4)")
     ap.add_argument("--sense-shift", type=int, default=10, dest="sense_shift",
                     help="slope sense = |slope| >> shift (10 = today; GPU only; spec LS1 B5)")
+    ap.add_argument("--taxis", type=float, default=0.5, dest="taxis",
+                    help="food smell = the built-in pull toward food (world option taxis_gain): 0 = off (no built-in "
+                    "survival instinct), 0.5 = today's default; NO effect with brains on, the brain push replaces it (Owner toggle 12/13)")
     ap.add_argument("--name", default="")
     ap.add_argument("--resume", default="")
     ap.add_argument("--selftest", action="store_true")
@@ -247,7 +250,7 @@ def main():
         p = gc.GlobeParams(N=a.N, F=4, n0=a.n0, capacity=a.cap, seed=a.seed, sun_total=a.sun,
                            brains=a.brains, brain_H=a.brain_H, brain_gain=a.brain_gain, brain_senses=a.brain_senses,
                            brain_noise=a.brain_noise, brain_round=a.brain_round, brain_const=a.brain_const,
-                           sense_shift=a.sense_shift)
+                           sense_shift=a.sense_shift, taxis_gain=a.taxis)
         world = savegame.make("gpu", p)
     steps_to = a.steps if a.steps else world.p.day_steps * world.p.year_days
     root = os.path.normpath(os.path.join(HERE, ".."))

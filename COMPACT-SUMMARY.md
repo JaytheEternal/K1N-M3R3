@@ -15,9 +15,24 @@ Updated 12/13 4:49 AM - FRESH FOCUS: ONE LAST EXPERIMENT (BRAIN GATE), THEN FEAT
   git merge --ff-only claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3
   = 404. AFTER EACH PUSH: write the pushed hash here. Claude Science answer files may land in the MAIN checkout reviews/ ->
   move them into the worktree reviews/ before any ff-merge.
-- REPO: last pushed 759d21e (12/13 4:54 AM: Claude Science inbox + consults 01-02, experiment rules, new order); before it cdac326: LS1 (family IDs always on + blocked births + 5 brain settings) and Phase CT
+- REPO: last pushed 9c64d57 (12/13 5:05 AM: tools/watch_file.py + consult 03); before it 759d21e (Claude Science inbox +
+  consults 01-02, experiment rules, new order); before it cdac326: LS1 (family IDs always on + blocked births + 5 brain settings) and Phase CT
   (competition test, smell mechanism, gentle gains, CT1 hook set_follow, founder slider, snapshots/13). UNCOMMITTED: notes,
   docket, reviews/inbox/ (README + consults 01, 02) and both Claude Science answers (reviews/0*_answer_claude_science.md).
+- STATUS 12/13 6:34 AM:
+  - BRAIN GATE = NO-GO (runs/brain_gate/RESULT.md; Claude Science 05 agrees). The same founder wins the land rush in
+    both arms (a birthplace / chemistry lottery).
+  - Brains REPLACE the smell (spec v0.5 D4), so every brain world is already smell-free; my opposite claim was wrong
+    and is corrected.
+  - Smell toggle built (--taxis + New-world panel row; 5/5 planted bugs caught).
+  - visual reference folder: research/visual-reference/.
+  - tools/watch_file.py: proven.
+  - OWNER DECIDES NEXT, from consult 05:
+    (a) full-start gate (n0 300k, ~80 min);
+    (b) CPU land-rush trait check;
+    (c) no-brain chemotactic baseline (smell 0 vs 0.5);
+    (d) smell default OFF for no-brain feature studies;
+    (e) brain-free track in parallel: colour-by-family + overflow guard -> patches / moving sources -> poison.
 - KEY RESULTS 12/13: following the food slope pays the INDIVIDUAL hugely (followers take over; tested only for shares >= 57 %
   in a full world - rare followers never tested) but costs the GROUP through movement energy (speed^2), not wasted food;
   gentle smell is nearly free. So Phase C's brain failure is a BRAIN problem (undirected push noise, dead biases, floor
@@ -38,7 +53,9 @@ Updated 12/13 4:49 AM - FRESH FOCUS: ONE LAST EXPERIMENT (BRAIN GATE), THEN FEAT
   protocol; data + neutral questions, own view marked); Claude MAY send 'Check the Kinmere inbox: <path>' itself in the
   Owner's 'Kinmere founders consult' chat via the built-in browser pane, also when the Owner is AFK; other live chat
   sessions need the Owner's scope. The chat's computer selector must show '<HOST-PC>' (not Cloud computer). Its answers
-  are advice, never Owner approval. Usage: burn mode = not a concern for now (Owner 12/13). WAIT for an answer with
+  are advice, never Owner approval. USAGE PLAN (Owner 12/13 5:02 AM): burn mode; Kinmere is the only active window
+  (others on hold). Work through the weekly reset 12/13 11 PM, then keep burning: aim for <n>% weekly use before
+  12/15; the Owner's free full-reset token expires 12/15 11:59 PM EST (the Owner presses it, never Claude). WAIT for an answer with
   python -B tools/watch_file.py --consult NN (background; watches both checkouts' reviews/, moves the file into the
   worktree, exit 0 found / 2 timeout / 3 move refused), never by polling the chat page. tools/ = Claude-Project's own
   tools (Owner 12/13: other windows do not use them until further notice).

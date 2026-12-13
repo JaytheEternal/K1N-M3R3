@@ -83,7 +83,8 @@ class Viewer:
                                      brain_noise=getattr(args, "brain_noise", 127),   # spec LS1 P1
                                      brain_round=getattr(args, "brain_round", 0),
                                      brain_const=getattr(args, "brain_const", 0),
-                                     sense_shift=getattr(args, "sense_shift", 10))
+                                     sense_shift=getattr(args, "sense_shift", 10),
+                                     taxis_gain=getattr(args, "taxis", 0.5))   # food smell toggle (Owner 12/13)
         self.world = make_world(args.world, self.params)
         # Painter selection: explicit --painter, else gpu for a gpu world,
         # cpu otherwise. The gpu painter requires a gpu world.
@@ -460,15 +461,35 @@ def slider_from_founder(n, cap):
     return 0 if cap == 1 else int(round(np.log10(n) / np.log10(cap) * FOUNDER_STEPS))
 
 
-def params_from_text(v, N, start, cap, sun, seed):
-    """New-world panel texts -> (GlobeParams, None), or (None, error message). Commas are allowed."""
+SMELL_PICKS = (("Off", 0.0), ("Gentle", 0.1), ("Today", 0.5))   # food smell quick picks (Owner toggle 12/13)
+SMELL_MAX = 8.0
+
+
+def smell_text(t, brains=0):
+    """One line for the new-world panel: what the food smell setting means. With brains on the brain's push
+    REPLACES the smell pull (spec v0.5 D4), so the setting does nothing there (Claude Science 05, checked 12/13)."""
+    if brains:
+        return f"food smell {t:g}: no effect while brains are on (brains replace the built-in pull)"
+    if t == 0:
+        return "food smell OFF: no built-in survival instinct (food finding must evolve)"
+    return f"food smell {t:g}" + (" (today's default)" if t == 0.5 else "")
+
+
+def params_from_text(v, N, start, cap, sun, seed, smell=None):
+    """New-world panel texts -> (GlobeParams, None), or (None, error message). Commas are allowed.
+    smell = the food smell (taxis_gain) text; None keeps the current world's value."""
     try:
         p = dataclasses.replace(v.params, N=int(N.replace(",", "")), n0=int(start.replace(",", "")),
                                 capacity=int(cap.replace(",", "")),
                                 sun_total=float(sun.replace(",", "")),
                                 seed=int(seed.replace(",", "")))
+        if smell is not None:
+            t = float(smell.replace(",", ""))
+            if not 0.0 <= t <= SMELL_MAX:
+                return None, f"food smell must be 0 (off) to {SMELL_MAX:g}"
+            p = dataclasses.replace(p, taxis_gain=t)
     except ValueError:
-        return None, "N, start, cap and seed must be whole numbers, sun a number"
+        return None, "N, start, cap and seed must be whole numbers, sun and food smell numbers"
     except AssertionError:
         return None, "N must be at least 2, start at least 1, cap between start and 16,000,000, sun 0 or more"
     err = v.validate(p)
@@ -685,12 +706,31 @@ def run_gui(v):
             syncing[0] = False
         v.founder_scale, v.founder_entry, v.founder_room = scale, ents[1], ents[2]   # for the menu self-test
         v.founder_picks = pick_btns
+        # food smell toggle (Owner 12/13): the built-in pull toward food = today's only survival instinct
+        sbox = tk.Frame(top)
+        sbox.grid(row=6, column=0, columnspan=2, sticky="we", padx=6, pady=(6, 0))
+        tk.Label(sbox, text="food smell (built-in instinct)", anchor="w").pack(side="left")
+        smell_ent = tk.Entry(sbox, width=6)
+        smell_ent.insert(0, f"{p.taxis_gain:g}")
+        smell_ent.pack(side="left", padx=4)
+        smell_btns = []
+
+        def put_smell(t):
+            smell_ent.delete(0, "end")
+            smell_ent.insert(0, f"{t:g}")
+            update_info()
+        for label, t in SMELL_PICKS:
+            b = tk.Button(sbox, text=label, width=7, command=lambda t=t: put_smell(t))
+            b.pack(side="left", padx=2)
+            smell_btns.append(b)
+        ents.append(smell_ent)   # params_from_text reads it as its 6th text
+        v.smell_entry, v.smell_picks = smell_ent, smell_btns   # for the menu self-test
         info = tk.Label(top, text="", anchor="w", justify="left")
-        info.grid(row=6, column=0, columnspan=2, sticky="w", padx=6)
+        info.grid(row=7, column=0, columnspan=2, sticky="w", padx=6)
 
         def update_info(*_):
             q, err = params_from_text(v, *[ent.get() for ent in ents])
-            info.configure(text=err if err else memory_text(q.N, q.capacity, q.F),
+            info.configure(text=err if err else memory_text(q.N, q.capacity, q.F) + "\n" + smell_text(q.taxis_gain, q.brains),
                            fg="red" if err else "black")
 
         def create(*_):
@@ -714,7 +754,7 @@ def run_gui(v):
             tv.trace_add("write", sync_slider)
             ents[k]._kin_var = tv
         btns = tk.Frame(top)
-        btns.grid(row=7, column=0, columnspan=2, pady=6)
+        btns.grid(row=8, column=0, columnspan=2, pady=6)
         tk.Button(btns, text="Create", width=10, command=create).pack(side="left", padx=4)
         tk.Button(btns, text="Cancel", width=10, command=cancel).pack(side="left", padx=4)
         top.bind("<Return>", create)
@@ -1089,6 +1129,17 @@ def run_gui(v):
                  and v.founder_scale.get() == slider_from_founder(5, 1000))
             v.founder_picks[-1].invoke()
             want("quick pick 300,000 in a 1,000-room world gives the whole room", start_now() == 1000)
+            # food smell toggle (Owner 12/13)
+            want("smell box opens at the world's smell", v.smell_entry.get() == f"{v.params.taxis_gain:g}")
+            v.smell_picks[0].invoke(); root.update()
+            want("smell Off button writes 0", v.smell_entry.get() == "0")
+            v.smell_picks[1].invoke(); root.update()
+            want("smell Gentle button writes 0.1", v.smell_entry.get() == "0.1")
+            v.smell_picks[0].invoke(); root.update()
+            q_off, e_off = params_from_text(v, "64", "5", "450,000", "6000", "7", v.smell_entry.get())
+            want("the panel's smell reaches the new world's settings", e_off is None and q_off.taxis_gain == 0.0)
+            v.smell_picks[2].invoke(); root.update()
+            want("smell Today button writes 0.5", v.smell_entry.get() == "0.5")
             panel[0].destroy()
         # spec v0.4.1 proof 1: every key in KEYS changes something (quit and picture-save are skipped)
         def state():
@@ -1344,6 +1395,22 @@ def run_headless(v, frames):
         if params_from_text(v, *bad)[1] is None:
             print(f"HEADLESS FAIL panel accepted {bad}")
             return 1
+    # food smell toggle (Owner 12/13): the 6th panel text sets taxis_gain; 5 texts keep the world's value
+    q, err = params_from_text(v, "64", "5", "450,000", "6000", "7", "0")
+    if err or q.taxis_gain != 0.0:
+        print(f"HEADLESS FAIL smell off from the panel {err}")
+        return 1
+    q, err = params_from_text(v, "64", "5", "450,000", "6000", "7")
+    if err or q.taxis_gain != v.params.taxis_gain:
+        print("HEADLESS FAIL panel without a smell text must keep the world's smell")
+        return 1
+    for bad in ("-0.1", "abc", "9"):
+        if params_from_text(v, "64", "5", "450,000", "6000", "7", bad)[1] is None:
+            print(f"HEADLESS FAIL panel accepted food smell {bad}")
+            return 1
+    if "OFF" not in smell_text(0.0) or "default" not in smell_text(0.5) or "no effect" not in smell_text(0.5, 1):
+        print("HEADLESS FAIL smell text")
+        return 1
     if "MB" not in memory_text(128, 450000):
         print("HEADLESS FAIL memory text")
         return 1
@@ -1456,6 +1523,9 @@ def main():
                     help="constant input in sense slot 3, 0..127 (0 = today; GPU only; spec LS1 B4)")
     ap.add_argument("--sense-shift", type=int, default=10, dest="sense_shift",
                     help="slope sense = |slope| >> shift (10 = today; GPU only; spec LS1 B5)")
+    ap.add_argument("--taxis", type=float, default=0.5, dest="taxis",
+                    help="food smell = the built-in pull toward food (world option taxis_gain): 0 = off (no built-in "
+                    "survival instinct), 0.5 = today's default; NO effect with brains on, the brain push replaces it (Owner toggle 12/13)")
     ap.add_argument("--sun", type=float, default=6000.0,
                     help="total sunlight (planet total; built-in default 4000)")
     ap.add_argument("--seed", type=int, default=1)

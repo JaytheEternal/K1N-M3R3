@@ -125,8 +125,17 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
 
 - DONE 12/13 (founder slider built, MENUTEST OK) FOUNDER SLIDER (Owner OK 12/13 3:50 AM): New world panel 'start creatures' box -> log-scale slider 1..capacity + quick picks 5 / 1,000 / 25,000 / 300,000 + a hint line (few founders = one lineage's history; many = selection among variety). Default stays; the user chooses, no guardrails (Owner: freedom and choice for the end user, in the spirit of Kinmere). Founder k is the same creature at every n0 (nested), so turning the wheel ADDS founders. Science runs keep fixing n0 per experiment. Build after phase CT (gpu/ untouched while a batch runs).
 
-- VISUAL APPEAL (Owner reminder 12/13 4:49 AM, ongoing, low priority): keep making the sim nicer to look at as features land; never
+- VISUAL APPEAL (Owner reminder 12/13 4:49 AM, ongoing, low priority; REFERENCE FOLDER research/visual-reference/ - README index,
+  Fraser video stills, inspiration screenshots; read it before any viewer work): keep making the sim nicer to look at as features land; never
   drop it across compactions.
+- FOOD CONTOUR BANDS (Claude Science 04, 12/13 5:46 AM; its 'most interest for least work' pick): darken the painter where
+  fract(k * log(food)) is near 0. This shows the invisible food gradient as rings / fronts, which is what makes Fraser F1
+  striking. It is also a RESEARCH view: you can see followers climb the bands. Pair it with colour-by-family. Ranked
+  above glow / lighting.
+- UNIVERSE SEARCH PREP (Claude Science 04): the bottleneck is labels (emergence metrics), not the model. Keep ONE table
+  (settings + final metrics per run) = the future surrogate's training set. Start with a one-overnight sensitivity
+  sweep (Latin hypercube, small worlds); add a surrogate + ensemble disagreement later. Predict the mean over 2-3
+  seeds. Also supports RICHER ENVIRONMENTS (patchy / moving food sources) as brain-free variety.
 - TRAIL LOOK (Owner question 12/13 4:49 AM, with poison trails): helping vs poison trails must look different. Proposal: one
   DIVERGING scheme (a cool hue for helpful chemicals, a warm/magenta hue for poison, neutral grey where they cancel),
   colour-blind checked with the dataviz validator, plus a legend and a view toggle (show trails: all / help / harm).
