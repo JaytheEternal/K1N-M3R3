@@ -4,6 +4,15 @@ Status: DONE / NOW / NEXT / LATER / IDEA (not decided). "Owner OK" = the Owner a
 Sources folded in: HANDOFF-2026-12-06 (goals), PLAN-PROPOSAL-2026-12-07, COMPACT-SUMMARY decisions,
 specs/IDEA-bonds-eating.md (B1-B9). Add new ideas at the bottom of their section with a date.
 
+## 0. ORDER NOW (Owner OK 12/13 4:49 AM, Claude Science consult 02 + Owner re-evaluation)
+1. BRAIN GATE (last experiment before feature work; result decides whether brain-output features - field writes, bond
+   messages, fighting, sharing, pushing - can be built on brains or need a brain rework / the brain-free route first).
+2. Viewer colour-by-family + field-overflow guard (guard is a prerequisite for poison).
+3. Poison trails (approved 12/13) + ONE small on/off study; viewer shows help vs harm trails differently (sec 7).
+DEFERRED: equilibrium competition (no build changes either way), competition gain ladder (only if the gate fails), Phase D
+founder ladder (founders collapse in ~a day; the slider leaves the choice to users), bonds before the gate, universe search
+before emergence metrics.
+
 ## 1. Version order (Owner OK)
 | # | Step | Status |
 |---|---|---|
@@ -115,6 +124,12 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
   later -> forward rule in the spec (display only, one symbol per cell, bond lines drawn on top).
 
 - DONE 12/13 (founder slider built, MENUTEST OK) FOUNDER SLIDER (Owner OK 12/13 3:50 AM): New world panel 'start creatures' box -> log-scale slider 1..capacity + quick picks 5 / 1,000 / 25,000 / 300,000 + a hint line (few founders = one lineage's history; many = selection among variety). Default stays; the user chooses, no guardrails (Owner: freedom and choice for the end user, in the spirit of Kinmere). Founder k is the same creature at every n0 (nested), so turning the wheel ADDS founders. Science runs keep fixing n0 per experiment. Build after phase CT (gpu/ untouched while a batch runs).
+
+- VISUAL APPEAL (Owner reminder 12/13 4:49 AM, ongoing, low priority): keep making the sim nicer to look at as features land; never
+  drop it across compactions.
+- TRAIL LOOK (Owner question 12/13 4:49 AM, with poison trails): helping vs poison trails must look different. Proposal: one
+  DIVERGING scheme (a cool hue for helpful chemicals, a warm/magenta hue for poison, neutral grey where they cancel),
+  colour-blind checked with the dataviz validator, plus a legend and a view toggle (show trails: all / help / harm).
 
 ## 8. Speed + scale
 - Measured 12/9 (G6): globe N=418 (1,048,344 squares), F=32: ~225k creatures at 91-93 steps/s, ledger error 0.

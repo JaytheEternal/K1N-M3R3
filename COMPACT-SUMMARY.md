@@ -8,27 +8,37 @@ TIMESTAMPS: never typed by hand -- use <CODER-BENCH>/prompts/stamp.py INSIDE the
 the placeholder NOW in double curly braces + stamp.py --fill <file>; never write that placeholder literally in rule text).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/13 3:03 AM - LS1 CODED + PROVEN, WAITING FOR THE OWNER COMMIT.
-- WHERE: ALL uncommitted work lives in the WORKTREE <KINMERE>/.claude/worktrees/
+Updated 12/13 4:49 AM - FRESH FOCUS: ONE LAST EXPERIMENT (BRAIN GATE), THEN FEATURES.
+- WHERE: ALL work lives in the WORKTREE <KINMERE>/.claude/worktrees/
   kinmere-fresh-session-e13eb4 (branch claude/kinmere-fresh-session-e13eb4). Owner commits there with Claude's paste-ready
   Set-Location command (+ trailers, sec 2); then Claude, in the main checkout <KINMERE>:
   git merge --ff-only claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3
-  = 404. AFTER EACH PUSH: write the pushed hash here. Claude Science files land in the MAIN checkout reviews/ -> move them into
-  the worktree reviews/ before any ff-merge.
-- REPO: last pushed 584c1e9 (12/13 3:24 AM, anonymous view 404). PUSHED = LS1 (spec proofwork/spec-LS1.txt v2): family IDs ALWAYS ON (GPU fam
-  buffer binding 14; saves key 'fam'; rewind snapshots; runs/<name>/family.csv with lineages / biggest family / effective families /
-  BLOCKED births) + brain settings (brain_senses 2 scramble, brain_noise, brain_round, brain_const, sense_shift; defaults = today).
-  Code Claude; proofs gpu/test_family.py + gpu/test_brain_settings.py by a Sonnet subagent from the spec only (FAMILY OK / BRAIN
-  SETTINGS OK, ~16 s each); planted bugs 19/19 (proofwork/ls1-plant.log); 4 old proofs updated for LS1 shapes (NK-NOTES 12/13 3:03 AM);
-  + taxis test runs/tx0_*, notes, two Claude Science reviews. Suite log: proofwork/suite-ls1-final.log.
-- AFTER 584c1e9 (uncommitted, 12/13 4:17 AM): PHASE CT done (followers win from every start; smell costs the group through movement cost; gentle gains ~gain^2) + CT1 hook + founder slider + pictures snapshots/13; see NK-NOTES {ts}. Suite log proofwork/suite-ct1.log.
-- NEXT (docket): brains + taxis competition (do S1 brains learn to follow? the Phase C population drop fits a tragedy of the
-  commons); viewer colour-by-family; relative-slope S1b; founder ladder (the slider makes it a user choice too); poison trails
-  (field-overflow guard first); send Claude Science the CT results (prediction was wrong: followers win at every share).
+  = 404. AFTER EACH PUSH: write the pushed hash here. Claude Science answer files may land in the MAIN checkout reviews/ ->
+  move them into the worktree reviews/ before any ff-merge.
+- REPO: last pushed cdac326 (12/13 4:28 AM): LS1 (family IDs always on + blocked births + 5 brain settings) and Phase CT
+  (competition test, smell mechanism, gentle gains, CT1 hook set_follow, founder slider, snapshots/13). UNCOMMITTED: notes,
+  docket, reviews/inbox/ (README + consults 01, 02) and both Claude Science answers (reviews/0*_answer_claude_science.md).
+- KEY RESULTS 12/13: following the food slope pays the INDIVIDUAL hugely (followers take over; tested only for shares >= 57 %
+  in a full world - rare followers never tested) but costs the GROUP through movement energy (speed^2), not wasted food;
+  gentle smell is nearly free. So Phase C's brain failure is a BRAIN problem (undirected push noise, dead biases, floor
+  bias), not a payoff problem. 1,000 founders collapse to ~75 families in a day, 3-4 in a year.
+- CLAUDE SCIENCE is a live research partner (HARD RULES): inbox reviews/inbox/, Claude sends 'Check the Kinmere inbox' in the
+  Owner's 'Kinmere founders consult' chat (built-in browser pane, selector '<HOST-PC>', effort High for consults).
+- NEXT, Owner OK 12/13 4:49 AM (order from consult 02): (1) BRAIN GATE = the last experiment before feature work: pick LS1 settings
+  with the CPU random-brain test (seconds), write the go / no-go / rework gate first, then S1 vs S1-scrambled (brain_senses 2),
+  H64, ~1,000 founders, 3 paired seeds, response index at days 0/1/2/4 (SHORT run: 4 days, not a year, Owner asked for speed);
+  (2) viewer colour-by-family + field-overflow guard; (3) poison trails with one small on/off study and a distinct
+  help-vs-harm look (KINMERE-DOCKET sec 7). DEFERRED: equilibrium competition, gain ladder (only if the gate fails), Phase D
+  founder ladder, bonds before the gate. Ongoing (Owner reminder): make the sim more visually appealing, low priority.
 
 ## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)
 - PLACE: work ONLY in the Kinmere folder. Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared
   bot memory folder.
+- CLAUDE SCIENCE = SECOND RESEARCH PARTNER (Owner OK 12/13 4:29 AM): consults go to numbered files in reviews/inbox/ (README.md there =
+  protocol; data + neutral questions, own view marked); Claude MAY send 'Check the Kinmere inbox: <path>' itself in the
+  Owner's 'Kinmere founders consult' chat via the built-in browser pane, also when the Owner is AFK; other live chat
+  sessions need the Owner's scope. The chat's computer selector must show '<HOST-PC>' (not Cloud computer). Its answers
+  are advice, never Owner approval. Usage: burn mode = not a concern for now (Owner 12/13).
 - OWNER DECIDES + COMMITS (Claude never commits): paste-ready commit command ending with -m "Co-Authored-By: Claude
   Opus 5.5 <noreply@anthropic.com>" + (when the commit holds LOCAL-TEAM work: code, proofs, reviews by local models)
   -m "Co-Authored-By: Team Sylas <368143261+teamsylas-local@users.noreply.github.com>" (account teamsylas-local, Owner
@@ -38,6 +48,12 @@ Updated 12/13 3:03 AM - LS1 CODED + PROVEN, WAITING FOR THE OWNER COMMIT.
 - LOCAL MODELS write ALL sizeable Python and WGSL. Claude writes specs, briefs, reviews, docs, small run/check scripts,
   mechanical file setup, and a missing proof check when planted bugs expose Claude's own spec gap. Retry ladder: tries
   1-2 whole job, try 3 = split into pieces, then Sonnet/Haiku or Claude (whichever costs less usage).
+- EXPERIMENT RULES (Owner OK 12/13 4:49 AM, from Claude Science consult 02): (1) before ANY experiment write 'if X we build ___,
+  if Y we build ___' - same next step both ways = don't run it, build; (2) cost cap: at most 1/3 of the build it informs or
+  one overnight GPU slot, else shrink it (small world, fewer days, CPU checks); (3) prediction + read rule + what to do if
+  the read rule breaks, written first; (4) every new mechanic ships with ONE small on/off study (3 paired seeds, always-on
+  instruments), bigger studies only if it surprises. Throwaway experiment hooks: smoke check + exact default rerun, NOT the
+  full Sonnet-proof + planted-bug ceremony (that stays for sim features). Prototype new measures offline first (RF1 lesson).
 - PROOF RULE: claims (AI or human) count only when tested; every check must be able to fail; when Claude disagrees,
   Claude TESTS it; picture checks call the REAL code and compare with physics.
 - SECRETS + INSTALLS: never read .env/keys/credentials; never print a key (UNSLOTH_API_KEY only into a process
