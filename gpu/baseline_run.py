@@ -6,6 +6,7 @@
 #   python -B baseline_run.py --selftest           (small world: exact-continue check, prints BASELINE SELFTEST OK)
 
 import argparse
+import contextlib
 import csv
 import os
 import time
@@ -17,6 +18,7 @@ import savegame
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EATEN_COLUMNS = ["t", "n_alive", "steps", "eaten_q"]   # spec RF1: runs/<name>/eaten.csv
+FAMILY_COLUMNS = ["t", "n_alive", "lineages", "top_fid", "top_share", "eff_lineages", "blocked"]   # spec LS1 F4
 CROWD = 100                       # a square with >= 100 creatures counts as a crowd (as in track_clusters)
 
 
@@ -62,6 +64,19 @@ def snapshot_row(world, acc):
     return row
 
 
+def family_row(world, blocked):
+    """Spec LS1 F4: one family.csv row: surviving families, the biggest one, effective number of families,
+    and the blocked births (splitters that found no free slot) summed since the previous row."""
+    alive = world.get_parts()[gc.ROW_ALIVE] == 1
+    f = world.family()[alive]
+    n = int(f.size)
+    if n == 0:
+        return [world.t, 0, 0, -1, "0.000000", "0.000", blocked]
+    c = np.bincount(f)
+    return [world.t, n, int((c > 0).sum()), int(np.argmax(c)), f"{c.max() / n:.6f}",
+            f"{1.0 / ((c[c > 0] / n) ** 2).sum():.3f}", blocked]
+
+
 def run(world, steps_to, log_path, save_dir, log_every, save_every, quiet=False):
     """Step world until world.t == steps_to, appending rows to log_path and saves to save_dir."""
     p = world.p
@@ -69,17 +84,25 @@ def run(world, steps_to, log_path, save_dir, log_every, save_every, quiet=False)
     new_file = not os.path.exists(log_path)
     eat_path = os.path.join(os.path.dirname(log_path), "eaten.csv")   # spec RF1
     eat_new = not os.path.exists(eat_path)
+    has_fam = hasattr(world, "family")   # spec LS1 F4: GPU worlds only (CPU worlds: no family.csv)
+    fam_path = os.path.join(os.path.dirname(log_path), "family.csv")
+    fam_new = has_fam and not os.path.exists(fam_path)
     eaten = 0
+    blocked = 0
     t_last = world.t
     acc = {"births": 0, "deaths": 0, "err": 0, "sun": 0}
     t0 = time.time()
-    with open(log_path, "a", newline="") as fh, open(eat_path, "a", newline="") as fe:
+    with open(log_path, "a", newline="") as fh, open(eat_path, "a", newline="") as fe,             (open(fam_path, "a", newline="") if has_fam else contextlib.nullcontext()) as ff:
         out = csv.writer(fh)
         eout = csv.writer(fe)
+        fout = csv.writer(ff) if has_fam else None
         if new_file:
             out.writerow(columns(p.F, p.brains))
         if eat_new:
             eout.writerow(EATEN_COLUMNS)
+        if fam_new:
+            fout.writerow(FAMILY_COLUMNS)
+            ff.flush()
         while world.t < steps_to:
             L = world.step()
             acc["births"] += int(L["births"])
@@ -87,6 +110,8 @@ def run(world, steps_to, log_path, save_dir, log_every, save_every, quiet=False)
             acc["err"] = max(acc["err"], abs(int(L["error"])))
             acc["sun"] += int(L["sun_in"])
             eaten += int(L["absorbed"])
+            if has_fam:
+                blocked += max(0, int(L["n_split"]) - int(L["n_free"]))
             if world.t % log_every == 0:
                 row = snapshot_row(world, acc)
                 out.writerow(row)
@@ -96,6 +121,10 @@ def run(world, steps_to, log_path, save_dir, log_every, save_every, quiet=False)
                 eaten = 0
                 t_last = world.t
                 acc = {"births": 0, "deaths": 0, "err": 0, "sun": 0}
+                if has_fam:
+                    fout.writerow(family_row(world, blocked))
+                    ff.flush()
+                    blocked = 0
                 if not quiet:
                     print(f"step {world.t} ({row[1]}) alive {row[2]} err {row[5]}", flush=True)
             if world.t % save_every == 0:
@@ -194,8 +223,17 @@ def main():
     ap.add_argument("--brain-H", type=int, default=64, dest="brain_H")
     ap.add_argument("--brain-gain", type=int, default=0, dest="brain_gain",
                     help="size-fair wiring of new brains: loop gain x100 (0 = off; 90 = every size starts near 0.9; spec v0.6 F1)")
-    ap.add_argument("--brain-senses", type=int, default=0, choices=(0, 1), dest="brain_senses",
-                    help="senses ladder stage: 0 = S0 random number only, 1 = S1 + food slope (GPU worlds only; spec v0.6 C1)")
+    ap.add_argument("--brain-senses", type=int, default=0, choices=(0, 1, 2), dest="brain_senses",
+                    help="senses ladder stage: 0 = S0 random number only, 1 = S1 + food slope, 2 = S1 with a random "
+                    "sign (scrambled control) (GPU worlds only; spec v0.6 C1, LS1 B1)")
+    ap.add_argument("--brain-noise", type=int, default=127, dest="brain_noise",
+                    help="size of the slot-0 random number 0..127 (127 = today; GPU only; spec LS1 B2)")
+    ap.add_argument("--brain-round", type=int, default=0, choices=(0, 1), dest="brain_round",
+                    help="brain activations: 0 = floor (today), 1 = round to nearest (GPU only; spec LS1 B3)")
+    ap.add_argument("--brain-const", type=int, default=0, dest="brain_const",
+                    help="constant input in sense slot 3, 0..127 (0 = today; GPU only; spec LS1 B4)")
+    ap.add_argument("--sense-shift", type=int, default=10, dest="sense_shift",
+                    help="slope sense = |slope| >> shift (10 = today; GPU only; spec LS1 B5)")
     ap.add_argument("--name", default="")
     ap.add_argument("--resume", default="")
     ap.add_argument("--selftest", action="store_true")
@@ -207,7 +245,9 @@ def main():
         world, _ = savegame.load(a.resume, "gpu")
     else:
         p = gc.GlobeParams(N=a.N, F=4, n0=a.n0, capacity=a.cap, seed=a.seed, sun_total=a.sun,
-                           brains=a.brains, brain_H=a.brain_H, brain_gain=a.brain_gain, brain_senses=a.brain_senses)
+                           brains=a.brains, brain_H=a.brain_H, brain_gain=a.brain_gain, brain_senses=a.brain_senses,
+                           brain_noise=a.brain_noise, brain_round=a.brain_round, brain_const=a.brain_const,
+                           sense_shift=a.sense_shift)
         world = savegame.make("gpu", p)
     steps_to = a.steps if a.steps else world.p.day_steps * world.p.year_days
     root = os.path.normpath(os.path.join(HERE, ".."))

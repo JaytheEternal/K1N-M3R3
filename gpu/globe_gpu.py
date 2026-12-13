@@ -12,6 +12,8 @@ import globe_geom as gg
 import globe_cpu as gc
 import brain
 
+NO_FAMILY = 0xFFFFFFFF   # spec LS1 F1: family ID of an empty slot
+
 PIPE_NAMES = ["p_demand", "p_grant", "p_apply", "p_write", "p_move_death", "s_local", "s_blocks",
               "s_scatter", "s_birth", "sum_parts", "sum_field", "math_check", "b_senses"]
 
@@ -253,7 +255,7 @@ class GpuGlobe:
         d = self.device
         st = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST
 
-        self.pparams_size = 96
+        self.pparams_size = 112   # spec LS1 B5: 28 u32
         self.pparams_buf = d.create_buffer(
             size=self.pparams_size,
             usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
@@ -281,12 +283,16 @@ class GpuGlobe:
         self.free_list_size = 4 * cap
         self.free_list_buf = d.create_buffer(size=self.free_list_size, usage=st)
 
+        self.fam_size = 4 * cap   # spec LS1 F1: family ID per slot (always on; observation only)
+        self.fam_buf = d.create_buffer(size=self.fam_size, usage=st)
+
         self.em_data = np.ascontiguousarray(self.geom["EM"], dtype=np.int32).ravel()   # 6*4*7 = 168 int32
         self.em_size = 4 * self.em_data.size
         self.em_buf = d.create_buffer_with_data(data=self.em_data, usage=wgpu.BufferUsage.STORAGE)
         # brains (spec v0.5): one i8 brain per slot on THIS device; small stand-in buffers when brains are off
         if p.brains:
-            self.brains = brain.GpuBrains(p.brain_H, cap, p.seed, device=d, gain100=p.brain_gain)
+            self.brains = brain.GpuBrains(p.brain_H, cap, p.seed, device=d, gain100=p.brain_gain,
+                                          rnd=p.brain_round)   # spec LS1 B3
             self.bbufs = (self.brains.X, self.brains.OUT, self.brains.LIST)
         else:
             self.brains = None
@@ -300,7 +306,7 @@ class GpuGlobe:
             module = d.create_shader_module(code=f.read())
 
         entries = []
-        for b in range(14):
+        for b in range(15):   # spec LS1 F1: + binding 14 (family IDs)
             if b < 2:
                 bt = wgpu.BufferBindingType.uniform
             elif b in (9, 10):
@@ -337,6 +343,7 @@ class GpuGlobe:
                 e(11, self.bbufs[0], self.bbufs[0].size),
                 e(12, self.bbufs[1], self.bbufs[1].size),
                 e(13, self.bbufs[2], self.bbufs[2].size),
+                e(14, self.fam_buf, self.fam_size),
             ]))
 
         self._total = 0
@@ -349,7 +356,9 @@ class GpuGlobe:
         arr = np.array([p.N, p.F, p.capacity, p.S, self.n_blocks, self.pgx,
                         self.n_cells, self.cgx, p.L, p.ar16, p.wf16, p.tg16, p.vd16,
                         p.n16, p.vmax16, p.cm16, p.cb_q, p.death_q, p.split_q, p.ms16,
-                        p.so16, 1 if p.brains else 0, p.push_q, int(p.brain_senses)], dtype=np.uint32)
+                        p.so16, 1 if p.brains else 0, p.push_q, int(p.brain_senses),
+                        int(p.brain_noise), int(p.brain_const), int(p.sense_shift), 0],   # spec LS1 B2/B4/B5
+                       dtype=np.uint32)
         self.queue.write_buffer(self.pparams_buf, 0, arr)
 
     def _write_pstep(self, key, t):
@@ -376,6 +385,9 @@ class GpuGlobe:
         if not keep_brains and self.brains is not None:   # spec v0.5 D5: a new world = empty brains, random ones for the first creatures
             self.brains.clear()
             self.brains.randomize(np.arange(self.p.n0), key=gc.BRAIN_KEY)
+        fam = np.full(self.p.capacity, NO_FAMILY, dtype=np.uint32)   # spec LS1 F1: founder k = family k
+        fam[:self.p.n0] = np.arange(self.p.n0, dtype=np.uint32)
+        self.queue.write_buffer(self.fam_buf, 0, fam)
         enc = self.device.create_command_encoder()
         enc.clear_buffer(self.demand_buf)
         self.device.queue.submit([enc.finish()])
@@ -398,6 +410,19 @@ class GpuGlobe:
 
     def get_field(self):
         return self.fld.get_field()
+
+    def family(self):
+        """Spec LS1 F1: a copy of every slot's family ID (founder slot it descends from), uint32 (capacity,);
+        NO_FAMILY for slots that never held a creature since the reset."""
+        raw = self.device.queue.read_buffer(self.fam_buf)
+        return np.frombuffer(raw, dtype=np.uint32).copy()
+
+    def set_family(self, arr):
+        """Spec LS1 F1: overwrite every slot's family ID; arr must be (capacity,)."""
+        a = np.asarray(arr)
+        if a.shape != (self.p.capacity,):
+            raise ValueError(f"family IDs need shape ({self.p.capacity},), got {a.shape}")
+        self.queue.write_buffer(self.fam_buf, 0, np.ascontiguousarray(a, dtype=np.uint32))
 
     def total(self):
         return self._total
@@ -485,6 +510,8 @@ class GpuGlobe:
             "births": births,
             "deaths": deaths,
             "n_alive": n_alive,
+            "n_split": _ns,   # spec LS1 F1: splitters this step; blocked births = max(0, n_split - n_free)
+            "n_free": _nf,
         }
 
     # ---------------------------------------------------------------- extras

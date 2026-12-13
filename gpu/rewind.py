@@ -1,6 +1,6 @@
 # rewind.py -- Kinmere exact rewind snapshots (spec v0.5 V5D2c3).
 #
-# A snapshot is the tuple (t, parts, field, mem, undo):
+# A snapshot is the tuple (t, parts, field, mem, undo, fam):
 #   t     the world step number when the snapshot was taken
 #   parts the creatures table (a copy, never a view)
 #   field the ground fields (a copy, never a view)
@@ -9,6 +9,7 @@
 #         (t, slots, W) with the OLD brain rows of the child slots, taken just before they
 #         were overwritten. world.undo IS this same list object, so every later birth on
 #         the world appends to it (spec v0.5 V5D2).
+#   fam   every slot's family ID (spec LS1 F3), or None for worlds without family IDs (CPU)
 #
 # rewind() replays the undo logs newest-first until the weights sit exactly as they were at
 # the snapshot's t, then restores parts / field / memories through the world's own reset path.
@@ -35,7 +36,8 @@ class Snaps:
         else:
             mem = None
             undo = None         # brains off: world.undo stays untouched
-        self.items.append((world.t, world.get_parts(), world.get_field(), mem, undo))
+        fam = world.family() if hasattr(world, "family") else None   # spec LS1 F3
+        self.items.append((world.t, world.get_parts(), world.get_field(), mem, undo, fam))
         while len(self.items) > self.keep:
             self.items.pop(0)
         while len(self.items) > 1 and self.nbytes() > self.budget:
@@ -44,8 +46,10 @@ class Snaps:
     def nbytes(self):
         """Total bytes of every snapshot: parts + field + memories + every undo row."""
         total = 0
-        for t, parts, field, mem, undo in self.items:
+        for t, parts, field, mem, undo, fam in self.items:
             total += parts.nbytes + field.nbytes
+            if fam is not None:
+                total += fam.nbytes
             if mem is not None:
                 total += mem.nbytes
             if undo is not None:
@@ -62,7 +66,7 @@ class Snaps:
                 break
         if k is None:
             return None
-        t, parts, field, mem, undo = self.items[k]
+        t, parts, field, mem, undo, fam = self.items[k]
         if world.brains is not None:
             # weights: undo every birth after t -- snapshots newest first, undo entries newest first
             for i in range(len(self.items) - 1, k - 1, -1):
@@ -78,6 +82,8 @@ class Snaps:
             world.reset()
             world.set_field(field)
             world.set_parts(parts)
+        if fam is not None:   # spec LS1 F3: reset() put founder IDs back; restore the snapshot's
+            world.set_family(fam)
         del self.items[k + 1:]
         world.t = t
         return t

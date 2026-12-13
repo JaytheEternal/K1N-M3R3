@@ -53,9 +53,18 @@ class GlobeParams:
     brain_push: float = 0.25  # strongest brain push (output 127), squares per step
     brain_gain: int = 0       # spec v0.6 F1: size-fair wiring of NEW random brains (hundredths of loop gain); 0 = off
     brain_senses: int = 0     # spec v0.6 C1: senses ladder stage: 0 = S0 (random number only), 1 = S1 (+ food slope)
+                              # spec LS1 B1: 2 = S1 with a random sign per creature, step and axis (scrambled control)
+    brain_noise: int = 127    # spec LS1 B2: size of the slot-0 random number, 0..127 (127 = today)
+    brain_round: int = 0      # spec LS1 B3: 0 = activations floor (today), 1 = round to nearest
+    brain_const: int = 0      # spec LS1 B4: constant input in slot 3, 0..127 (0 = today)
+    sense_shift: int = 10     # spec LS1 B5: slope sense = |d| >> sense_shift (10 = today)
 
     def __post_init__(self):
-        assert self.brain_senses in (0, 1), "brain_senses must be 0 or 1"
+        assert self.brain_senses in (0, 1, 2), "brain_senses must be 0, 1 or 2"
+        assert 0 <= self.brain_noise <= 127, "brain_noise must be 0..127"
+        assert self.brain_round in (0, 1), "brain_round must be 0 or 1"
+        assert 0 <= self.brain_const <= 127, "brain_const must be 0..127"
+        assert 0 <= self.sense_shift <= 30, "sense_shift must be 0..30"
         wp = wc.WorldParams(G=self.N, F=self.F, Q=self.Q, n0=self.n0,
                             capacity=self.capacity, absorb_r=self.absorb_r,
                             write_frac=self.write_frac, c_basal=self.c_basal,
@@ -216,7 +225,10 @@ def make_initial_parts(p):
 
 class CpuGlobe:
     def __init__(self, p, geom=None):
-        if p.brain_senses != 0: raise ValueError("sense stage S1 is GPU-only: the CPU world thinks with S0 senses")
+        if (p.brain_senses != 0 or p.brain_noise != 127 or p.brain_round != 0 or p.brain_const != 0
+                or p.sense_shift != 10):   # spec LS1 P1
+            raise ValueError("brain settings (senses S1/S2, noise, rounding, constant input, sense shift) are "
+                             "GPU-only: the CPU world thinks with S0 senses")
         self.p = p
         self.t = 0
         self.geom = (gg.build_geom(p.N, d16=p.d16, init_amount=p.field_init * p.Q)

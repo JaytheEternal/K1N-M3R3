@@ -30,6 +30,10 @@ struct Params {
     seed: u32,     // world seed (randomize)
     pad0: u32,
     fair: u32,     // randomize: size-fair factor 1..256, 256 = unchanged
+    rnd: u32,      // spec LS1 B3: 0 = act floors (today), 1 = act rounds to nearest
+    pad1: u32,
+    pad2: u32,
+    pad3: u32,
 }
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -61,7 +65,8 @@ fn hash3(a: u32, b: u32, c: u32) -> u32 {
 }
 
 fn act(a: i32) -> i32 {
-    return clamp(a >> SHIFT, -127, 127);
+    // spec LS1 B3: rnd 1 adds half a step (256) before the shift = round to nearest; rnd 0 = today
+    return clamp((a + select(0, 256, P.rnd == 1u)) >> SHIFT, -127, 127);
 }
 
 fn dot4(word: u32, a: i32, b: i32, c: i32, d: i32) -> i32 {

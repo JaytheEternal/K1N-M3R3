@@ -31,7 +31,11 @@ struct PParams {
     so16: u32,      // child offset sigma / 65536
     brains: u32,    // spec v0.5: 1 = brains steer and choose when to split
     push_q: u32,    // brain push per output unit (1/65536 square per step)
-    senses: u32,   // spec v0.6 C1: 0 = S0, 1 = S1
+    senses: u32,   // spec v0.6 C1: 0 = S0, 1 = S1; spec LS1 B1: 2 = scrambled sign
+    noise: u32,    // spec LS1 B2: slot-0 noise size 0..127 (127 = today)
+    konst: u32,    // spec LS1 B4: slot 3 constant input 0..127 (0 = today)
+    shift: u32,    // spec LS1 B5: slope-sense shift (10 = today)
+    pad_a: u32,
 }
 
 struct PStep {
@@ -59,6 +63,7 @@ struct PTot {
 @group(0) @binding(11) var<storage, read_write> bx: array<u32>;     // brain senses (cap, 64) i32 (spec v0.5)
 @group(0) @binding(12) var<storage, read_write> bout: array<u32>;   // brain outputs (cap, 8) i32
 @group(0) @binding(13) var<storage, read_write> blist: array<u32>;  // births this step: (child, parent) pairs
+@group(0) @binding(14) var<storage, read_write> fam: array<u32>;    // spec LS1 F1: family ID (founder slot) per slot
 @group(0) @binding(0) var<uniform> PP: PParams;
 @group(0) @binding(1) var<uniform> PS: PStep;
 @group(0) @binding(2) var<storage, read_write> fld: array<atomic<u32>>;       // CURRENT field buffer
@@ -123,7 +128,7 @@ fn slope_sense(d: i64) -> i32 {
     if (m < 0li) {
         m = -m;
     }
-    m = m >> 10u;
+    m = m >> PP.shift;   // spec LS1 B5 (10 = today)
     if (m > 127li) {
         m = 127li;
     }
@@ -444,21 +449,35 @@ fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
 // ------------------------------------------------------------------ 6. MOVE + PAY, 7. DEATH
 
 // spec v0.5 stage S0 senses: slot 0 = a random number (-127..127), the other 63 read 0.
-// S1 (PP.senses = 1): slot 1 = food slope along u, slot 2 along v.
+// S1 (PP.senses = 1): slot 1 = food slope along u, slot 2 along v. LS1: S2 scramble, noise, const, shift.
 @compute @workgroup_size(256)
 fn b_senses(@builtin(global_invocation_id) gid: vec3<u32>) {
     let i = slot_id(gid);
     if (i < PP.cap) {
-        bx[i * 64u] = bitcast<u32>(i32(h3(i, 9u) % 255u) - 127);
+        let r = i32(h3(i, 9u) % 255u) - 127;
+        bx[i * 64u] = bitcast<u32>((r * i32(PP.noise)) / 127);   // spec LS1 B2 (127 = today); i32 / cuts toward zero
         for (var c = 1u; c < 64u; c++) {
             bx[i * 64u + c] = 0u;
         }
+        bx[i * 64u + 3u] = bitcast<u32>(i32(PP.konst));   // spec LS1 B4: constant input (0 = today)
         if (PP.senses >= 1u && is_alive(i)) {      // spec v0.6 C1: S1 = the food slope
             let sq = cell_of(i);
             let du = u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]])) - u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]]));
             let dv = u2i(atomicLoad(&fld[nbr[sq * 4u + 2u]])) - u2i(atomicLoad(&fld[nbr[sq * 4u + 3u]]));
-            bx[i * 64u + 1u] = bitcast<u32>(slope_sense(du));
-            bx[i * 64u + 2u] = bitcast<u32>(slope_sense(dv));
+            var su = slope_sense(du);
+            var sv = slope_sense(dv);
+            if (PP.senses == 2u) {   // spec LS1 B1: scrambled = size kept, sign random per creature, step, axis
+                su = abs(su);
+                sv = abs(sv);
+                if ((h3(i, 300u) & 1u) == 1u) {
+                    su = -su;
+                }
+                if ((h3(i, 301u) & 1u) == 1u) {
+                    sv = -sv;
+                }
+            }
+            bx[i * 64u + 1u] = bitcast<u32>(su);
+            bx[i * 64u + 2u] = bitcast<u32>(sv);
         }
     }
 }
@@ -642,6 +661,7 @@ fn s_birth(@builtin(global_invocation_id) gid: vec3<u32>,
                 parts[ix(ROW_E, i)] = e - ce;
                 parts[ix(ROW_E, j)] = ce;
                 parts[ix(ROW_ALIVE, j)] = 1u;
+                fam[j] = fam[i];   // spec LS1 F1: the child joins its parent's family (always)
                 parts[ix(ROW_VX, j)] = 0u;
                 parts[ix(ROW_VY, j)] = 0u;
                 let so = u2i(PP.so16);

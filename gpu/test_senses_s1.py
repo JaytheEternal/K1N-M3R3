@@ -272,8 +272,8 @@ def check5():
         if int(gc.GlobeParams(**d).brain_senses) != 0:
             fail('5 GlobeParams without brain_senses does not default to 0')
         try:
-            gc.GlobeParams(N=32, F=4, n0=400, capacity=3000, seed=3, sun_total=4000.0, brains=1, brain_H=16, brain_senses=2)
-            fail('5 brain_senses=2 did not raise')
+            gc.GlobeParams(N=32, F=4, n0=400, capacity=3000, seed=3, sun_total=4000.0, brains=1, brain_H=16, brain_senses=3)
+            fail('5 brain_senses=3 did not raise')   # spec LS1: 2 (scramble) is valid now; 3 is the first bad value
         except AssertionError:
             pass
         try:

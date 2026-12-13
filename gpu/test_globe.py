@@ -259,6 +259,7 @@ def part_T10a_field():
     for t in range(100):
         Lc = cpu.step()
         Lg = gpu.step()
+        Lg = {k: v for k, v in Lg.items() if k not in ('n_split', 'n_free')}   # spec LS1: GPU-only counters
         if Lc != Lg:
             keys = sorted(set(Lc) | set(Lg))
             diff = [k for k in keys if Lc.get(k) != Lg.get(k)]
@@ -287,6 +288,7 @@ def part_T10_full():
         for t in range(200):
             Lc = cpu.step()
             Lg = gpu.step()
+            Lg = {k: v for k, v in Lg.items() if k not in ('n_split', 'n_free')}   # spec LS1: GPU-only counters
             if Lc != Lg:
                 keys = sorted(set(Lc) | set(Lg))
                 diff = [k for k in keys if Lc.get(k) != Lg.get(k)]

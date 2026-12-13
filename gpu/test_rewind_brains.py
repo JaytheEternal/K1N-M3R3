@@ -207,7 +207,7 @@ def check5():
 
 def check6():
     w = savegame.make('gpu', params(0))
-    sz = w.get_parts().nbytes + w.get_field().nbytes
+    sz = w.get_parts().nbytes + w.get_field().nbytes + (w.family().nbytes if hasattr(w, 'family') else 0)   # spec LS1 F3: snapshots hold family IDs
     s1 = rw.Snaps(budget=2 * sz)
     for i in range(3):
         s1.take(w)
@@ -238,6 +238,8 @@ def check6():
         if item[4] is not None:
             for e in item[4]:
                 tot += e[1].nbytes + e[2].nbytes
+        if len(item) > 5 and item[5] is not None:   # spec LS1 F3: snapshots hold family IDs
+            tot += item[5].nbytes
     if s.nbytes() != tot:
         fail(6, 'brains-on nbytes is ' + str(s.nbytes()) + ' not ' + str(tot))
     ok(6, 'budget edges')

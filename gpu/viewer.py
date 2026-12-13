@@ -79,7 +79,11 @@ class Viewer:
                                      brains=getattr(args, "brains", 0),
                                      brain_H=getattr(args, "brain_H", 64),
                                      brain_gain=getattr(args, "brain_gain", 0),
-                                     brain_senses=getattr(args, "brain_senses", 0))
+                                     brain_senses=getattr(args, "brain_senses", 0),
+                                     brain_noise=getattr(args, "brain_noise", 127),   # spec LS1 P1
+                                     brain_round=getattr(args, "brain_round", 0),
+                                     brain_const=getattr(args, "brain_const", 0),
+                                     sense_shift=getattr(args, "sense_shift", 10))
         self.world = make_world(args.world, self.params)
         # Painter selection: explicit --painter, else gpu for a gpu world,
         # cpu otherwise. The gpu painter requires a gpu world.
@@ -1336,8 +1340,17 @@ def main():
                     help="hidden neurons per brain (memory size)")
     ap.add_argument("--brain-gain", type=int, default=0, dest="brain_gain",
                     help="size-fair wiring of new brains: loop gain x100 (0 = off; 90 = every size starts near 0.9; spec v0.6 F1)")
-    ap.add_argument("--brain-senses", type=int, default=0, choices=(0, 1), dest="brain_senses",
-                    help="senses ladder stage: 0 = S0 random number only, 1 = S1 + food slope (GPU worlds only; spec v0.6 C1)")
+    ap.add_argument("--brain-senses", type=int, default=0, choices=(0, 1, 2), dest="brain_senses",
+                    help="senses ladder stage: 0 = S0 random number only, 1 = S1 + food slope, 2 = S1 with a random "
+                    "sign (scrambled control) (GPU worlds only; spec v0.6 C1, LS1 B1)")
+    ap.add_argument("--brain-noise", type=int, default=127, dest="brain_noise",
+                    help="size of the slot-0 random number 0..127 (127 = today; GPU only; spec LS1 B2)")
+    ap.add_argument("--brain-round", type=int, default=0, choices=(0, 1), dest="brain_round",
+                    help="brain activations: 0 = floor (today), 1 = round to nearest (GPU only; spec LS1 B3)")
+    ap.add_argument("--brain-const", type=int, default=0, dest="brain_const",
+                    help="constant input in sense slot 3, 0..127 (0 = today; GPU only; spec LS1 B4)")
+    ap.add_argument("--sense-shift", type=int, default=10, dest="sense_shift",
+                    help="slope sense = |slope| >> shift (10 = today; GPU only; spec LS1 B5)")
     ap.add_argument("--sun", type=float, default=6000.0,
                     help="total sunlight (planet total; built-in default 4000)")
     ap.add_argument("--seed", type=int, default=1)

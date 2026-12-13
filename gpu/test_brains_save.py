@@ -154,7 +154,7 @@ def main():
     z4 = np.load(path4)
     if int(z4["format"]) != 1:
         fail("check4 brains-off format != 1")
-    if set(z4.files) != BASE_KEYS:
+    if set(z4.files) != BASE_KEYS | set(["fam"]):   # spec LS1 F2: GPU saves add the family IDs
         fail("check4 brains-off keys wrong: " + str(sorted(z4.files)))
     z4.close()
     ok("check4 brains-off save (format 1, exact keys)")
@@ -173,7 +173,7 @@ def main():
         z5 = np.load(path5)
         if int(z5["format"]) != 2:
             fail("check5 %s save format != 2" % kind)
-        if set(z5.files) != BASE_KEYS | set(["bslots", "bpack", "bmem"]):
+        if set(z5.files) != BASE_KEYS | set(["bslots", "bpack", "bmem"]) | (set(["fam"]) if kind == "gpu" else set()):
             fail("check5 %s save keys wrong: " % kind + str(sorted(z5.files)))
         z5.close()
         livB = np.flatnonzero(B.get_parts()[gc.ROW_ALIVE] == 1)

@@ -108,9 +108,11 @@ def unpack_rows(data, n, BW):
 
 
 class CpuBrains:
-    def __init__(self, H, capacity, seed, gain100=0):
+    def __init__(self, H, capacity, seed, gain100=0, rnd=0):
         self.H, self.capacity, self.seed = H, capacity, seed & M
         self.gain100 = gain100
+        assert rnd in (0, 1), "rnd must be 0 (floor) or 1 (round to nearest)"
+        self.rnd = int(rnd)   # spec LS1 B3
         self.fair = fair_scale(H, gain100)
         self.L = layout(H)
         self.W = np.zeros((capacity, self.L["BW"]), np.uint32)
@@ -178,8 +180,9 @@ class CpuBrains:
             .transpose(0, 1, 3, 2).reshape(n, H, O).astype(np.int64)
         bh = Wb[:, L["OFF_BH"]:L["OFF_BO"]].view(np.int32).astype(np.int64)
         bo = Wb[:, L["OFF_BO"]:L["BW"]].view(np.int32).astype(np.int64)
-        hn = np.clip((bh + np.einsum("ni,nih->nh", x, win) + np.einsum("nk,nkh->nh", h, whh)) >> SHIFT, -127, 127)
-        out = np.clip((bo + np.einsum("nk,nko->no", hn, wout)) >> SHIFT, -127, 127)
+        r = 256 if self.rnd == 1 else 0   # spec LS1 B3: round to nearest adds half a step before the shift
+        hn = np.clip((bh + np.einsum("ni,nih->nh", x, win) + np.einsum("nk,nkh->nh", h, whh) + r) >> SHIFT, -127, 127)
+        out = np.clip((bo + np.einsum("nk,nko->no", hn, wout) + r) >> SHIFT, -127, 127)
         self.HS[slots] = hn.astype(np.int32)
         return out.astype(np.int32)
 
@@ -232,11 +235,13 @@ class CpuBrains:
 
 
 class GpuBrains:
-    def __init__(self, H, capacity, seed, device=None, per=0, gain100=0):
+    def __init__(self, H, capacity, seed, device=None, per=0, gain100=0, rnd=0):
         import wgpu
         self.wgpu = wgpu
         self.H, self.capacity, self.seed = H, capacity, seed & M
         self.gain100 = gain100
+        assert rnd in (0, 1), "rnd must be 0 (floor) or 1 (round to nearest)"
+        self.rnd = int(rnd)   # spec LS1 B3
         self.fair = fair_scale(H, gain100)
         self.L = layout(H)
         BW = self.L["BW"]
@@ -261,7 +266,7 @@ class GpuBrains:
         self.HSb = device.create_buffer(size=capacity * H * 4, usage=st)
         self.OUT = device.create_buffer(size=capacity * O * 4, usage=st)
         self.LIST = device.create_buffer(size=capacity * 8, usage=st)
-        self.P = device.create_buffer(size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self.P = device.create_buffer(size=48, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain.wgsl")
         with open(path, "r") as f:
             code = f.read().replace("__H__", str(int(H))).replace("__WG__", str(max(I, int(H))))
@@ -285,7 +290,8 @@ class GpuBrains:
             return
         q = self.device.queue
         q.write_buffer(self.LIST, 0, np.asarray(pairs, np.uint32))
-        q.write_buffer(self.P, 0, np.array([count, self.per, key & M, rate16, size, self.seed, 0, self.fair], np.uint32))
+        q.write_buffer(self.P, 0, np.array([count, self.per, key & M, rate16, size, self.seed, 0, self.fair,
+                                            self.rnd, 0, 0, 0], np.uint32))
         groups = (count * self.L["BW"] + 63) // 64 if per_word else count
         gx = min(groups, 32768)
         gy = (groups + gx - 1) // gx
@@ -323,8 +329,8 @@ class GpuBrains:
 
     def prepare_think_all(self):
         """World use (spec v0.5): the next think_all_pass makes EVERY slot think (slot k = row k of X and OUT)."""
-        self.device.queue.write_buffer(self.P, 0, np.array([self.capacity, self.per, 0, 0, 0, self.seed, 1, self.fair],
-                                                            np.uint32))
+        self.device.queue.write_buffer(self.P, 0, np.array([self.capacity, self.per, 0, 0, 0, self.seed, 1, self.fair,
+                                                            self.rnd, 0, 0, 0], np.uint32))
 
     def think_all_pass(self, cp):
         """World use: record 'every slot thinks' into the world's open compute pass."""
@@ -336,7 +342,8 @@ class GpuBrains:
     def mutate_listed(self, count, key, rate16, size):
         """World use: the world's birth kernel already wrote (child, parent) pairs into LIST; copy + mutate them."""
         q = self.device.queue
-        q.write_buffer(self.P, 0, np.array([count, self.per, key & M, rate16, size, self.seed, 0, self.fair], np.uint32))
+        q.write_buffer(self.P, 0, np.array([count, self.per, key & M, rate16, size, self.seed, 0, self.fair,
+                                            self.rnd, 0, 0, 0], np.uint32))
         groups = (count * self.L["BW"] + 63) // 64
         gx = min(groups, 32768)
         enc = self.device.create_command_encoder()

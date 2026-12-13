@@ -40,6 +40,8 @@ def save(world, path, history=()):
         del W
         extra = dict(bslots=slots[order].astype(np.int32), bpack=np.frombuffer(data, np.uint8),
                      bmem=HS[order].astype(np.int8))
+    if hasattr(world, "family"):   # spec LS1 F2: family IDs of the living creatures, slots ascending
+        extra["fam"] = world.family()[np.flatnonzero(parts[gc.ROW_ALIVE] == 1)].astype(np.uint32)
     with open(path, "wb") as fh:
         np.savez_compressed(fh, format=np.array(fmt), settings=np.array(json.dumps(settings)),
                             t=np.array(world.t, dtype=np.int64), parts=parts,
@@ -56,6 +58,7 @@ def load(path, kind="gpu"):
             parts = z["parts"]
             field = z["field"]
             hist = z["history"]
+            fam = z["fam"] if "fam" in z.files else None   # spec LS1 F2: absent in saves made before LS1
             if fmt == FORMAT_BRAINS:
                 bslots, bpack, bmem = z["bslots"], z["bpack"], z["bmem"]
     except Exception as e:
@@ -85,6 +88,17 @@ def load(path, kind="gpu"):
     world.t = t
     if fmt == FORMAT_BRAINS:
         world.brains.load_rows(bslots, W, bmem.astype(np.int32))
+    if hasattr(world, "family"):   # spec LS1 F2 (CPU worlds have no family IDs: the key is ignored)
+        import globe_gpu
+        alive = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
+        arr = np.full(p.capacity, globe_gpu.NO_FAMILY, dtype=np.uint32)
+        if fam is not None:
+            if fam.ndim != 1 or fam.size != alive.size:
+                raise ValueError("save file family IDs do not match its living creatures")
+            arr[alive] = fam.astype(np.uint32)
+        else:   # old save: each living creature starts its own family at the load
+            arr[alive] = alive.astype(np.uint32)
+        world.set_family(arr)
     return world, [tuple(row) for row in hist.tolist()]
 
 
