@@ -23,21 +23,37 @@ Running it
 From the gpu/ folder:
 
 python viewer.py                     # live viewer, GPU world with brains (default)
+
 python viewer.py --brains 0          # the same world with no brains (the control group)
+
 python viewer.py --N 64 --seed 7     # a bigger globe, another seed
+
 python viewer.py --help              # every setting
+
 Long headless runs (logs + saves) use baseline_run.py:
 
+
 python baseline_run.py --N 32 --brains 1 --name myrun
+
 python baseline_run.py --resume <save file>
+
 Checking it
+
 cd gpu
+
 python run_checks.py          # the whole test suite; every test prints its own OK line
+
 Layout
+
 folder	what is in it
+
 gpu/	the sim: WGSL shaders, GPU drivers, the CPU answer key, the viewer, tests
+
 tools/	project helpers
 runs/, research/, snapshots/	study results, research notes, pictures
 specs/, briefs/	design specs and build notes
+
+
 License
+
 MIT, see LICENSE. Copyright (c) 2026 Jay the Eternal.
