@@ -1,0 +1,82 @@
+SIM code job FA-CODE. Edit ONLY these files in this folder: forest_ref.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK: create ONE new file, forest_ref.py, in this folder. It is the integer FOREST ANSWER KEY for the Kinmere sim:
+a slow living layer of trees on the globe's ground squares. Numpy only, CPU only. Nothing else changes.
+
+forest_ref.py holds ONE placeholder line today. Replace that line with the module using the Edit tool, then add
+the rest with more Edit calls (at most 150 lines per edit). Create ONLY forest_ref.py. Do NOT edit any other file (not fa_smoke.py, not field_cpu.py, nothing).
+Use exactly the names, arguments, return types and integer formulas below. Do not use floats except inside light16.
+Import the hash like this:   import field_cpu as fc   and call fc.pcg(numpy_array) (it returns uint64 values < 2^32).
+To hash one number: fc.pcg(np.array([value]))[0]. To hash every square: fc.pcg(np.arange(S, dtype=np.uint64) ^ np.uint64(key)).
+Watch numpy types: do the formulas in np.uint64 (or np.int64 where the spec says int64); cast results to the stated dtypes.
+
+THE SPEC (exact; it wins over anything else):
+NEW FILE forest_ref.py (standard library + numpy + field_cpu.pcg only). Fixed point: Q16 = 65536 means 1.0,
+Q32 = 2^32 means 1.0. All maths in numpy uint64 / int64, never floats, except light16 (computed once, then uploaded).
+
+CONSTANTS (setting W, one forest tick = dt = 0.01 day = 43 sim steps):
+  TICK_STEPS = 43
+  A16      = 5243        round(dt * c 8 * 2^16)          spread
+  B32      = 4295        round(dt * sp 1e-4 * 2^32)      sprout
+  S_GROW16 = 52429       round(0.8 * 2^16)               no seedling below this soil
+  S_DIE16  = 19661       round(0.3 * 2^16)               trees may die below this soil
+  P_DIE32  = 85899346    round(dt * m0 2 * 2^32)         death chance per tick (soil < S_DIE16)
+  U32      = 10737418    round(dt * u 0.25 * 2^32)       soil use under trees
+  K32      = 8589935     round(dt * k 0.2 * 2^32)        soil refill on bare ground
+  DIS16    = 19661       round(0.3 * 2^16)               +-30% fixed per-square disorder on the refill
+  SEEDS    = 12          starting forest squares
+  COVER    = 255         a forest square's cover value (bare = 0)
+
+HASHES (own stream: never the sim's step key, never creature state):
+  pcg = field_cpu.pcg (numpy; returns uint64 values < 2^32).
+  fseed(seed)          = pcg(seed ^ 0xF0E57)
+  init_key(seed, salt) = pcg(fseed(seed) ^ (0x80000000 | salt))      salt 1 = soil, 2 = seeds, 3 = disorder
+  tick_key(seed, t)    = pcg(fseed(seed) ^ t)                        t = forest tick number, 0 <= t < 2^31
+  per square sq: pcg(sq ^ key)
+
+INIT (init_state(seed, S, seeds=SEEDS) -> cover uint32 (S,), soil uint32 (S,), kq32 uint64 (S,)):
+  soil[sq]  = pcg(sq ^ init_key(seed, 1)) >> 16                      (0..65535)
+  cover     = 0 everywhere, then COVER on the `seeds` squares with the SMALLEST pcg(sq ^ init_key(seed, 2)); ties ->
+              lower sq first (np.lexsort((sq, h))[:seeds])
+  x[sq]     = 2 * (pcg(sq ^ init_key(seed, 3)) >> 16) - 65535       (int64, -65535..65535)
+  kq32[sq]  = K32 + ((K32 * DIS16 * x) >> 32)                        (int64 arithmetic shift = floor; then uint64)
+
+LIGHT (light16(centre) -> uint32 (S,)): centre = geom["centre"] (S, 3) float. c = centre / |centre|;
+  cosl = sqrt(max(0, 1 - c_z^2)); light16 = round(cosl / mean(cosl) * 65536) as uint32.  (daily mean sun, tilt 0)
+
+PROBABILITIES (probabilities(cover, soil, light16, nbr) -> p_grow uint64 (S,), p_die uint64 (S,), both Q32):
+  n        = number of d in 0..3 with cover[nbr[sq, d]] == COVER            (nbr = geom["nbr"] shape (S, 4))
+  a        = (A16 * soil * light16) >> 16
+  p_spread = (a * n * n) >> 4
+  s2 = (soil * soil) >> 16;  s4 = (s2 * s2) >> 16
+  p_sprout = (B32 * s4) >> 16
+  p_grow   = min(p_spread + p_sprout, 0xFFFFFFFF);  p_grow = 0 where soil < S_GROW16
+  p_die    = P_DIE32 where soil < S_DIE16, else 0
+
+ONE TICK (tick(cover, soil, light16, kq32, nbr, seed, t) -> (new cover uint32, new soil uint32); inputs NOT modified):
+  r     = pcg(sq ^ tick_key(seed, t))
+  born  = (cover == 0) & (r < p_grow)
+  died  = (cover == COVER) & (r < p_die)
+  soil  = where(cover == COVER, soil - ((U32 * soil) >> 32), soil + ((kq32 * (65536 - soil)) >> 32))   (OLD cover)
+  cover = COVER where (cover == COVER and not died) or born, else 0
+  Everything on the RIGHT uses the OLD cover and OLD soil (all squares update at once).
+
+RUN (run(cover, soil, light16, kq32, nbr, seed, t0, n_ticks) -> (cover, soil, cover_share list of n_ticks floats)):
+  ticks t0 .. t0 + n_ticks - 1 in order; cover_share = mean(cover == COVER) after each tick.
+
+FACTS (the smoke test checks them): soil always 0..65536; cover only 0 / 255; same inputs -> same outputs; another seed
+-> another forest; on the N32 globe from init_state(seed 1), 60 days (6000 ticks): cover share in days 30-60 stays between
+5% and 60%, and >= 20% of squares carry forest at least twice (forest comes back = it moves).
+
+FUNCTIONS TO WRITE (all module level): fseed(seed), init_key(seed, salt), tick_key(seed, t), init_state(seed, S, seeds=SEEDS),
+light16(centre), probabilities(cover, soil, light16, nbr), tick(cover, soil, light16, kq32, nbr, seed, t),
+run(cover, soil, light16, kq32, nbr, seed, t0, n_ticks). Plus the CONSTANTS as module-level ints with the exact names.
+nbr may arrive as uint32 or int64, shape (S, 4): convert with np.asarray(nbr).astype(np.int64) before indexing.
+Write the file in parts of at most 150 lines if you need to. Keep it short and plain: the answer key must be easy to read.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B fa_smoke.py
+Done = it prints FA SMOKE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints FA SMOKE OK: one line.

@@ -1,0 +1,9 @@
+**1. pcg width is undefined vs the answer key it must match bit‑for‑bit.** The SPEC mandates `pcg(v: u32) -> u32` "exactly as field_globe", but `forest_ref.py` (the answer key) calls `fc.pcg` on **uint64/int64** arrays (`init_state`, `tick`, `tick_key`). `field_cpu.py` is not given, so whether `fc.pcg` masks its input to 32 bits is unknown — and if it does not, the recurrence (`v*747796405` mod 2^64, and a shift count `(v>>28)+4` that can reach 259) gives different results, and possibly undefined ones. The "square for square, bit for bit" requirement is therefore unsatisfiable/unverifiable as written.
+
+**2. `self.S, self.cur = 0.` contradicts `S = nbr.shape[0]`.** As literally written `self.S` is 0 after construction, while `S` must be `nbr.shape[0]` for `dispatch_workgroups((S+63)//64,1,1)`, the buffer sizes and `read()`. Which value ends up in `self.S` is not resolvable.
+
+**3. The proof cases B4 and B5 have no defined inputs.** "Hand world" and "random 3000-square world" are not specified: no nbr topology/generator, no light16 array, no kq32 array, no initial cover/soil, no seed or RNG. FB-PROOF is stated to be "written from this file only", so these cannot be constructed deterministically.
+
+**4. `run()`'s return value is unspecified.** `forest_ref.run` returns `(cover, soil, shares)` with `shares` floats, which the integer-only GPU rig cannot produce; the SPEC gives no GPU signature, so B7's `run(seed, t0, n) == n ticks` has no stated comparison basis.
+
+**5. Dependency contradiction in forest_gpu.py.** The header says "numpy + wgpu + forest_ref; nothing else from the sim", but `--selftest` requires `globe_geom.build_geom(32)` (and transitively `field_cpu` via `forest_ref`).

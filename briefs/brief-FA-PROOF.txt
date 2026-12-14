@@ -1,0 +1,107 @@
+SIM proof job FA-PROOF. Write ONE new file, test_forest_ref.py, in this folder. Do not edit any other file.
+If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.
+Do not open ANY code file: everything you need is in this brief. Plan and write ONE part at a time, starting with part 1 right away.
+
+PROOF JOB FA-PROOF. Write ONE new file, test_forest_ref.py, in this folder. It proves forest_ref.py (the integer
+forest answer key of the Kinmere sim) against THE SPEC below. test_forest_ref.py holds ONE placeholder line today:
+replace that line using the Edit tool, then add the rest with more Edit calls (at most 150 lines per edit).
+Do not edit any other file. Do not open ANY .py file: the spec is all you need. If the code disagrees with the spec,
+the SPEC wins: keep the check, report the mismatch. Never weaken a check to make it pass.
+Keep each thinking step short: plan and write ONE part at a time, starting with part 1 right away.
+
+IMPORTS: import math, sys, numpy as np; import field_cpu as fc; import globe_geom as gg; import forest_ref as fr.
+  fc.pcg(numpy_array) returns np.uint64 values < 2^32 (the hash). gg.build_geom(32) returns a mapping geom with
+  geom["S"] (int, number of squares), geom["nbr"] (reshape with .astype(np.int64).reshape(S, 4)), geom["centre"]
+  (float array, shape (S, 3)).
+
+THE SPEC (exact):
+Fixed point: Q16 = 65536 means 1.0, Q32 = 2^32 means 1.0. All maths in integers, never floats, except light16.
+CONSTANTS: TICK_STEPS = 43, A16 = 5243, B32 = 4295, S_GROW16 = 52429, S_DIE16 = 19661, P_DIE32 = 85899346,
+  U32 = 10737418, K32 = 8589935, DIS16 = 19661, SEEDS = 12, COVER = 255 (forest square; bare = 0).
+HASHES: pcg = fc.pcg.
+  fseed(seed) = pcg(seed ^ 0xF0E57)
+  init_key(seed, salt) = pcg(fseed(seed) ^ (0x80000000 | salt))      salt 1 = soil, 2 = seeds, 3 = disorder
+  tick_key(seed, t) = pcg(fseed(seed) ^ t)
+  per square sq: pcg(sq ^ key)
+INIT: init_state(seed, S, seeds=SEEDS) -> cover uint32 (S,), soil uint32 (S,), kq32 uint64 (S,)
+  soil[sq] = pcg(sq ^ init_key(seed, 1)) >> 16
+  cover = 0 everywhere, then COVER on the `seeds` squares with the SMALLEST pcg(sq ^ init_key(seed, 2)); ties ->
+    lower sq first
+  x[sq] = 2 * (pcg(sq ^ init_key(seed, 3)) >> 16) - 65535          (signed, -65535..65535)
+  kq32[sq] = K32 + ((K32 * DIS16 * x) >> 32)                        (>> on a negative number = floor)
+LIGHT: light16(centre) -> uint32 (S,). c = centre / |centre| (per row); cosl = sqrt(max(0, 1 - c_z^2));
+  light16 = round(cosl / mean(cosl) * 65536).
+PROBABILITIES: probabilities(cover, soil, light16, nbr) -> p_grow uint64 (S,), p_die uint64 (S,)
+  n        = number of d in 0..3 with cover[nbr[sq, d]] == COVER   (a cover value other than 255 does NOT count)
+  a        = (A16 * soil * light16) >> 16
+  p_spread = (a * n * n) >> 4
+  s2 = (soil * soil) >> 16;  s4 = (s2 * s2) >> 16
+  p_sprout = (B32 * s4) >> 16
+  p_grow   = min(p_spread + p_sprout, 0xFFFFFFFF);  p_grow = 0 where soil < S_GROW16
+  p_die    = P_DIE32 where soil < S_DIE16, else 0
+ONE TICK: tick(cover, soil, light16, kq32, nbr, seed, t) -> (new cover uint32, new soil uint32); inputs NOT modified
+  r     = pcg(sq ^ tick_key(seed, t));  p_grow, p_die from PROBABILITIES on the OLD state
+  born  = cover == 0 and r < p_grow;  died = cover == COVER and r < p_die
+  soil  = soil - ((U32 * soil) >> 32) where cover == COVER, else soil + ((kq32[sq] * (65536 - soil)) >> 32)
+  cover = COVER where (cover == COVER and not died) or born, else 0.  The right side always uses the OLD cover and soil.
+RUN: run(cover, soil, light16, kq32, nbr, seed, t0, n_ticks) -> (cover, soil, shares): ticks t0 .. t0 + n_ticks - 1
+  in order; shares = list of n_ticks Python floats, share of squares with cover == COVER after each tick.
+
+HELPERS (write these first):
+  P(v) = int(fc.pcg(np.array([v], dtype=np.uint64))[0])       one hash as a Python int
+  check(num, name, ok, detail): print OK: check<num> <name>  or  FAIL: check<num> <name> <detail>; remember failures.
+  exp_prob(cover, soil, light, nbr, sq): the PROBABILITIES formulas for ONE square in plain Python ints (int() every
+    numpy value first); returns (p_grow, p_die). This is your own copy of the spec, never a call into fr.
+  At the end: any failure -> print FAILED <count> and sys.exit(1); else print the last line FA PROOF OK.
+
+CHECKS (in this order):
+1 constants: each of the 11 names in fr equals the spec value.
+2 hashes: int(fr.fseed(7)) == P(7 ^ 0xF0E57); int(fr.init_key(7, 2)) == P(int(fr.fseed(7)) ^ 0x80000002);
+  int(fr.init_key(9, 3)) == P(int(fr.fseed(9)) ^ 0x80000003); int(fr.tick_key(7, 5)) == P(int(fr.fseed(7)) ^ 5);
+  int(fr.tick_key(7, 1000)) == P(int(fr.fseed(7)) ^ 1000).
+3 init: cover, soil, kq = fr.init_state(3, 500). dtypes uint32, uint32, uint64; shapes (500,). For every sq:
+  soil[sq] == P(sq ^ int(fr.init_key(3, 1))) >> 16. h = [P(sq ^ int(fr.init_key(3, 2))) for sq in range(500)];
+  want = sorted(range(500), key=lambda s: (h[s], s))[:12]; the set of squares with cover == 255 equals set(want) and
+  every other square is 0. fr.init_state(3, 500, seeds=5): covered squares == set(want[:5]).
+  For every sq: x = 2 * (P(sq ^ int(fr.init_key(3, 3))) >> 16) - 65535 and int(kq[sq]) == 8589935 + ((8589935 *
+  19661 * x) >> 32). Also require at least one x < 0 and one x > 0 (FAIL otherwise).
+4 light: centre = np.array([[1, 0, 0], [0, 0, 2], [0, 3, 0], [1, 0, 1], [-2, 1, -2]], dtype=np.float64).
+  Expected with math: per row cz = z / sqrt(x*x + y*y + z*z); cosl = sqrt(max(0, 1 - cz*cz)); m = mean of cosl;
+  want = [round(c / m * 65536) for c in cosl]. fr.light16(centre) has dtype uint32 and equals want.
+  fr.light16(centre * 5.0) equals the same list.
+5 probabilities, hand world (S = 6):
+  nbr = np.array([[1, 2, 3, 4], [0, 2, 3, 5], [0, 1, 4, 5], [0, 1, 2, 5], [0, 2, 3, 5], [1, 2, 3, 4]], np.int64)
+  cover = np.array([0, 255, 255, 255, 7, 255], np.uint32)
+  soil = np.array([65535, 52429, 60000, 52428, 19660, 19661], np.uint32)
+  light = np.array([2000000, 65536, 65536, 65536, 65536, 30000], np.uint32)
+  pg, pd = fr.probabilities(cover, soil, light, nbr). Both dtype uint64; for every sq (int(pg[sq]), int(pd[sq])) ==
+  exp_prob(cover, soil, light, nbr, sq). Also exactly: pg[0] == 0xFFFFFFFF; pg[3] == 0; pg[4] == 0; pg[1] > 0;
+  pg[2] > 0; pd[4] == 85899346; pd[5] == 0; pd[0] == 0.
+6 one tick, random world: S = 3000; rng = np.random.default_rng(5); nbr = rng.integers(0, S, size=(S, 4));
+  cover = np.where(rng.random(S) < 0.5, 255, 0).astype(np.uint32); soil = rng.integers(0, 65537, S).astype(np.uint32);
+  soil[0] = 65536; soil[1] = 0; light = rng.integers(30000, 100000, S).astype(np.uint32); kq = fr.init_state(4, S)[2].
+  Keep copies; nc, ns = fr.tick(cover, soil, light, kq, nbr, 4, 17). Inputs unchanged (np.array_equal with the copies);
+  nc and ns dtype uint32. key = int(fr.tick_key(4, 17)); for every sq: r = P(sq ^ key); (g, d) = exp_prob(cover, soil,
+  light, nbr, sq); work out born, died, the new soil and the new cover from ONE TICK in Python ints; compare with
+  int(nc[sq]) and int(ns[sq]); count mismatches (detail: first bad sq). The world must not be degenerate: count
+  born >= 5, died >= 3, forest kept >= 5, bare kept >= 5 (FAIL otherwise, print the four counts).
+7 run: same world as check 6. c1, s1, sh = fr.run(cover, soil, light, kq, nbr, 4, 9, 5). Then do 5 fr.tick calls by
+  hand with t = 9, 10, 11, 12, 13, keeping each share float((c == 255).mean()). c1 and s1 equal the hand result;
+  sh is a list of 5 floats equal to the hand shares. fr.run(cover, soil, light, kq, nbr, 4, 10, 5) gives a different
+  cover than c1.
+8 globe behaviour: geom = gg.build_geom(32); S = geom["S"]; nbr = geom["nbr"].astype(np.int64).reshape(S, 4);
+  L = fr.light16(geom["centre"]); cover, soil, kq = fr.init_state(1, S). Loop t = 0 .. 5999 with fr.tick (seed 1).
+  episodes = per-square count of forests: start at 1 where the start cover is 255, add 1 whenever a square goes
+  from 0 to 255. After every tick: soil.max() <= 65536 and cover values only 0 or 255. shares of ticks 3000..5999
+  all between 0.05 and 0.60; mean(episodes >= 2) >= 0.20. Print the min and max share and that mean.
+9 repeat: fr.run(*fr.init_state(1, S)[:2], L, kq, nbr, 1, 0, 200) twice gives equal cover and soil; the same with
+  init_state(2, S) and seed 2 gives a different cover.
+
+Run it with:  python -B test_forest_ref.py   The last line must be FA PROOF OK. Report any check that fails as a
+mismatch between the code and the spec; do not change forest_ref.py.
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > test_forest_ref.py <<'EOF' , next parts cat >> test_forest_ref.py <<'EOF' . Never write { and " together. No backslashes in the file.
+The ONLY command you may run is exactly:  python -B test_forest_ref.py
+Done = it prints FA PROOF OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints FA PROOF OK: one line.

@@ -1,0 +1,80 @@
+TASK: write TWO new files in this folder, forest.wgsl and forest_gpu.py: the GPU version of the Kinmere forest.
+The answer key is forest_ref.py (already here, already proven): the GPU must give the SAME cover and soil numbers,
+square for square, bit for bit, every tick. Do NOT edit forest_ref.py, field_cpu.py or globe_geom.py.
+forest.wgsl and forest_gpu.py each hold ONE placeholder line today. Replace that line using the Edit tool, then add
+the rest with more Edit calls (at most 150 lines per edit). You may read forest_ref.py (it is short) to see the
+integer maths; the spec below wins if they ever differ.
+
+THE FOREST RULE (spec-FA; the GPU does ONE TICK for one square per thread):
+  Constants: A16 = 5243, B32 = 4295, S_GROW16 = 52429, S_DIE16 = 19661, P_DIE32 = 85899346, U32 = 10737418,
+  COVER = 255. Q16 = 65536 means 1.0, Q32 = 2^32 means 1.0.
+  n        = number of d in 0..3 with cover[nbr[sq, d]] == COVER   (a cover value other than 255 does not count)
+  a        = (A16 * soil * light16) >> 16
+  p_spread = (a * n * n) >> 4
+  s2 = (soil * soil) >> 16;  s4 = (s2 * s2) >> 16
+  p_sprout = (B32 * s4) >> 16
+  p_grow   = min(p_spread + p_sprout, 0xFFFFFFFF);  p_grow = 0 where soil < S_GROW16
+  p_die    = P_DIE32 where soil < S_DIE16, else 0
+  r     = pcg(sq ^ key)          key = forest_ref.tick_key(seed, t), computed in Python and sent per tick
+  born  = cover == 0 and r < p_grow;  died = cover == COVER and r < p_die
+  soil  = soil - ((U32 * soil) >> 32) where cover == COVER, else soil + ((kq[sq] * (65536 - soil)) >> 32)
+  cover = COVER where (cover == COVER and not died) or born, else 0
+  Everything on the right uses the OLD cover and soil: read only cover_in / soil_in, write only cover_out / soil_out.
+
+FILE 1: forest.wgsl
+  struct FParams { S: u32, key: u32, pad0: u32, pad1: u32 }
+  @group(0) @binding(0) var<uniform> FP: FParams;
+  @group(0) @binding(1) var<storage, read> cover_in: array<u32>;
+  @group(0) @binding(2) var<storage, read> soil_in: array<u32>;
+  @group(0) @binding(3) var<storage, read> kq: array<u32>;
+  @group(0) @binding(4) var<storage, read> light: array<u32>;
+  @group(0) @binding(5) var<storage, read> nbr: array<u32>;          4 per square: nbr[4u * sq + d]
+  @group(0) @binding(6) var<storage, read_write> cover_out: array<u32>;
+  @group(0) @binding(7) var<storage, read_write> soil_out: array<u32>;
+  fn pcg(v: u32) -> u32 exactly:  let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;  return (w >> 22u) ^ w;
+  @compute @workgroup_size(64) fn forest_tick(@builtin(global_invocation_id) gid: vec3<u32>)
+    let sq = gid.x; if (sq >= FP.S) return;  then the rule above for square sq.
+  WGSL 64-bit rules (they bite): u64 literals end in lu (0lu, 65536lu, 4294967295lu); convert with u64(x);
+  shift amounts are u32 (x >> 16u); NO 64-bit builtins: do not call min() on u64, use if or select();
+  compare r as u64(r) < p_grow. Comments start with //.
+
+FILE 2: forest_gpu.py   (imports: os, sys, numpy as np, wgpu, forest_ref as fr)
+  make_device(): adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance"); return
+    adapter.request_device_sync(required_features=["shader-int64", "shader-int64-atomic-all-ops"])
+  class ForestRig:
+    __init__(self, device, nbr, light16):
+      nbr = np.asarray(nbr); S = nbr.shape[0]; light16 = np.asarray(light16).
+      ValueError if nbr.shape != (S, 4), light16.shape != (S,), or any nbr value < 0 or >= S.
+      Buffers (device.create_buffer(size=..., usage=...); fill with device.queue.write_buffer(buf, 0, array)):
+        params 16 bytes, usage wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST
+        self.cover = [buf, buf] and self.soil = [buf, buf], 4*S bytes each, STORAGE | COPY_SRC | COPY_DST
+        kq, light, nbr: STORAGE | COPY_DST; write light16 as uint32, nbr as uint32 flattened (row by row).
+      code = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "forest.wgsl")).read()
+      module = device.create_shader_module(code=code)
+      self.pipe = device.create_compute_pipeline(layout="auto", compute=dict(module=module, entry_point="forest_tick"))
+      Bind group entry helper:  def e(b, buf, size): return dict(binding=b, resource=dict(buffer=buf, offset=0, size=size))
+      self.bg = [bind group for c = 0, bind group for c = 1]: device.create_bind_group(
+        layout=self.pipe.get_bind_group_layout(0), entries=[e(0, params, 16), e(1, cover[c], 4*S), e(2, soil[c], 4*S),
+        e(3, kq, 4*S), e(4, light, 4*S), e(5, nbr, 16*S), e(6, cover[1-c], 4*S), e(7, soil[1-c], 4*S)])
+      self.S = S; self.cur = 0; keep device and queue.
+    upload(self, cover, soil, kq32): each must have shape (S,); ValueError if a cover value is not 0 or 255, a soil
+      value > 65536, or a kq32 value >= 2^32 (check with int(x.max())). Write cover and soil as uint32 into
+      self.cover[cur] / self.soil[cur], kq32 as uint32 into kq.
+    tick(self, seed, t): write np.array([S, int(fr.tick_key(seed, t)), 0, 0], dtype=np.uint32) to params;
+      enc = device.create_command_encoder(); cp = enc.begin_compute_pass(); cp.set_pipeline(self.pipe);
+      cp.set_bind_group(0, self.bg[self.cur]); cp.dispatch_workgroups((S + 63) // 64, 1, 1); cp.end();
+      device.queue.submit([enc.finish()]); self.cur = 1 - self.cur.
+    run(self, seed, t0, n_ticks): self.tick(seed, t) for t = t0 .. t0 + n_ticks - 1. Returns None.
+    read(self) -> (cover, soil): np.frombuffer(device.queue.read_buffer(self.cover[self.cur]), dtype=np.uint32).copy(),
+      the same for soil.
+  SELFTEST: if __name__ == "__main__" and "--selftest" in sys.argv:
+    import globe_geom as gg; geom = gg.build_geom(32); S = geom["S"];
+    nbr = geom["nbr"].astype(np.int64).reshape(S, 4); light = fr.light16(geom["centre"]);
+    cover, soil, kq = fr.init_state(1, S); rig = ForestRig(make_device(), nbr, light); rig.upload(cover, soil, kq);
+    for t in range(300): rig.tick(1, t); cover, soil = fr.tick(cover, soil, light, kq, nbr, 1, t); every 50 ticks
+    compare rig.read() with (cover, soil) using np.array_equal; on a mismatch print FAIL tick <t> and the count of
+    different squares, then sys.exit(1). Also print the cover share at the end. Last line FB SELFTEST OK.
+
+Run it with:  python -B forest_gpu.py --selftest   until the last line is FB SELFTEST OK.
+If the shader does not compile, read the error text: it names the line. Fix the shader, never the answer key.

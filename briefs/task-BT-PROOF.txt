@@ -1,0 +1,106 @@
+PROOF JOB BT-PROOF. Write ONE new file, test_run_batch.py, in this folder. It proves run_batch.py (a batch runner for
+local-team jobs) against THE SPEC below. test_run_batch.py holds ONE placeholder line today: replace that line using
+the Edit tool, then add the rest with more Edit calls (at most 150 lines per edit). Do not edit any other file.
+Do not open run_batch.py: the spec is all you need. If the code disagrees with the spec, the SPEC wins: keep the check,
+report the mismatch. Never weaken a check to make it pass. No GPU, no Studio, no network: everything runs with
+--dry-run or with a fake runner. Keep each thinking step short: write ONE part at a time, starting with part 1 now.
+
+THE SPEC:
+CLI: python -B tools/run_batch.py BATCHFILE [--dry-run] [--after-keep-loaded] [--keep-loaded-at-end] [--runner FILE]
+  --runner FILE: TEST HOOK, see TEST; never changes the --dry-run plan text.
+  --dry-run: print the plan (one line per step, below) and run nothing; exit 0 (exit 2 on a parse error).
+  --after-keep-loaded: the model on the card is already OURS (an earlier batch kept it loaded): the FIRST job also
+    gets -AfterKeepLoaded.
+  --keep-loaded-at-end: the LAST job also gets -KeepLoaded (another batch follows).
+
+BATCH FILE (UTF-8 text). Blank lines and lines starting with # are ignored. Every path is relative to ROOT = the
+current working directory when the tool runs. Parts of GATE/COPY/REVIEW lines are split on | and stripped.
+  model <alias>                         once, before the first step (required; parse error without it)
+  window <name>                         once (default KINMERE)
+  check <command>                       optional, once: the full suite, given as -CheckCmd to the LAST job only
+  then steps, in order. A step starts with one of these words:
+  JOB <label>                           followed by its key lines (each once, before the next step word):
+     brief <path>          (required)   -> -PromptFile <ROOT/path>
+     workdir <path>        (required)   -> -WorkDir <ROOT/path>
+     test <command>        (required)   -> -TestCmd "<command>"
+     turns <n>             (default 30) -> -MaxTurns n
+     minutes <n>           (default 45) -> -MaxMinutes n
+     note <text>           (default "") -> -Note "<text>"
+  GATE <ok text> | <workdir> | <command>  run <command> in ROOT/<workdir>; pass = <ok text> appears in its output
+                                          (stdout + stderr). Fail -> BATCH STOP.
+  COPY <dest dir> | <file> [| <file> ...]  copy each ROOT/<file> into ROOT/<dest dir> (overwrite). A missing file ->
+                                          BATCH STOP.
+  REVIEW <prompt file> | <out file>       one review_call on the batch model (see RUNNING). Never stops the batch.
+  A parse error (unknown word, missing required key, key outside a JOB, a JOB/GATE/COPY with too few parts, a key twice
+  in one JOB, no JOB at all) -> print PARSE ERROR line <n>: <reason>, exit 2, run nothing.
+
+FLAGS (the point of the tool). JOBS = the JOB steps in order (GATE/COPY/REVIEW do not count).
+  every JOB: -Window <window> -Model <model> -StallMinutes 14  (run-job-priority.ps1 has the parameters -Window,
+  -PromptFile, -WorkDir, -Label, -Model, -MaxTurns, -TestCmd, -StallMinutes, -MaxMinutes, -CheckCmd, -Note,
+  -KeepLoaded, -AfterKeepLoaded: all exist)
+  -KeepLoaded on every JOB except the last (the last too with --keep-loaded-at-end)
+  -AfterKeepLoaded on every JOB except the first (the first too with --after-keep-loaded)
+  -CheckCmd "<check>" on the LAST JOB only, when a check line exists
+DRY-RUN PLAN LINES (exact; one per step; <i> counts all steps from 1):
+  STEP <i> JOB <label> | <the run-job-priority.ps1 arguments in the order above: -Window, -PromptFile, -WorkDir,
+    -Label, -Model, -MaxTurns, -TestCmd, -StallMinutes, -MaxMinutes, [-KeepLoaded], [-AfterKeepLoaded], [-CheckCmd],
+    -Note>   (quoted values in double quotes; paths as ROOT-joined absolute paths with \ separators)
+  STEP <i> GATE <workdir> | <command> | wants <ok text>
+  STEP <i> COPY <dest dir> | <n> files
+  STEP <i> REVIEW <prompt file> -> <out file>
+  last line: PLAN <n steps> steps, <n jobs> jobs, model <model>
+
+RUNNING (no --dry-run): steps in order. JOB = powershell -NoProfile -ExecutionPolicy Bypass -File
+  <DEV-ROOT>\Documents\coder-bench\prompts\run-job-priority.ps1 <arguments>; its output streams through; read its
+  LAST line: JOB <label> DONE exit <n>; n != 0 (or no such line) -> BATCH STOP.
+  REVIEW = book (BOOK = book.py in the SAME folder as run_batch.py: sys.executable -B BOOK add "<window> | <model> | <stamp> | ~+5 min | <window>-review"), then
+  python -B <DEV-ROOT>\Documents\coder-bench\prompts\tools\review_call.py --model <model> --prompt-file <p>
+  --max-tokens 12000 --timeout 1800 --out <o>, then BOOK del of the same line (ALWAYS, also when add or the review failed). Any REVIEW failure (missing prompt
+  file, a nonzero exit) prints REVIEW FAILED step <i>: <reason> and the batch goes on;
+  stamp = stdout of python <DEV-ROOT>\Documents\coder-bench\prompts\stamp.py.
+  The key: UNSLOTH_API_KEY must already be in the environment (never read a file for it, never print it); missing ->
+  print BATCH STOP: UNSLOTH_API_KEY not set, exit 4, before any step.
+  BATCH STOP (any JOB / GATE / COPY failure): print BATCH STOP at step <i>: <reason>; THEN, only if a JOB that
+  ran (the failing one included) had -KeepLoaded, print MODEL STILL LOADED: unload <model> (the tool does NOT unload anything; the line
+  tells Claude to). Exit 3 for every BATCH STOP. Steps after the stop never run. Success: last line BATCH DONE <n> steps; exit 0.
+
+HELPERS (write first): import os, sys, subprocess, tempfile, shutil. HERE = folder of this test; TOOL = HERE/run_batch.py.
+  T = tempfile.mkdtemp() (ROOT for every run: pass cwd=T). put(name, text) writes T/name.
+  rb(args, env_extra=None) = subprocess.run([sys.executable, '-B', TOOL] + args, cwd=T, capture_output=True, text=True,
+    env = os.environ copy + env_extra); return (returncode, stdout lines).
+  FAKE runner = T/fake.py: prints its arguments joined by spaces on one line starting ARGS , then prints
+    JOB <label> DONE exit <n> where <label> is the value after -Label and n = int(os.environ.get('FAKE_EXIT_' +
+    label.replace('-', '_'), '0')); exits n.
+  check(num, name, ok, detail): print OK: check<num> <name> or FAIL: check<num> <name> <detail>; remember failures.
+  End: shutil.rmtree(T, ignore_errors=True); any failure -> FAILED <count>, exit 1; else last line BT PROOF OK.
+  A batch text B3 with: model m1, window W1, check python -B suite.py, JOB a-1 (brief b1.txt, workdir w1, test python -B
+  t1.py, turns 12, minutes 7, note first job), GATE GOOD | w1 | python -c "print('GOOD')", COPY d1 | w1/f.txt,
+  REVIEW p.txt | o.txt, JOB a-2 (brief b2.txt, workdir w2, test python -B t2.py), JOB a-3 (brief b3.txt, workdir w3,
+  test python -B t3.py, note last).
+
+CHECKS:
+1 dry-run of B3: exit 0; last line PLAN 7 steps, 3 jobs, model m1; 7 STEP lines numbered 1..7 in order.
+2 flags in the B3 dry-run: -KeepLoaded on a-1 and a-2, not a-3; -AfterKeepLoaded on a-2 and a-3, not a-1; -CheckCmd
+  only on a-3 and its value is "python -B suite.py"; every JOB line has -Window W1, -Model m1, -StallMinutes 14.
+3 defaults and values: a-1 has -MaxTurns 12 -MaxMinutes 7 -Note "first job"; a-2 has -MaxTurns 30 -MaxMinutes 45
+  -Note ""; -PromptFile of a-1 ends with \b1.txt and starts with T (os.path.abspath of T, with \ separators).
+4 argument order on the a-1 line: -Window, -PromptFile, -WorkDir, -Label, -Model, -MaxTurns, -TestCmd, -StallMinutes,
+  -MaxMinutes, -KeepLoaded, -Note (positions strictly increasing).
+5 options: --after-keep-loaded gives a-1 -AfterKeepLoaded; --keep-loaded-at-end gives a-3 -KeepLoaded. A batch with
+  ONE job: no -KeepLoaded, no -AfterKeepLoaded (plain); with both options: both flags.
+6 GATE / COPY / REVIEW plan lines: STEP 2 GATE w1 | python -c "print('GOOD')" | wants GOOD ; STEP 3 COPY d1 | 1 files ;
+  STEP 4 REVIEW p.txt -> o.txt (compare after stripping spaces at the ends).
+7 parse errors (each: exit 2, a line starting PARSE ERROR line <n>, no STEP lines): no model line; unknown word FOO at
+  line 2; a JOB without brief; a key 'turns 5' before any JOB; a JOB with brief twice; a file with only model/window.
+  Check the reported line number for the unknown word (2) and for the key outside a JOB.
+8 running with the fake runner (UNSLOTH_API_KEY=x in env_extra, --runner T/fake.py): batch of two JOBs (labels j-1,
+  j-2) and no review: all exit 0 -> exit 0 and last line BATCH DONE 2 steps; the fake's ARGS lines show -KeepLoaded on
+  j-1 only.
+9 stop: FAKE_EXIT_j_2=1 -> exit 3, a BATCH STOP at step 2 line, and MODEL STILL LOADED: unload m1. FAKE_EXIT_j_1=1 ->
+  exit 3, BATCH STOP at step 1, MODEL STILL LOADED printed (j-1 had -KeepLoaded), and no ARGS line for j-2 (step 2 never
+  ran). A ONE-job batch with FAKE_EXIT of that job = 1 -> exit 3 and NO MODEL STILL LOADED line (no -KeepLoaded).
+10 GATE fail: JOB j-1, GATE NOPE | . | python -c "print('x')", JOB j-2 -> exit 3, BATCH STOP at step 2, MODEL STILL
+  LOADED printed, j-2 never ran. COPY of a missing file -> exit 3. A passing COPY really copies the file into the dest.
+11 no key: the same two-job batch with UNSLOTH_API_KEY removed from the env -> exit 4, BATCH STOP: UNSLOTH_API_KEY not
+  set, no ARGS line at all.
+Run it with:  python -B test_run_batch.py   The last line must be BT PROOF OK.

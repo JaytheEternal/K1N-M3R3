@@ -1,0 +1,112 @@
+You review a SPEC before a local model codes it. List only what is impossible, contradictory or ambiguous in the SPEC, AT MOST 5, most serious first; else reply SPEC OK. Do not suggest features or style.
+
+=== SPEC (proofwork/spec-BT.txt) ===
+SPEC BT - tools/run_batch.py, a batch runner for local-team jobs. Claude 12/13 ~6:50 PM. Owner 12/13 ~6:45 PM: "lets
+have the team build you a batching tool if you think itd be helpful". Why: Claude nearly ran a batch without
+-AfterKeepLoaded (12/13); the tool owns the flags so a person never types them. Project-local (Kinmere tools/);
+promote to coder-bench only with the Owner's OK. Standard library only. Python 3.
+
+CLI: python -B tools/run_batch.py BATCHFILE [--dry-run] [--after-keep-loaded] [--keep-loaded-at-end]
+  --dry-run: print the plan (one line per step, below) and run nothing; exit 0 (exit 2 on a parse error).
+  --after-keep-loaded: the model on the card is already OURS (an earlier batch kept it loaded): the FIRST job also
+    gets -AfterKeepLoaded.
+  --keep-loaded-at-end: the LAST job also gets -KeepLoaded (another batch follows).
+
+BATCH FILE (UTF-8 text). Blank lines and lines starting with # are ignored. Every path is relative to ROOT = the
+current working directory when the tool runs. Parts of GATE/COPY/REVIEW lines are split on | and stripped.
+  model <alias>                         once, before the first step (required; parse error without it)
+  window <name>                         once (default KINMERE)
+  check <command>                       optional, once: the full suite, given as -CheckCmd to the LAST job only
+  then steps, in order. A step starts with one of these words:
+  JOB <label>                           followed by its key lines (each once, before the next step word):
+     brief <path>          (required)   -> -PromptFile <ROOT/path>
+     workdir <path>        (required)   -> -WorkDir <ROOT/path>
+     test <command>        (required)   -> -TestCmd "<command>"
+     turns <n>             (default 30) -> -MaxTurns n
+     minutes <n>           (default 45) -> -MaxMinutes n
+     note <text>           (default "") -> -Note "<text>"
+  GATE <ok text> | <workdir> | <command>  run <command> in ROOT/<workdir>; pass = <ok text> appears in its output
+                                          (stdout + stderr). Fail -> BATCH STOP.
+  COPY <dest dir> | <file> [| <file> ...]  copy each ROOT/<file> into ROOT/<dest dir> (overwrite). A missing file ->
+                                          BATCH STOP.
+  REVIEW <prompt file> | <out file>       one review_call on the batch model (see RUNNING). Never stops the batch.
+  A parse error (unknown word, missing required key, key outside a JOB, a JOB/GATE/COPY with too few parts, a key twice
+  in one JOB, no JOB at all) -> print PARSE ERROR line <n>: <reason>, exit 2, run nothing.
+
+FLAGS (the point of the tool). JOBS = the JOB steps in order (GATE/COPY/REVIEW do not count).
+  every JOB: -Window <window> -Model <model> -StallMinutes 14
+  -KeepLoaded on every JOB except the last (the last too with --keep-loaded-at-end)
+  -AfterKeepLoaded on every JOB except the first (the first too with --after-keep-loaded)
+  -CheckCmd "<check>" on the LAST JOB only, when a check line exists
+DRY-RUN PLAN LINES (exact; one per step; <i> counts all steps from 1):
+  STEP <i> JOB <label> | <the run-job-priority.ps1 arguments in the order above: -Window, -PromptFile, -WorkDir,
+    -Label, -Model, -MaxTurns, -TestCmd, -StallMinutes, -MaxMinutes, [-KeepLoaded], [-AfterKeepLoaded], [-CheckCmd],
+    -Note>   (quoted values in double quotes; paths as ROOT-joined absolute paths with \ separators)
+  STEP <i> GATE <workdir> | <command> | wants <ok text>
+  STEP <i> COPY <dest dir> | <n> files
+  STEP <i> REVIEW <prompt file> -> <out file>
+  last line: PLAN <n steps> steps, <n jobs> jobs, model <model>
+
+RUNNING (no --dry-run): steps in order. JOB = powershell -NoProfile -ExecutionPolicy Bypass -File
+  <DEV-ROOT>\Documents\coder-bench\prompts\run-job-priority.ps1 <arguments>; its output streams through; read its
+  LAST line: JOB <label> DONE exit <n>; n != 0 (or no such line) -> BATCH STOP.
+  REVIEW = book (tools/book.py add "<window> | <model> | <stamp> | ~+5 min | <window>-review"), then
+  python -B <DEV-ROOT>\Documents\coder-bench\prompts\tools\review_call.py --model <model> --prompt-file <p>
+  --max-tokens 12000 --timeout 1800 --out <o>, then book.py del of the same line (ALWAYS, also on error);
+  stamp = stdout of python <DEV-ROOT>\Documents\coder-bench\prompts\stamp.py.
+  The key: UNSLOTH_API_KEY must already be in the environment (never read a file for it, never print it); missing ->
+  print BATCH STOP: UNSLOTH_API_KEY not set, exit 4, before any step.
+  BATCH STOP: print BATCH STOP at step <i>: <reason> and, if an earlier JOB ran with -KeepLoaded, the line
+  MODEL STILL LOADED: unload <model> (Studio unload_model); exit 3. Success: last line BATCH DONE <n> steps; exit 0.
+
+TEST (team-written, separate proof job): tools/test_run_batch.py; checks --dry-run plans for 1, 2, 3 jobs with
+GATE/COPY/REVIEW between them, both flags, check line, every parse error; RUNNING with a fake runner (tool takes
+--runner <file> TEST HOOK: used instead of run-job-priority.ps1 with the same arguments; a .py runner runs as
+sys.executable -B <file> <arguments>, anything else through powershell -File; the fake prints JOB <label> DONE exit <n> from an env var) for stop-on-fail and MODEL STILL LOADED. No GPU, no Studio.
+
+=== THE RUNNER IT CALLS: run-job-priority.ps1 parameter block ===
+    [Parameter(Mandatory = $true)][string]$Model,
+    [string]$Role = 'coder',
+    [int]$MaxTurns = 30,
+    [string]$TestCmd = '',
+    [int]$StallMinutes = 6,
+    [int]$MaxMinutes = 20,
+    [string]$CheckCmd = '',
+    [string]$Note = '',
+    [string]$TestFile = '',
+    [string]$ApprovedTest = '',
+    [switch]$KeepLoaded,
+    [switch]$NoStudio,
+    [switch]$DryRun,
+    [string]$RunnerScript = '<DEV-ROOT>\Documents\coder-bench\prompts\run-local-agent.ps1',
+    [string]$AfterRunScript = '<DEV-ROOT>\Documents\coder-bench\prompts\after-run.ps1',
+    [string]$BookingFile = '<DEV-ROOT>\Documents\Claude-Handoffs\GPU-BOOKING.md',
+    [string]$StudioUrl = 'http://127.0.0.1:8888',
+    [string]$RunsCsv = '<DEV-ROOT>\Documents\DSH Outputs\local-agent\runs.csv',
+    [string]$LintScript = '<DEV-ROOT>\Documents\coder-bench\tools\brief_lint.py',
+    [switch]$SkipLint,
+    # -FreezeTest <fixed test>: copied BEFORE the run; after it, a changed test = exit 1 (and after-run's hash check)
+    [string]$FreezeTest = '',
+    [string]$FreezeDir = '<DEV-ROOT>\Documents\DSH Outputs\local-agent',
+    [int]$WaitMinutes = 0,       # 0 = today: busy -> exit 3 at once. N = keep checking for up to N minutes.
+    [int]$PollSeconds = 30,      # pause between checks while waiting
+    [int]$GraceSeconds = 90,     # NON-priority windows only (T5.5)
+    [string]$PriorityFile = '<DEV-ROOT>\Documents\Claude-Handoffs\GPU-PRIORITY.txt',
+    [switch]$AfterKeepLoaded,    # the model loaded now is OURS (the previous job of this batch used -KeepLoaded)
+    [string]$StatusJson = ''     # TEST HOOK ONLY: read the Studio status from this JSON file instead of HTTP
+)
+
+=== tools/book.py (whole) ===
+"""book.py - add or remove OUR line in the shared GPU booking file (keeps its UTF-8 BOM + CRLF).
+Usage: python -B tools/book.py add "Claude-Project: Kinmere | <model> | <since, stamp.py> | <end> | <why>"
+       python -B tools/book.py del "<unique text from our line>"
+For runs WITHOUT the job wrapper (plain sim/GPU tests); run-job*.ps1 books by itself. Own line only."""
+import sys
+bf = r"<DEV-ROOT>\Documents\Claude-Handoffs\GPU-BOOKING.md"
+t = open(bf, "rb").read().decode("utf-8")
+if t.startswith("\ufeff"): t = t[1:]
+lines = [l for l in t.split("\r\n") if l != ""]
+if sys.argv[1] == "add": lines.append(sys.argv[2])
+else: lines = [l for l in lines if sys.argv[2] not in l]
+open(bf, "wb").write(("\ufeff" + "\r\n".join(lines) + "\r\n").encode("utf-8"))
+print("\n".join(lines))

@@ -2,11 +2,19 @@
 Current work lives in briefs/; shipped versions are moved to archive/briefs/<version>/ at the
 housekeeping pass (then rerun this script). Results per job: LOCAL-TEAM-SCORECARD.md.
 
-## current (9)
+## current (17)
 - briefs/brief-BIG-CODE.txt | SIM code job BIG-CODE. Edit TWO files in this folder (gpu): brain.py and brain.wgsl. Do not edit any other file.
 - briefs/brief-BIG-PROOF.txt | SIM proof job BIG-PROOF. Write ONE new file, test_brain_big.py, in this folder (gpu). Do not edit any other file.
+- briefs/brief-BT-CODE.txt | SIM code job BT-CODE. Edit ONLY these files in this folder: run_batch.py. Do not edit any other file.
+- briefs/brief-BT-FIX.txt | SIM code job BT-FIX. Edit ONLY these files in this folder: run_batch.py. Do not edit any other file.
+- briefs/brief-BT-PROOF.txt | SIM proof job BT-PROOF. Write ONE new file, test_run_batch.py, in this folder. Do not edit any other file.
+- briefs/brief-FA-CODE.txt | SIM code job FA-CODE. Edit ONLY these files in this folder: forest_ref.py. Do not edit any other file.
+- briefs/brief-FA-PROOF.txt | SIM proof job FA-PROOF. Write ONE new file, test_forest_ref.py, in this folder. Do not edit any other file.
 - briefs/brief-FAIR-CODE.txt | SIM code job FAIR-CODE (spec v0.6 F1, size-fair wiring). Worker: Claude subagent (weekend exception, Owner OK).
 - briefs/brief-FAIR-PROOF.txt | SIM proof job FAIR-PROOF (spec v0.6 F1, size-fair wiring). Worker: Claude subagent (weekend exception, Owner OK).
+- briefs/brief-FB-CODE.txt | SIM code job FB-CODE. Edit ONLY these files in this folder: forest.wgsl, forest_gpu.py. Do not edit any other file.
+- briefs/brief-FB-PROOF.txt | SIM proof job FB-PROOF. Write ONE new file, test_forest_gpu.py, in this folder. Do not edit any other file.
+- briefs/brief-FB-PROOF2.txt | SIM proof job FB-PROOF2. Write ONE new file, test_forest_gpu.py, in this folder. Do not edit any other file.
 - briefs/brief-KEEP-CODE.txt | TOOLS code job KEEP-CODE. Edit ONE file, code_lint.py, in this folder. Do not edit any other file.
 - briefs/brief-KEEP-PROOF.txt | TOOLS proof job KEEP-PROOF. Write ONE new file, test_code_lint_keep.py, in this folder. Do not edit any other file.
 - briefs/brief-NOW-CODE.txt | TOOLS code job NOW-CODE. Edit ONE file, mem_lint.py, in this folder. Do not edit any other file.

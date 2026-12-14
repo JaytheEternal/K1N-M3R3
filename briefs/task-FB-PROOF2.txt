@@ -1,0 +1,37 @@
+PROOF JOB FB-PROOF2. ADD one check (check 9, "knife edge") to test_forest_gpu.py in this folder, before its summary
+(the line that prints FAILED / FB PROOF OK). Use the Edit tool; change nothing else in the file and no other file.
+Do not open forest_gpu.py or forest.wgsl. Never weaken a check. Keep each thinking step short; start right away.
+
+WHY: checks 1-8 compare the GPU with the answer key fr.tick on random worlds. A small error in a PROBABILITY only shows
+when a dice roll r lands between the right and the wrong probability, which random worlds almost never do (planted bugs
+missed: A16 off by one, soil edge 52429 with <=, soil edge 19661 with <=, sprout soil^2 instead of soil^4). Check 9
+builds a world where r sits right at the edge for many squares, so every such error flips a birth or a death.
+
+FACTS YOU NEED (spec; fr = forest_ref is the proven answer key):
+  r for square sq at tick t, seed s: int(fc.pcg(np.array([sq ^ int(fr.tick_key(s, t))], dtype=np.uint64))[0])
+    (import field_cpu as fc). A bare square (cover 0) is BORN when r < p_grow; a forest square (255) DIES when r < p_die.
+  pg, pd = fr.probabilities(cover, soil, light16, nbr): numpy uint64 arrays, Q32. p_grow grows with light16 (never
+    falls when light16 rises, all else fixed); p_grow = 0 when soil < 52429; p_die = 85899346 when soil < 19661, else 0.
+
+CHECK 9 (seed 5, t = 0; S = 4000; rng = np.random.default_rng(9)):
+  nbr = rng.integers(0, S, size=(S, 4)); cover = np.where(rng.random(S) < 0.5, 255, 0).astype(np.uint32);
+  soil = rng.integers(52429, 65537, S).astype(np.uint32); light = np.full(S, 65536, np.uint32);
+  kq = fr.init_state(5, S)[2]; r = the r of every square (as a list of Python ints).
+  a) DIE EDGE: for every forest square sq with sq % 3 == 0: soil[sq] = 19661; for every forest square with sq % 3 == 1:
+     soil[sq] = 19660.
+  b) GROW EDGE: for every bare square with sq % 5 == 0: soil[sq] = 52429; with sq % 5 == 1: soil[sq] = 52428; both
+     also get light[sq] = 4000000 (strong light, so a square with a forest neighbour at soil 52429 is nearly always born).
+  c) LIGHT KNIFE: for every OTHER bare square (sq % 5 in 2, 3, 4) that has at least one forest neighbour (cover[nbr[sq, d]]
+     == 255 for some d): find by bisection over light value L in 1 .. 4000000 (only light[sq] changes; use
+     fr.probabilities on the whole arrays, or a one-square copy with the same neighbours' cover) the SMALLEST L with
+     p_grow[sq] > r[sq] (call it L1). If none exists up to 4000000, leave light[sq] = 65536. If sq % 5 == 2: light[sq] =
+     L1 (born, just). If sq % 5 == 3: light[sq] = L1 - 1 (not born, just). sq % 5 == 4: leave 65536.
+     Do the bisection AFTER steps a and b (neighbour cover never changes, only light).
+  Then: rig = fg.ForestRig(dev, nbr, light); rig.upload(cover, soil, kq); rig.tick(5, 0); want = fr.tick(cover, soil,
+  light, kq, nbr, 5, 0); same(rig, *want) must be True (detail: count of differing values).
+  Not degenerate (FAIL otherwise, print the counts): in the ANSWER KEY result, at least 20 squares with sq % 5 == 2
+  born, at least 20 squares with sq % 5 == 3 set to L1 - 1 and NOT born, at least 5 forest squares with soil 19660 that
+  died, and at least 5 bare squares with soil 52429 born.
+  Print OK: check9 knife edge  or  FAIL: check9 knife edge <detail>, and count it as a failure like checks 1-8.
+
+Run it with:  python -B test_forest_gpu.py   The last line must still be FB PROOF OK.

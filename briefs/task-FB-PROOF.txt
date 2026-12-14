@@ -1,0 +1,66 @@
+PROOF JOB FB-PROOF. Write ONE new file, test_forest_gpu.py, in this folder. It proves forest_gpu.py (the GPU forest
+pass of the Kinmere sim) against THE SPEC below. test_forest_gpu.py holds ONE placeholder line today: replace that
+line using the Edit tool, then add the rest with more Edit calls (at most 150 lines per edit).
+Do not edit any other file. Do not open forest_gpu.py or forest.wgsl: the spec is all you need. forest_ref.py is the
+ANSWER KEY (already proven); you call it, you do not need to read it. If the code disagrees with the spec, the SPEC
+wins: keep the check, report the mismatch. Never weaken a check to make it pass.
+Keep each thinking step short: plan and write ONE part at a time, starting with part 1 right away.
+
+IMPORTS: import sys, numpy as np; import forest_ref as fr; import forest_gpu as fg; import globe_geom as gg.
+
+THE SPEC:
+  fg.make_device() -> a wgpu device.
+  fg.ForestRig(device, nbr, light16): nbr int array (S, 4), light16 uint32 (S,). ValueError if light16.shape != (S,)
+    or any nbr value < 0 or >= S.
+  rig.upload(cover, soil, kq32): arrays of shape (S,). ValueError if a cover value is not 0 or 255, a soil value
+    > 65536, or a kq32 value >= 2^32.
+  rig.tick(seed, t): one forest tick on the GPU. It must give EXACTLY fr.tick(cover, soil, light16, kq32, nbr, seed, t)
+    (every square, bit for bit).
+  rig.run(seed, t0, n_ticks): tick(seed, t) for t = t0 .. t0 + n_ticks - 1.
+  rig.read() -> (cover uint32 (S,), soil uint32 (S,)): the current state.
+  Answer key calls: fr.tick(cover, soil, light16, kq32, nbr, seed, t) -> (cover, soil); fr.init_state(seed, S) ->
+    (cover, soil, kq32); fr.light16(centre).
+  Globe: geom = gg.build_geom(32); S = geom["S"]; nbr = geom["nbr"].astype(np.int64).reshape(S, 4);
+    light = fr.light16(geom["centre"]).
+
+HELPERS (write these first):
+  check(num, name, ok, detail): print OK: check<num> <name>  or  FAIL: check<num> <name> <detail>; remember failures.
+  same(rig, cover, soil): rc, rs = rig.read(); return (rc.dtype == np.uint32 and rs.dtype == np.uint32 and
+    np.array_equal(rc, cover) and np.array_equal(rs, soil), int((rc != cover).sum() + (rs != soil).sum())).
+  raises(fn): True when fn() raises ValueError, False when it returns.
+  dev = fg.make_device() ONCE at the start; every rig uses dev.
+  At the end: any failure -> print FAILED <count> and sys.exit(1); else print the last line FB PROOF OK.
+
+CHECKS (in this order):
+1 device: dev is not None and a rig on a 6-square world (check 4's world) builds without error.
+2 ValueError: ForestRig with light of shape (5,) for a 6-square nbr; ForestRig with an nbr value 6 (S = 6); ForestRig
+  with an nbr value -1; upload with cover containing 7; upload with soil containing 65537; upload with kq32 containing
+  2**32 (use np.uint64 for that array). Each one raises ValueError. Also: upload with soil 65536 and kq32 2**32 - 1
+  does NOT raise.
+3 upload then read, no tick: the read arrays equal the uploaded cover and soil (dtype uint32).
+4 hand world, one tick (S = 6):
+  nbr = np.array([[1, 2, 3, 4], [0, 2, 3, 5], [0, 1, 4, 5], [0, 1, 2, 5], [0, 2, 3, 5], [1, 2, 3, 4]], np.int64)
+  light = np.array([2000000, 65536, 65536, 65536, 65536, 30000], np.uint32)
+  kq = np.array([8589935, 6014540, 11166902, 8589935, 8589935, 8589935], np.uint64)
+  Worlds (cover, soil) to run ONE tick each with seed 3, t = 11 (new rig or upload again each time):
+   a cover [0, 255, 255, 255, 0, 255], soil [65535, 52429, 60000, 52428, 19660, 19661]
+   b cover [0, 0, 0, 0, 0, 0],         soil [65536, 52429, 52428, 0, 65535, 60000]
+   c cover [255, 255, 255, 255, 255, 255], soil [0, 19660, 19661, 65536, 1, 30000]
+  After each: rig.read() equals fr.tick(the same inputs). Print the count of differing values on failure.
+5 random world: S = 3000; rng = np.random.default_rng(8); nbr = rng.integers(0, S, size=(S, 4));
+  cover = np.where(rng.random(S) < 0.5, 255, 0).astype(np.uint32); soil = rng.integers(0, 65537, S).astype(np.uint32);
+  light = rng.integers(30000, 100000, S).astype(np.uint32); kq = fr.init_state(6, S)[2].
+  Upload; for t in 0 .. 49: rig.tick(6, t) and the answer key fr.tick(..., 6, t); after EVERY tick same() is True
+  (stop at the first mismatch, detail = tick and count). Over the 50 ticks count, from the answer key's own states,
+  births (0 -> 255), deaths (255 -> 0), kept forest (255 -> 255) and kept bare (0 -> 0): each must be >= 1
+  (FAIL otherwise, print the four counts).
+6 globe: cover, soil, kq = fr.init_state(1, S) on the N32 globe; rig on the globe; upload. Tick both side by side,
+  seed 1, t = 0 .. 999; compare with same() after ticks 1, 10, 100 and 1000 (that is after t = 0, 9, 99, 999).
+7 run: globe, fresh upload of init_state(1, S). rig.run(1, 5, 20) equals 20 answer-key ticks t = 5 .. 24.
+  A second rig with rig2.run(1, 6, 20) gives a different cover than the first rig; a third rig with seed 2,
+  rig3.run(2, 5, 20), also gives a different cover.
+8 independent rigs: two rigs on dev, same globe, rig A uploads init_state(1, S), rig B uploads init_state(2, S);
+  tick A 10 times (seed 1, t = 0 .. 9); B.read() still equals B's uploaded state; A equals 10 answer-key ticks.
+
+Run it with:  python -B test_forest_gpu.py   The last line must be FB PROOF OK. Report any check that fails as a
+mismatch between the code and the spec; do not change forest_gpu.py or forest.wgsl.

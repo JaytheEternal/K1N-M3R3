@@ -8,15 +8,27 @@ TIMESTAMPS: never typed by hand -- use <CODER-BENCH>/prompts/stamp.py INSIDE the
 the placeholder NOW in double curly braces + stamp.py --fill <file>; never write that placeholder literally in rule text).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/13 9:21 AM - CF1 (colour-by-family + overflow guard) proven; Owner asleep (AFK). Brains are a REQUIREMENT.
+Updated 12/13 7:28 PM - F-a + F-b + batch tool built AND proven by the local team (Qwen4); Owner awake. Brains are a REQUIREMENT.
 - WHERE: ALL work lives in the WORKTREE <KINMERE>/.claude/worktrees/
   kinmere-fresh-session-e13eb4 (branch claude/kinmere-fresh-session-e13eb4). Owner commits there with Claude's paste-ready
   Set-Location command (+ trailers, sec 2); then Claude, in the main checkout <KINMERE>:
   git merge --ff-only claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3
   = 404. AFTER EACH PUSH: write the pushed hash here. Claude Science answer files may land in the MAIN checkout reviews/ ->
   move them into the worktree reviews/ before any ff-merge.
-- REPO: last pushed 3fbeee7 (12/13 ~6:40 AM: brain gate NO-GO + smell toggle + visual folder + consults 04-05). UNCOMMITTED:
-  everything since (gate files, runs/brain_rework, proofwork scripts, spec CF1 + CF1 code in gpu/, consults 06-08, notes).
+- REPO: last pushed 7aadc61 (12/13 4:22 PM, Owner commit: CF1 + FP1 part S + E1 + consults 06-11 + gate data + forest prototype).
+  UNCOMMITTED (for the Owner's next commit): TOOLS.md, HANDOFF-DEEP.md, tools/book.py, tools/run_batch.py +
+  tools/test_run_batch.py, gpu/forest_ref.py + gpu/test_forest_ref.py, gpu/forest.wgsl + gpu/forest_gpu.py +
+  gpu/test_forest_gpu.py, proofwork specs/mutants/batches, briefs (FA/FB/BT), notes, scorecard, docket, archive.
+- STATUS 12/13 7:28 PM (RESUME HERE; supersedes the blocks below). Local-team mode (Owner: 'the true and main way we work').
+  ALL by Qwen4, first try, judged by Claude: FA-PROOF 25/25 planted bugs; spec reviews FB + BT (10 items, 9 useful);
+  FB-CODE (GPU forest ForestRig, standalone, NOT wired into the sim) + FB-PROOF + FB-PROOF2 knife-edge check: 24/24;
+  BT-CODE tools/run_batch.py (batch runner: owns -KeepLoaded/-AfterKeepLoaded/-CheckCmd) + BT-PROOF (caught a real
+  code bug) + BT-FIX: 14/14. Suite subset CHECKS OK 2/2. fa_smoke.py retired (team proof replaces it).
+  OPEN: code_lint 1 finding (dead helper flag_pos in tools/test_run_batch.py: tidy in the next team batch).
+  HELD: F-c spec (energy capture/drip/death/ledger, wiring into sun_planet + GpuGlobe) until the 11 PM weekly reset
+  (weekly <n>%; 100% = hard stop). 11 PM TALK: Claude's proposal = split by job type (team: modules + ALL proofs;
+  maybe Claude: edits in big live files, still team-proven; Claude + Claude Science: research). Next batch via
+  tools/run_batch.py: F-c spec review -> FC-CODE -> FC-PROOF (+ lint tidy). Then F-d viewer layer, D8' study, brain v2.
 - STATUS 12/13 11:07 AM (RESUME HERE; supersedes the blocks below). OWNER ASLEEP; AFK. Owner orders (post-compaction 10:47):
   STOP AT <n>% WEEKLY (he wants to talk when he wakes); leave commits to him; main focus = clear the BLOCKERS to brain v2,
   designed with v2 in mind; consult Claude Science as needed; at v2: co-write the final v2 spec WITH Claude Science, and
@@ -40,6 +52,11 @@ Updated 12/13 9:21 AM - CF1 (colour-by-family + overflow guard) proven; Owner as
   - NOT DONE in S: S4 recorder (--record-io) deferred to the v2 build (budget); rel-slope scale calibration on a save (S2).
   - PART F INTERFACE DRAFT + TEST LIST written (12/13 11:40 AM, spec-FP1.txt end; not coded). STOPPED at <n>% weekly to leave the
     Owner talk room (his line: 96%).
+  - 12/13 4:40 PM (Owner awake, local-team mode until the 11 PM weekly reset; then he discusses Claude doing primary
+    coding): TOOLS.md written (READ FIRST for local work). F-a DONE on Qwen4 first try (gpu/forest_ref.py; my smoke file since retired,
+    FA SMOKE OK; spec proofwork/spec-FA.txt). RULE: team writes ALL code incl. tests (memory local-team-writes-all-code).
+    NEXT LOCAL JOBS: FA-PROOF (a separate Qwen4 job writes a new proof test for forest_ref FROM spec-FA; Claude writes the FA mutants list;
+    mutate.py judges), then F-b (GPU forest pass == forest_ref square for square; spec F interface at spec-FP1.txt end).
   - NEXT: F (forests: F1-F5 per spec) is the last FP1 part; it likely needs the weekly reset (Owner stop line <n>%).
     Then the D8' forest study, then brain v2 spec WITH Claude Science + Owner voice. Owner commits S + E1 + CF1 together.
 - STATUS 12/13 10:42 AM (superseded). Owner going to REAL sleep after consult 11's answer + a
@@ -60,13 +77,6 @@ Updated 12/13 9:21 AM - CF1 (colour-by-family + overflow guard) proven; Owner as
     stream, capture-and-release energy + ledger, spin-up, occupancy log), then E1 (energy cap 4x split_at). Each part:
     spec rows -> code -> proof -> planted bugs -> suite. NEVER edit gpu/ while a batch runs; book the GPU.
   - Forest prototype + pictures: proofwork/fp1_forest_proto.py (8 runs), snapshots/14 (R rings, W rings + spirals).
-- STATUS 12/13 9:00 AM (RESUME HERE; supersedes the blocks below):
-  - FULL-START GATE DONE: REWORK-CHECK (7/8 counted, mean S1 +0.26; runs/brain_gate_full/GATE.md FINAL). Q1 churn + evolvability
-    in runs/brain_rework/. Claude Science 07: stop brain tests, build; drop rule A + C>=2 bar for future (its own errors).
-  - OWNER 12/13 ~8:57 AM: adopted 07's plan + 'the neural part of our sim is a requirement' (memory kinmere-mission; docket sec 0).
-  - NEXT: code CF1 (proofwork/spec-CF1.txt, Owner OK D1-D4; GPU free, no batch running) -> food patches / moving sources with
-    S1 vs SCR arms bundled (05 tune) -> poison. Brain v2 design track in parallel: consult 08 sent ~9:00 AM (watcher running).
-  - Uncommitted: everything since 3fbeee7 (gate files, proofwork scripts, spec CF1, consults 06-08, notes). Owner commits.
 - (STATUS 12/13 6:43 AM block retired 12/13 11:07 AM: brain gate NO-GO + order of work, all done; full text in git 3fbeee7 + NK-NOTES.)
 - KEY RESULTS 12/13: following the food slope pays the INDIVIDUAL hugely (followers take over; tested only for shares >= 57 %
   in a full world - rare followers never tested) but costs the GROUP through movement energy (speed^2), not wasted food;
@@ -136,8 +146,8 @@ Updated 12/13 9:21 AM - CF1 (colour-by-family + overflow guard) proven; Owner as
 ## 3. RECIPES
 - LOCAL-TEAM WORKFLOW (FLIP; details runbook sec 5-6): spec (Claude; ~10 s PROBE for anything comparing runs or testing
   a limit; exact edge values) -> Qwen4 spec review inside its batch (spec + WHOLE functions it touches, "AT MOST 5, most
-  serious first"; gpt-oss-64k medium 2nd reviewer for BIG specs only) -> Claude fixes the spec -> Qwen4 codes -> Qwen3.8
-  writes the proof FROM THE SPEC (no file reads on 32K, write in parts) -> mutate.py planted bugs judge the proof (a miss
+  serious first"; gpt-oss-64k medium 2nd reviewer for BIG specs only) -> Claude fixes the spec -> Qwen4 codes -> a SEPARATE Qwen4
+  job writes the proof FROM THE SPEC (Qwen4 for ALL jobs, Owner 12/13; HANDOFF-DEEP #models) (no file reads on 32K, write in parts) -> mutate.py planted bugs judge the proof (a miss
   = usually Claude's spec gap) -> install. Batch by model (-KeepLoaded on all jobs but the last); full suite once at the
   end. Every brief ends with the SPEC PROBLEM line. Workflow bothersome -> say so. "How is the local setup going?" ->
   honest table.
@@ -213,6 +223,10 @@ Updated 12/13 9:21 AM - CF1 (colour-by-family + overflow guard) proven; Owner as
 - Skip-by-WORD safety rules break on this PC ('claude' in every user path, 'studio' in every -NoStudio): test the
   word appearing innocently. PowerShell 5.1: $x.Split(' | ') splits per character; @(@(a,b)) flattens (use ,@(...)).
 ## 6. POINTERS
+- !!! HANDOFF-DEEP.md = the COLD handoff: standing decisions + details by #tag. NEVER read whole; grep '#tag' before
+  a non-obvious choice. Add a dated line whenever the Owner decides something that is not in the docket.
+- !!! TOOLS.md (repo root) = the tool index: session-start checklist + one-job pipeline + project tools. Read FIRST for
+  local-team work; keep it current when a command changes.
 - !!! HANDBOOK = <HANDOFFS>/ENVIRONMENT-RUNBOOK-V2.md (shared by all windows; V2 wins over
   V1). NEVER read it whole: grep '^## ' for the outline, then Read ONLY the section the moment calls for:
     new job / roles unsure -> 2 | loading models, Studio errors -> 3 | model lineup -> 4 | worker runs, wrapper,

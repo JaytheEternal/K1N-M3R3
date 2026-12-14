@@ -1,0 +1,20 @@
+SIM code job BT-FIX. Edit ONLY these files in this folder: run_batch.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK: fix ONE bug in run_batch.py in this folder. Edit ONLY run_batch.py (never test_run_batch.py: it is the frozen
+proof, written separately from the spec, and it is right).
+
+THE BUG: the spec says a batch file with NO JOB step at all is a parse error:
+  A parse error (unknown word, missing required key, key outside a JOB, a JOB/GATE/COPY with too few parts, a key twice
+  in one JOB, no JOB at all) -> print PARSE ERROR line <n>: <reason>, exit 2, run nothing.
+Today a file with only 'model m' and 'window W' lines plans 0 steps and exits 0. After parsing, when there is no JOB
+step, raise the same parse error as the others, with n = the number of the LAST line of the file and the reason
+no JOB step. Nothing else changes.
+
+Run it with:  python -B test_run_batch.py   The last line must be BT PROOF OK.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B test_run_batch.py
+Done = it prints BT PROOF OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BT PROOF OK: one line.
