@@ -27,6 +27,8 @@ In local-team mode the TEAM writes all code, tests included (Owner 12/13): Claud
 | planted bugs | CB/tools/mutate.py | `python -B CB/tools/mutate.py --dir <folder> --test "python -B <test>" --ok "<OK>" --mutants proofwork/mutants-<JOB>.txt` (format `=== MUTANT name (file) ===` / OLD: / NEW:) |
 | batches | proofwork/batch-*.ps1 | several jobs in a row: -KeepLoaded on all but the last, -AfterKeepLoaded on all but the FIRST (else the wrapper treats our loaded model as someone else's); full suite (-CheckCmd) on the LAST job only; gate each next job on a real check, not the worker's word. Pattern proofwork/batch-1213-fb.ps1 |
 
+CONTEXT FULL (watchdog 'WARN context 90%' then FATAL, Owner 12/14): retry the job on qwen4-128k (same alias style)
+before splitting it; FC-CODE 12/14 hit it on 64k after the work was done (Claude reran its test: OK).
 ORDER OF OPERATIONS for one Qwen4 batch (runbook sec 5 BATCHES + SPEC REVIEW FIRST; Owner 12/11, recalled 12/13):
 1 Claude writes ALL the batch's specs -> 2 ONE review_call per spec (first step of the batch, model already loaded; prompt
 = spec + WHOLE functions it touches + "at most 5 ... else SPEC OK") -> 3 Claude fixes specs, writes task texts, brief_make

@@ -60,6 +60,10 @@ class GlobeParams:
     sense_shift: int = 10     # spec LS1 B5: slope sense = |d| >> sense_shift (10 = today)
     brain_table: str = ""     # spec FP1 S1: sense rows (gpu/senses.py); "" = rows from the four knobs above (today)
     energy_cap: float = 0.0   # spec FP1 E1 (D10): most energy a creature holds, x split_at (0 = no cap = today)
+    forests: int = 0           # spec FC: 1 = forests on (gpu/forest_world.py); 0 = today
+    forest_share: float = 0.5  # spec FC (D2): share of the sunlight a forest square banks in its tree store
+    forest_spinup: float = 0.0 # spec FC (F5): days of forest-only growth before step 0
+    forest_store_max: int = 1 << 30  # spec FC v2: a tree store is full at this (sunlight then stays on the ground)
 
     def __post_init__(self):
         assert self.brain_senses in (0, 1, 2), "brain_senses must be 0, 1 or 2"
@@ -103,6 +107,10 @@ class GlobeParams:
         assert self.year_days >= 1
         assert 0.0 <= self.tilt_deg <= 45.0
         assert self.sun_total >= 0.0
+        assert self.forests in (0, 1)
+        assert 0.0 <= self.forest_share <= 1.0
+        assert self.forest_spinup >= 0.0
+        assert 1 <= self.forest_store_max <= 2 ** 31
         assert 1 <= self.capacity <= 16000000
         assert 0 <= self.n0 <= self.capacity
         self.push_q = round(self.brain_push * 65536 / 127)
@@ -229,9 +237,9 @@ class CpuGlobe:
     def __init__(self, p, geom=None):
         if (p.brain_senses != 0 or p.brain_noise != 127 or p.brain_round != 0 or p.brain_const != 0
                 or p.sense_shift != 10 or p.brain_table != ""
-                or p.energy_cap != 0.0):   # spec LS1 P1; spec FP1 S1, E1
+                or p.energy_cap != 0.0 or p.forests != 0):   # spec LS1 P1; spec FP1 S1, E1
             raise ValueError("brain settings (senses S1/S2, noise, rounding, constant input, sense shift, sense "
-                             "table, energy cap) are "
+                             "table, energy cap, forests) are "
                              "GPU-only: the CPU world thinks with S0 senses")
         self.p = p
         self.t = 0

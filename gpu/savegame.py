@@ -24,6 +24,8 @@ def make(kind, p):
 
 def save(world, path, history=()):
     """Write world (+ the viewer's graph history rows) to path."""
+    if getattr(world.p, "forests", 0):   # spec FC: forest state is not saved until F-e
+        raise ValueError("saving a forests world is not supported yet (spec FC)")
     p = world.p
     settings = {f.name: getattr(p, f.name) for f in dataclasses.fields(p) if f.init}
     hist = np.array([tuple(float(x) for x in row) for row in history],

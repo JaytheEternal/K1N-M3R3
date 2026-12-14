@@ -1,0 +1,5 @@
+TASK: in test_run_batch.py in this folder, delete the function flag_pos (around line 100): a code lint reports it as
+DEAD (defined, never called). Delete ONLY that function (its def line and its body). Change nothing else in the file and
+no other file. If you find a call to flag_pos anywhere in the file, stop and report it instead of deleting.
+
+Run it with:  python -B test_run_batch.py   The last line must be BT PROOF OK.

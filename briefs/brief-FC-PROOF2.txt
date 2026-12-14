@@ -1,0 +1,33 @@
+SIM proof FIX job FC-PROOF2. EDIT the existing file test_fc.py in this folder (read it first). Do not edit any other file.
+If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.
+Open only test_fc.py (the code under test stays unread: everything else you need is in this brief). Fix ONE part at a time, starting with FIX 1 right away.
+
+TASK: FIX three parts of test_fc.py in this folder (the proof you wrote last run). Most checks PASS already (C1 C2 C4
+C5 C8 C9 C11): do not touch them. The three failing parts were caused by the spec, not by the code under test. Change
+ONLY these parts with the Edit tool; do not edit any other file. Run: python -B test_fc.py (needs the GPU, a few minutes).
+The last line it prints is "FC PROOF OK" only when every check passes.
+
+FIX 1 (C3 world): in c3(), build the world from BASE but with sun_total=100.0 instead of 6000.0 (keep forests=1,
+  forest_share=0.5, forest_spinup=5.0, 1000 steps). Reason: sun 6000 on this small globe is 64x the real sunlight per
+  square and overflows the FIELD at step 490 even with forests off. Every other check keeps BASE as it is.
+  Remove c3_control() and its call if it only prints diagnostics.
+
+FIX 2 (C10): the check named 'C10-cover-loss' becomes a PRINT only (a note saying whether any step had dumped > 0 or
+  the forest lost cover). Keep the checks C10-captured, C10-drip and C10-store exactly as they are.
+
+FIX 3 (C6 and C7 reference): delete fr_run_by_name, fr_unpack, forest_ref_states and the candidate loop in
+  forest_cmp. The reference is ONE exact call (signature: forest_ref.run(cover, soil, light16, kq32, nbr, seed, t0,
+  n_ticks) -> (cover, soil, shares)):
+      c0, s0, kq = forest_ref.init_state(seed, S)
+      nbr = np.asarray(world.geom["nbr"], np.int64)
+      l16 = forest_ref.light16(world.geom["centre"])
+      rc, rs, _ = forest_ref.run(c0, s0, l16, kq, nbr, seed, 0, n_ticks)
+  and the world side is cov, soil = world.forest.cover_soil(). Check np.array_equal(cov, rc) and np.array_equal(soil, rs).
+  C6: n_ticks = 11 after 431 steps (forest_spinup 0). C7: forest_spinup = 0.5 -> right after GpuGlobe(...) n_ticks = 50
+  and store all 0; after 43 more steps n_ticks = 51.
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > test_fc.py <<'EOF' , next parts cat >> test_fc.py <<'EOF' . Never write { and " together. No backslashes in the file.
+The ONLY command you may run is exactly:  python -B test_fc.py
+Done = it prints FC PROOF OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints FC PROOF OK: one line.

@@ -242,6 +242,12 @@ def main():
                     "(empty = from the sense settings above; GPU only; spec FP1 S1, gpu/senses.py)")
     ap.add_argument("--energy-cap", type=float, default=0.0, dest="energy_cap",
                     help="most energy a creature can hold, x split_at (0 = no cap = today; 4 = spec FP1 D10; GPU only)")
+    ap.add_argument("--forests", type=int, default=0, choices=(0, 1),
+                    help="1 = forests on (spec FC); 0 = today; GPU only")
+    ap.add_argument("--forest-share", type=float, default=0.5, dest="forest_share",
+                    help="share of sunlight forest squares bank (spec FC D2)")
+    ap.add_argument("--forest-spinup", type=float, default=0.0, dest="forest_spinup",
+                    help="days of forest-only growth before step 0 (spec FC F5)")
     ap.add_argument("--taxis", type=float, default=0.5, dest="taxis",
                     help="food smell = the built-in pull toward food (world option taxis_gain): 0 = off (no built-in "
                     "survival instinct), 0.5 = today's default; NO effect with brains on, the brain push replaces it (Owner toggle 12/13)")
@@ -259,7 +265,7 @@ def main():
                            brains=a.brains, brain_H=a.brain_H, brain_gain=a.brain_gain, brain_senses=a.brain_senses,
                            brain_noise=a.brain_noise, brain_round=a.brain_round, brain_const=a.brain_const,
                            sense_shift=a.sense_shift, taxis_gain=a.taxis,
-                           brain_table=a.brain_table, energy_cap=a.energy_cap)
+                           brain_table=a.brain_table, energy_cap=a.energy_cap, forests=a.forests, forest_share=a.forest_share, forest_spinup=a.forest_spinup)
         world = savegame.make("gpu", p)
     steps_to = a.steps if a.steps else world.p.day_steps * world.p.year_days
     root = os.path.normpath(os.path.join(HERE, ".."))

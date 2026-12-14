@@ -1,0 +1,14 @@
+TASK: ADD one check, C12, to test_fc.py in this folder. Every check in it passes today: do not change any of them. Add
+a new function c12() and call it where the other checks are called (before the final OK / FAILED summary). Use the
+Edit tool; do not edit any other file. Run: python -B test_fc.py (needs the GPU, a few minutes). The last line it
+prints is "FC PROOF OK" only when every check passes.
+
+C12 world-level overflow (the world's own overflow flag must include the forest pass's overflow):
+  w = GpuGlobe(GlobeParams(**dict(BASE, sun_total=100.0, forests=1)))      (BASE as in the file; spin-up 0)
+  cov, soil = w.forest.cover_soil()
+  sq = int(np.flatnonzero(cov == 0)[0])                                      (a bare square)
+  store = np.zeros(w.forest.S, np.uint32); store[sq] = 1000; w.forest.set_store(store)
+  f = w.get_field().copy(); shape = f.shape; f = f.reshape(4, -1); f[1, sq] = 0xFFFFFFF0; w.set_field(f.reshape(shape))
+  L = w.step()
+  check('C12-forest-ovf', L["forest"]["overflow"] is True, ...)
+  check('C12-world-ovf', L["overflow"] is True, ...)

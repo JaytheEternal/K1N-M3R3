@@ -1,0 +1,16 @@
+**1. Shader fails to compile — invalid u64 literal suffixes (`...lu`)**
+
+Input: any use of this file at all — `B1` (`device.create_shader_module(code=open("gpu/forest.wgsl").read())` in `ForestRig.__init__`) errors out before a single dispatch happens, so every proof step B1–B8 fails on `gpu/forest.wgsl` lines 6–12:
+
+```wgsl
+const A16: u64 = 5243lu;
+const B32: u64 = 4295lu;
+const S_GROW16: u64 = 52429lu;
+const S_DIE16: u64 = 19661lu;
+const P_DIE32: u64 = 85899346lu;
+const U32: u64 = 10737418lu;
+const M32: u64 = 0xFFFFFFFFlu;
+```
+and `65536lu - su` / `0lu` in `forest_tick`.
+
+WGSL integer literals have only the `u` (u32) and `i` (i32) suffixes; `lu` is not a valid suffix, so these are lex/parse errors and `create_shader_module` rejects the module. (Even without the suffix, `5243` would be an i32 literal, not implicitly convertible to `u64`.) The u64 constants must be written as `u64(5243u)` etc., which is also needed for `M32` since `0xFFFFFFFFu` is out of u32 range only at the `u64` boundary.

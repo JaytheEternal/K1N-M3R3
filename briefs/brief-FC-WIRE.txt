@@ -1,0 +1,83 @@
+SIM code job FC-WIRE. Edit ONLY these files in this folder: globe_cpu.py, globe_gpu.py, savegame.py, baseline_run.py, fc_wire_smoke.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK: wire the (already written and tested) forest module forest_world.py into the Kinmere GPU sim, then write a
+small smoke test. Edit ONLY the lines named below in globe_cpu.py, globe_gpu.py, savegame.py and baseline_run.py;
+every other line stays exactly as it is. Do NOT edit forest_world.py, forest_energy.wgsl, forest_gpu.py, forest.wgsl,
+forest_ref.py or any test file. Use the Edit tool for every change (find the exact anchor line first with grep -n in Bash).
+
+WHAT THE MODULE GIVES YOU (forest_world.py, do not change it):
+  fw.ForestWorld(device, p, geom, fld)   makes the forest; reset() starts it; encode(cp, c, t) runs the forest energy
+  pass inside an open compute pass; read_totals() returns a dict with keys store, captured, drip, dumped, overflow;
+  store_total() returns the sum of all tree stores (an int).
+
+EDIT 1 - globe_cpu.py, class GlobeParams. After the line that starts with  energy_cap: float = 0.0  add 3 lines:
+    forests: int = 0           # spec FC: 1 = forests on (gpu/forest_world.py); 0 = today
+    forest_share: float = 0.5  # spec FC (D2): share of the sunlight a forest square banks in its tree store
+    forest_spinup: float = 0.0 # spec FC (F5): days of forest-only growth before step 0
+  In GlobeParams.__post_init__, after the line  assert self.sun_total >= 0.0  add 3 lines:
+        assert self.forests in (0, 1)
+        assert 0.0 <= self.forest_share <= 1.0
+        assert self.forest_spinup >= 0.0
+  In CpuGlobe.__init__ the guard condition ends with  or p.energy_cap != 0.0):   - make it end with
+  or p.energy_cap != 0.0 or p.forests != 0):   and in the message text change  "table, energy cap) are "  to
+  "table, energy cap, forests) are ".
+
+EDIT 2 - globe_gpu.py:
+  a. After the line  import senses   # spec FP1 S1  add:   import forest_world as fw   # spec FC
+  b. FieldRig.__init__: add as the LAST line of that method (same indent as the lines above it):
+         self.forest = None   # spec FC: GpuGlobe sets it when forests are on
+  c. FieldRig.step: these two lines exist:
+         cp.set_bind_group(0, self.bg_sun[c])
+         cp.dispatch_workgroups(self.sgx, self.sgy, 1)
+     Right after them (before  cp.set_pipeline(self.pipe_diff) ) add:
+         if self.forest is not None:   # spec FC: capture, fruit, dead-tree detritus (between sun and diffuse)
+             self.forest.encode(cp, c, t)
+  d. GpuGlobe.__init__: right after the line  self.device_name = self.fld.device_name  add:
+         self.forest = fw.ForestWorld(self.device, p, self.geom, self.fld) if p.forests else None   # spec FC
+         self.fld.forest = self.forest
+  e. GpuGlobe.reset: right BEFORE the line  self._total = self._recompute_total()  (the one inside reset) add:
+         if self.forest is not None:   # spec FC
+             self.forest.reset()
+  f. GpuGlobe._recompute_total: the return statement adds the tree stores when forests are on:
+         store = self.forest.store_total() if self.forest is not None else 0   # spec FC
+     as a new line before the return, and the returned sum gets  + store  at its end.
+  g. GpuGlobe.step: right after the line  Lf = self.fld.step(t, self.K)  add:
+         Fo = self.forest.read_totals() if self.forest is not None else None   # spec FC
+     Change  total_after = field_sum + parts_sum  to
+         total_after = field_sum + parts_sum + (Fo["store"] if Fo is not None else 0)   # spec FC
+     Change  overflow = bool(Lf["overflow"]) or bool(ov != 0)  to
+         overflow = bool(Lf["overflow"]) or bool(ov != 0) or (Fo is not None and Fo["overflow"])   # spec FC
+     In the returned dict add one key after "n_free": _nf, :   "forest": Fo,   # spec FC (None when forests are off)
+     Do NOT change the "error" line.
+
+EDIT 3 - savegame.py, function save(world, path, history=()): the FIRST lines of the body become:
+        if getattr(world.p, "forests", 0):   # spec FC: forest state is not saved until F-e
+            raise ValueError("saving a forests world is not supported yet (spec FC)")
+  (if the body starts with a docstring, put these two lines right after the docstring).
+
+EDIT 4 - baseline_run.py: after the --energy-cap add_argument (it spans 2 lines) add three arguments:
+    ap.add_argument("--forests", type=int, default=0, choices=(0, 1),
+                    help="1 = forests on (spec FC); 0 = today; GPU only")
+    ap.add_argument("--forest-share", type=float, default=0.5, dest="forest_share",
+                    help="share of sunlight forest squares bank (spec FC D2)")
+    ap.add_argument("--forest-spinup", type=float, default=0.0, dest="forest_spinup",
+                    help="days of forest-only growth before step 0 (spec FC F5)")
+  and in the gc.GlobeParams(...) call, after  energy_cap=a.energy_cap  add
+    , forests=a.forests, forest_share=a.forest_share, forest_spinup=a.forest_spinup
+
+EDIT 5 - NEW FILE fc_wire_smoke.py (it holds one placeholder line; replace it with Edit):
+  import hashlib, json, os, sys; sys.path.insert(0, the folder of this file); import globe_cpu as gc; import globe_gpu as gg2.
+  (a) For each entry of fc_fingerprints.json (same folder): world = gg2.GpuGlobe(gc.GlobeParams(**entry["params"]));
+      300 x world.step(); sha256 of world.get_field().tobytes() + world.get_parts().tobytes() must equal
+      entry["sha256_field_then_parts"]. Print the name and OK or FAIL.
+  (b) world = gg2.GpuGlobe(gc.GlobeParams(N=16, F=4, n0=2000, capacity=8000, seed=3, sun_total=6000.0, forests=1,
+      forest_spinup=2.0)); 500 steps; every step's returned "error" == 0 and "overflow" is False and "forest" is a
+      dict; at the end world.forest.store_total() > 0.
+  Print "FC WIRE OK" and exit 0 only if (a) and (b) pass; otherwise print what failed and exit 1.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B fc_wire_smoke.py
+Done = it prints FC WIRE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints FC WIRE OK: one line.

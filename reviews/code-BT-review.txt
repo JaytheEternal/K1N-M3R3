@@ -1,0 +1,8 @@
+1. **`--runner` hook always runs the file with Python, ignoring extension** — `job_command`, `if args.runner: return [sys.executable, "-B", args.runner] + flatten(job_pairs)`.
+Input: batch with one JOB plus `--runner tools/fake.ps1`. SPEC: "a .py runner runs as sys.executable -B <file>, anything else through powershell -File". Code launches `python -B tools/fake.ps1 <args>`, so the required "same arguments through powershell -File" never happens and the hook dies on the first non-.py runner.
+
+2. **GATE command is mangled by `shlex.split` on Windows paths** — `do_step`, `cmd = shlex.split(step["command"])` then `subprocess.run(cmd, ...)`.
+Input: `GATE ok | . | python -m pytest tests\gate_test.py -q` with the test printing "ok". shlex treats the backslash as an escape outside quotes, so the argv becomes `["python","-m","pytest","tests","gate_test.py","-q"]` (or similar), a command that was never specified. SPEC: "run <command> in ROOT/<workdir>" — the tool must run the given command, not a token-shredded version, so a GATE can wrongly pass or fail.
+
+3. **REVIEW can kill the whole batch when `book del` fails to start** — `do_step`, `finally: subprocess.run([sys.executable, "-B", BOOK, "del", book_line], ...)`.
+Input: any batch with a REVIEW step where `book.py` is not importable/launchable (e.g. BOOK path moved, or a `python` shim error) at del time; the OSError raised there is outside any try, so it escapes `run()`/`main()` and the process crashes with a traceback instead of printing `BATCH DONE` / going on. SPEC: "REVIEW ... Never stops the batch" and "the batch goes on".

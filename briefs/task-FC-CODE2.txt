@@ -1,0 +1,25 @@
+TASK (spec FC v2, STORE CAP): EDIT the two files in this folder, forest_energy.wgsl and forest_world.py. They work
+today (python -B forest_world.py --selftest prints FC SELFTEST OK). Add ONE rule: a tree store is FULL at smax. A full
+forest square banks nothing more; its sunlight simply stays on the ground. Change only what is listed; every other
+line stays as it is. Do NOT edit forest_ref.py, forest_gpu.py, forest.wgsl, field_cpu.py or globe_geom.py.
+
+FILE 1: forest_energy.wgsl
+  (1) struct FEParams { S: u32, share16: u32, dq32: u32, smax: u32 }   (the field "pad" is renamed "smax")
+  (2) In the forest branch (cover[sq] == 255u), right after cap is limited by f0, add:
+        let sm = u64(FE.smax);
+        var room: u64 = 0lu;
+        if (st < sm) { room = sm - st; }
+        if (cap > room) { cap = room; }
+      Everything after (st2, drip, st3, f0n, totals, overflow check, low-32-bit writes) stays exactly as it is.
+  WGSL 64-bit rules: u64 literals end in lu; no min()/max() on u64 (use if); comments start with //.
+
+FILE 2: forest_world.py
+  (1) In __init__: smax = getattr(p, "forest_store_max", 2**30). Add to the existing ValueError condition:
+      or not (1 <= smax <= 2**31). Store it: self.smax = int(smax).
+  (2) Where the params uniform is written ([S, share16, dq32, 0]): write [S, share16, dq32, self.smax] instead.
+  (3) The selftest (--selftest): its numpy reference of the rule gets the same room line for forest squares:
+        room = where(st < smax, smax - st, 0);  cap = minimum(cap, room)   (after the f0 limit; uint64 maths)
+      Run it TWICE: once with the default smax (2**30) and once with p.forest_store_max = 1000 (make the random
+      store values include some above 1000 and some below). Both runs must match the GPU exactly, as today.
+      Also check: ForestWorld with forest_store_max 0 and with 2**31 + 1 raises ValueError.
+      The last line printed stays "FC SELFTEST OK" only when everything matches; otherwise print FAIL lines, exit 1.

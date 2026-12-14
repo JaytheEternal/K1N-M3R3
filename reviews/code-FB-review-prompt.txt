@@ -1,0 +1,256 @@
+You review CODE against its SPEC before it is used. List only REAL BUGS: a concrete input where the code does something the SPEC forbids or fails to do what it requires. AT MOST 5, most serious first, each with the input and the line; else reply CODE OK. No style, no features, no 'consider'.
+
+=== SPEC ===
+SPEC FB - GPU forest pass (FP1 part F, job F-b). Claude 12/13 ~6:45 PM. Owner OK on job order 12/13 (F-a -> F-b ->
+F-c -> F-d -> study). Answer key = gpu/forest_ref.py (spec-FA, proven by FA-PROOF). The GPU must match it SQUARE FOR
+SQUARE, bit for bit, every tick. Standalone: NOT wired into the sim yet (F-c does that with the energy). No other
+file changes.
+
+NEW FILE gpu/forest.wgsl (compute shader, integer only; u64 allowed: the device has feature shader-int64)
+  struct FParams { S: u32, key: u32, pad0: u32, pad1: u32 }       key = forest_ref.tick_key(seed, t), set per tick
+  @group(0) @binding(0) var<uniform> FP: FParams;
+  binding 1 cover_in  array<u32>  read        binding 5 nbr       array<u32>  read   (4 per square: nbr[4*sq + d])
+  binding 2 soil_in   array<u32>  read        binding 6 cover_out array<u32>  read_write
+  binding 3 kq        array<u32>  read        binding 7 soil_out  array<u32>  read_write
+  binding 4 light     array<u32>  read
+  The constants of spec-FA as WGSL consts (u64 where used in u64 maths). fn pcg(v: u32) -> u32 exactly as field_globe:
+    let s = v * 747796405u + 2891336453u; let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w;
+  (field_cpu.pcg masks its input to 32 bits and works mod 2^32, so it equals this u32 pcg; sq ^ key < 2^32.)
+  @compute @workgroup_size(64) fn forest_tick(@builtin(global_invocation_id) gid: vec3<u32>):
+    sq = gid.x; if (sq >= FP.S) return;
+    n = count of d in 0..3 with cover_in[nbr[4*sq+d]] == 255u
+    then PROBABILITIES and ONE TICK of spec-FA for this square, all in u64, reading ONLY cover_in / soil_in;
+    r = pcg(sq ^ FP.key); born / died / new soil / new cover -> cover_out[sq], soil_out[sq].
+  kq fits u32: max kq32 = K32 + ((K32 * DIS16 * 65535) >> 32) = 11166902 < 2^32.
+
+NEW FILE gpu/forest_gpu.py (numpy + wgpu + forest_ref; the --selftest also imports globe_geom; nothing else)
+  make_device() -> wgpu device: wgpu.gpu.request_adapter_sync(power_preference="high-performance")
+    .request_device_sync(required_features=["shader-int64", "shader-int64-atomic-all-ops"])
+  class ForestRig(device, nbr, light16):
+    nbr: int array (S, 4) (any int dtype; stored flat as u32); light16: uint32 (S,). S = nbr.shape[0];
+    ValueError if light16.shape != (S,) or any nbr value outside 0..S-1.
+    Buffers: params (16 bytes, UNIFORM | COPY_DST); cover[2] and soil[2] (4*S bytes each, STORAGE | COPY_SRC |
+    COPY_DST); kq, light, nbr (STORAGE | COPY_DST). Pipeline from forest.wgsl (path = folder of forest_gpu.py),
+    layout "auto", entry forest_tick. Two bind groups: bg[c] reads cover[c], soil[c], writes cover[1-c], soil[1-c].
+    self.S = S; self.cur = 0.
+    upload(cover, soil, kq32): shapes (S,); ValueError if a cover value is not 0 / 255, a soil value > 65536 or a
+      kq32 value >= 2^32. Writes cover/soil into buffers [cur] and kq32 (as uint32) into kq.
+    tick(seed, t): write params [S, int(forest_ref.tick_key(seed, t)), 0, 0] (uint32); one encoder, one compute pass,
+      dispatch_workgroups((S + 63) // 64, 1, 1); submit; cur = 1 - cur.
+    run(seed, t0, n_ticks): tick(seed, t) for t = t0 .. t0 + n_ticks - 1. Returns None (no shares: read() gives the state).
+    read() -> (cover uint32 (S,), soil uint32 (S,)): copies read from buffers [cur].
+  --selftest (python -B forest_gpu.py --selftest): N32 globe (globe_geom.build_geom(32); nbr = geom["nbr"]
+    .astype(np.int64).reshape(S, 4); light = forest_ref.light16(geom["centre"])), state = forest_ref.init_state(1, S);
+    GPU and forest_ref.tick side by side for 300 ticks from t = 0, seed 1; after every 50 ticks cover and soil equal.
+    Last line FB SELFTEST OK.
+
+FACTS THE PROOF CHECKS (FB-PROOF; exact worlds, seeds and arrays are in briefs/task-FB-PROOF.txt):
+  B1 compile + make_device; B2 ValueError cases (bad light shape, nbr out of range, cover 7, soil 65537, kq 2^32);
+  B3 upload then read == the uploaded arrays (no tick); B4 hand world one tick == forest_ref.tick (incl. p_grow cap
+  with light 2000000, soil edges 52428/52429 and 19660/19661, soil 0 and 65536); B5 random 3000-square world, 50
+  ticks, equal after EVERY tick, with births, deaths, kept forest and kept bare all >= 1 over the run; B6 N32 globe
+  from init_state(1), 1000 ticks, equal at ticks 1, 10, 100, 1000; B7 run(seed, t0, n) == n ticks; t0 matters;
+  seed matters; B8 two rigs on one device do not share state.
+SPEC REVIEW 12/13 6:5x PM (Qwen4, reviews/spec-FB-review.txt): 5 items -> fixed #2 self.S typo, #4 run returns None,
+#5 selftest import, #3 pointer to the proof's worlds; #1 (pcg width) already true in field_cpu (masks to 32 bits), stated.
+
+=== CODE gpu/forest.wgsl ===
+struct FParams { S: u32, key: u32, pad0: u32, pad1: u32 }
+@group(0) @binding(0) var<uniform> FP: FParams;
+@group(0) @binding(1) var<storage, read> cover_in: array<u32>;
+@group(0) @binding(2) var<storage, read> soil_in: array<u32>;
+@group(0) @binding(3) var<storage, read> kq: array<u32>;
+@group(0) @binding(4) var<storage, read> light: array<u32>;
+@group(0) @binding(5) var<storage, read> nbr: array<u32>;          // 4 per square: nbr[4u * sq + d]
+@group(0) @binding(6) var<storage, read_write> cover_out: array<u32>;
+@group(0) @binding(7) var<storage, read_write> soil_out: array<u32>;
+const COVER: u32 = 255u;
+const A16: u64 = 5243lu;
+const B32: u64 = 4295lu;
+const S_GROW16: u64 = 52429lu;
+const S_DIE16: u64 = 19661lu;
+const P_DIE32: u64 = 85899346lu;
+const U32: u64 = 10737418lu;
+const M32: u64 = 0xFFFFFFFFlu;
+fn pcg(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+@compute @workgroup_size(64)
+fn forest_tick(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let sq = gid.x;
+    if (sq >= FP.S) { return; }
+    let ci = cover_in[sq];
+    let si = soil_in[sq];
+    var n: u32 = 0u;
+    for (var d: u32 = 0u; d < 4u; d = d + 1u) {
+        if (cover_in[nbr[4u * sq + d]] == COVER) { n = n + 1u; }
+    }
+    let lu = u64(light[sq]);
+    let su = u64(si);
+    let a = (A16 * su * lu) >> 16u;
+    let p_spread = (a * u64(n) * u64(n)) >> 4u;
+    let s2 = (su * su) >> 16u;
+    let s4 = (s2 * s2) >> 16u;
+    let p_sprout = (B32 * s4) >> 16u;
+    var p_grow: u64 = p_spread + p_sprout;
+    if (p_grow > M32) { p_grow = M32; }
+    if (su < S_GROW16) { p_grow = 0lu; }
+    var p_die: u64 = 0lu;
+    if (su < S_DIE16) { p_die = P_DIE32; }
+    let r: u64 = u64(pcg(sq ^ FP.key));
+    let born = (ci == 0u) & (r < p_grow);
+    let died = (ci == COVER) & (r < p_die);
+    var so: u64 = su;
+    if (ci == COVER) {
+        so = su - ((U32 * su) >> 32u);
+    } else {
+        so = su + ((u64(kq[sq]) * (65536lu - su)) >> 32u);
+    }
+    var co: u32 = 0u;
+    if ((ci == COVER && !died) || born) { co = COVER; }
+    cover_out[sq] = co;
+    soil_out[sq] = u32(so);
+}
+=== CODE gpu/forest_gpu.py ===
+import os
+import sys
+import numpy as np
+import wgpu
+import forest_ref as fr
+
+
+def make_device():
+    adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance")
+    return adapter.request_device_sync(
+        required_features=["shader-int64", "shader-int64-atomic-all-ops"])
+
+
+class ForestRig:
+    def __init__(self, device, nbr, light16):
+        self.device = device
+        self.queue = device.queue
+        nbr = np.asarray(nbr)
+        S = nbr.shape[0]
+        light16 = np.asarray(light16)
+        if nbr.shape != (S, 4):
+            raise ValueError("nbr must have shape (S, 4)")
+        if light16.shape != (S,):
+            raise ValueError("light16 must have shape (S,)")
+        if int(nbr.min()) < 0 or int(nbr.max()) >= S:
+            raise ValueError("nbr values out of range")
+        params = device.create_buffer(
+            size=16, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self.params = params
+        self.cover = []
+        self.soil = []
+        for c in range(2):
+            cb = device.create_buffer(
+                size=4 * S,
+                usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
+                | wgpu.BufferUsage.COPY_DST)
+            sb = device.create_buffer(
+                size=4 * S,
+                usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
+                | wgpu.BufferUsage.COPY_DST)
+            self.cover.append(cb)
+            self.soil.append(sb)
+        kq = device.create_buffer(
+            size=4 * S, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST)
+        light = device.create_buffer(
+            size=4 * S, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST)
+        nbrb = device.create_buffer(
+            size=16 * S, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST)
+        self.kq = kq
+        self.light = light
+        self.nbrb = nbrb
+        self.queue.write_buffer(light, 0, np.asarray(light16, dtype=np.uint32))
+        self.queue.write_buffer(nbrb, 0, nbr.reshape(-1).astype(np.uint32))
+        code = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                  "forest.wgsl")).read()
+        module = device.create_shader_module(code=code)
+        self.pipe = device.create_compute_pipeline(
+            layout="auto", compute=dict(module=module, entry_point="forest_tick"))
+        size = 4 * S
+
+        def e(b, buf, sz):
+            return dict(binding=b, resource=dict(buffer=buf, offset=0, size=sz))
+
+        self.bg = []
+        for c in range(2):
+            self.bg.append(device.create_bind_group(
+                layout=self.pipe.get_bind_group_layout(0),
+                entries=[e(0, params, 16), e(1, self.cover[c], size), e(2, self.soil[c], size),
+                         e(3, kq, size), e(4, light, size), e(5, nbrb, 16 * S),
+                         e(6, self.cover[1 - c], size), e(7, self.soil[1 - c], size)]))
+        self.S = S
+        self.cur = 0
+
+    def upload(self, cover, soil, kq32):
+        cover = np.asarray(cover)
+        soil = np.asarray(soil)
+        kq32 = np.asarray(kq32)
+        for x in (cover, soil, kq32):
+            if x.shape != (self.S,):
+                raise ValueError("input must have shape (S,)")
+        if not np.all((cover == 0) | (cover == 255)):
+            raise ValueError("cover values must be 0 or 255")
+        if int(cover.max()) not in (0, 255):
+            raise ValueError("cover values must be 0 or 255")
+        if int(soil.max()) > 65536:
+            raise ValueError("soil values must be <= 65536")
+        if int(kq32.max()) >= 2 ** 32:
+            raise ValueError("kq32 values must be < 2**32")
+        c = self.cur
+        self.queue.write_buffer(self.cover[c], 0, cover.astype(np.uint32))
+        self.queue.write_buffer(self.soil[c], 0, soil.astype(np.uint32))
+        self.queue.write_buffer(self.kq, 0, kq32.astype(np.uint32))
+
+    def tick(self, seed, t):
+        self.queue.write_buffer(
+            self.params, 0,
+            np.array([self.S, int(fr.tick_key(seed, t)), 0, 0], dtype=np.uint32))
+        enc = self.device.create_command_encoder()
+        cp = enc.begin_compute_pass()
+        cp.set_pipeline(self.pipe)
+        cp.set_bind_group(0, self.bg[self.cur])
+        cp.dispatch_workgroups((self.S + 63) // 64, 1, 1)
+        cp.end()
+        self.device.queue.submit([enc.finish()])
+        self.cur = 1 - self.cur
+
+    def run(self, seed, t0, n_ticks):
+        for t in range(t0, t0 + n_ticks):
+            self.tick(seed, t)
+
+    def read(self):
+        cover = np.frombuffer(
+            self.device.queue.read_buffer(self.cover[self.cur]),
+            dtype=np.uint32).copy()
+        soil = np.frombuffer(
+            self.device.queue.read_buffer(self.soil[self.cur]),
+            dtype=np.uint32).copy()
+        return cover, soil
+
+
+if __name__ == "__main__" and "--selftest" in sys.argv:
+    import globe_geom as gg
+    geom = gg.build_geom(32)
+    S = geom["S"]
+    nbr = geom["nbr"].astype(np.int64).reshape(S, 4)
+    light = fr.light16(geom["centre"])
+    cover, soil, kq = fr.init_state(1, S)
+    rig = ForestRig(make_device(), nbr, light)
+    rig.upload(cover, soil, kq)
+    for t in range(300):
+        rig.tick(1, t)
+        cover, soil = fr.tick(cover, soil, light, kq, nbr, 1, t)
+        if t % 50 == 49:
+            gc_, gs_ = rig.read()
+            if not (np.array_equal(gc_, cover) and np.array_equal(gs_, soil)):
+                nd = int(np.count_nonzero((gc_ != cover) | (gs_ != soil)))
+                print("FAIL tick", t, "diff squares", nd)
+                sys.exit(1)
+    print("cover share", float((cover == 255).mean()))
+    print("FB SELFTEST OK")

@@ -20,3 +20,111 @@ The live file NK-NOTES.md keeps the header sections + the newest log. Nothing he
   - NEXT: code CF1 (proofwork/spec-CF1.txt, Owner OK D1-D4; GPU free, no batch running) -> food patches / moving sources with
     S1 vs SCR arms bundled (05 tune) -> poison. Brain v2 design track in parallel: consult 08 sent ~9:00 AM (watcher running).
   - Uncommitted: everything since 3fbeee7 (gate files, proofwork scripts, spec CF1, consults 06-08, notes). Owner commits.
+
+## Retired from COMPACT-SUMMARY sec 1, 12/13 ~10:2x PM
+- STATUS 12/13 10:42 AM (superseded). Owner going to REAL sleep after consult 11's answer + a
+  compaction. AFK protocols after that; watch usage (5-hour ~<n>% at 10:30, resets 2:10 PM; weekly <n>%, resets 11 PM).
+  - CF1 DONE + PROVEN, uncommitted (test_cf1 13/13, planted 11/11, suite 28/29 + known flaky; proofwork/suite-cf1.log).
+  - SPEC FP1 v0.2 (proofwork/spec-FP1.txt) OWNER OK on D1-D10 (D8 REVISED = no-brain forest mechanic study with 5 pre-written
+    'forests work' checks; today's brains only inside the v2 study) + OWNER OK to edit globe_cpu.py ONLY for GlobeParams
+    fields (defaults = today) + extending the CpuGlobe GPU-only guard (LS1 P1 pattern), no CPU sim change.
+    Owner prediction for D8' recorded in the spec. Consults 09 + 10 answered and folded in.
+  - RESEARCH GOAL (memory kinmere-mission): study creatures WITH brains; features = lean (spec, proof, one safety/fit study).
+    Team style (memory owner-profile): alignment optional, discussion welcome - say plainly when Claude disagrees.
+  - CONSULT 11 ANSWERED (12/13 10:43 AM): aligned; 'what decision does it give a creature?' principle; neighbour sense proposal +
+    5 first v2 questions -> KINMERE-DOCKET sec 0 item 4. Told the Owner; compaction next, then he sleeps.
+  - NEXT (AFK OK - Owner approved the spec): FP1 interface table + TEST LIST for part S (sense table: GlobeParams
+    brain_table rows, PParams/buffer, b_senses reads the table, default = today bit-identical; kinds noise/const/slope/
+    rel slope/level here/light here/tree cover here/energy), proof first-class (pre-FP1 fingerprints like CF1:
+    proofwork/cf1_reference.py pattern), then code S; then F (forests: integer two-state rule, setting W, own hash
+    stream, capture-and-release energy + ledger, spin-up, occupancy log), then E1 (energy cap 4x split_at). Each part:
+    spec rows -> code -> proof -> planted bugs -> suite. NEVER edit gpu/ while a batch runs; book the GPU.
+  - Forest prototype + pictures: proofwork/fp1_forest_proto.py (8 runs), snapshots/14 (R rings, W rings + spirals).
+
+(Retired from COMPACT-SUMMARY NOW 12/13 11:22 PM:)
+- STATUS 12/13 11:07 AM (RESUME HERE; supersedes the blocks below). OWNER ASLEEP; AFK. Owner orders (post-compaction 10:47):
+  STOP AT <n>% WEEKLY (he wants to talk when he wakes); leave commits to him; main focus = clear the BLOCKERS to brain v2,
+  designed with v2 in mind; consult Claude Science as needed; at v2: co-write the final v2 spec WITH Claude Science, and
+  the Owner wants a VOICE in brain design decisions (do not decide v2 design alone). Viewer idea logged (docket sec 4:
+  tree/cloud opacity sliders, B/W background modes).
+  - FP1 PART S CODED + PROVEN (uncommitted): gpu/senses.py (table parser), GlobeParams.brain_table, PParams 640 bytes with
+    32 rows, b_senses = table loop, sunlight layer (FieldRig light_buf, binding 15) + weather hook set_light_mult (D9),
+    --brain-table in baseline_run/viewer. gpu/test_fp1s.py: FP1S OK 7/7 (T1 pre-FP1 fingerprints of 3 worlds, T2 written-out
+    rows, T3 13 rows vs numpy on 2 states incl dead slots, T4 light+multiplier, T5 parser, T6 CPU guard, T7 saves).
+    Reference: proofwork/fp1s_reference.py on a pre-FP1 gpu copy (scratchpad preFP1/). Planted bugs: proofwork/fp1s_plant.py
+    (16 incl P6b): ALL CAUGHT. Suite 29/30 (known flaky) after fixing 2 test rigs (test_field_globe, test_cross_globe
+    build their own bindings: + light/mult buffers, PParams 640). proofwork/suite-fp1s.log.
+  - E1 ENERGY CAP BUILT + PROVEN (uncommitted, 12/13 11:28 AM): GlobeParams.energy_cap (0 = off), PParams ecap_q, p_grant trims
+    grants channel 0 first, trimmed food stays in the field; --energy-cap in baseline_run/viewer. gpu/test_fp1e.py 6/6 (E2: at the
+    Owner world's density cap 4 == cap 0 byte for byte; E4: crowded brain world held <= 3.96x split, ledger 0). Planted bugs
+    proofwork/fp1e_plant.py: 7/7 CAUGHT (proofwork/fp1e-plant.log); suite 30/31 known flaky (proofwork/suite-fp1e.log). GPU released 12/13 11:39 AM. FINDING: the fp1s 'plain' N32 world is FULL by step 30 and
+    blocked births pile energy to ~100x split even WITHOUT brains (CF1 finding again) - the cap binds in any full world.
+  - FINDINGS (part S): brain worlds hold > 32x split energy by step 2400 (E1 cap needed, energy sense default at_split=31
+    so the 4x cap reads 124); absolute food slope 99% saturated at step 2400 (S1b; rel slope answers it); N32 brain world
+    fills 150,000 slots by step 200.
+  - NOT DONE in S: S4 recorder (--record-io) deferred to the v2 build (budget); rel-slope scale calibration on a save (S2).
+  - PART F INTERFACE DRAFT + TEST LIST written (12/13 11:40 AM, spec-FP1.txt end; not coded). STOPPED at <n>% weekly to leave the
+    Owner talk room (his line: 96%).
+  - 12/13 4:40 PM (Owner awake, local-team mode until the 11 PM weekly reset; then he discusses Claude doing primary
+    coding): TOOLS.md written (READ FIRST for local work). F-a DONE on Qwen4 first try (gpu/forest_ref.py; my smoke file since retired,
+    FA SMOKE OK; spec proofwork/spec-FA.txt). RULE: team writes ALL code incl. tests (memory local-team-writes-all-code).
+    NEXT LOCAL JOBS: FA-PROOF (a separate Qwen4 job writes a new proof test for forest_ref FROM spec-FA; Claude writes the FA mutants list;
+    mutate.py judges), then F-b (GPU forest pass == forest_ref square for square; spec F interface at spec-FP1.txt end).
+  - NEXT: F (forests: F1-F5 per spec) is the last FP1 part; it likely needs the weekly reset (Owner stop line <n>%).
+    Then the D8' forest study, then brain v2 spec WITH Claude Science + Owner voice. Owner commits S + E1 + CF1 together.
+- (STATUS 12/13 6:43 AM block retired 12/13 11:07 AM: brain gate NO-GO + order of work, all done; full text in git 3fbeee7 + NK-NOTES.)
+
+(Retired from COMPACT-SUMMARY NOW 12/14 12:31 AM:)
+- STATUS 12/13 10:35 PM (RESUME HERE after the 11 PM weekly reset). Owner + Claude compacting to be ready for the reset.
+  AFTER RESET, in order: 1 the 11 PM TALK (who codes integration work; Claude's proposal in memory
+  local-team-writes-all-code); 2 finish README (low usage); 3 retry the 2 CODE reviews with --max-tokens 30000 /
+  --reasoning-effort medium (they came back empty: all tokens spent thinking); 4 F-c spec (energy capture, drip, death,
+  ledger; wiring into sun_planet + GpuGlobe) -> Qwen4 spec review -> FC-CODE -> FC-PROOF via tools/run_batch.py;
+  5 run_batch v2 ideas (print review_call errors, REVIEW needs a loaded model, optional unload at end).
+  1PASSWORD: parked (HANDOFF-DEEP #tools). Owner said 96% does not matter while awake; 100% = hard stop until reset.
+
+(Retired from COMPACT-SUMMARY NOW 12/14 1:01 AM:)
+- STATUS 12/13 7:28 PM (RESUME HERE; supersedes the blocks below). Local-team mode (Owner: 'the true and main way we work').
+  ALL by Qwen4, first try, judged by Claude: FA-PROOF 25/25 planted bugs; spec reviews FB + BT (10 items, 9 useful);
+  FB-CODE (GPU forest ForestRig, standalone, NOT wired into the sim) + FB-PROOF + FB-PROOF2 knife-edge check: 24/24;
+  BT-CODE tools/run_batch.py (batch runner: owns -KeepLoaded/-AfterKeepLoaded/-CheckCmd) + BT-PROOF (caught a real
+  code bug) + BT-FIX: 14/14. Suite subset CHECKS OK 2/2. fa_smoke.py retired (team proof replaces it).
+  OPEN: code_lint 1 finding (dead helper flag_pos in tools/test_run_batch.py: tidy in the next team batch).
+  HELD: F-c spec (energy capture/drip/death/ledger, wiring into sun_planet + GpuGlobe) until the 11 PM weekly reset
+  (weekly <n>%; 100% = hard stop). 11 PM TALK: Claude's proposal = split by job type (team: modules + ALL proofs;
+  maybe Claude: edits in big live files, still team-proven; Claude + Claude Science: research). Next batch via
+  tools/run_batch.py: F-c spec review -> FC-CODE -> FC-PROOF (+ lint tidy). Then F-d viewer layer, D8' study, brain v2.
+
+(Retired from COMPACT-SUMMARY NOW 12/14 2:21 AM:)
+- STATUS 12/13 11:22 PM (RESUME HERE). BURN MODE (Owner OK, 11 PM talk): weekly reset hit (<n>%); the LAST reset credit
+  expires 12/15 11:59 PM EST (Owner presses it, never Claude). Goal: <n>% weekly before then. THROTTLE = the 5-hour window:
+  fill every window back to back (no 3-4 h idle gaps); Owner may start /loop overnight. THREE LANES: (1) GPU = Qwen4, team
+  rules unchanged (F-c, then F-d); (2) Claude main = brain v2 design with Claude Science + Owner voice, D8' study plan,
+  README; (3) QUEUE = specs + check lists + planted bugs for the LEAN week after the press, + Opus/Sonnet subagent code
+  reviews. OWNER OK 11:3x PM: League = CPU game, Qwen4 may run beside it (unmeasured:
+  compare job times + ask about lag); only Deadlock needs unload + GPU booking (he says first). While gaming he replies
+  in CHAT; OWNER-QUEUE.md = AFK/sleep channel only (reversible = recommended default, irreversible/taste = hold). Owner
+  away -> rope in Claude Science for spec/design questions (crucial). At bedtime: remind him of /loop (memory). AFTER THE PRESS: flip to LEAN MODE
+  (High effort, no subagents except rescues, B rule, Claude = specs + judge). CARRIED STANDING ORDER (from 11:07 AM): brain
+  v2 spec is co-written WITH Claude Science and the Owner has a VOICE in v2 design (never decide it alone). Next: F-c spec
+  (all logic in a team module; thin wiring = B rule) -> Qwen4 spec review -> FC batch via tools/run_batch.py.
+
+(Moved from NK-NOTES 12/14 3:34 AM:)
+- 12/13 3:03 AM LS1 BUILT. World Z probe (cap 2,000): full at step 25, then ~900 blocked births EVERY step (steps 101-200: 88,809); W smoke: family IDs vs exact-copy brain oracle 0 mismatches. Code by Claude in 9 files (globe_cpu P1 with Owner D1). Proofs by a Sonnet subagent from spec + pre-LS1 code (git show HEAD) only: test_family.py 11 tests FAMILY OK, test_brain_settings.py 8 tests BRAIN SETTINGS OK. SPEC GAP (Sonnet, Claude agrees): b5 '>= 50 % with |du| >= 4096' impossible on world S (~90 % saturate at 127 under both shifts) -> narrowed to 4096 <= |du| < 130048 + mirror check shift 12. Planted bugs 19/19 caught (#7 'no length check' caught via the ValueError TEXT: numpy raises its own shape error). OLD PROOFS that hard-coded pre-LS1 shapes, updated by Claude (sim unchanged: every shared ledger value still equals the CPU): test_globe (drop GPU-only n_split/n_free before comparing), test_cross_globe (PParams 96 -> 112 bytes), test_brains_save (GPU saves add 'fam'), test_rewind_brains (snapshot size + fam), test_senses_s1 (brain_senses 2 now valid -> bad value 3). SLIP: a test_globe edit inserted a line twice; caught by a parse check before running. Usage: 63% -> 72% in the 7-min coding burst (Ultracode on), then ~0.5%/min while verifying. Claude Science on taxis: population = world health, competition test = can a trait evolve; predict negative frequency dependence (followers 10/50/90 %); check decay vs movement cost; try gentler smell gains before generalising. SUITE: full run 26/27 (headless_gpu passed); the 1 fail = a SECOND hand-made snapshot size in test_rewind_brains check6 (brains-on) without fam -> + item[5].nbytes; re-run REWIND BRAINS OK -> 27/27. Log proofwork/suite-ls1-final.log.
+- 12/13 4:17 AM PHASE CT DONE (Owner OK 3:41 AM 'numbers 1-3 in order'; 18/18 runs 86-94 s, ledger 0, booking released). (1) COMPETITION TEST (spec proofwork/spec-CT1.txt: GPU hook set_follow(tenths), families fam % 10 < tenths follow the food slope, the rest wander; NOT a world option, not saved; pad_a -> follow; proof gpu/test_follow.py by Sonnet from spec FOLLOW OK 4/4; planted 3/3): FOLLOWERS WIN FROM EVERY START, both seeds: 10 % -> 46-55 % by step 100 -> 99.2-99.6 % at day 1 -> 100 % by day 6; 50 % -> 87-89 % at step 100 -> 100 %; 90 % -> 97-99 % -> 100 %. Land rush: 100 follower founders -> 139,516 creatures by step 100 (~10.4 doublings) vs 900 wanderer founders -> 115,926 (~7); AND after the world is full the share keeps rising (57 % at t=1,000 -> 99 % at 4,300): not only a head start. My written prediction (negative frequency dependence, proofwork/ct-prediction.md) was WRONG; the 'surprise' row came true: following is individually better at every share although it lowers the group total = tragedy of the commons. LINK: fits Phase C (S1 sensing brains held FEWER creatures than blind S0 in 3/3 seeds) if brains learn to follow. (2) MECHANISM (per-day ledger, days 6-12, 3 seeds): smell 0.5 vs 0: decay (wasted food) -9.8 % (LESS waste), cost per creature-step +0.88 %, creature-steps -0.84 % -> the loss is MOVEMENT COST (speed^2), not wasted food; matches the budget law pop = income / per-capita cost. (3) GENTLER GAINS: population vs smell off -0.018 % (0.1), -0.10 % (0.25), -0.84 % (0.5); cost +0.019 / +0.11 / +0.88 %; crowds 0 / 0 / ~50 (busiest 33-35 / 36-45 / ~200) -> any smell costs the group, ~gain^2 at gentle gains, crowding switches on between 0.25 and 0.5. RERUN CHECK: smell 0 and 0.5 reruns on LS1 code end at the SAME population as tx0_* and impact_b0_* (6/6) = LS1 left the sim unchanged at full scale. Pictures snapshots/13 (share_over_time.svg, smell_strength.svg, land_rush maps; dataviz palette validated dark). FOUNDER SLIDER (Owner OK) built in viewer.py New world panel: log slider 1..room + picks 5 / 1,000 / 25,000 / 300,000 + hint; start and cap boxes sync through text-variable traces (key events cannot be driven when the window is not in front); menu self-test extended (8 slider checks, MENUTEST OK); planted 4/5 caught + 1 harmless by Tcl design (a trace's nested write never reaches the widget). Proof for the slider by Claude (small UI; burn-mode note). SUITE: 27/28 + known flaky headless_gpu (test_follow + MENUTEST with slider pass); log proofwork/suite-ct1.log.
+- 12/13 4:32 AM CLAUDE SCIENCE LIVE via browser pane + inbox (first round trip; Owner OK; chat selector had to be switched from 'Cloud computer' to '<HOST-PC>' by the Owner). Answer reviews/01-competition-test_answer_claude_science.md (Medium effort; Owner considering High for consults, Max for audits). It recomputed everything from the CSVs: (1) followers win also in a FULL world: log-odds +4.4 to +6.8 from t=1,000 to 4,300 in 6/6 runs, no frequency dependence for shares >= 57 %. CORRECTION it raised, Claude agrees: the land rush destroyed the starting shares (all runs >= 46 % followers by t=100), so RARE followers in a full world were NEVER tested; 'followers win from every start' must carry that limit; my pre-written read rule (day 1 -> day 12) became unusable because shares saturated in day 1. (2) mechanism confirmed independently: decay 0.284 % -> 0.257 % of sun, metabolism per creature-step 15,959 -> 16,099 (+0.88 %) = population -0.84 %; basal 10,486 fixed, movement part +2.6 % (RMS speed 0.323 -> 0.327). Gentle smell nearly free; the crowd regime makes it expensive. (3) family collapse CHECKED by Claude: 1,000 founders -> ~75 families at day 1 -> 3-4 at day 12. (4) confounds to remove: chemistry recipes differ per family (give all founders one recipe); possible 'keep up with daylight' effect. NEXT it proposes: (a) equilibrium competition from a settled day-6 save, random relabel at 1/10/50/90 %, identical chemistry, a neutral wanderer-vs-wanderer control, per-type energy/births/deaths/speed/sunlight, log-odds per generation; (b) competition gain ladder 0.1 / 0.25; (c) S1 vs S0 brains with LS1 settings, judged by competition not population (prediction: S1 population BELOW S0 if brains learn to follow).
+- 12/13 4:42 AM OWNER RE-EVALUATION ('testing the smallest changes instead of feature development?') -> consult 02 to Claude Science, framed neutrally (both views withheld), High effort. Answer reviews/02-balance-and-next-steps_answer_claude_science.md: the last ~36 h of measuring was RIGHT because it was aimed at a failing core feature (brains) and fed LS1; but no-brain measurement now has falling returns: equilibrium competition DEFER (no build changes), gain ladder ONLY if the brain gate fails; overspent: RF1 tracker (prototype measures offline first), 9 C2 re-runs (1 would do), full proof ceremony for the CT1 throwaway hook (smoke + default rerun is enough for hooks). NEXT 3 it proposes: (1) BRAIN GATE: S1 vs S1-scrambled with LS1 settings picked by the CPU random-brain test, H64, ~1,000 founders, 3 paired seeds, response index at days 0/1/2/4, gate written first (~2-3 GPU h); (2) colour-by-family in the viewer + field-overflow guard; (3) poison trails with one small on/off study. NOT: Phase D founder ladder, bonds before the gate, universe search before emergence metrics. RULE: write 'if X we build ___, if Y we build ___' first (same step both ways = don't run); cost cap = 1/3 of the build it informs or one overnight GPU slot; prediction + read rule + what to do if the read rule breaks; every new mechanic ships with ONE small on/off study. Agreement with Claude-Project's own (withheld) view: park equilibrium competition, keep a brain test, features next, 'name the decision' rule = same; difference: CS puts the brain gate FIRST, Claude had it as a background run. Owner's instinct confirmed in spirit. Awaiting Owner decision.
+
+(Retired from COMPACT-SUMMARY NOW 12/14 3:47 AM:)
+- STATUS 12/14 12:31 AM (RESUME HERE; BURN MODE, Owner awake). GPU LANE: batch proofwork/batch-1214-fc.batch RUNNING via
+  tools/run_batch.py (launcher batch-1214-fc.ps1, log batch-1214-fc.log): FC-CODE (fc_code) -> GATE -> COPY -> FC-WIRE
+  (fc_wire = full gpu copy) -> GATE -> FC-PROOF (fc_wire, test_fc.py) + full suite -> unload. AFTER: test_check on
+  test_fc.py, write the FC planted-bug list + run mutate.py, install fc_wire files into gpu/ (+ fc_fingerprints.json into gpu/),
+  scorecard + NK-NOTES, commit command (BOTH trailers). spec-FC reviewed by Qwen4 (medium reasoning; 30000 default = EMPTY).
+  QUEUE (specs ready): spec-FD (viewer layer), spec-FE (sketch: saves, logging + STRUCTURE measures, trees sense), spec-BT2
+  (run_batch fixes from the Opus audit + Qwen4 review + v2 ideas). README finished (uncommitted).
+  BRAIN V2 (HANDOFF-DEEP #science): Owner answered sheet 12 (H32 setting; random founders, NO seeded arm; jumps; EYES =
+  neighbour sense ON from study 1 -> CS 3-arm design; reserve 16 outputs; no thinking cost; success = CS panel M1-M5
+  Holm, 10 seeds). NEW ORDER APPROVED by the Owner 12/14 12:31 AM (Claude + CS 14): forests (F-c/d/e + D8') ->
+  CHEMISTRY V1 (a genome force gain per channel, b poison, c 8 channels if needed; stop rule) -> brain v2; v2 CPU
+  prototype in parallel. USAGE 12/14 12:31 AM: 5-hour <n>% (resets 2:10 AM), weekly <n>%; one full window ~<n>% weekly.

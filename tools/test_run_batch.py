@@ -97,10 +97,6 @@ def job_line(lines, label):
             return ln
     return ''
 
-def flag_pos(line, flag):
-    idx = line.find(' ' + flag + ' ')
-    return idx if idx >= 0 else -1
-
 # --- Check 1: dry-run of B3 ---
 put('batch.txt', B3)
 rc, lines = rb([os.path.join(T, 'batch.txt'), '--dry-run'])

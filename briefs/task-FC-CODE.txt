@@ -1,0 +1,88 @@
+TASK: write TWO new files in this folder, forest_energy.wgsl and forest_world.py: the forest ENERGY pass of the
+Kinmere sim. Forest squares bank a share of their sunlight in a TREE STORE, the store drops a fixed fraction as fruit
+(food) every step, and a square that loses its forest drops its whole store as detritus. Nothing is created or lost.
+Do NOT edit forest_ref.py, forest_gpu.py, forest.wgsl, field_cpu.py or globe_geom.py (they are proven; you may read
+them). forest_energy.wgsl and forest_world.py each hold ONE placeholder line today. Replace that line using the Edit
+tool, then add the rest with more Edit calls (at most 150 lines per edit).
+
+FILE 1: forest_energy.wgsl (integer only; u64 allowed)
+  struct FEParams { S: u32, share16: u32, dq32: u32, pad: u32 }
+  struct FETotals { store: atomic<u64>, captured: atomic<u64>, drip: atomic<u64>, dumped: atomic<u64>,
+                    overflow: atomic<u64> }
+  @group(0) @binding(0) var<uniform> FE: FEParams;
+  @group(0) @binding(1) var<storage, read_write> field: array<u32>;   channel c of square sq at index c * FE.S + sq
+  @group(0) @binding(2) var<storage, read> light: array<u32>;         this step's sunlight per square
+  @group(0) @binding(3) var<storage, read> cover: array<u32>;         0 = bare, 255 = forest
+  @group(0) @binding(4) var<storage, read_write> store: array<u32>;   tree store per square
+  @group(0) @binding(5) var<storage, read_write> T: FETotals;
+  @compute @workgroup_size(64) fn forest_energy(@builtin(global_invocation_id) gid: vec3<u32>)
+    let sq = gid.x; if (sq >= FE.S) return.
+  THE RULE for square sq, all maths in u64. Read first: f0 = field[sq], f1 = field[FE.S + sq], L = light[sq],
+  st = store[sq]. Then:
+    if cover[sq] == 255u:
+        cap  = (L * share16) >> 16, but never more than f0 (if cap > f0 then cap = f0)
+        st2  = st + cap
+        drip = (st2 * dq32) >> 32
+        st3  = st2 - drip
+        f0n  = f0 - cap + drip;  f1n = f1;  dump = 0
+    else:
+        cap = 0; drip = 0; dump = st; st3 = 0; f0n = f0; f1n = f1 + st
+    If st3 > 4294967295 or f0n > 4294967295 or f1n > 4294967295: atomicOr(&T.overflow, 1lu).
+    Write the LOW 32 bits: field[sq] = u32(f0n & 4294967295lu); field[FE.S + sq] = u32(f1n & 4294967295lu);
+    store[sq] = u32(st3 & 4294967295lu).
+    Totals: atomicAdd(&T.store, st3 & 4294967295lu);   (the value actually stored) atomicAdd(&T.captured, cap); atomicAdd(&T.drip, drip);
+    atomicAdd(&T.dumped, dump). (One atomic per value per thread is fine.)
+  Never touch channels 2 and up. Only square sq's own values are read or written.
+  WGSL 64-bit rules (they bite): u64 literals end in lu (0lu, 4294967295lu); convert with u64(x); shift amounts
+  are u32 (x >> 16u, x >> 32u); NO 64-bit builtins: do not call min() or max() on u64, use if or select().
+  Comments start with //.
+
+FILE 2: forest_world.py   (imports: os, sys, numpy as np, wgpu, forest_ref as fr, forest_gpu as fg)
+  DQ_DEN = 4                       fruit = about 1/4 of the store per day
+  TICK_STEPS = fr.TICK_STEPS       43 sim steps per forest tick
+  class ForestWorld:
+    __init__(self, device, p, geom, fld):
+      p uses p.S, p.F, p.seed, p.day_steps, p.forest_share, p.forest_spinup.
+      geom["nbr"] is (S, 4) ints; geom["centre"] is (S, 3) floats.
+      fld has fld.fields (a list of TWO wgpu buffers, each 4 * F * S bytes) and fld.light_buf (4 * S bytes).
+      Raise ValueError if not (0.0 <= p.forest_share <= 1.0), or p.forest_spinup < 0, or p.F < 2, or
+      (p.S + 63) // 64 > 65535.
+      self.share16 = round(p.forest_share * 65536)
+      self.dq32 = (2 ** 32) // (DQ_DEN * p.day_steps)          (day_steps 4300 gives 249707)
+      self.n_spin = round(p.forest_spinup * 100)
+      self.rig = fg.ForestRig(device, np.asarray(geom["nbr"]).astype(np.int64).reshape(S, 4), fr.light16(geom["centre"]))
+      Buffers: store 4*S bytes (STORAGE | COPY_SRC | COPY_DST); params 16 bytes (UNIFORM | COPY_DST);
+        totals 40 bytes (STORAGE | COPY_SRC | COPY_DST).
+      Pipeline from forest_energy.wgsl (path next to this file), entry point forest_energy, layout="auto".
+      self.bg[c][r] for c in 0, 1 and r in 0, 1: bind group with entries
+        binding 0 params (16), 1 fld.fields[c] (4*F*S), 2 fld.light_buf (4*S), 3 self.rig.cover[r] (4*S),
+        4 store (4*S), 5 totals (40).
+      self.tick_no = 0. Keep device, queue, p, S. Do NOT call reset() here.
+    reset(self):
+      cover, soil, kq = fr.init_state(p.seed, S); self.rig.cur = 0; self.rig.upload(cover, soil, kq);
+      write S zeros (uint32) to store; for t in range(self.n_spin): self.rig.tick(p.seed, t); self.tick_no = self.n_spin.
+    _prepare(self): queue.write_buffer(params, 0, np.array([S, share16, dq32, 0], np.uint32));
+      queue.write_buffer(totals, 0, np.zeros(5, np.uint64)).
+    encode(self, cp, c, t):
+      if t % TICK_STEPS == 0: self.rig.tick(p.seed, self.tick_no); self.tick_no += 1
+      self._prepare(); cp.set_pipeline(pipe); cp.set_bind_group(0, self.bg[c][self.rig.cur]);
+      cp.dispatch_workgroups((S + 63) // 64, 1, 1). Never submit anything here except what rig.tick submits.
+    energy_step(self, c): own encoder: self._prepare(); enc = device.create_command_encoder();
+      cp = enc.begin_compute_pass(); set pipeline, bind group self.bg[c][self.rig.cur], dispatch; cp.end();
+      queue.submit([enc.finish()]); return self.read_totals().
+    read_totals(self): read the totals buffer as 5 uint64 values; return a dict with keys store, captured, drip,
+      dumped (Python ints) and overflow (bool, value != 0).
+    store_total(self): read the store buffer, return int(sum as uint64).
+    get_store(self): uint32 copy of the store buffer, shape (S,).
+    set_store(self, arr): ValueError unless shape (S,) and every value is 0 .. 2**32 - 1; write as uint32.
+    cover_soil(self): return self.rig.read().
+  SELFTEST: when run as  python -B forest_world.py --selftest :
+    import globe_geom as gg; geom = gg.build_geom(8); S = geom["S"]; F = 4. Make a device with fg.make_device().
+    A stand-in fld: an object with .fields = two buffers of 4*F*S bytes and .light_buf = 4*S bytes (usage STORAGE |
+    COPY_SRC | COPY_DST). p = types.SimpleNamespace(S=S, F=4, seed=1, day_steps=4300, forest_share=0.5,
+    forest_spinup=0.0). fw = ForestWorld(device, p, geom, fld); fw.reset().
+    numpy random (np.random.default_rng(7)): field (F, S) < 2**31, light < 2**24, cover = 255 on a random half
+    of squares else 0, store < 2**31. Upload: field to fld.fields[0], light to fld.light_buf, cover through
+    fw.rig.upload(cover, soil from fr.init_state(1, S)[1], kq from fr.init_state(1, S)[2]), store through set_store.
+    tot = fw.energy_step(0). Compute THE RULE in numpy (uint64) and compare: field (all 4 channels), store and the
+    five totals must match exactly. Print "FC SELFTEST OK" and exit 0, else print what differs and exit 1.

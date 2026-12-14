@@ -12,6 +12,7 @@ import globe_geom as gg
 import globe_cpu as gc
 import brain
 import senses   # spec FP1 S1
+import forest_world as fw   # spec FC
 
 NO_FAMILY = 0xFFFFFFFF   # spec LS1 F1: family ID of an empty slot
 
@@ -173,6 +174,7 @@ class FieldRig:
                     e(1, self.step_buf, self.step_size),
                     e(3, dst, field_size),
                 ]))
+        self.forest = None   # spec FC: GpuGlobe sets it when forests are on
 
     # ---------------------------------------------------------------- interface
 
@@ -202,6 +204,8 @@ class FieldRig:
         cp.set_pipeline(self.pipe_sun)
         cp.set_bind_group(0, self.bg_sun[c])
         cp.dispatch_workgroups(self.sgx, self.sgy, 1)
+        if self.forest is not None:   # spec FC: capture, fruit, dead-tree detritus (between sun and diffuse)
+            self.forest.encode(cp, c, t)
         cp.set_pipeline(self.pipe_diff)
         cp.set_bind_group(0, self.bg_diff[c])
         cp.dispatch_workgroups(self.groups_x, self.groups_y, 1)
@@ -255,6 +259,8 @@ class GpuGlobe:
         self.device = self.fld.device
         self.queue = self.fld.queue
         self.device_name = self.fld.device_name
+        self.forest = fw.ForestWorld(self.device, p, self.geom, self.fld) if p.forests else None   # spec FC
+        self.fld.forest = self.forest
 
         cap = p.capacity
         n_pg = (cap + 255) // 256
@@ -396,8 +402,10 @@ class GpuGlobe:
         raw = self.device.queue.read_buffer(self.parts_buf)
         P = np.frombuffer(raw, dtype=np.uint32).reshape(self.p.NROWS, self.p.capacity)
         a = P[wc.ROW_ALIVE] == 1
+        store = self.forest.store_total() if self.forest is not None else 0   # spec FC
         return (int(self.fld.get_field().sum(dtype=np.uint64))
-                + int(P[wc.ROW_E][a].sum(dtype=np.uint64)))
+                + int(P[wc.ROW_E][a].sum(dtype=np.uint64))
+                + store)
 
     # ---------------------------------------------------------------- interface
 
@@ -420,6 +428,8 @@ class GpuGlobe:
         self.device.queue.submit([enc.finish()])
         self.t = 0
         self.overflow_at = None   # spec CF1 G1: step of the FIRST overflow since reset / load (a load calls reset)
+        if self.forest is not None:   # spec FC
+            self.forest.reset()
         self._total = self._recompute_total()
 
     def set_parts(self, arr):
@@ -496,6 +506,7 @@ class GpuGlobe:
         # ---- steps 1-3: FIELD (sun, diffuse, decay)
         t = self.t
         Lf = self.fld.step(t, self.K)
+        Fo = self.forest.read_totals() if self.forest is not None else None   # spec FC
         key = fc.step_key(self.p.seed, t)
         self._write_pstep(key, t)
         if self.brains is not None:
@@ -542,8 +553,8 @@ class GpuGlobe:
                 slots = self.brains.listed_children(births)
                 self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
             self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size)
-        total_after = field_sum + parts_sum
-        overflow = bool(Lf["overflow"]) or bool(ov != 0)
+        total_after = field_sum + parts_sum + (Fo["store"] if Fo is not None else 0)   # spec FC
+        overflow = bool(Lf["overflow"]) or bool(ov != 0) or (Fo is not None and Fo["overflow"])   # spec FC
         if overflow and self.overflow_at is None:   # spec CF1 G1: latch the first one; rewind keeps it
             self.overflow_at = t
         self.t = t + 1
@@ -566,6 +577,7 @@ class GpuGlobe:
             "n_alive": n_alive,
             "n_split": _ns,   # spec LS1 F1: splitters this step; blocked births = max(0, n_split - n_free)
             "n_free": _nf,
+            "forest": Fo,   # spec FC (None when forests are off)
         }
 
     # ---------------------------------------------------------------- extras
