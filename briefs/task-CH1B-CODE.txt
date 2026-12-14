@@ -1,0 +1,67 @@
+TASK (spec CH1b, scrambled chemistry control): add ONE world option, chem_scramble, to the Kinmere GPU sim, then write
+a small smoke test. chem_scramble 0 (the default) changes nothing at all. chem_scramble 1 keeps the SIZE of each
+creature's chemistry push but gives it a random sign, per creature, per step and per axis (u and v independently): same
+push size, speed and movement cost, no direction. It is the control arm for the Gate 1 study.
+Edit ONLY the lines named below in globe_cpu.py, particles_globe.wgsl, globe_gpu.py, savegame.py and baseline_run.py;
+every other line stays exactly as it is. Do NOT edit chem_world.py or any test_*.py file. Use the Edit tool for every
+change (find the exact anchor line first with Grep).
+
+EDIT 1 - globe_cpu.py (the CPU sim is FROZEN: only these lines).
+  a. class GlobeParams: right after the line that starts with  chem_preset_gain: int = 64  add:
+    chem_scramble: int = 0     # spec CH1b: 1 = chem push gets a random sign per creature, step and axis (control)
+  b. In __post_init__, right after the line  assert 1 <= self.chem_preset_gain <= 127  add:
+        assert self.chem_scramble in (0, 1)
+  c. CpuGlobe.__init__ guard: the condition contains  or p.chem_k != 0 or p.chem_preset != 0):  - make it
+     or p.chem_k != 0 or p.chem_preset != 0 or p.chem_scramble != 0):   (the message stays as it is).
+
+EDIT 2 - particles_globe.wgsl.
+  a. In struct CHParams, right after the line that starts with  words: u32,   // GENOME words  add 4 lines:
+           scr: u32,     // spec CH1b: 1 = scrambled sign (control)
+           pad0: u32,
+           pad1: u32,
+           pad2: u32,
+     (the uniform grows from 16 to 32 bytes).
+  b. Replace EXACTLY these two lines (inside the  if (CH.k != 0u) {  block):
+            tx = tx + ((sx * i64(CH.k)) >> 16u);
+            ty = ty + ((sy * i64(CH.k)) >> 16u);
+     with:
+            var cx = (sx * i64(CH.k)) >> 16u;
+            var cy = (sy * i64(CH.k)) >> 16u;
+            if (CH.scr != 0u) {   // spec CH1b: size kept, sign random per creature, step and axis
+                if (cx < 0li) { cx = -cx; }
+                if (cy < 0li) { cy = -cy; }
+                if ((h3(i, 4001u) & 1u) == 1u) { cx = -cx; }
+                if ((h3(i, 4002u) & 1u) == 1u) { cy = -cy; }
+            }
+            tx = tx + cx;
+            ty = ty + cy;
+     (h3(slot, stream) is the shader's existing per-step hash; streams 4001 and 4002 are used nowhere else.)
+
+EDIT 3 - globe_gpu.py.
+  a. In the line  self.ch_buf = d.create_buffer(size=16, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+     change size=16 to size=32.
+  b. The write_buffer call right below it writes  np.array([p.chem_k, p.chem_scale, p.chem_floor, self.gwords],
+     dtype=np.uint32)  - make the list  [p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, 0, 0, 0]
+  c. Change the line  e(16, self.ch_buf, 16),  to  e(16, self.ch_buf, 32),
+
+EDIT 4 - savegame.py: the line
+    if getattr(world.p, "chem_k", 0) or getattr(world.p, "chem_preset", 0):   # spec CH1
+  becomes
+    if getattr(world.p, "chem_k", 0) or getattr(world.p, "chem_preset", 0) or getattr(world.p, "chem_scramble", 0):   # spec CH1, CH1b
+
+EDIT 5 - baseline_run.py.
+  a. Right after the two lines of the  --chem-gain  argument (the second one ends  help="preset gain size G (spec CH1;
+     GPU only)")  ) add:
+    ap.add_argument("--chem-scramble", type=int, default=0, choices=(0, 1), dest="chem_scramble",
+                    help="1 = chemistry push with a random sign per creature, step and axis (control; spec CH1b; GPU only)")
+  b. In the GlobeParams(...) call, right after  chem_preset_gain=a.chem_preset_gain  add  , chem_scramble=a.chem_scramble
+
+SMOKE TEST - write the new file ch1b_smoke.py (in this folder). It imports globe_cpu as gc and globe_gpu as gg and checks:
+  1. off: gc.GlobeParams(N=16, F=4, n0=200, capacity=800, seed=3) world vs the same params with chem_scramble=0 set
+     explicitly: after 100 steps, get_field() and get_parts() byte-identical.
+  2. on: params N=16, F=4, n0=200, capacity=800, seed=3, chem_preset=1, mut_sigma=0.0, chem_k=4096, chem_scramble=1:
+     100 steps, every step() result has error 0 and no overflow; the velocities (get_parts() rows 2 and 3) differ from the
+     same world with chem_scramble=0 after 100 steps.
+  3. guards: gc.GlobeParams(chem_scramble=2) raises; gc.CpuGlobe(gc.GlobeParams(N=16, F=4, n0=10, capacity=40,
+     chem_scramble=1)) raises ValueError.
+  Print one line per check (PASS/FAIL) and, only if all pass, the last line  CH1B SMOKE OK ; else exit 1.

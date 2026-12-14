@@ -1,0 +1,33 @@
+TASK (spec CH1b, proof): EDIT the existing proof test_ch.py in this folder: add three new checks G9, G10 and G11 for the
+new world option chem_scramble. Do NOT change G1-G8 or their helpers except as written here. Do NOT edit any other file.
+Open ONLY test_ch.py (the proof stays independent of the code it checks); everything you need is in this brief.
+Run it with: python -B test_ch.py (needs the GPU). The last line stays "CH PROOF OK" only when every check passes.
+
+THE RULE BEING CHECKED (spec CH1b): GlobeParams has a new field chem_scramble (0 or 1, default 0). With 0 nothing changes.
+With 1, each creature's chemistry push keeps its SIZE but gets a random sign, chosen per creature, per step and per axis
+(u and v independently): push_x = +|cx| or -|cx|, push_y = +|cy| or -|cy|, where cx, cy are the unscrambled pushes that
+ref_push already computes. CpuGlobe refuses chem_scramble 1 (ValueError). savegame.save refuses a chem_scramble 1 world
+(ValueError whose message contains 'chemistry'). GlobeParams(chem_scramble=2) raises.
+
+CHANGES
+1. one_step_world: add a keyword argument  scramble=0  and a keyword argument  seed=None ; pass chem_scramble=scramble into
+   the world params (kw['chem_scramble'] = scramble) and, when seed is not None, kw['seed'] = seed. Default calls behave
+   exactly as today.
+2. G9 SCRAMBLE SIZE + SIGN: gains [0, 0, 64, 0], chem_k 4096, the same face/row/col and field as the 'ch2p64' case of G3
+   (du 800, dv 300). For each seed in 101 .. 124 (24 seeds): run one_step_world twice, scramble=0 and scramble=1.
+   a. scramble=0 must give exactly the ref_push values (cx, cy) of that field (keep G3's NON-ZERO GUARD: cx and cy must
+      both be non-zero, else FAIL 'reference push is zero').
+   b. scramble=1: |vx| == |cx| and |vy| == |cy| exactly, for every seed (size kept).
+   c. Over the 24 seeds, the number of seeds with vx == -cx must be between 4 and 20, and the same for vy == -cy (the sign
+      really is random, not fixed).
+   d. The 24-long pattern of x flips must differ from the 24-long pattern of y flips (the axes are independent).
+   Print one NOTE with the two flip patterns as strings of 0/1.
+3. G10 SCRAMBLE LEDGER: like G5 (same common params) but 300 steps, chem_k 65536 and chem_scramble 1: every step error 0
+   and no overflow, and the velocity rows differ from a chem_scramble 0 run with the same params (non-zero count).
+4. G11 SCRAMBLE GUARDS (name the exception type for each; any other exception or none = FAIL with type + message shown):
+   a. gc.GlobeParams(**dict(GUARD_BASE, chem_scramble=2)) raises AssertionError or ValueError.
+   b. gc.CpuGlobe(gc.GlobeParams(**dict(GUARD_BASE, chem_scramble=1))) raises ValueError.
+   c. savegame.save on a gg.GpuGlobe(gc.GlobeParams(**dict(GUARD_BASE, chem_scramble=1))) world, to a file in
+      tempfile.gettempdir(), raises ValueError whose message contains 'chemistry' (remove the file if it was made).
+5. main(): add check('G9', g9), check('G10', g10), check('G11', g11) after G8, and require len(CHECKS) == 11.
+Keep lines under 120 characters.

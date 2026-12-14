@@ -8,106 +8,45 @@ TIMESTAMPS: never typed by hand -- use <CODER-BENCH>/prompts/stamp.py INSIDE the
 the placeholder NOW in double curly braces + stamp.py --fill <file>; never write that placeholder literally in rule text).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Updated 12/13 11:22 PM - BURN MODE until the last reset credit is pressed (by 12/15 11:59 PM); then LEAN MODE. Brains are a REQUIREMENT.
-- WHERE: ALL work lives in the WORKTREE <KINMERE>/.claude/worktrees/
-  kinmere-fresh-session-e13eb4 (branch claude/kinmere-fresh-session-e13eb4). Owner commits there with Claude's paste-ready
-  Set-Location command (+ trailers, sec 2); then Claude, in the main checkout <KINMERE>:
-  git merge --ff-only claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl https://github.com/JaytheEternal/K1N-M3R3
-  = 404. AFTER EACH PUSH: write the pushed hash here. Claude Science answer files may land in the MAIN checkout reviews/ ->
-  move them into the worktree reviews/ before any ff-merge.
-- REPO: last pushed 7ad57d8 (see STATUS); before that 508ee2e (12/13 9:05 PM, Owner commit, both trailers: forest_ref + GPU ForestRig + run_batch + TOOLS/HANDOFF-DEEP).
-  UNCOMMITTED (next commit, BOTH trailers): README.md ROUGH DRAFT (what Kinmere is / how it works / how to run; NO
-  local-team content, Owner 12/13; verify python version + baseline_run flags + step order, then drop the draft banner),
-  tools/test_run_batch.py (LINT-TIDY), batch-d files + reviews/code-*-review-prompt.txt, notes/handoff/NOW lines.
-  Qwen4 UNLOADED, GPU booking clear. LICENSE: standard MIT, no change needed. About: fine; add 'brains' only once v2 ships.
-- STATUS 12/14 3:47 AM (RESUME HERE; supersedes all below). F-c FORESTS DONE + INSTALLED in gpu/ (UNCOMMITTED: commit command
-  given to the Owner; after his commit: ff-merge main, push, 404 check, hash here). Proof test_fc.py FC PROOF OK (C1-C12),
-  planted bugs 19/19 by named checks, suite 34/34 (+flaky headless_gpu), lints 0. spec-FC v2 = tree store cap
-  (forest_store_max, default 2^30). NEXT GPU: F-d viewer tint (proofwork/spec-FD.txt; review then jobs on qwen4-128k),
-  spec-BT2 run_batch fixes (incl. X9 unload before suite). CHEMISTRY: council 01 + CS 16 plan (HANDOFF-DEEP #science
-  COUNCIL 01); proofwork/spec-CH1-SKETCH.txt Gate 0/1 + CS 17 revisions R1-R8 -> next: Qwen4 spec review, then a job
-  spec. OWNER DECIDED 12/14 3:55 AM: FORCES IN THE WORLD (HANDOFF-DEEP #science); chem push added after the brain push.
-  PUSHED 12/14 3:59 AM: 7ad57d8 (Owner merge of his 2 GitHub README web commits, finished README kept; F-c = 1383903); 404 OK. COUNCIL WORKFLOW: answers via the sites' own Download buttons (Owner clicks Save in
-  PRE-COMPACT 12/14 4:23 AM: COUNCIL ROUTE = CLAUDE IN CHROME (tested: silent download, byte-identical; TOOLS.md + memory
-  research-council). Computer use on the Claude app's own window is REFUSED by design (never ask again). Preferred browser
-  stays Built-in. NEXT (burn): (1) Qwen4 spec review of spec-CH1-SKETCH (+ Owner decision: forces in the world) -> CH1
-  job spec; (2) F-d viewer tint (spec-FD) on qwen4-128k; (3) spec-BT2 run_batch fixes; (4) council packet 02 must state
-  'writing is mandatory'. Uncommitted since 7ad57d8: COMPACT-SUMMARY, HANDOFF-DEEP, TOOLS only.
-  12/14 4:43 AM OWNER CATCH: packet 01 never told the council about REAL BONDS (specs/IDEA-bonds-eating.md, B1-B7; our split from Neural Kimchi's sticking-by-closeness). The council's main worry ('force-only selects foraging, not kin structure; no benefit to kin proximity') assumed chemistry is the ONLY kin route. Packet 02 MUST state the bonds roadmap as a fact and ask what chemistry's own job + yardstick should be. Gate 0/1 unaffected (physics probe); Study A's measure + stop rule (CH2) wait for that answer.
-  12/14 5:15 AM COUNCIL 02 DONE (reviews/council/02-chemistry-job/, Claude synthesis). OWNER DECIDED: (1) order = Gate 1 -> poison study (forces off) -> Study A inside the poison world; brain v2 on its own track. (2) Study A primary = CS gene selection + GPT cross-lineage response; family clustering reported only (habitat + write corrected). (3) CH1 adds: A-only/B-only presets (chem_preset 2/3), one chemistry-genome gene block with reserved words copied whole at birth, push order line (smell/brain + chem (+ future springs) -> one clamp -> cost). NEXT AT 7:10 AM RESET: fold (3) into spec-CH1 + task-CH-CODE2 (presets 2/3), write CH-WIRE + CH-PROOF briefs (qwen4-128k, no -CheckCmd; suite after unload), run as a batch. Then refresh the docket ORDER NOW block (one authoritative order, superseded lines marked; forests DONE). Council copy = python -B tools/council_docket.py <out> (ONE docket; never maintain two). Chrome: Claude may open it + tabs any time (Owner).
-  12/14 7:28 AM PYTHON = 3.15.3 now (Owner updated; Claude added pillow + imageio-ffmpeg); suite 33/34 (flaky headless_gpu only). spec-CH1 v2 done; BATCH proofwork/batch-1214-ch.batch RUNNING (CH-CODE2 -> CH-WIRE -> CH-PROOF, qwen4-128k, no suite in batch). After it: unload, run gpu/run_checks.py in proofwork/ch_wire, planted bugs (mutate.py), install into gpu/, scorecard rows. CH1 DONE 12/14 9:34 AM: installed in gpu/ (chem_world.py, test_ch.py + 5 wired files), test_ch 8/8, planted 21/21 (after CH-PROOF2 fixed zero-slope G3/G4), suite 34/35 (flaky headless_gpu), chem-off fingerprint identical; AWAITS OWNER COMMIT. NEXT: Gate 1 spec (calibration run + A/B/A+B x k ladder).
-  Docket section 0 = the ONE authoritative order now (old ones 0b/0c superseded; backup archive/KINMERE-DOCKET.before-1214-order.md). GPT-council chat is now window (53) (TOOLS.md). OWNER 12/14 ~7:35 AM: do NOT install torch or cupy; ROCm question dropped (a Linux edition of Kinmere may come one day; not now).
-  12/14 4:46 AM OWNER DECISION: EVERY council packet carries the WHOLE design plan as attachments (KINMERE-DOCKET.md + specs/IDEA-bonds-eating.md, current copies at send time) so every seat knows the roadmap (bonds = our kin route, split from Neural Kimchi). Only Claude's usage matters; ChatGPT is the one seat with upload limits (fine for now). Upload via Claude in Chrome file_upload. Blind rule still holds for the QUESTION (argue against first; our preferred answer not stated); the roadmap is context, not an answer.
-  the Windows dialog) + watch_file on <HOME>/Downloads/*.md --move-to the council folder; CS via inbox +
-  watch_file --consult NN. Relay (tools/council_relay.py) proven but BLOCKED by the sites (kept, not used).
-- STATUS 12/14 2:21 AM (RESUME HERE; supersedes below where they differ). New 5-hour window from 2:15 AM (Owner awake, gaming).
-  GPU: batch proofwork/batch-1214-fc3.batch RUNNING on qwen4-128k (64k unloaded): FC-CODE2 (spec-FC v2 STORE CAP:
-  smax = p.forest_store_max default 2^30, FEParams.pad -> smax, room = smax - st; spec v1 kept as spec-FC.v1.txt) ->
-  GATE selftest -> COPY into fc_wire -> GATE smoke (must now pass forests on) -> FC-PROOF (task updated: C5 overflow
-  via ch1, C11 store cap; v1 task kept) -> suite + unload. Claude B-rule edit: proofwork/fc_wire/globe_cpu.py +2 lines
-  (forest_store_max field + assert) = CLAUDE-SMALL row due. AFTER: test_check, planted bugs (mutants-FC), install into
-  gpu/, scorecard, NK-NOTES, commit command. COUNCIL: DeepSeek + Gemini answers pasted to GPT-council (tab-1) asking for
-  council-01-synthesis.md as a DOWNLOAD; watch_file is watching <HOME>/Downloads/*.md -> moves into
-  reviews/council/01-chemistry-v1/. CS consult 16 WRITTEN (reviews/inbox/16-council-on-chemistry-v1.md, OPEN) -> send
-  'Check the Kinmere inbox' in the CS chat (seed tab) once the synthesis lands.
-  UPDATE 12/14 3:15 AM: FC-CODE2 OK (128k, 387 s), both gates passed (smoke OK with forests ON), FC-PROOF running (booked ~3:45).
-  Synthesis DOWNLOADED (pane shows a Windows Save dialog = Owner clicks Save; watcher moved it in: council-01-synthesis.md
-  36 KB). Council verdict: redesign pre-run checks + causal controls, then proceed; staged: mechanics audit -> fixed-
-  phenotype test -> evolutionary force pilot (social ch 2/3 only, foraging control, inheritance-scramble) -> poison ->
-  brain bridge. KEY OWNER QUESTION (after CS 16): is chemistry v1 testing (1) gradient navigation, (2) lineage feedback or
-  (3) chemistry as a substrate for brains? CS 16 ANSWERED 12/14 3:18 AM (HANDOFF-DEEP #science COUNCIL 01): revised plan
-  Gate0 -> Gate1 -> Study A -> Study B; OWNER CHOICE asked: forces in the world (CS) vs senses only (Gemini).
-  UPDATE 12/14 3:23 AM: FC3 batch done: FC-CODE2 OK, smoke OK (forests on), FC-PROOF max turns; Claude ran it: 7 checks PASS,
-  failures = spec slips (C3 world overflows even forests-off; C6/C7 call; C10) -> spec-FC 'V2 PROOF FIXES' + FC-PROOF2
-  fix job RUNNING (proofwork/job-1214-fc-proof2.ps1/.log, qwen4-128k, no suite inside). AFTER: unload, full suite,
-  test_check, mutants-FC, install fc_wire -> gpu/, scorecard (+CLAUDE-SMALL row for globe_cpu +2), commit command.
-  UPDATE 12/14 3:29 AM: FC-PROOF2 OK (128k, 7 turns, FC PROOF OK); model unloaded; test_check read = sound. 19 planted bugs
-  RUNNING (proofwork/mutants-FC.txt -> mutants-FC.log; GPU booked 'FC planted bugs' -> book.py del when done). DO NOT touch
-  proofwork/fc_wire while mutate runs. Then install + full suite + commit. Chemistry: proofwork/spec-CH1-SKETCH.txt
-  (Gate 0/1 design: gene buffer = 4 int8 gains per slot, force beside smell, preset A/B lineages) -> CS + Qwen review.
-  UPDATE 12/14 3:32 AM: planted bugs 18/19 (missed world-level forest overflow; 2 fake catches from my mutant typo) -> spec C12 +
-  FC-PROOF3 job RUNNING (job-1214-fc-proof3.ps1/.log); then rerun proofwork/mutants-FC-rerun.txt (3) -> install + suite.
-  CS consult 17 SENT (watch_file --consult 17 running).
-- STATUS 12/14 1:01 AM (RESUME HERE; supersedes the 12/14 12:3x block below where they differ). F-c: FC-CODE (fc_code) DONE in
-  substance (job killed by the 64k context watchdog AFTER the work; Claude reran: FC SELFTEST OK). FC-WIRE (fc_wire)
-  edits ALL done exactly per spec (diff checked; watchdog killed it at the end on 64k) + fc_wire_smoke.py written.
-  Claude ran the smoke: plain OK, brains OK (forests-off fingerprints hold), forests FAIL at step 477: tree STORE u32
-  OVERFLOW (store max 4.2e9 on N16 sun 6000; capture ~9.5M/step on the richest square; drip 1/17200 per step ->
-  equilibrium ~1.6e11). SPEC GAP = CLAUDE'S (never sized the store; slip). FIX NEXT: spec-FC v2 = store as u64 (two u32
-  buffers lo/hi or array<vec2<u32>>; get_store/set_store/store_total/T.store follow), check field ch0 headroom with drip,
-  then FC-CODE2 job (team; qwen4-128k per the new TOOLS rule) -> copy into fc_wire -> smoke -> FC-PROOF (128k) + suite.
-  Qwen4-64k STILL LOADED (unload or reload as 128k). COUNCIL: packet 01 (chemistry v1) answered by all 3 (reviews/council/
-  01-chemistry-v1/: deepseek-council.md + gemini-council.md saved raw, gemini hash-verified; GPT answer still only in its
-  tab). Both say REDESIGN not reject (food-gain trap, local family null, physics/signal check first, writing has no payoff,
-  poison earlier; Gemini lone dissent: chemicals as brain SENSES not forces). NEXT: Owner OK'd building the COUNCIL RELAY
-  (localhost-only server serving reviews/council to the 4 council origins so tabs pull/post text without Claude's context
-  or the Owner's clipboard; never touch his clipboard again); then GPT synthesis; then CS consult (reads the files) to
-  answer the critiques + revise chemistry v1.
-  UPDATE 12/14 1:08 AM: GPT answer SAVED (gpt-council.md, layout of 1 formula + 1 table repaired, noted in its header) ->
-  all 3 raw answers on disk. RELAY BUILT + PROVEN (tools/council_relay.py, test 31/31, planted 9/9) but BLOCKED by
-  the browser for every council site (CSP / local-network protection / popups open in place) -> not usable; asked
-  the Owner about the download route (page saves a .md via the browser download; watch_file moves it in) = needs his
-  OK (downloads rule) -> OWNER OK 12/14 1:13 AM: Claude may DOWNLOAD council pages/answers as needed (standing, council
-  only; Gemini has its own 'Download code' button on .md blocks). LEAN until the 2:10 AM reset (Owner, 92%). NEXT:
-  (Owner 12/14 1:16 AM: DeepSeek .md blocks have their own Copy/Download buttons too; GPT-council gives a downloadable .md
-  when asked, esp. for synthesis; Claude-council (Sonnet, Owner's other Anthropic account) is primed as a backup
-  synthesizer seat, also gives .md.) Use each site's OWN Download button first; Blob only as fallback -> watch_file --move-to council folder; GPT synthesis (paste DeepSeek + Gemini answers into tab-1) -> CS consult 16.
-- (STATUS 12/14 12:31 AM (RESUM... block retired 12/14 3:47 AM; full text in archive/NK-NOTES.ARCHIVE-2026-12-13.md.)
-- (STATUS 12/13 11:22 PM (RESUM... block retired 12/14 2:21 AM: burn-mode setup; full text in archive/NK-NOTES.ARCHIVE-2026-12-13.md.)
-- (STATUS 12/13 7:28 PM (RESUME... block retired 12/14 1:01 AM: F-a/F-b/batch tool history; full text in archive/NK-NOTES.ARCHIVE-2026-12-13.md.)
-- (STATUS 12/13 11:07 AM block retired 12/13 11:22 PM: FP1 S + E1 + F-a history; full text in archive/NK-NOTES.ARCHIVE-2026-12-13.md.)
-- KEY RESULTS 12/13: following the food slope pays the INDIVIDUAL hugely (followers take over; tested only for shares >= 57 %
-  in a full world - rare followers never tested) but costs the GROUP through movement energy (speed^2), not wasted food;
-  gentle smell is nearly free. So Phase C's brain failure is a BRAIN problem (undirected push noise, dead biases, floor
-  bias), not a payoff problem. 1,000 founders collapse to ~75 families in a day, 3-4 in a year.
-- CLAUDE SCIENCE is a live research partner (HARD RULES): inbox reviews/inbox/, Claude sends 'Check the Kinmere inbox' in the
-  Owner's 'Kinmere founders consult' chat (built-in browser pane, selector '<HOST-PC>', effort High for consults).
-- NEXT, Owner OK 12/13 4:49 AM (order from consult 02): (1) BRAIN GATE = the last experiment before feature work: pick LS1 settings
-  with the CPU random-brain test (seconds), write the go / no-go / rework gate first, then S1 vs S1-scrambled (brain_senses 2),
-  H64, ~1,000 founders, 3 paired seeds, response index at days 0/1/2/4 (SHORT run: 4 days, not a year, Owner asked for speed);
-  (2) viewer colour-by-family + field-overflow guard; (3) poison trails with one small on/off study and a distinct
-  help-vs-harm look (KINMERE-DOCKET sec 7). DEFERRED: equilibrium competition, gain ladder (only if the gate fails), Phase D
-  founder ladder, bonds before the gate. Ongoing (Owner reminder): make the sim more visually appealing, low priority.
+Rewritten 12/14 10:06 AM for a FRESH WINDOW (old NOW text: archive/COMPACT-SUMMARY.before-fresh-window-1214.md). BURN MODE until the Owner
+presses the last reset credit (by 12/15 11:59 PM); then LEAN MODE. Brains are a REQUIREMENT.
+- FIRST TASK OF THE NEW WINDOW (Owner 12/14 10:11 AM): a MEMORY + SCRIPT BUILDING SESSION, before ANYTHING else (tracks A/B wait).
+  Goals: (a) one short pre-flight checklist instead of rules spread over COMPACT-SUMMARY/TOOLS/memory/NK-NOTES/docket; (b) tools
+  that make today's slips impossible: run_batch refuses a JOB without a newer Qwen4 REVIEW output for its task text, prints
+  review_call stderr, takes max-tokens/reasoning from the batch file; brief_make warns 'EDIT' task + kind proof; launchers from one
+  template (WorkDir from the batch, never copied); world settings for studies come from baseline_run. Same order as all work:
+  spec -> Qwen4 spec review -> local-team code + proof -> planted bugs. See memory rules-into-scripts.
+- WHERE: worktree <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4 (branch
+  claude/kinmere-fresh-session-e13eb4). Owner commits there (Claude gives the paste-ready command, both trailers, sec 2); then
+  Claude in the main checkout: git merge --ff-only claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl
+  https://github.com/JaytheEternal/K1N-M3R3 = 404 -> hash here. CS answer files may land in the MAIN checkout reviews/: move them in.
+- REPO: last pushed 22c8535 (CH1 chemistry forces). UNCOMMITTED since: Gate 1 spec, BV2 spec, CH1b tasks/briefs, inbox 19/20 +
+  CS answers 19/20, review prompts, scorecard/notes/docket edits.
+- PYTHON 3.15.3 (numpy 2.5.5, wgpu 0.33.0, glfw, rendercanvas, pillow, imageio-ffmpeg). Owner: NO torch, NO cupy; ROCm dropped.
+- ORDER (docket sec 0, Owner after council 02): Gate 1 -> poison study (forces OFF) -> Study A inside the poison world. BRAIN V2 runs
+  IN PARALLEL on its own track (CPU prototype now) so it is ready to connect. Then bonds B1-B7 -> eating -> stealing.
+- TRACK A, CHEMISTRY (spec proofwork/spec-G1.txt = draft + V1-V8 from CS 19; N 128, n0 1000, smell 0, 3 seeds, 30 runs):
+  (1) CH1b chem_scramble control (Owner OK): the Qwen4 SPEC REVIEW batch FAILED (log: REVIEW FAILED step 1: review_call exit 1;
+      run_batch hides review_call's stderr and hard-codes --max-tokens 12000; the working CH1 review used 30000 + --reasoning-effort
+      medium, see proofwork/review-1214-ch1.ps1). RE-RUN it that way (copy review-1214-ch1.ps1, prompt reviews/spec-CH1B-review-prompt.txt),
+      same for the BV2 review; add both run_batch faults to spec-BT2. Then read the review output, fix briefs/task-CH1B-CODE.txt + task-CH1B-PROOF.txt, rebuild briefs
+      (brief_make --kind code), reset proofwork/ch1b from gpu/, launch proofwork/batch-1214-ch1b.ps1 (code+smoke, then proof
+      G9-G11). After: unload, test_check, mutate.py with proofwork/mutants-CH1B.txt (8; check each OLD occurs once first), install
+      into gpu/, suite in gpu/, scorecard, commit command.
+  (2) Then Gate 1 code: gate1_measures.py (M1-M6 + selftest), gate1_run.py, gate1_report.py, .batch of calibration + 30 runs +
+      3 B-only checks. Needs a job spec -> Qwen4 spec review batch -> code batch.
+- TRACK B, BRAIN V2 CPU PROTOTYPE (spec proofwork/spec-BV2.txt = sketch + W1-W10 from CS 20): NEXT = run the ready Qwen4 SPEC REVIEW
+  batch proofwork/batch-1214-bv2-review.ps1 (prompt reviews/spec-BV2-review-prompt.txt) when the GPU is free; then job specs for
+  BV2-REF (brain_v2_ref.py answer key, zero = identical), BV2-PROOF, BV2-SENSE (calibration + consecutive traces, smell 0),
+  BV2-EVO (per-row V/L, M/V, split-half, loop gain). OPEN for the Owner: I = 32 inputs (CS, faster, versioned growth) vs 64.
+- BATCH ORDER (Owner rule, restated 12/14 ~10:00 AM after a Claude slip): SPEC REVIEW BATCH (Qwen4) BEFORE THE CODE BATCH, every time.
+- CLAUDE SCIENCE: inbox reviews/inbox/NN-*.md; send 'Check the Kinmere inbox: <path>' in the 'Kinmere founders consult' chat
+  (built-in pane, selector <HOST-PC>); answer = reviews/NN-*_answer_claude_science.md (background until-loop waiter works).
+- COUNCIL: Claude in Chrome only; GPT-council chat = window (53); packets attach the council docket (tools/council_docket.py) +
+  specs/IDEA-bonds-eating.md; one combined report at the end.
+- SIDE WORK (later): F-d viewer forest tint (spec-FD), F-e forest saves/logging, spec-BT2 run_batch fixes.
+- KEY RESULTS: following food pays the individual, costs the group via movement energy; today's brains pull ~0.4 vs smell ~3
+  (v2 must close a 4-8x gap); 1,000 founders collapse to ~75 families in a day.
 
 ## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)
 - PLACE: work ONLY in the Kinmere folder. Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared
