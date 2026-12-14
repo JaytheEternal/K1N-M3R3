@@ -1,0 +1,11 @@
+1. **R6 / `rel_sense`:** `CF = 5th percentile of f_here` can be 0, and `rel_sense` divides by `here + u2i(flr)` → integer division by zero (undefined in WGSL). *Fix: define CF = max(1, 5th percentile) and assert `here + CF ≥ 1`.*
+
+2. **R4 (99.9 % write share / `(hash & 0xFFFF)+1`):** no such floor exists in `mutate_into` — with `mutation_sigma 0` shares are copied verbatim and `y = x*65536/s` may be 0 (remainder is dumped on the first argmax, which can itself be a 0), so a 0-write-channel stays 0. *Fix: write the preset A/W rows straight into `parts[ix(ROW_A..)]` at birth, bypassing `mutate_into`, and delete the floor premise.*
+
+3. **R6 (`k_mid = 384 * 2^16 / (64 * median |ru|)`):** this does not equal the built-in push the code uses (`tx = (diff * tg16) >> 21`) versus the chem push (`(g*ru*k) >> CH_SHIFT=16`), and omits `tg16` entirely. *Fix: state `k_mid = (median|diff| * tg16 * 2^5) / (G * median|ru|)` and print tg16 with CS/CF/k.*
+
+4. **R1 + Owner (cx/cy added after the push) vs code:** the code zeroes `tx = ty = 0` for wanderer families (`follow != 0 && fam%10 >= follow`); the spec never says whether the chem push counts as "the pull" (and Gate 1 splits founders by `fam % 2`). *Fix: state explicitly whether cx/cy bypass the follow zeroing, and set `follow = 0` for Gate 0/Gate 1.*
+
+5. **D3 vs R3 vs Gate 0:** gene mutation is self-contradictory — "each byte ±1, clamped −127..127, own hash salt" vs "reuses the brain's scheme (rate + size + rare jumps), hash keyed by child slot", while the code hashes on the parent slot (`gauss(i, …)`); "change by at most 1 per byte with chem_mut 65536" is also false once ms16 > 1. *Fix: fix one rule (byte ±1 with ms16 as rate, salt stated, hash key stated) and restate the Gate 0 bound to match.*
+
+6. **Gate 0 / D2 ("velocity change == the integer formula exactly"):** impossible as written, since the code clamps to VLIM/vmax and then reflects through `cross()` before storing (and charges cost on the post-cross velocity). *Fix: specify the delta on a non-clamped, non-reflected test creature, or give the exact expected post-step `vx,vy`.*

@@ -1,0 +1,47 @@
+SIM code job CH-PROOF2. Edit ONLY these files in this folder: test_ch.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec CH1, proof fix): EDIT the existing file test_ch.py in this folder. Today it prints CH PROOF OK, but three
+of its checks cannot fail, so they prove nothing. Fix exactly these three things; every other line stays as it is. Do
+NOT edit any other file. Run it with: python -B test_ch.py  (needs the GPU, takes under a minute). The last line stays
+"CH PROOF OK" only when every check passes.
+
+THE RULE YOU WERE MISSING (rel_sense, the relative slope used by the push; all integers, i64):
+  rel_sense(d, here, scale, flr): n = d * scale; den = here + flr; m = n / den CUT TOWARD ZERO (not floor: for
+  negative n use -( (-n) // den )); then cap m to -127 .. 127.  The push rule (section 3 of the spec) is, for each
+  channel c with gain g != 0:  ru = rel_sense(f[c][+u] - f[c][-u], f[c][here], CH.scale, CH.flr),
+  rv = rel_sense(f[c][+v] - f[c][-v], f[c][here], CH.scale, CH.flr);  sx += g * ru;  sy += g * rv;  then
+  push_x = (sx * k) >> 16,  push_y = (sy * k) >> 16   (Python >> on int = floor, same as the shader's i64 >>).
+  +u, -u, +v, -v = nbr[sq*4 + 0], [sq*4 + 1], [sq*4 + 2], [sq*4 + 3]. f = the field read with get_field() AFTER the step.
+
+FIX 1 - ref_sense / ref_push: replace ref_sense with the exact rel_sense above (scale and floor as arguments; G3 uses
+  chem_scale 64, chem_floor 1024) and make ref_push use it with those values. Remove the 'slope not saturated' and
+  'here too large' ValueErrors (they are no longer needed).
+
+FIX 2 - G3 and G4 must test a REAL push:
+  a. one_step_world must WRITE the creature's gains into the world before the step: after make_world, read
+     g = w.genes() (shape (capacity, 4)), set g[:] = 0 and g[0] = gains, then w.set_genes(g). (Slot 0 = the creature.)
+  b. The 4 neighbours must NOT all get the same value. Give each neighbour its own value so the slopes are not 0:
+     for channel c in (2, 3) with base value b (b2 or b3): +u neighbour = b + du, -u = b - du // 2, +v = b + dv,
+     -v = b (du, dv chosen per case). If a neighbour square equals another (cube corner) or equals sq, skip setting
+     it and let the reference read whatever is there (the reference reads the field after the step anyway).
+  c. G3 cases (gains [0, 0, g2, g3], k 4096): 'ch2p64' g2 64, du 800, dv 300 (NOT saturated: ru about 15);
+     'ch2m64' g2 -64, same field; 'ch3p100' g3 100 only, du 1200, dv -500; 'mixed' g2 50 and g3 -70, du 900, dv 400;
+     'sat127' g2 64, du 16 * BIG, dv 0 (saturated); 'edge' g2 64 at face 0 row 0 col 0, du 800, dv 300.
+  d. NON-ZERO GUARD: for every case except the k 0 control, if the reference push (cx, cy) is (0, 0), the check FAILS
+     with 'reference push is zero: test setup proves nothing'. Print one NOTE per case with (cx, cy) and (vx, vy).
+  e. G4 (brains on, k 0 vs k 4096, difference == reference push): use the same gain writing (a) and a non-zero field
+     (du 800, dv 300) for gains +64 and -64 on ch2; the same NON-ZERO GUARD applies to the reference push.
+
+FIX 3 - G7 savegame: os.tmpdir() does not exist (it raised AttributeError, which the check counted as 'raises'). Use
+  tempfile.gettempdir() (import tempfile at the top). The save must raise ValueError AND the message must contain
+  'chemistry'; any other exception, or no exception, is a FAIL with the exception type and message shown.
+
+Keep G1, G2, G5, G6, G8 exactly as they are. Keep lines under 120 characters.
+Open ONLY test_ch.py (the proof stays independent of the code it checks); every API you need is named above.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B test_ch.py
+Done = it prints CH PROOF OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints CH PROOF OK: one line.

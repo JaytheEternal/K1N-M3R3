@@ -26,6 +26,8 @@ def save(world, path, history=()):
     """Write world (+ the viewer's graph history rows) to path."""
     if getattr(world.p, "forests", 0):   # spec FC: forest state is not saved until F-e
         raise ValueError("saving a forests world is not supported yet (spec FC)")
+    if getattr(world.p, "chem_k", 0) or getattr(world.p, "chem_preset", 0):   # spec CH1
+        raise ValueError("saving a chemistry world is not supported yet (spec CH1)")
     p = world.p
     settings = {f.name: getattr(p, f.name) for f in dataclasses.fields(p) if f.init}
     hist = np.array([tuple(float(x) for x in row) for row in history],

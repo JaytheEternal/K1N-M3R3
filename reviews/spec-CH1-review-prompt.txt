@@ -1,0 +1,245 @@
+You review a SPEC before a local model codes it. List only what is impossible, contradictory or ambiguous in the SPEC (the sketch plus its REVISION and OWNER DECISION lines, which OVERRIDE earlier text), checked against the CODE below, AT MOST 6, most serious first; for each say where and propose the fix in one line. Else reply SPEC OK. Do not suggest features or style. Facts: field channel c of square sq is fld[c * PP.gg + sq]; nbr[sq*4+d] = neighbour square in direction d (0 +u, 1 -u, 2 +v, 3 -v, crosses cube edges); rows A (absorb recipe, F rows) and W (write recipe, F rows) hold shares summing to 65536; writing is mandatory every step (amount = e*write_frac); VLIM, vmax, cost as shown.
+
+=== SPEC (proofwork/spec-CH1-SKETCH.txt) ===
+SPEC CH1 SKETCH - chemistry v1 Gate 0 (unit proof) + Gate 1 (fixed-phenotype physics). Claude, 12/14 3:29 AM. SKETCH for review
+(CS + Qwen4 spec review) before it becomes a job spec. Source: CS answer 16 (revised plan), council packet 01.
+Needed on BOTH routes of the Owner's open choice (forces in the world vs senses only): Gate 1 is the physics probe.
+
+DESIGN (GPU only; CPU sim frozen -> CpuGlobe guard gains 'chem_k != 0'):
+D1 GENES WITHOUT TOUCHING THE CREATURE ROWS: a NEW buffer gene (cap u32 per slot) = 4 signed int8 force gains g0..g3
+   packed (byte c = channel c). parts layout, NROWS and get_parts bytes stay as today -> forests-off/chem-off worlds stay
+   byte-identical (fc_fingerprints C1 style proof). Only allocated / bound when chem_k != 0 (else a 4-byte dummy).
+D2 FORCE (in p_move_death, right after the smell pull, BEFORE the brain override, so brains=1 keeps today's rule
+   exactly unless chem_k != 0; with brains on the chem push is ADDED to the brain push - the Owner's fork decides
+   whether evolving worlds ever run chem_k != 0):
+     for c in 2..3 (v1 locks g0 = g1 = 0, council food trap): ru = rel_sense(f_c(+u) - f_c(-u), f_c(here), CS, CF),
+     rv likewise; tx += (sum_c g_c * ru_c * chem_k) >> CH_SHIFT; ty likewise. All i64, then the existing VLIM/vmax clamps
+     and the existing speed^2 cost: forces never move energy (ledger unchanged).
+     Params: chem_k (int, 0 = off, default 0), chem_scale CS (default 64), chem_floor CF (default 1024), CH_SHIFT 16.
+     CS/CF/k DEFAULTS = Gate 0 calibration on a saved mature world (printed slope histogram), not guessed.
+D3 INHERITANCE: in p_birth after mutate_into: gene[j] = mutate_gene(gene[i]) (each byte +-1 with prob chem_mut16/65536,
+   clamped -127..127, own hash salt); chem_mut16 = 0 -> exact copy. Founders: gene from the seed stream (uniform -127..127
+   for g2, g3; 0 for g0, g1) unless a preset says otherwise.
+D4 GATE 1 PRESET chem_preset = 1: founders split by fam % 2: A (even) = write recipe 100% ch2, g2 = +G, g3 = 0;
+   B (odd) = write recipe 100% ch3, g2 = -G, g3 = 0; absorb recipes unchanged (random as today); mutation_sigma 0 and
+   chem_mut16 0 (fixed phenotypes). G = chem_preset_gain (default 64).
+D5 MEASURES (in the F-e logging work, shared): segregation vs a LOCAL null (labels permuted within 2 squares), Morisita,
+   cluster lifetime, population. Gate 1 needs only these + timelapse.
+
+GATE 0 (unit proof, job CH-PROOF0): k = 0 byte-identical to today (fingerprints, brains on and off); a synthetic field
+   with a known ch2 slope and one creature with g2 = +64 -> velocity change == the integer formula exactly (both signs,
+   clamp at 127, cube-edge neighbour); ledger error 0 over 500 steps with chem_k on; genes copy exactly with chem_mut 0
+   and change by at most 1 per byte with chem_mut 65536; CpuGlobe(chem_k=1) raises.
+GATE 1 (study, pre-registered by CS 16): 2 seeds x 2 days, mature forest, smell 0, no brains, preset 1, k in
+   {low, mid, high} from the Gate 0 histogram + k = 0. PASS = for some k: A's segregation > local null and > k = 0,
+   cluster lifetime > k = 0, population within 10 % of k = 0, no square > 5x the k = 0 max. FAIL at all k -> no
+   evolving-force study (chemistry continues as senses + poison).
+
+OPEN for review: (1) is "fam % 2" a fair split (founder families are random already)? (2) one gene u32 caps F at 4
+   (fine for v1; 8 channels would need 2 words); (3) should the brain-on case ignore chem (k only with brains 0) until
+   the Owner's fork is decided? Default here = added, but k defaults to 0 so nothing changes unless asked.
+
+REVISION 12/14 3:33 AM after CS 17 (reviews/17-chemistry-gate-sketch_answer_claude_science.md) - these OVERRIDE the text above:
+R1 (D2 BUG, Claude's): the brain branch OVERWRITES tx/ty, so chem computed before it is lost. Compute cx, cy separately and
+   add AFTER the override: tx = (brains ? brain_push : smell_pull) + cx. chem_k = 0 -> cx = cy = 0 on both paths.
+R2 (D1): gene buffer = ceil(F/4) u32 words per slot (F stays a free parameter), not one word.
+R3 (D3): Study A mutation reuses the brain's scheme (rate + size settings + the Owner's rare jumps), hash keyed by child slot.
+R4 (D4 CONFOUND): Gate 1 preset gives EVERY founder the same absorb recipe (mostly ch0, ch2 = ch3 small) so A and B differ
+   only in write channel + force; write share 99.9 % if the w renormalisation cannot hold a 0 share (check (hash & 0xFFFF)+1).
+   Arms: preset k = 0 (zero-force arm) + k_low / k_mid / k_high.
+R5 (OPEN 3): chem_k != 0 REQUIRES brains = 0 (assert, clear message) until the Owner decides the fork.
+R6 (Gate 0 calibration): preset on, k = 0, mature forest, smell 0, 0.5 day, ~20 samples of f_here and neighbour diffs on
+   ch2/ch3. CF = 5th percentile of f_here; CS so median |rel_sense| ~ 32 and <= 15 % saturate; k_mid ~ 384 * 2^16 /
+   (64 * median |ru|) (= the built-in smell's typical push), k_low = k_mid / 4, k_high = 4 * k_mid. Printed into the spec.
+R7 (measures): segregation hourly on the CPU with a 5x5-square BLOCK shuffle null (5 shuffles); cluster lifetime from per-
+   square counts every ~20 steps in 2 sim-hour windows per day (median crowd life is 32 steps), linked as track_clusters.py.
+R8 (Gate 0 adds): cube-edge rel_sense signs; brains on + k 0 byte-identical; brains on + k != 0 raises; preset + k 0 ==
+   a world given the same recipes by hand.
+
+OWNER DECISION 12/14 3:55 AM: forces in the world. R5 is DROPPED (no brains-0 assert); with brains on, cx/cy are ADDED after the brain push (R1). Gate 0 keeps: brains on + k 0 byte-identical; adds: brains on + k != 0 = brain push + chem push exactly.
+
+=== CODE gpu/particles_globe.wgsl (excerpts) ===
+-- mutate_into (lines 319-352) --
+fn mutate_into(i: u32, j: u32, r0: u32, base: u32) {
+    var x: array<i64, 64>;
+    var s: i64 = 0li;
+    var best: i64 = -1li;
+    var m: u32 = 0u;
+    let ms = u2i(PP.ms16);
+    for (var c = 0u; c < PP.f; c += 1u) {
+        var y = u2i(parts[ix(r0 + c, i)]) + ((gauss(i, base + 2u * c) * ms) >> 16u);
+        if (y < 0li) {
+            y = 0li;
+        }
+        x[c] = y;
+        s = s + y;
+        if (y > best) {         // strict: the FIRST max wins (np.argmax)
+            best = y;
+            m = c;
+        }
+    }
+    if (s == 0li) {
+        let q = 65536u / PP.f;
+        for (var c = 0u; c < PP.f; c += 1u) {
+            parts[ix(r0 + c, j)] = q;
+        }
+        parts[ix(r0, j)] = q + (65536u - PP.f * q);
+    } else {
+        var tot = 0u;
+        for (var c = 0u; c < PP.f; c += 1u) {
+            let y = u32((u64(x[c]) * 65536lu) / u64(s));
+            parts[ix(r0 + c, j)] = y;
+            tot = tot + y;
+        }
+        parts[ix(r0 + m, j)] = parts[ix(r0 + m, j)] + (65536u - tot);
+    }
+}
+-- layer_at, rel_sense (473-491) --
+fn layer_at(layer: u32, sq: u32) -> i64 {
+    if (layer == 32u) {
+        return u2i(lt[sq]);
+    }
+    return u2i(atomicLoad(&fld[layer * PP.gg + sq]));
+}
+
+// spec FP1 S2: relative slope = d * scale / (here + floor), cut toward zero, capped +-127
+fn rel_sense(d: i64, here: i64, scale: u32, flr: u32) -> i32 {
+    var m = (d * u2i(scale)) / (here + u2i(flr));
+    if (m > 127li) {
+        m = 127li;
+    }
+    if (m < -127li) {
+        m = -127li;
+    }
+    return i32(m);
+}
+
+-- p_move_death (550-649) --
+@compute @workgroup_size(256)
+fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
+                @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var paid: u64 = 0lu;
+    var det: u64 = 0lu;
+    var dead: u64 = 0lu;
+    if (is_alive(i)) {
+        let g = PP.g;
+        let px = parts[ix(ROW_PX, i)];
+        let py = parts[ix(ROW_PY, i)];
+        let sq = cell_of(i);
+        // channel 0 of the 4 neighbour squares (+u, -u, +v, -v) via the nbr table (crosses cube edges)
+        let fxp = u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]]));
+        let fxm = u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]]));
+        let fyp = u2i(atomicLoad(&fld[nbr[sq * 4u + 2u]]));
+        let fym = u2i(atomicLoad(&fld[nbr[sq * 4u + 3u]]));
+        let tg = u2i(PP.tg16);
+        var tx = ((fxp - fxm) * tg) >> 21u;
+        var ty = ((fyp - fym) * tg) >> 21u;
+        if (PP.follow != 0u && (fam[i] % 10u) >= PP.follow) {   // spec CT1: a wanderer family feels no pull
+            tx = 0li;
+            ty = 0li;
+        }
+        if (PP.brains != 0u) {   // spec v0.5 D4: the brain's push replaces the pull up the food slope
+            tx = i64(bitcast<i32>(bout[i * 8u])) * u2i(PP.push_q);
+            ty = i64(bitcast<i32>(bout[i * 8u + 1u])) * u2i(PP.push_q);
+        }
+        let vd = u2i(PP.vd16);
+        let nz = u2i(PP.n16);
+        var vx = ((vget(parts[ix(ROW_VX, i)]) * vd) >> 16u) + tx + ((gauss(i, 1u) * nz) >> 16u);
+        var vy = ((vget(parts[ix(ROW_VY, i)]) * vd) >> 16u) + ty + ((gauss(i, 3u) * nz) >> 16u);
+        if (vx > VLIM) {
+            vx = VLIM;
+        }
+        if (vx < -VLIM) {
+            vx = -VLIM;
+        }
+        if (vy > VLIM) {
+            vy = VLIM;
+        }
+        if (vy < -VLIM) {
+            vy = -VLIM;
+        }
+        let vm = u2i(PP.vmax16);
+        let s2 = vx * vx + vy * vy;
+        if (s2 > vm * vm) {
+            let s = isqrt64(u64(s2));
+            vx = scale_v(vx, vm, s);
+            vy = scale_v(vy, vm, s);
+        }
+        let r = cross(parts[ix(ROW_FACE, i)], u2i(px) + vx, u2i(py) + vy, vx, vy);
+        vx = r.vu;
+        vy = r.vv;
+        let npx = u32(r.a);
+        let npy = u32(r.b);
+        let nf = r.f;
+        parts[ix(ROW_FACE, i)] = nf;
+        parts[ix(ROW_PX, i)] = npx;
+        parts[ix(ROW_PY, i)] = npy;
+        parts[ix(ROW_VX, i)] = vbits(vx);
+        parts[ix(ROW_VY, i)] = vbits(vy);
+        // pay: basal + move cost on the FINAL velocity
+        let s2c = u64(vx * vx + vy * vy);
+        let cost = u64(PP.cb_q) + ((s2c * u64(PP.cm16)) >> 28u);
+        var e = u64(parts[ix(ROW_E, i)]);
+        var pay = cost;
+        if (e < pay) {
+            pay = e;
+        }
+        e = e - pay;
+        paid = pay;
+        if (e < u64(PP.death_q)) {
+            // leftover energy -> detritus channel 1 at the NEW cell
+            if (e != 0lu) {
+                let nc = nf * g * g + (npx >> 16u) * g + (npy >> 16u);
+                let old = atomicAdd(&fld[PP.gg + nc], u32(e));
+                if (u64(old) + e > M64) {
+                    atomicOr(&T.overflow, 1lu);
+                }
+            }
+            det = e;
+            dead = 1lu;
+            e = 0lu;
+            parts[ix(ROW_ALIVE, i)] = 0u;
+        }
+        parts[ix(ROW_E, i)] = u32(e);
+    }
+    let s_paid = reduce_add(li, paid);
+    let s_det = reduce_add(li, det);
+    let s_dead = reduce_add(li, dead);
+    if (li == 0u) {
+        atomicAdd(&T.metabolism, s_paid);
+        atomicAdd(&T.detritus, s_det);
+        atomicAdd(&T.deaths, s_dead);
+    }
+}
+
+// ------------------------------------------------------------------ 8-9. SPLIT FLAGS + BIRTHS (prefix sum)
+
+-- births in p_split/p_birth (725-750) --
+            let k = (sc & LOW31) + blocks[i >> 8u].x;
+            if (k < blocks[PP.n_blocks].y) {
+                let j = free_list[k];
+                let e = parts[ix(ROW_E, i)];
+                let ce = e >> 1u;
+                parts[ix(ROW_E, i)] = e - ce;
+                parts[ix(ROW_E, j)] = ce;
+                parts[ix(ROW_ALIVE, j)] = 1u;
+                fam[j] = fam[i];   // spec LS1 F1: the child joins its parent's family (always)
+                parts[ix(ROW_VX, j)] = 0u;
+                parts[ix(ROW_VY, j)] = 0u;
+                let so = u2i(PP.so16);
+                let cr = cross(parts[ix(ROW_FACE, i)], u2i(parts[ix(ROW_PX, i)]) + ((gauss(i, 5u) * so) >> 16u),
+                               u2i(parts[ix(ROW_PY, i)]) + ((gauss(i, 7u) * so) >> 16u), 0li, 0li);
+                parts[ix(ROW_FACE, j)] = cr.f;
+                parts[ix(ROW_PX, j)] = u32(cr.a);
+                parts[ix(ROW_PY, j)] = u32(cr.b);
+                mutate_into(i, j, ROW_A, 16u);
+                mutate_into(i, j, ROW_A + PP.f, 144u);
+                born = 1lu;
+                if (PP.brains != 0u) {   // spec v0.5 D6: the brain copy happens after the step
+                    blist[2u * k] = j;
+                    blist[2u * k + 1u] = i;
+                }
+            }
+        }
+=== END ===

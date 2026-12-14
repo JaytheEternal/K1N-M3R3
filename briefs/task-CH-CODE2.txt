@@ -1,0 +1,35 @@
+TASK (spec CH1 v2): EDIT the file chem_world.py in this folder. It works today (python -B chem_world.py --selftest
+prints CH SELFTEST OK). Add the three things below; every other line stays as it is. Do NOT edit any other file.
+
+1. NEW function, right after words(F):
+     def genome_words(F):
+         """Chemistry genome words per creature: gains, then poison signs (reserved), then one glue word (reserved)."""
+         return 2 * words(F) + 1
+
+2. NEW function, right after founder_gains(p):
+     founder_genome(p) -> np.uint32 array of shape (p.n0, genome_words(p.F)), all zeros, then its first words(p.F)
+     columns = pack(founder_gains(p)). The reserved columns stay 0. One-line docstring.
+
+3. PRESETS 2 AND 3 (today only chem_preset == 1 exists). A founder is type A or type B:
+     chem_preset 1: founder s is A when s is even, B when s is odd (today's rule, unchanged).
+     chem_preset 2: every founder is A.
+     chem_preset 3: every founder is B.
+   founder_gains(p): for chem_preset in (1, 2, 3): every gain 0, then A founders gain[2] = +p.chem_preset_gain and
+   B founders gain[2] = -p.chem_preset_gain. chem_preset 0 stays the random rule.
+   apply_preset(parts, p): runs for chem_preset in (1, 2, 3) (returns unchanged for 0). The absorb rows are the same
+   for every founder (as today). Write rows: A founders 65536 on ch2, B founders 65536 on ch3 (as today), using the
+   A/B rule above. Write ONE small helper used by both functions:
+     def founder_is_a(p): """Boolean array (p.n0,): True where the founder is type A."""
+
+4. SELF TEST additions (keep every existing check; add these, each must be able to fail):
+   h. genome_words(4) == 3, genome_words(8) == 5, genome_words(5) == 5.
+   i. founder_genome with chem_preset 0 (p as in check c): shape (50, 3); columns 1 and 2 all 0; column 0 equals
+      pack(founder_gains(p))[:, 0].
+   j. preset 2 (chem_preset=2, gain 64): every founder gain[2] == +64, every other gain 0; apply_preset gives every
+      founder write = [0, 0, 65536, 0].
+   k. preset 3: every founder gain[2] == -64; every founder write = [0, 0, 0, 65536]; absorb rows of founder 0 ==
+      [61440, 0, 2048, 2048] for presets 1, 2 and 3.
+   l. founder_is_a: preset 1 -> [True, False, True, ...]; preset 2 -> all True; preset 3 -> all False.
+
+The last line printed stays "CH SELFTEST OK" only when every check passes; otherwise FAIL lines and exit code 1.
+Keep lines under 120 characters. When done, run: python -B chem_world.py --selftest

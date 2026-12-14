@@ -4,14 +4,29 @@ Status: DONE / NOW / NEXT / LATER / IDEA (not decided). "Owner OK" = the Owner a
 Sources folded in: HANDOFF-2026-12-06 (goals), PLAN-PROPOSAL-2026-12-07, COMPACT-SUMMARY decisions,
 specs/IDEA-bonds-eating.md (B1-B9). Add new ideas at the bottom of their section with a date.
 
-## 0. ORDER NOW (Owner OK 12/13 8:57 AM, Claude Science consult 07; replaces the 4:49 AM order below)
-BRAINS ARE A REQUIREMENT (Owner 12/13): features below are groundwork, not a stop on brain work; a brain design track runs
-alongside (Claude-Project + Claude Science), drafts in runs/brain_rework/ + reviews/06-07.
-1. CF1: viewer colour-by-family + overflow guard (proofwork/spec-CF1.txt, Owner OK on D1-D4) BUILT + PROVEN 12/13 9:27 AM: test_cf1 13/13, planted 11/11; awaits Owner commit.
-1b. FP1 part S (sense table + sunlight layer + weather hook; brain v2 groundwork) BUILT + PROVEN 12/13 11:07 AM: test_fp1s 7/7, planted 16/16; awaits Owner commit. 1c. FP1 E1 energy cap BUILT + PROVEN 12/13 11:39 AM: test_fp1e 6/6, planted 7/7, suite 30/31; awaits Owner commit. Next: F forests (last FP1 part).
-2. [OWNER 12/13 9:50 AM: FORESTS replace vents - spec draft proofwork/spec-FP1.txt, prototype runs/fp1_forest_proto/] Food patches / moving sun sources + ONE on/off study that ALSO carries S1 vs SCR brain arms (moving food = free chance for
-   today's brains to pay; Claude Science 07 Q4).
-3. Poison trails + ONE small on/off study.
+## 0. ORDER NOW (Owner 12/14 ~5:05 AM after council 02; the ONE authoritative order; replaces 0b and 0c below)
+BRAINS ARE A REQUIREMENT (Owner 12/13, unchanged): brain v2 runs on its own track alongside (draft + hooks in 0b item 4).
+DONE: CF1 (colour-by-family + overflow guard); FP1 S (sense table + sunlight layer); FP1 E1 (energy cap); FORESTS F-c
+  (tree store, fruit, detritus; proven, pushed 7ad57d8). Brain gate done (weak real pull ~1/7 of smell).
+1. CHEMISTRY = FORCES IN THE WORLD (Owner 12/14 3:55 AM): inherited per-channel gains push creatures along each channel's
+   relative slope, ADDED after the smell/brain push, before the speed clamps. CH1 = Gate 0 build + proof (spec
+   proofwork/spec-CH1.txt v2: presets A+B / A-only / B-only, one chemistry-genome block with reserved words for poison
+   signs + glue, fixed push order for later bond springs). CH1 BUILT + PROVEN 12/14 9:34 AM: test_ch 8/8, planted 21/21,
+   suite 34/35 (flaky headless_gpu), chem off = byte-identical; awaits Owner commit. NEXT: Gate 1.
+2. GATE 1: calibration run, then fixed phenotypes A-only / B-only / A+B x k {0, low, mid, high}; report force vs noise,
+   dispersal, segregation WITHIN forest squares only, food intake per creature (council 02).
+3. POISON STUDY (Study B) with forces OFF: absorbing a channel can destroy energy (inherited sign).
+4. STUDY A (evolving gains) INSIDE the poison world. Primary = chemistry genes under selection (Claude Science) + one
+   lineage's trail changing ANOTHER lineage's movement (GPT-council). Family clustering is reported only (habitat- and
+   write-corrected); a kin null never stops chemistry (council 02, all four seats).
+5. BRAIN V2 (own track, in parallel): sense table rows for chemistry slopes; outputs 4-7 modulate field writes.
+6. BONDS B1-B7 -> EATING B8 -> STEALING B9 (section 3; bonds = the kin / body route, NOT Neural Kimchi's sticking).
+SIDE WORK: F-d viewer forest tint; F-e forest saves + logging; run_batch fixes (spec-BT2 incl. X9 unload before the suite).
+OPEN (Owner): does brain-gated writing (v2 outputs 4-7) REPLACE the mandatory write tax or sit ON TOP of it? (Claude
+  Science reads 'on top'; Gemini read 'replace'.) How do chemistry forces act on bonded bodies (per cell or per body)?
+Council copy of this docket: python -B tools/council_docket.py <out> (drops account/repo lines only).
+
+## 0b. BRAIN V2 NOTES (from the 12/13 8:57 AM order, superseded by 0; its items 1-3 are in archive/KINMERE-DOCKET.before-1214-order.md)
 4. Brain design v2 (in parallel, built after groundwork): 05 tune first (zero code), then reflex + leak with a larger reflex
    scale, judged by the corrected bars (V/L >= 2x, M/V >= 0.03); its study bundled into a feature study.
    BRAIN v2 DRAFT (Claude Science 08, 12/13 9:02 AM; reviews/08-owner-direction-brains_answer_claude_science.md): sense TABLE in world
@@ -34,14 +49,7 @@ alongside (Claude-Project + Claude Science), drafts in runs/brain_rework/ + revi
 Brain gate DONE: weak real pull (~+0.4 units, ~1/7 of smell), not enough for brain-output features yet
 (runs/brain_gate_full/GATE.md). Future full-start gates: no rule A; effective families + bootstrap CI.
 
-## 0b. PREVIOUS ORDER (Owner OK 12/13 4:49 AM, Claude Science consult 02 + Owner re-evaluation) - superseded
-1. BRAIN GATE (last experiment before feature work; result decides whether brain-output features - field writes, bond
-   messages, fighting, sharing, pushing - can be built on brains or need a brain rework / the brain-free route first).
-2. Viewer colour-by-family + field-overflow guard (guard is a prerequisite for poison).
-3. Poison trails (approved 12/13) + ONE small on/off study; viewer shows help vs harm trails differently (sec 7).
-DEFERRED: equilibrium competition (no build changes either way), competition gain ladder (only if the gate fails), Phase D
-founder ladder (founders collapse in ~a day; the slider leaves the choice to users), bonds before the gate, universe search
-before emergence metrics.
+## 0c. Order of 12/13 4:49 AM (superseded): text kept in archive/KINMERE-DOCKET.before-1214-order.md
 
 ## 1. Version order (Owner OK)
 | # | Step | Status |
@@ -118,16 +126,7 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
   ship: resizable window that rescales the picture live, graphs beside OR below by window shape, minimum size for
   small laptops (1366x768), crisp on 4K / Windows display scaling (DPI aware), any monitor in a multi-screen setup.
   Owner's own screens: 2K primary (2560x1440) + 1080p secondary.
-- 12/9 Owner LIVE TEST of the viewer: works ('awesome'). Asked: ZOOM (mouse wheel + keys) -> job V3A-ZOOM; window
-  title K1N-M3R3 (like the GitHub repo). IDEA (Owner decides): a 3D GLOBE view (sphere seen from space, turning)
-  so the planet's rotation is visible -> OWNER DECIDED 12/9: YES -> DONE 12/9 6:41 PM (V cycles net/map/sphere;
-  camera follows the sun). 6:48 PM rotation (drag/auto/r) + ground dim (d) DONE. Owner: some LAG while spinning =
-  expected (every frame re-projects ~1M pixels in numpy on the CPU). Fix = Phase B GPU painter (or a cheaper
-  interim: draw the sphere at half resolution while it spins).
-  12/9 8:25 PM GPU painter (P1-P4) DONE: Owner live test "much smoother, less lag". ONE hitch seen once: sphere
-  stuck while spinning, cleared itself. Not reproduced, cause unknown (suspects, unproven: the painter's every-30-
-  frames refresh read-back, Python garbage collection, sim thread holding the lock). Watch for it; chase only if
-  it comes back.
+- 12/9 viewer live test, 3D globe view, rotation, GPU painter: DONE (history in archive/KINMERE-DOCKET-history.md).
 - Viewer lag when moving the window: sim + drawing + window share ONE thread -> move the sim to a background
   thread in the responsive-layout job (V3A-2).
 - OPEN QUESTION (12/9): bright white square blocks = PROVEN crowds (235-518 creatures on one square, every channel

@@ -248,6 +248,16 @@ def main():
                     help="share of sunlight forest squares bank (spec FC D2)")
     ap.add_argument("--forest-spinup", type=float, default=0.0, dest="forest_spinup",
                     help="days of forest-only growth before step 0 (spec FC F5)")
+    ap.add_argument("--chem-k", type=int, default=0, dest="chem_k",
+                    help="chemistry force strength, 0 = off (spec CH1; GPU only)")
+    ap.add_argument("--chem-scale", type=int, default=64, dest="chem_scale",
+                    help="rel_sense scale (spec CH1; GPU only)")
+    ap.add_argument("--chem-floor", type=int, default=1024, dest="chem_floor",
+                    help="rel_sense floor (spec CH1; GPU only)")
+    ap.add_argument("--chem-preset", type=int, default=0, choices=(0, 1, 2, 3), dest="chem_preset",
+                    help="0 none, 1 A+B founders, 2 all A, 3 all B (spec CH1; GPU only)")
+    ap.add_argument("--chem-gain", type=int, default=64, dest="chem_preset_gain",
+                    help="preset gain size G (spec CH1; GPU only)")
     ap.add_argument("--taxis", type=float, default=0.5, dest="taxis",
                     help="food smell = the built-in pull toward food (world option taxis_gain): 0 = off (no built-in "
                     "survival instinct), 0.5 = today's default; NO effect with brains on, the brain push replaces it (Owner toggle 12/13)")
@@ -265,7 +275,7 @@ def main():
                            brains=a.brains, brain_H=a.brain_H, brain_gain=a.brain_gain, brain_senses=a.brain_senses,
                            brain_noise=a.brain_noise, brain_round=a.brain_round, brain_const=a.brain_const,
                            sense_shift=a.sense_shift, taxis_gain=a.taxis,
-                           brain_table=a.brain_table, energy_cap=a.energy_cap, forests=a.forests, forest_share=a.forest_share, forest_spinup=a.forest_spinup)
+                           brain_table=a.brain_table, energy_cap=a.energy_cap, forests=a.forests, forest_share=a.forest_share, forest_spinup=a.forest_spinup, chem_k=a.chem_k, chem_scale=a.chem_scale, chem_floor=a.chem_floor, chem_preset=a.chem_preset, chem_preset_gain=a.chem_preset_gain)
         world = savegame.make("gpu", p)
     steps_to = a.steps if a.steps else world.p.day_steps * world.p.year_days
     root = os.path.normpath(os.path.join(HERE, ".."))

@@ -1,0 +1,163 @@
+SIM code job CH-WIRE. Edit ONLY these files in this folder: globe_cpu.py, particles_globe.wgsl, globe_gpu.py, savegame.py, baseline_run.py, ch_wire_smoke.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec CH1 v2, chemistry forces): wire the (already written and tested) module chem_world.py into the Kinmere
+GPU sim, then write a small smoke test. Edit ONLY the lines named below in globe_cpu.py, particles_globe.wgsl,
+globe_gpu.py, savegame.py and baseline_run.py; every other line stays exactly as it is. Do NOT edit chem_world.py or
+any test file. Use the Edit tool for every change (find the exact anchor line first with grep -n in Bash).
+
+WHAT THE MODULE GIVES YOU (chem_world.py, import it as cw, do not change it):
+  cw.words(F) gene words for the gains; cw.genome_words(F) = 2*words(F)+1 words per creature (gains first, then
+  reserved words); cw.pack(g) int (n, F) -> uint32 (n, words(F)); cw.unpack(w, F) -> int32 (n, F);
+  cw.founder_genome(p) -> uint32 (p.n0, genome_words(F)); cw.apply_preset(parts, p) changes founder recipe rows in place
+  (no change when p.chem_preset == 0).
+
+EDIT 1 - globe_cpu.py (the CPU sim is FROZEN: only these lines).
+  a. class GlobeParams: after the line that starts with  forest_store_max: int = 1 << 30  add 5 lines:
+    chem_k: int = 0            # spec CH1: chemistry force strength (0 = off = today)
+    chem_scale: int = 64       # spec CH1: relative-slope scale (rel_sense)
+    chem_floor: int = 1024     # spec CH1: relative-slope floor (rel_sense)
+    chem_preset: int = 0       # spec CH1: 0 none, 1 A+B founders, 2 all A, 3 all B
+    chem_preset_gain: int = 64 # spec CH1: preset gain size G
+  b. In __post_init__, after the line  assert 1 <= self.forest_store_max <= 2 ** 31  add:
+        assert 0 <= self.chem_k <= 2 ** 24
+        assert 1 <= self.chem_scale <= 65535
+        assert 1 <= self.chem_floor <= 2 ** 31
+        assert self.chem_preset in (0, 1, 2, 3)
+        assert 1 <= self.chem_preset_gain <= 127
+        if self.chem_preset != 0:
+            assert self.F >= 4 and self.mut_sigma == 0.0, "chem_preset needs F >= 4 and mut_sigma 0"
+  c. CpuGlobe.__init__ guard: the condition ends with  or p.forests != 0):  - make it end with
+     or p.forests != 0 or p.chem_k != 0 or p.chem_preset != 0):   and in the message change
+     "table, energy cap, forests) are "  to  "table, energy cap, forests, chemistry) are ".
+
+EDIT 2 - particles_globe.wgsl.
+  a. Right after the line that starts with  @group(0) @binding(15) var<storage, read> lt  add:
+       struct CHParams {
+           k: u32,       // spec CH1: chemistry force strength (0 = off)
+           scale: u32,   // rel_sense scale
+           flr: u32,     // rel_sense floor
+           words: u32,   // GENOME words per creature (2*ceil(F/4)+1); 0 when chemistry is off
+       }
+       @group(0) @binding(16) var<uniform> CH: CHParams;
+       @group(0) @binding(17) var<storage, read_write> gene: array<u32>;   // genome word w of slot i at i * CH.words + w
+  b. Right AFTER the function rel_sense (its closing brace) add:
+       // spec CH1: gain of channel c = signed byte (c % 4) of genome word c / 4 (gains come first in the genome)
+       fn gain(i: u32, c: u32) -> i64 {
+           let w = gene[i * CH.words + c / 4u];
+           return i64(bitcast<i32>(w << (24u - 8u * (c % 4u))) >> 24u);
+       }
+  c. In p_move_death, find the line  let vd = u2i(PP.vd16);  and insert directly BEFORE it:
+        // spec CH1 PUSH ORDER (fixed; later layers slot in here): smell pull or brain push, + chem push,
+        // (+ the bond spring force when bonds exist), THEN the VLIM / vmax clamps, THEN the speed^2 cost.
+        if (CH.k != 0u) {
+            var sx: i64 = 0li;
+            var sy: i64 = 0li;
+            for (var c = 0u; c < PP.f; c++) {
+                let g = gain(i, c);
+                if (g != 0li) {
+                    let here = layer_at(c, sq);
+                    let ru = rel_sense(layer_at(c, nbr[sq * 4u + 0u]) - layer_at(c, nbr[sq * 4u + 1u]), here, CH.scale, CH.flr);
+                    let rv = rel_sense(layer_at(c, nbr[sq * 4u + 2u]) - layer_at(c, nbr[sq * 4u + 3u]), here, CH.scale, CH.flr);
+                    sx = sx + g * i64(ru);
+                    sy = sy + g * i64(rv);
+                }
+            }
+            tx = tx + ((sx * i64(CH.k)) >> 16u);
+            ty = ty + ((sy * i64(CH.k)) >> 16u);
+        }
+  d. Find the line  mutate_into(i, j, ROW_A + PP.f, 144u);  and insert directly AFTER it:
+                for (var w = 0u; w < CH.words; w++) {   // spec CH1: the child copies the WHOLE chemistry genome
+                    gene[j * CH.words + w] = gene[i * CH.words + w];
+                }
+  Nothing else in the shader changes.
+
+EDIT 3 - globe_gpu.py.
+  a. After the line  import forest_world as fw   # spec FC  add:   import chem_world as cw   # spec CH1
+  b. In GpuGlobe.__init__, right after the line  self.follow = 0    # spec CT1 ...  (before self._write_pparams()) add:
+        # spec CH1: chemistry params (always) + genome buffer (real when chemistry is on, else a 16-byte stand-in)
+        self.chem_on = p.chem_k != 0 or p.chem_preset != 0
+        self.gwords = cw.genome_words(p.F) if self.chem_on else 0
+        self.ch_buf = d.create_buffer(size=16, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self.queue.write_buffer(self.ch_buf, 0, np.array([p.chem_k, p.chem_scale, p.chem_floor, self.gwords],
+                                                         dtype=np.uint32))
+        self.gene_size = 4 * self.gwords * cap if self.chem_on else 16
+        self.gene_buf = d.create_buffer(size=self.gene_size, usage=st)
+  c. The layout loop  for b in range(16):  becomes  for b in range(18):   and its type choice becomes:
+            if b < 2 or b == 16:
+                bt = wgpu.BufferBindingType.uniform
+            elif b in (9, 10, 15):
+                bt = wgpu.BufferBindingType.read_only_storage
+            else:
+                bt = wgpu.BufferBindingType.storage
+     Right BEFORE that loop add:
+        need = 15   # spec CH1: storage bindings 2-8, 9-15 and 17 (16 is a uniform)
+        lim = self.device.limits["max-storage-buffers-per-shader-stage"]
+        assert lim >= need, "this GPU allows only " + str(lim) + " storage buffers per stage; chemistry needs 15"
+  d. In the bind group list, after the line  e(15, self.fld.light_buf, self.fld.light_size),  add:
+                e(16, self.ch_buf, 16),
+                e(17, self.gene_buf, self.gene_size),
+  e. In reset(): the two lines
+        self.queue.write_buffer(self.parts_buf, 0,
+                                 np.ascontiguousarray(gc.make_initial_parts(self.p)))
+     become:
+        parts0 = gc.make_initial_parts(self.p)
+        cw.apply_preset(parts0, self.p)   # spec CH1 (no change when the preset is off)
+        self.queue.write_buffer(self.parts_buf, 0, np.ascontiguousarray(parts0))
+        if self.chem_on:   # spec CH1: founder genomes, every other slot 0
+            g = np.zeros((self.p.capacity, self.gwords), dtype=np.uint32)
+            g[:self.p.n0] = cw.founder_genome(self.p)
+            self.queue.write_buffer(self.gene_buf, 0, g)
+  f. New methods, right after the method set_family (same indent as the other methods):
+    def genome(self):
+        """Spec CH1: raw chemistry genome, uint32 (capacity, genome_words(F)); ValueError when chemistry is off."""
+        if not self.chem_on:
+            raise ValueError("chemistry is off in this world")
+        raw = self.device.queue.read_buffer(self.gene_buf)
+        return np.frombuffer(raw, dtype=np.uint32).reshape(self.p.capacity, self.gwords).copy()
+    def set_genome(self, arr):
+        """Spec CH1: overwrite every slot's raw genome; arr must be (capacity, genome_words(F))."""
+        if not self.chem_on:
+            raise ValueError("chemistry is off in this world")
+        a = np.ascontiguousarray(np.asarray(arr), dtype=np.uint32)
+        assert a.shape == (self.p.capacity, self.gwords)
+        self.queue.write_buffer(self.gene_buf, 0, a)
+    def genes(self):
+        """Spec CH1: gains, int32 (capacity, F); all zeros when chemistry is off."""
+        if not self.chem_on:
+            return np.zeros((self.p.capacity, self.p.F), dtype=np.int32)
+        return cw.unpack(self.genome()[:, :cw.words(self.p.F)], self.p.F)
+    def set_genes(self, g):
+        """Spec CH1: write ONLY the gains words of every slot (reserved words kept)."""
+        gm = self.genome()
+        gm[:, :cw.words(self.p.F)] = cw.pack(np.asarray(g))
+        self.set_genome(gm)
+  The step dict does NOT change.
+
+EDIT 4 - savegame.py, in save(): after the two forests lines add:
+    if getattr(world.p, "chem_k", 0) or getattr(world.p, "chem_preset", 0):   # spec CH1
+        raise ValueError("saving a chemistry world is not supported yet (spec CH1)")
+
+EDIT 5 - baseline_run.py: after the --forest-spinup argument add five arguments (type int, GPU only, short help):
+  --chem-k (dest chem_k, default 0), --chem-scale (dest chem_scale, default 64), --chem-floor (dest chem_floor,
+  default 1024), --chem-preset (dest chem_preset, default 0, choices 0 1 2 3), --chem-gain (dest chem_preset_gain,
+  default 64). In the gc.GlobeParams(...) call, after forest_spinup=a.forest_spinup add:
+  , chem_k=a.chem_k, chem_scale=a.chem_scale, chem_floor=a.chem_floor, chem_preset=a.chem_preset,
+  chem_preset_gain=a.chem_preset_gain
+
+SMOKE TEST - create ch_wire_smoke.py (the only new file). It prints one "CHECK <name> PASS|FAIL" line each and
+"CH WIRE OK" last only if all pass (exit 1 otherwise):
+  1. chem off: gc.GlobeParams(N=16, F=4, n0=200, capacity=800, seed=3, sun_total=100.0) -> GpuGlobe, 20 steps, every
+     step dict error == 0; w.genes() is all zeros; w.genome() raises ValueError.
+  2. chem on: same params + chem_k=4096 -> 20 steps, error == 0 and overflow False each step; w.genome() shape
+     (800, 3); founder rows 0..199 of w.genome() == cw.founder_genome(p) at step 0 (read right after creation).
+  3. preset: same params + chem_preset=1, mut_sigma=0.0 (chem_k 0): founder 0 write rows == [0, 0, 65536, 0] and
+     founder 1 == [0, 0, 0, 65536] in w.get_parts() right after creation.
+  4. guards: gc.CpuGlobe(gc.GlobeParams(N=16, F=4, n0=10, capacity=40, chem_k=1)) raises ValueError.
+When done, run: python -B ch_wire_smoke.py   (do NOT run run_checks.py: Claude runs the full suite after the model unloads).
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B ch_wire_smoke.py
+Done = it prints CH WIRE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints CH WIRE OK: one line.

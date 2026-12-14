@@ -27,6 +27,11 @@ In local-team mode the TEAM writes all code, tests included (Owner 12/13): Claud
 | planted bugs | CB/tools/mutate.py | `python -B CB/tools/mutate.py --dir <folder> --test "python -B <test>" --ok "<OK>" --mutants proofwork/mutants-<JOB>.txt` (format `=== MUTANT name (file) ===` / OLD: / NEW:) |
 | batches | proofwork/batch-*.ps1 | several jobs in a row: -KeepLoaded on all but the last, -AfterKeepLoaded on all but the FIRST (else the wrapper treats our loaded model as someone else's); full suite (-CheckCmd) on the LAST job only; gate each next job on a real check, not the worker's word. Pattern proofwork/batch-1213-fb.ps1 |
 
+COUNCIL (Owner 12/14 4:20 AM): run council tabs in CLAUDE IN CHROME (silent downloads; the built-in pane opens a Save dialog that
+Claude may not click). Retrieval = the site's own Download button -> python -B tools/watch_file.py "<HOME>/Downloads/*.md"
+--new-only --stable 5 --move-to reviews/council/<NN-topic>. CS answers: watch_file --consult NN.
+Owner 12/14 4:30 AM: council seats live ONLY in Chrome (built-in council tabs closed); the built-in pane keeps just the Claude Science seed tab. Sign-in hiccup on a council site: click Sign in, let 1PASSWORD fill (Claude never sees or types the details), press the site's Sign in button (Owner's standing OK). Master password / 2FA code = Owner.
+COUNCIL ATTACHMENTS (Owner 12/14 4:46 AM): every packet uploads KINMERE-DOCKET.md + specs/IDEA-bonds-eating.md (whole plan) to each seat.
 CONTEXT FULL (watchdog 'WARN context 90%' then FATAL, Owner 12/14): retry the job on qwen4-128k (same alias style)
 before splitting it; FC-CODE 12/14 hit it on 64k after the work was done (Claude reran its test: OK).
 ORDER OF OPERATIONS for one Qwen4 batch (runbook sec 5 BATCHES + SPEC REVIEW FIRST; Owner 12/11, recalled 12/13):
@@ -66,3 +71,4 @@ scorecard row + NK-NOTES line.
 - A brief that points outside the WorkDir fails (the worker's Read is blocked there).
 - WorkDir must be under <WORKSPACE> (wrapper exit 99 otherwise): use proofwork/<job>/, never the temp scratchpad.
 - Job 'success' / exit 0 = the worker FINISHED, not that its test passed: rerun the test yourself or GATE on its OK line.
+COUNCIL GPT CHAT: 12/14 7:24 AM GPT-council chat MOVED (Owner): new window https://chatgpt.com/c/<ID> 'Workflow Feasibility Review (53)' replaces (52) for council sessions.

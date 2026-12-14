@@ -1,0 +1,86 @@
+SIM code job CH-CODE. Edit ONLY these files in this folder: chem_world.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec CH1, chemistry forces, file 1 of the build): CREATE ONE NEW FILE chem_world.py in this folder. It is plain
+Python + numpy (no GPU). Do NOT edit any other file. Other files here are only for import: globe_cpu.py (GlobeParams),
+world_cpu.py (hash3), field_cpu.py (step_key).
+
+Imports at the top of chem_world.py:
+    import sys
+    import numpy as np
+    import field_cpu as fc
+    import world_cpu as wc
+
+WHAT THE FILE HOLDS (exact names; every function has a one-line docstring):
+
+1. words(F) -> int: the number of 32-bit gene words per creature = (F + 3) // 4.
+   The gain of channel c lives in byte (c % 4) of word (c // 4); byte 0 = bits 0-7, byte 1 = bits 8-15, and so on.
+   Each byte is a SIGNED 8-bit number (two's complement: -1 is 0xFF).
+
+2. pack(g) -> np.uint32 array of shape (n, words(F)). g is an int array (n, F). Raise ValueError if any value is
+   outside -127..127. Word w of row r = OR over the channels c in that word of ((g[r, c] & 0xFF) << (8 * (c % 4))).
+
+3. unpack(w, F) -> np.int32 array (n, F): the exact inverse of pack (a byte b >= 128 means b - 256).
+
+4. founder_gains(p) -> np.int32 array (p.n0, p.F). p is a GlobeParams (fields used: n0, F, seed, chem_preset,
+   chem_preset_gain). kinit = fc.step_key(p.seed, 2**32 - 1). s = np.arange(p.n0).
+   chem_preset == 0: channels 0 and 1 are 0; for each channel c >= 2:
+       gain[:, c] = (wc.hash3(s, kinit, 1300 + c) % 255).astype(np.int64) - 127
+   chem_preset == 1: every gain 0, then gain[s, 2] = +p.chem_preset_gain for even s, -p.chem_preset_gain for odd s.
+
+5. apply_preset(parts, p) -> None, changes parts IN PLACE (parts = uint32 array (7 + 3F, capacity)).
+   If p.chem_preset != 1: return without changing anything.
+   Else for founder columns 0 .. p.n0 - 1:
+     absorb rows 7 .. 7+F-1: all 0, then row 7 (ch0) = 65536 - 2*2048, row 9 (ch2) = 2048, row 10 (ch3) = 2048.
+     write rows 7+F .. 7+2F-1: all 0, then even founders: row 7+F+2 = 65536; odd founders: row 7+F+3 = 65536.
+   Other rows and other columns are not touched.
+
+6. rel_sense(d, here, scale, flr) -> int (numpy-vectorised is fine): m = d * scale / (here + flr), the quotient CUT
+   TOWARD ZERO (not Python's floor: use sign(n) * (abs(n) // den) with n = d * scale, den = here + flr), then capped to
+   -127..127. All int64.
+
+7. calib_stats(field, nbr, squares, tg16, G) -> dict. field = uint32 (F, S); nbr = uint32 (S, 4) (0 +u, 1 -u, 2 +v,
+   3 -v); squares = 1-D int array of square ids; tg16, G = ints. All maths in int64 (cast field first).
+   Pool samples over channels c in (2, 3): for each sq in squares and each c: here = field[c, sq] (kept in a list
+   HERE), and two slope samples, each paired with that same here:
+       du = field[c, nbr[sq,0]] - field[c, nbr[sq,1]]      dv = field[c, nbr[sq,2]] - field[c, nbr[sq,3]]
+   CF = max(1, int(np.percentile(HERE, 5)))
+   CS = median over the pooled samples with d != 0 of 32 * (here + CF) / abs(d) (float), rounded to int, then
+        clamped to 1..65535. If no sample has d != 0: raise ValueError.
+   ru = rel_sense(d, here, CS, CF) for EVERY pooled sample (zeros included). sat = share of samples with abs(ru) == 127.
+   mru = median of abs(ru) (raise ValueError if it is 0).
+   P = median over squares of abs((d0 * tg16) >> 21) with d0 = field[0, nbr[sq,0]] - field[0, nbr[sq,1]]
+       (Python >> on a negative int floors; keep that).
+   k_mid = (int(P) * 65536) // (G * int(mru)); k_low = k_mid // 4; k_high = 4 * k_mid.
+   Return dict with keys CF, CS, sat, P, mru, k_low, k_mid, k_high, n (n = number of pooled samples). Print nothing.
+
+8. A self test that runs on: python -B chem_world.py --selftest   (put it under if __name__ == "__main__").
+   It prints one line per check "CHECK <name> PASS" or "CHECK <name> FAIL <detail>", then "CH SELFTEST OK" as the LAST
+   line only if every check passed; otherwise exit code 1. Checks (each must be able to fail):
+   a. pack/unpack round trip: for every value v in -127..127 and every byte position (F = 8, so 2 words), a row with
+      v in that channel and other values random -127..127 unpacks to the same row.
+   b. pack raises ValueError for 128 and for -128.
+   The GlobeParams in this folder has NO chem fields yet: for p use types.SimpleNamespace(n0=50, F=4, seed=3,
+   chem_preset=..., chem_preset_gain=64). For parts use gc.make_initial_parts(gc.GlobeParams(N=16, F=4, n0=50,
+   capacity=200, seed=3)).
+   c. founder_gains with chem_preset=0: shape (50, 4), channels 0 and 1 all 0,
+      channels 2 and 3 inside -127..127, same result when called twice, and a different seed gives a different array.
+   d. founder_gains with chem_preset=1, chem_preset_gain=64: ch2 = +64 for
+      even founders and -64 for odd, every other gain 0.
+   e. apply_preset with the preset p of d on the parts above: founder 0 absorb = [61440, 0, 2048, 2048],
+      write = [0, 0, 65536, 0]; founder 1 write = [0, 0, 0, 65536]; the column for slot n0 (not a founder) is unchanged;
+      with chem_preset 0 the array is unchanged.
+   f. rel_sense: (100, 0, 64, 1024) -> 6; (-100, 0, 64, 1024) -> -6 (cut toward zero, NOT -7); a huge d -> 127 and -127.
+   g. calib_stats on a tiny hand world: F = 4, S = 5, nbr = [[1,2,3,4]] + four rows [0,0,0,0], squares = [0];
+      field ch2 = [100, 300, 100, 200, 200], ch3 = [50, 150, 50, 60, 100], ch0 = [0, 1000, 0, 0, 0], ch1 all 0;
+      tg16 = 32768, G = 64. Expected (worked by hand): CF = 52, CS = 33, mru = 22, P = 15, k_mid = 698, k_low = 174,
+      k_high = 2792, n = 4. Also: a field where every slope is 0 raises ValueError.
+   The globe_cpu import (import globe_cpu as gc) is only needed inside the self test.
+
+Keep lines under 120 characters. No other files. When done, run: python -B chem_world.py --selftest
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B chem_world.py --selftest
+Done = it prints CH SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints CH SELFTEST OK: one line.

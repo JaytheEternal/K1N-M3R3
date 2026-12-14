@@ -71,6 +71,14 @@ struct PTot {
 @group(0) @binding(13) var<storage, read_write> blist: array<u32>;  // births this step: (child, parent) pairs
 @group(0) @binding(14) var<storage, read_write> fam: array<u32>;    // spec LS1 F1: family ID (founder slot) per slot
 @group(0) @binding(15) var<storage, read> lt: array<u32>;   // spec FP1 S3: this step's sunlight per square
+struct CHParams {
+    k: u32,       // spec CH1: chemistry force strength (0 = off)
+    scale: u32,   // rel_sense scale
+    flr: u32,     // rel_sense floor
+    words: u32,   // GENOME words per creature (2*ceil(F/4)+1); 0 when chemistry is off
+}
+@group(0) @binding(16) var<uniform> CH: CHParams;
+@group(0) @binding(17) var<storage, read_write> gene: array<u32>;   // genome word w of slot i at i * CH.words + w
 @group(0) @binding(0) var<uniform> PP: PParams;
 @group(0) @binding(1) var<uniform> PS: PStep;
 @group(0) @binding(2) var<storage, read_write> fld: array<atomic<u32>>;       // CURRENT field buffer
@@ -489,6 +497,12 @@ fn rel_sense(d: i64, here: i64, scale: u32, flr: u32) -> i32 {
     return i32(m);
 }
 
+// spec CH1: gain of channel c = signed byte (c % 4) of genome word c / 4 (gains come first in the genome)
+fn gain(i: u32, c: u32) -> i64 {
+    let w = gene[i * CH.words + c / 4u];
+    return i64(bitcast<i32>(w << (24u - 8u * (c % 4u))) >> 24u);
+}
+
 // spec LS1 B1 scrambled control, per row: size kept, sign random per creature, step and salt
 fn scramble(v: i32, flags: u32, salt: u32, i: u32) -> i32 {
     if ((flags & 2u) == 0u) {
@@ -574,6 +588,24 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
         if (PP.brains != 0u) {   // spec v0.5 D4: the brain's push replaces the pull up the food slope
             tx = i64(bitcast<i32>(bout[i * 8u])) * u2i(PP.push_q);
             ty = i64(bitcast<i32>(bout[i * 8u + 1u])) * u2i(PP.push_q);
+        }
+        // spec CH1 PUSH ORDER (fixed; later layers slot in here): smell pull or brain push, + chem push,
+        // (+ the bond spring force when bonds exist), THEN the VLIM / vmax clamps, THEN the speed^2 cost.
+        if (CH.k != 0u) {
+            var sx: i64 = 0li;
+            var sy: i64 = 0li;
+            for (var c = 0u; c < PP.f; c++) {
+                let g = gain(i, c);
+                if (g != 0li) {
+                    let here = layer_at(c, sq);
+                    let ru = rel_sense(layer_at(c, nbr[sq * 4u + 0u]) - layer_at(c, nbr[sq * 4u + 1u]), here, CH.scale, CH.flr);
+                    let rv = rel_sense(layer_at(c, nbr[sq * 4u + 2u]) - layer_at(c, nbr[sq * 4u + 3u]), here, CH.scale, CH.flr);
+                    sx = sx + g * i64(ru);
+                    sy = sy + g * i64(rv);
+                }
+            }
+            tx = tx + ((sx * i64(CH.k)) >> 16u);
+            ty = ty + ((sy * i64(CH.k)) >> 16u);
         }
         let vd = u2i(PP.vd16);
         let nz = u2i(PP.n16);
@@ -741,6 +773,9 @@ fn s_birth(@builtin(global_invocation_id) gid: vec3<u32>,
                 parts[ix(ROW_PY, j)] = u32(cr.b);
                 mutate_into(i, j, ROW_A, 16u);
                 mutate_into(i, j, ROW_A + PP.f, 144u);
+                for (var w = 0u; w < CH.words; w++) {   // spec CH1: the child copies the WHOLE chemistry genome
+                    gene[j * CH.words + w] = gene[i * CH.words + w];
+                }
                 born = 1lu;
                 if (PP.brains != 0u) {   // spec v0.5 D6: the brain copy happens after the step
                     blist[2u * k] = j;

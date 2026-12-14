@@ -1,0 +1,112 @@
+TASK: write ONE new file in this folder, test_ch.py: an independent PROOF (Gate 0) that the Kinmere chemistry forces
+(chem_world.py, particles_globe.wgsl, globe_gpu.py, globe_cpu.py, savegame.py, already edited here) do exactly what the
+spec below says. Write your OWN integer reference of THE PUSH RULE (section 3 below) inside test_ch.py: never import a
+reference of the push from the code under test (chem_world's pack/unpack/founder functions ARE allowed as inputs, and
+G8 checks them). Do NOT edit any other file: if a check fails because the CODE is wrong, leave the check as the spec
+says (a failing proof is a useful result) and say so in your last message. test_ch.py holds one placeholder line today:
+replace it with the Edit tool, then add the rest with more Edit calls (at most 150 lines per edit). Run it with:
+python -B test_ch.py  (it needs the GPU; a run takes a few minutes). The last line it prints is "CH PROOF OK" only when
+every check passes. Small worlds only (N = 16). AssertionError from GlobeParams counts as 'raises'.
+fc_fingerprints.json (in this folder) holds two worlds: keys 'plain' and 'brains', each with 'params' (GlobeParams
+keyword arguments), 'steps' and 'sha256_field_then_parts' (sha256 hex of w.get_field().tobytes() + w.get_parts().tobytes()
+after that many w.step() calls).
+
+== WHAT IT DOES ==
+PLAIN ENGLISH: each creature carries a few small numbers, one per field channel ("gains", -127..127). Every step it
+feels the slope of each channel around it (the same relative slope the senses use) and is pushed along it, harder for
+a bigger gain; a negative gain pushes it away. The push is added to whatever moved it already (smell pull or brain
+push), then the usual speed limits and the usual movement cost apply: the push never creates or moves energy.
+chem_k = 0 (the default) = today's sim, bit for bit. Children copy their parent's gains exactly (no mutation in CH1).
+A test preset (chem_preset = 1) makes two kinds of founders: A writes ch2 and is pulled up ch2, B writes ch3 and is
+pushed down ch2; chem_preset = 2 makes every founder A (self-trail control), 3 makes every founder B (nobody writes ch2).
+V2 (Owner 12/14 ~5:05 AM, after council 02): presets 2 and 3; ONE 'chemistry genome' block per creature with reserved
+words for later layers (poison signs, glue), copied WHOLE at birth; the push order is fixed for later layers.
+
+== THE MODULE (inputs you may use) ==
+1. NEW FILE gpu/chem_world.py (numpy only, no GPU)
+  words(F) -> ceil(F / 4)                       gene words per creature; gain of channel c = byte (c % 4) of word c // 4,
+                                                 as a SIGNED int8 (two's complement), byte 0 = bits 0-7.
+  genome_words(F) -> 2 * words(F) + 1           the chemistry GENOME per creature, in this order: words 0 .. words(F)-1 =
+                                                 gains (as above); the next words(F) = poison signs (RESERVED, 0 in CH1);
+                                                 the last word = glue (RESERVED, 0 in CH1). Births copy all of it.
+  pack(g) -> uint32 array (n, words(F))          g: int array (n, F), every value -127..127 (ValueError otherwise)
+  unpack(w, F) -> int32 array (n, F)              exact inverse of pack.
+  founder_genome(p) -> uint32 (p.n0, genome_words(F)): gains part = pack(founder_gains(p)), reserved words 0.
+  founder_gains(p) -> int32 (p.n0, F)            channels 0 and 1 = 0; channel c >= 2 of founder s =
+                                                 int(hash3(s, kinit, 1300 + c) % 255) - 127, with kinit = fc.step_key(p.seed,
+                                                 2**32 - 1) and hash3 = globe_cpu's wc.hash3 (the founders' own stream).
+                                                 With p.chem_preset == 1 instead: every gain 0, then founder s even (A):
+                                                 gain[2] = +p.chem_preset_gain; odd (B): gain[2] = -p.chem_preset_gain.
+                                                 chem_preset == 2: every founder is A; == 3: every founder is B.
+  apply_preset(parts, p)                         in place, only when p.chem_preset in (1, 2, 3) (else no change), founders 0..n0-1:
+                                                 absorb rows A (rows 7 .. 7+F-1): ch0 = 65536 - 2*2048, ch2 = ch3 = 2048,
+                                                 every other channel 0. Write rows W (rows 7+F .. 7+2F-1): A founders all
+                                                 65536 on ch2, B founders all 65536 on ch3, other channels 0
+                                                 (A / B as in founder_gains: preset 1 by s % 2, 2 all A, 3 all B).
+
+== THE PUSH RULE (write your own reference of it) ==
+3. EDIT gpu/particles_globe.wgsl
+  struct CHParams { k: u32, scale: u32, flr: u32, words: u32 }   // words = GENOME words per creature (2*ceil(F/4)+1)
+  @group(0) @binding(16) var<uniform> CH: CHParams;
+  @group(0) @binding(17) var<storage, read_write> gene: array<u32>;   // genome word w of slot i at i * CH.words + w (gains first)
+  fn gain(i: u32, c: u32) -> i64 : byte (c % 4) of gene[i * CH.words + c / 4] as signed 8-bit (e.g.
+     i64(bitcast<i32>(word << (24u - 8u * (c % 4u))) >> 24u)).
+  p_move_death, directly AFTER the "if (PP.brains != 0u) { ... }" block and BEFORE "let vd = ...":
+     if (CH.k != 0u) {
+        var sx: i64 = 0li; var sy: i64 = 0li;
+        for (var c = 0u; c < PP.f; c++) {
+           let g = gain(i, c);
+           if (g != 0li) {
+              let here = layer_at(c, sq);
+              let ru = rel_sense(layer_at(c, nbr[sq*4u+0u]) - layer_at(c, nbr[sq*4u+1u]), here, CH.scale, CH.flr);
+              let rv = rel_sense(layer_at(c, nbr[sq*4u+2u]) - layer_at(c, nbr[sq*4u+3u]), here, CH.scale, CH.flr);
+              sx = sx + g * i64(ru);  sy = sy + g * i64(rv);
+           }
+        }
+        tx = tx + ((sx * i64(CH.k)) >> 16u);
+        ty = ty + ((sy * i64(CH.k)) >> 16u);
+     }
+     (the follow switch and the brain branch above stay exactly as today; chem is added after both)
+     PUSH ORDER (fixed; later layers slot in here): tx/ty = smell pull or brain push, + chem push, (+ the bond spring
+     force when bonds exist), THEN the VLIM / vmax clamps, THEN the speed^2 movement cost. Write this as a comment above
+     the chem block.
+  births (after the two mutate_into lines; copies the WHOLE genome): for (var w = 0u; w < CH.words; w++) { gene[j*CH.words+w] = gene[i*CH.words+w]; }
+  Nothing else changes in the shader.
+
+== THE CHECKS ==
+7. NEW FILE gpu/test_ch.py (CH-PROOF; GATE 0). APIs it may use (all exist except genes/set_genes, section 4):
+   gc = gpu/globe_cpu.py: GlobeParams(**kw), CpuGlobe(p), make_initial_parts(p) -> uint32 (NROWS, capacity);
+   rows PX 0, PY 1, VX 2, VY 3, E 4, ALIVE 5, FACE 6, A = 7..7+F-1, W = 7+F..7+2F-1. gg = gpu/globe_gpu.py: w = GpuGlobe(p);
+   w.step() -> dict (keys incl. 'error', 'overflow', 'births'); w.get_parts()/w.set_parts(arr) (uint32 (NROWS, cap));
+   w.get_field()/w.set_field(arr) (uint32 (F, S)); w.family() (uint32 (cap,)); w.geom['nbr'] (uint32 (S, 4), 0 +u,
+   1 -u, 2 +v, 3 -v); w.genes()/w.set_genes(g), w.genome()/w.set_genome(arr) (section 4). A creature's square = FACE * N*N + (PX >> 16) * N + (PY >> 16); PX/PY
+   are 16.16 positions within the face (0 .. N*65536-1); square centre = (col << 16) + 32768. VX/VY are stored as the
+   32-bit two's-complement of the velocity: read them as parts[2:4].view(np.int32). gpu/savegame.py: save(world, path).
+   cw = gpu/chem_world.py (section 1). One check line each: "CHECK <name> PASS|FAIL <detail>", last line
+"CH PROOF OK" only if all pass, exit 1 otherwise. Small worlds: N = 16, F = 4, sun_total = 100.0 (sun 6000 overflows the
+field at N 16). Every check must be able to fail.
+  G1 off-identical: the two worlds in gpu/fc_fingerprints.json (plain, brains), rebuilt with their params and steps,
+     chem fields at defaults: sha256 of field bytes then parts bytes == the stored value.
+  G2 preset-k0-identical: chem_preset 1, chem_k 0, mut_sigma 0 vs a chem-off world (mut_sigma 0) whose founder A/W
+     rows are set by hand to the preset rule (set_parts) before step 0: same field + parts after 200 steps.
+  G3 exact push: N 16, n0 1, capacity 64, sun 100, D 0, decay 0, taxis_gain 0, noise 0, brains 0, chem_k = 4096,
+     chem_scale 64, chem_floor 1024. Field set so ch2 and ch3 have known, different values on the creature's square
+     and its 4 neighbours; creature at the centre of a square away from cube edges, velocity 0. After ONE w.step() from t = 0:
+     expected cx, cy from the formula in section 3 using get_field() AFTER the step (absorb/write change only the
+     creature's own square before the move); VX/VY read as int32 == expected exactly (no clamp applies: |push| << vmax). Cases: gain[2] = +64; gain[2]
+     = -64; gain[3] = +100 only; a slope big enough that rel_sense hits 127 (expected uses 127); the creature in a
+     square on a cube edge (neighbours from the world's nbr table).
+  G4 brains add: the G3 world with brains 1 and brain_push 0.01 (so the total stays far below vmax), run twice from
+     the same seed: chem_k 0 and chem_k 4096, ONE w.step() each from t = 0. Its brain push is the same in both (senses do not see chem), so
+     VX/VY(chem 4096) - VX/VY(chem 0) == the section-3 push exactly, gain[2] = +64 and -64.
+  G5 ledger: chem_k = 65536, random founder gains, sun 100, n0 2000, capacity 8000, 500 steps: every step error == 0
+     and overflow false; at least one creature's velocity differs from the same world with chem_k 0 (the push is real).
+  G6 copy: chem_k 4096, before step 0 set every founder's RESERVED genome words to a distinct test pattern (e.g.
+     0xA5000000 + founder id) with set_genome; 300 steps with births > 0: every live creature's WHOLE genome row ==
+     its family founder's row at step 0 (gains and reserved words; family from w.family()).
+  G7 guards: CpuGlobe(chem_k 1) raises; CpuGlobe(chem_preset 1, mut_sigma 0) raises; GlobeParams(chem_preset 1,
+     mut_sigma 0.05) raises; GlobeParams(chem_floor 0) raises; savegame on a chem_k 1 world raises; pack of 128 raises.
+  G8 pack: pack/unpack round trip on all values -127..127 in every byte position; founder_gains channels 0, 1 == 0;
+     preset founders: even = +G on ch2, odd = -G, other gains 0; apply_preset rows exactly as section 1; presets 2 and 3:
+     every founder A (resp. B), rows and gains likewise; genome_words(4) == 3, genome_words(8) == 5; founder_genome
+     reserved words all 0 and its gains words == pack(founder_gains).

@@ -13,6 +13,7 @@ import globe_cpu as gc
 import brain
 import senses   # spec FP1 S1
 import forest_world as fw   # spec FC
+import chem_world as cw   # spec CH1
 
 NO_FAMILY = 0xFFFFFFFF   # spec LS1 F1: family ID of an empty slot
 
@@ -326,6 +327,14 @@ class GpuGlobe:
             self.bbufs = tuple(d.create_buffer(size=16, usage=st) for _ in range(3))
         self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
         self.follow = 0    # spec CT1 experiment hook (NOT a world option, NOT saved): see set_follow()
+        # spec CH1: chemistry params (always) + genome buffer (real when chemistry is on, else a 16-byte stand-in)
+        self.chem_on = p.chem_k != 0 or p.chem_preset != 0
+        self.gwords = cw.genome_words(p.F) if self.chem_on else 0
+        self.ch_buf = d.create_buffer(size=16, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self.queue.write_buffer(self.ch_buf, 0, np.array([p.chem_k, p.chem_scale, p.chem_floor, self.gwords],
+                                                         dtype=np.uint32))
+        self.gene_size = 4 * self.gwords * cap if self.chem_on else 16
+        self.gene_buf = d.create_buffer(size=self.gene_size, usage=st)
         self._write_pparams()
 
         # Pipelines + explicit layout -------------------------------------
@@ -334,8 +343,11 @@ class GpuGlobe:
             module = d.create_shader_module(code=f.read())
 
         entries = []
-        for b in range(16):   # spec LS1 F1: + binding 14 (family IDs); spec FP1 S3: + 15 (sunlight per square)
-            if b < 2:
+        need = 15   # spec CH1: storage bindings 2-8, 9-15 and 17 (16 is a uniform)
+        lim = self.device.limits["max-storage-buffers-per-shader-stage"]
+        assert lim >= need, "this GPU allows only " + str(lim) + " storage buffers per stage; chemistry needs 15"
+        for b in range(18):   # spec LS1 F1: + binding 14 (family IDs); spec FP1 S3: + 15 (sunlight per square)
+            if b < 2 or b == 16:
                 bt = wgpu.BufferBindingType.uniform
             elif b in (9, 10, 15):
                 bt = wgpu.BufferBindingType.read_only_storage   # nbr, em: var<storage, read> in the shader
@@ -373,6 +385,8 @@ class GpuGlobe:
                 e(13, self.bbufs[2], self.bbufs[2].size),
                 e(14, self.fam_buf, self.fam_size),
                 e(15, self.fld.light_buf, self.fld.light_size),
+                e(16, self.ch_buf, 16),
+                e(17, self.gene_buf, self.gene_size),
             ]))
 
         self._total = 0
@@ -415,8 +429,13 @@ class GpuGlobe:
         f0[0] = self.geom["init_q"].astype(np.uint32)
         self.fld.cur = 0
         self.fld.set_field(f0)
-        self.queue.write_buffer(self.parts_buf, 0,
-                                 np.ascontiguousarray(gc.make_initial_parts(self.p)))
+        parts0 = gc.make_initial_parts(self.p)
+        cw.apply_preset(parts0, self.p)   # spec CH1 (no change when the preset is off)
+        self.queue.write_buffer(self.parts_buf, 0, np.ascontiguousarray(parts0))
+        if self.chem_on:   # spec CH1: founder genomes, every other slot 0
+            g = np.zeros((self.p.capacity, self.gwords), dtype=np.uint32)
+            g[:self.p.n0] = cw.founder_genome(self.p)
+            self.queue.write_buffer(self.gene_buf, 0, g)
         if not keep_brains and self.brains is not None:   # spec v0.5 D5: a new world = empty brains, random ones for the first creatures
             self.brains.clear()
             self.brains.randomize(np.arange(self.p.n0), key=gc.BRAIN_KEY)
@@ -485,6 +504,33 @@ class GpuGlobe:
         if a.shape != (self.p.capacity,):
             raise ValueError(f"family IDs need shape ({self.p.capacity},), got {a.shape}")
         self.queue.write_buffer(self.fam_buf, 0, np.ascontiguousarray(a, dtype=np.uint32))
+
+    def genome(self):
+        """Spec CH1: raw chemistry genome, uint32 (capacity, genome_words(F)); ValueError when chemistry is off."""
+        if not self.chem_on:
+            raise ValueError("chemistry is off in this world")
+        raw = self.device.queue.read_buffer(self.gene_buf)
+        return np.frombuffer(raw, dtype=np.uint32).reshape(self.p.capacity, self.gwords).copy()
+
+    def set_genome(self, arr):
+        """Spec CH1: overwrite every slot's raw genome; arr must be (capacity, genome_words(F))."""
+        if not self.chem_on:
+            raise ValueError("chemistry is off in this world")
+        a = np.ascontiguousarray(np.asarray(arr), dtype=np.uint32)
+        assert a.shape == (self.p.capacity, self.gwords)
+        self.queue.write_buffer(self.gene_buf, 0, a)
+
+    def genes(self):
+        """Spec CH1: gains, int32 (capacity, F); all zeros when chemistry is off."""
+        if not self.chem_on:
+            return np.zeros((self.p.capacity, self.p.F), dtype=np.int32)
+        return cw.unpack(self.genome()[:, :cw.words(self.p.F)], self.p.F)
+
+    def set_genes(self, g):
+        """Spec CH1: write ONLY the gains words of every slot (reserved words kept)."""
+        gm = self.genome()
+        gm[:, :cw.words(self.p.F)] = cw.pack(np.asarray(g))
+        self.set_genome(gm)
 
     def total(self):
         return self._total

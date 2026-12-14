@@ -64,6 +64,11 @@ class GlobeParams:
     forest_share: float = 0.5  # spec FC (D2): share of the sunlight a forest square banks in its tree store
     forest_spinup: float = 0.0 # spec FC (F5): days of forest-only growth before step 0
     forest_store_max: int = 1 << 30  # spec FC v2: a tree store is full at this (sunlight then stays on the ground)
+    chem_k: int = 0            # spec CH1: chemistry force strength (0 = off = today)
+    chem_scale: int = 64       # spec CH1: relative-slope scale (rel_sense)
+    chem_floor: int = 1024     # spec CH1: relative-slope floor (rel_sense)
+    chem_preset: int = 0       # spec CH1: 0 none, 1 A+B founders, 2 all A, 3 all B
+    chem_preset_gain: int = 64 # spec CH1: preset gain size G
 
     def __post_init__(self):
         assert self.brain_senses in (0, 1, 2), "brain_senses must be 0, 1 or 2"
@@ -111,6 +116,13 @@ class GlobeParams:
         assert 0.0 <= self.forest_share <= 1.0
         assert self.forest_spinup >= 0.0
         assert 1 <= self.forest_store_max <= 2 ** 31
+        assert 0 <= self.chem_k <= 2 ** 24
+        assert 1 <= self.chem_scale <= 65535
+        assert 1 <= self.chem_floor <= 2 ** 31
+        assert self.chem_preset in (0, 1, 2, 3)
+        assert 1 <= self.chem_preset_gain <= 127
+        if self.chem_preset != 0:
+            assert self.F >= 4 and self.mut_sigma == 0.0, "chem_preset needs F >= 4 and mut_sigma 0"
         assert 1 <= self.capacity <= 16000000
         assert 0 <= self.n0 <= self.capacity
         self.push_q = round(self.brain_push * 65536 / 127)
@@ -237,9 +249,9 @@ class CpuGlobe:
     def __init__(self, p, geom=None):
         if (p.brain_senses != 0 or p.brain_noise != 127 or p.brain_round != 0 or p.brain_const != 0
                 or p.sense_shift != 10 or p.brain_table != ""
-                or p.energy_cap != 0.0 or p.forests != 0):   # spec LS1 P1; spec FP1 S1, E1
+                or p.energy_cap != 0.0 or p.forests != 0 or p.chem_k != 0 or p.chem_preset != 0):   # spec LS1 P1; spec FP1 S1, E1
             raise ValueError("brain settings (senses S1/S2, noise, rounding, constant input, sense shift, sense "
-                             "table, energy cap, forests) are "
+                             "table, energy cap, forests, chemistry) are "
                              "GPU-only: the CPU world thinks with S0 senses")
         self.p = p
         self.t = 0
