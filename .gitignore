@@ -5,3 +5,6 @@ saves/
 *.kin
 proofwork/
 research/visual-reference/videos/
+
+# launcher run logs (tools/run-review.ps1, run-batch.ps1)
+reviews/*.log

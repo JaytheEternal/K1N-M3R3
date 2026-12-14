@@ -1,0 +1,14 @@
+SIM code job GUARD-PF-FIX. Edit ONLY these files in this folder: preflight.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec GUARDS, ONE fix round after the Qwen4 code review 12/14): ONE small hardening in preflight.py.
+Edit ONLY preflight.py. python -B preflight.py --selftest must still print its OK line.
+In check(), the P1 test compares named with last_part(top). Compare last_part(named) with last_part(top) instead (so a
+named value with a trailing path part or slash still compares by its last part), and print last_part(named) in the
+WHERE MISMATCH line.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B preflight.py --selftest
+Done = it prints PREFLIGHT SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints PREFLIGHT SELFTEST OK: one line.

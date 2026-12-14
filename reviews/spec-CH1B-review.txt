@@ -1,0 +1,11 @@
+**1. PROOF, G9 (CHANGES 1 / G9.a, G9.b):** the check is written against `ref_push`'s `cx, cy`, but no `ref_push` exists in `test_ch.py` and the only helper you may touch is `one_step_world`, which returns `(vx, vy, alive, after, nbr, sq)` — no push values; G3's "NON-ZERO GUARD" is likewise not in the shown code. As specified G9 cannot be written without editing frozen helpers.
+*Fix:* in CHANGES 1, also require `one_step_world` to return the unscrambled `(cx, cy)` (or list an allowed new `ref_push(...)` helper) and state G3's non-zero guard condition explicitly.
+
+**2. CODE, smoke check 1:** it compares `GlobeParams(...)` against "the same params with chem_scramble=0 set explicitly" — identical parameters, so the field/parts comparison is a tautology that can never fail and tests nothing about the default.
+*Fix:* compare the default-params run against a stored reference (or assert the `chem_scramble=1` run's field/parts differ), not against itself.
+
+**3. CODE, smoke check 2:** the world class is unspecified while check 1 names `gc.GlobeParams`; a `gc.CpuGlobe` raises ValueError for `chem_preset=1` (and `chem_scramble=1`), so if the world is CPU-built the check cannot pass.
+*Fix:* state in the brief that check 2's worlds are `gg.GpuGlobe(gc.GlobeParams(...))` (CPU is refused for chem worlds).
+
+**4. PROOF, G9.c:** "between 4 and 20" flips out of 24 independent coin flips is a probabilistic window (~0.1% of runs fall outside), so the proof can fail on a correct build.
+*Fix:* require only that each flip pattern contains at least one flip and one non-flip (or use a seed count large enough that the window is deterministic).

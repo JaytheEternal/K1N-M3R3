@@ -1,0 +1,7 @@
+1. `do_step` JOB branch (`if ("-KeepLoaded", None) in pairs: state["loaded"] = True`) — X5 says after each JOB that ran `loaded = (that job had -KeepLoaded)`, so a JOB **without** `-KeepLoaded` must set it back to `False`; a later `unload yes` (or `--after-keep-loaded`) then reports the model as still loaded when the runner already unloaded it. Fix: after the JOB runs, `state["loaded"] = ("-KeepLoaded", None) in pairs`.
+
+2. `review_guard` (the `else` after the name test) still runs the dropped check (e) — if the prompt lacks the task file's NAME it falls back to `normalize_ws(task) in normalize_ws(prompt)`, which T20 explicitly removed, so a prompt that never mentions the task passes the guard. Fix: delete the task-text fallback so only the case-insensitive task-name-in-prompt rule (d') decides.
+
+3. `run`'s exception handler prints `"BATCH STOP: step %d %s %s: %s"` — X2 requires the line `'BATCH STOP: <step> <ExceptionName>: <message>'`, so the extra `step <i> ` token changes the printed line. Fix: print `"BATCH STOP: %s %s: %s" % (step["kind"], type(err).__name__, err)`.
+
+4. `run`'s missing-key branch returns 4 immediately without the X5 "stop or not" rule — with `--after-keep-loaded` the model is believed loaded but no `MODEL STILL LOADED: unload <model>` line is printed. Fix: `if state["loaded"]: print("MODEL STILL LOADED: unload %s" % settings["model"])` before `return 4`.

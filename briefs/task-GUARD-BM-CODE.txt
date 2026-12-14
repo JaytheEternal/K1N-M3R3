@@ -1,0 +1,26 @@
+TASK (spec GUARDS part 2, brief_make proof guard): edit brief_make.py in this folder. Edit ONLY brief_make.py.
+Keep every old behaviour not named here; the old test test_brief_make.py must still pass unchanged.
+
+=== 2. G2: coder-bench tools/brief_make.py (jobs GUARD-BM-CODE, GUARD-BM-PROOF) ===
+Shared tool: change only what is named; the Owner is told. On 12/14 --kind proof ('Write ONE new file ... Do not open
+ANY code file') was used for an EDIT of an existing proof (CH-PROOF2 failed in 1 turn).
+B1 --kind proof now REQUIRES --workdir (missing = 'ERROR: --kind proof needs --workdir (to check the file is new)',
+   exit 2). If <workdir>/<file> already exists = 'ERROR: --kind proof writes ONE NEW file, but <file> already exists in
+   <workdir>. To change an existing proof use --kind code --files <file> and a task line: open ONLY <file>.' exit 2.
+   Both checks run in check_args, before anything is written (no brief file is created on error).
+B2 --kind proof: each task-text line holding one of the words edit, change, fix, replace (whole word, any case) with
+   NONE of not, never, no, don't, 'do not' earlier on that line prints
+   'WARN kind proof but task line <n> says: <line, first 100 chars>' (n = 1-based). Warnings do not stop the brief;
+   after the warnings, when k > 0: 'WARN <k> edit words in a proof task' (before brief_fix's output).
+B3 --kind code: no change.
+WRONG CODE THAT WOULD PASS: B1 checking the current folder instead of --workdir; B2 matching 'prefix' (fix inside a
+word) or flagging 'Do not edit any other file'.
+
+RE-REVIEW FIX (12/14 10:38 AM; wins over B2 above):
+T16 B2: a negator (not, never, no, don't, do not; whole words, any case) ANYWHERE on the line suppresses the warning
+    for that line.
+
+RE-REVIEW 2 FIX (12/14 10:47 AM; wins over B1 above):
+T19 B1 without --workdir: --kind proof no longer fails for a missing --workdir; the 'already exists' check then looks
+    in the current folder instead (the old test's proof calls give no --workdir and must pass unchanged; real calls
+    always give one, TOOLS.md). With --workdir given, the check looks in --workdir as before.

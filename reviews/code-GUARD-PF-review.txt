@@ -1,0 +1,5 @@
+**1. `check()` (P1 comparison): `if named is not None and named != last_part(top)`**
+
+The spec compares the *last path part* of the named worktree token, but the code compares the whole token (which, when `- WHERE:` names a full path such as `<DEV-ROOT>/repo/.claude/worktrees/wt1`, is never equal to a leaf name) — so a full-path `- WHERE:` always yields a spurious `WHERE MISMATCH`, even when you really are in that worktree (and when you are in a worktree whose leaf matches, e.g. toplevel `.claude/worktrees/wt1` named as `.claude/worktrees/wt1`).
+
+Fix: compare `last_part(named) != last_part(top)`.

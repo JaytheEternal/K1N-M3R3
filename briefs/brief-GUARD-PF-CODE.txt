@@ -1,0 +1,45 @@
+SIM code job GUARD-PF-CODE. Edit ONLY these files in this folder: preflight.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec GUARDS part 5): CREATE ONE NEW FILE preflight.py in this folder. Standard library only (argparse,
+datetime, glob, os, re, subprocess, sys, tempfile). Do NOT edit any other file. TRACKS.md is written by Claude; you
+only read it.
+
+=== 5. G5: TRACKS.md + tools/preflight.py (jobs GUARD-PF-CODE, GUARD-PF-PROOF) ===
+TRACKS.md (repo root; Claude keeps it): table | track | state | last step | next step | waiting on |, state ACTIVE |
+PAUSED | DONE; last step = a stamp.py stamp 'MM/DD h:mm AM|PM', then ' - ' and what was done.
+python -B tools/preflight.py [--quiet-hours 3] [--now 'MM/DD h:mm AM'] [--root <dir>] [--booking <file>] prints a
+short block, always exit 0 (it informs; G1/G2/G4 enforce):
+P1 'WHERE <git toplevel of --root> <branch>'. In COMPACT-SUMMARY.md the first line starting with '- WHERE:' plus its
+   continuation lines (until the next line starting with '- ' or '## '), whitespace collapsed: the first token holding
+   '.claude/worktrees/' or '.claude\worktrees\' (up to a space or '(') names a worktree. When its last path part is not
+   the toplevel's last path part: 'WHERE MISMATCH: NOW names <named>, you are in <current>'.
+P2 GPU: GPU-BOOKING.md (default <HANDOFFS>/GPU-BOOKING.md) lines after line 1 that are not
+   blank and not a bare stamp: each 'GPU BOOKED: <line>'; none -> 'GPU FREE'.
+P3 TRACKS: ACTIVE row with a last-step stamp older than --quiet-hours before now -> 'QUIET <track> <h.h> h: next =
+   <next step> | waiting on <waiting on>'; ACTIVE and fresh -> 'TRACK <track> ok'; PAUSED -> 'PAUSED <track>:
+   <waiting on>'; DONE not printed. A stamp has no year: current year; if that lies in the future, the year before.
+   12:xx AM = 00:xx, 12:xx PM = 12:xx. Unreadable -> 'TRACK <track> BAD STAMP <text>'.
+P4 every reviews/*-review-prompt.txt with no matching *-review.txt, or one older than the prompt ->
+   'REVIEW NOT RUN: <prompt>'.
+P5 'UNCOMMITTED <n> files' (git status --porcelain line count).
+P6 last line 'PREFLIGHT <k> warnings' (k = WHERE MISMATCH + QUIET + BAD STAMP + REVIEW NOT RUN lines).
+Wrong code that would still pass: 24 h parse of 12 AM/PM; quiet compare reversed; P1 with mixed slashes.
+
+REVIEW FIXES:
+F7 (finding 7) preflight: COMPACT-SUMMARY.md, TRACKS.md and reviews/ resolve under --root (default: the current
+   folder's git toplevel); git calls run with cwd --root; a --root that is not a git checkout prints 'WHERE not a git
+   checkout' and P5 'UNCOMMITTED ?' (no crash). The PF fixture is a real git repo (the code job's test makes it with
+   git init in a temp folder). 'Bare stamp' line = whole line matches
+   ^\s*\d{1,2}/\d{1,2} \d{1,2}:\d{2} (AM|PM)\s*$ (written here with backslashes on purpose; it is a regex).
+F9 preflight.py --selftest (the GUARD-PF-CODE test): makes a temp folder, runs git init there, writes a COMPACT-SUMMARY.md
+   whose '- WHERE:' line names '.claude/worktrees/other-tree', a TRACKS.md with one ACTIVE row stamped 5 h before --now
+   and one fresh ACTIVE row, a booking file with one booked line, reviews/x-review-prompt.txt with no review; runs the
+   checks with --now fixed and prints 'PREFLIGHT SELFTEST OK' only when it saw exactly: 1 WHERE MISMATCH, 1 QUIET,
+   1 TRACK ok, 1 GPU BOOKED, 1 REVIEW NOT RUN, 'PREFLIGHT 3 warnings'.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B preflight.py --selftest
+Done = it prints PREFLIGHT SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints PREFLIGHT SELFTEST OK: one line.

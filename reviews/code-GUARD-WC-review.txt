@@ -1,0 +1,3 @@
+1. `read_globe_defaults()` – `ast.literal_eval(stmt.value)` raises on any expression node, so a constant-arithmetic default like `2 ** 20` (explicitly required by W2) is silently skipped instead of being evaluated. Fix: evaluate the node with a small constant-only arithmetic walker (allow BinOp/UnaryOp over literal ints/floats/strings, else skip).
+
+2. `build_table()` – the TRAP guard `default is not None` means a baseline flag whose `default=` is `None` never gets a TRAP even when the GlobeParams field exists and differs, contradicting W4 ("both exist and differ") and inconsistent with the trap test in `check_world`. Fix: drop the `default is not None` condition and use `not same(default, globe[field])` alone.

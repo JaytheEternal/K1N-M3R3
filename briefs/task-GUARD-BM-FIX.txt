@@ -1,0 +1,7 @@
+TASK (spec GUARDS, ONE fix round after the Qwen4 code review 12/14): fix ONE defect in brief_make.py.
+Edit ONLY brief_make.py. The old test test_brief_make.py must still pass unchanged.
+check_words_task matches whole words by surrounding them with spaces, so a word next to punctuation is missed:
+'Edit.' or 'fix,' gives no warning, and 'not,' or 'no.' does not count as a negator (a wrong WARN). Use the re module
+with word boundaries for both lists: an edit word = re.search with the pattern  \b(edit|change|fix|replace)\b  on the
+lowercased line, a negator = re.search with  \b(not|never|no|don't|do not)\b . Behaviour stays: warn only when the
+line has an edit word and NO negator anywhere on it (T16).

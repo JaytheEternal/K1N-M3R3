@@ -1,0 +1,17 @@
+Most serious first:
+
+1. **RB – N2 + T4 vs N3(a):** T4 runs the REVIEW GUARD only when N2 found nothing, and N2 already requires "each JOB ... review file exists", so N3(a)'s "the review file is missing" can never fire (it would always die earlier with `PATH ERROR`, exit 2). Fix: drop "review file exists" from N2 and leave that case to N3(a) (exit 6).
+
+2. **RB – F3 vs T2:** F3 says guardify runs inside `put()` only for names ending in `.batch`, T2 says for every text containing a `JOB ` line; a worker following F3 leaves the old `batch.txt`/`two.txt` fixtures unguarded. Fix: strike F3's filename condition and state T2 supersedes it.
+
+3. **RB – X2 vs X3/N5/T6:** X2 says any exception while running a step = `BATCH STOP` exit 3, X3/N5 say a REVIEW never stops the batch — so an exception inside stamp/book/review_call is both "step FAILS, exit 3" and "never stops". Fix: state that exceptions raised inside a REVIEW step are failures (k+1, batch continues) and only the `finally` booking delete is handled by the T6 messages.
+
+4. **RB – X5 + V3 vs T5:** X5 sets `loaded = True` for a REVIEW step with no success condition, and V3 says print `UNLOADED <model>` while T5 requires reading `model_identifier` from the status reply — two coders will unload/print two different names. Fix: set `loaded = True` only after `REVIEW OK`, and print/use the status reply's `model_identifier`.
+
+5. **RB – X1:** "strip ONE pair of matching outer quotes from each part" is undefined for parts with unmatched, embedded or doubled quotes (e.g. `-c "print('GOOD')"` after `posix=False`, or a stray apostrophe), so two coders strip differently. Fix: specify: strip only if the part has length ≥ 2 and its first and last characters are the same quote character.
+
+6. **WC – W4/W5 acceptance:** "Must PASS with today's files" (N 128, n0 1000, taxis 0, chem_k 2) and `--gpu` default both refer to `gpu/` and a repo layout the WC worker's empty folder cannot provide or check. Fix: define `--gpu` default as the `gpu` folder that is a sibling of the folder containing `world_check.py`, and mark the today's-files lines as illustrative with `--selftest`/F6 as the only testable acceptance.
+
+7. **WC – W5:** the ordering of the five FAIL rules is undefined (a setting that is unknown, given twice, differs from baseline and matches its GlobeParams default), and `WORLD CHECK OK <n> settings` does not say whether n counts all WORLD entries, unique settings or accepted lines. Fix: fix the check order (unknown → given twice → baseline → trap) and define n as the number of distinct settings seen.
+
+8. **BM – B2:** "with NONE of not, never, no, don't, 'do not' **earlier** on that line" is position-dependent, so a line like "edit the file, or don't change anything" warns for one coder and not for another. Fix: state that a negator anywhere on the line suppresses the warning.

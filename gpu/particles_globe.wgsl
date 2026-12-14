@@ -76,6 +76,10 @@ struct CHParams {
     scale: u32,   // rel_sense scale
     flr: u32,     // rel_sense floor
     words: u32,   // GENOME words per creature (2*ceil(F/4)+1); 0 when chemistry is off
+    scr: u32,     // spec CH1b: 1 = scrambled sign (control)
+    pad0: u32,
+    pad1: u32,
+    pad2: u32,
 }
 @group(0) @binding(16) var<uniform> CH: CHParams;
 @group(0) @binding(17) var<storage, read_write> gene: array<u32>;   // genome word w of slot i at i * CH.words + w
@@ -604,8 +608,16 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
                     sy = sy + g * i64(rv);
                 }
             }
-            tx = tx + ((sx * i64(CH.k)) >> 16u);
-            ty = ty + ((sy * i64(CH.k)) >> 16u);
+            var cx = (sx * i64(CH.k)) >> 16u;
+            var cy = (sy * i64(CH.k)) >> 16u;
+            if (CH.scr != 0u) {   // spec CH1b: size kept, sign random per creature, step and axis
+                if (cx < 0li) { cx = -cx; }
+                if (cy < 0li) { cy = -cy; }
+                if ((h3(i, 4001u) & 1u) == 1u) { cx = -cx; }
+                if ((h3(i, 4002u) & 1u) == 1u) { cy = -cy; }
+            }
+            tx = tx + cx;
+            ty = ty + cy;
         }
         let vd = u2i(PP.vd16);
         let nz = u2i(PP.n16);

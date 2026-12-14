@@ -56,9 +56,11 @@ EDIT 5 - baseline_run.py.
                     help="1 = chemistry push with a random sign per creature, step and axis (control; spec CH1b; GPU only)")
   b. In the GlobeParams(...) call, right after  chem_preset_gain=a.chem_preset_gain  add  , chem_scramble=a.chem_scramble
 
-SMOKE TEST - write the new file ch1b_smoke.py (in this folder). It imports globe_cpu as gc and globe_gpu as gg and checks:
-  1. off: gc.GlobeParams(N=16, F=4, n0=200, capacity=800, seed=3) world vs the same params with chem_scramble=0 set
-     explicitly: after 100 steps, get_field() and get_parts() byte-identical.
+SMOKE TEST - write the new file ch1b_smoke.py (in this folder). It imports hashlib, numpy as np, globe_cpu as gc and globe_gpu as gg and checks:
+  1. off = today's sim: w = gg.GpuGlobe(gc.GlobeParams(N=16, F=4, n0=200, capacity=800, seed=3)); 100 x w.step();
+     hashlib.md5 of (get_field() bytes + get_parts() bytes, each np.ascontiguousarray(...).tobytes()) must be exactly
+     13dad52322219492c9e0f2dfd0aa0584 (fingerprint of the code BEFORE this job, Claude 12/14). Also the same with
+     chem_scramble=0 given explicitly. Every world in this smoke test is gg.GpuGlobe(...) (CpuGlobe refuses chem worlds).
   2. on: params N=16, F=4, n0=200, capacity=800, seed=3, chem_preset=1, mut_sigma=0.0, chem_k=4096, chem_scramble=1:
      100 steps, every step() result has error 0 and no overflow; the velocities (get_parts() rows 2 and 3) differ from the
      same world with chem_scramble=0 after 100 steps.

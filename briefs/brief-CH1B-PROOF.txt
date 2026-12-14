@@ -18,8 +18,9 @@ CHANGES
    exactly as today.
 2. G9 SCRAMBLE SIZE + SIGN: gains [0, 0, 64, 0], chem_k 4096, the same face/row/col and field as the 'ch2p64' case of G3
    (du 800, dv 300). For each seed in 101 .. 124 (24 seeds): run one_step_world twice, scramble=0 and scramble=1.
-   a. scramble=0 must give exactly the ref_push values (cx, cy) of that field (keep G3's NON-ZERO GUARD: cx and cy must
-      both be non-zero, else FAIL 'reference push is zero').
+   a. scramble=0 must give exactly the ref_push values (cx, cy) of that field: (cx, cy) = ref_push(field, nbr, sq,
+      gains, k, scale, flr) with nbr, sq from one_step_world's return, exactly as G3 does it today. Keep G3's guard
+      (if cx == 0 and cy == 0: FAIL 'reference push is zero'); with du 800, dv 300 both are non-zero.
    b. scramble=1: |vx| == |cx| and |vy| == |cy| exactly, for every seed (size kept).
    c. Over the 24 seeds, the number of seeds with vx == -cx must be between 4 and 20, and the same for vy == -cy (the sign
       really is random, not fixed).

@@ -69,6 +69,7 @@ class GlobeParams:
     chem_floor: int = 1024     # spec CH1: relative-slope floor (rel_sense)
     chem_preset: int = 0       # spec CH1: 0 none, 1 A+B founders, 2 all A, 3 all B
     chem_preset_gain: int = 64 # spec CH1: preset gain size G
+    chem_scramble: int = 0     # spec CH1b: 1 = chem push gets a random sign per creature, step and axis (control)
 
     def __post_init__(self):
         assert self.brain_senses in (0, 1, 2), "brain_senses must be 0, 1 or 2"
@@ -121,6 +122,7 @@ class GlobeParams:
         assert 1 <= self.chem_floor <= 2 ** 31
         assert self.chem_preset in (0, 1, 2, 3)
         assert 1 <= self.chem_preset_gain <= 127
+        assert self.chem_scramble in (0, 1)
         if self.chem_preset != 0:
             assert self.F >= 4 and self.mut_sigma == 0.0, "chem_preset needs F >= 4 and mut_sigma 0"
         assert 1 <= self.capacity <= 16000000
@@ -249,7 +251,7 @@ class CpuGlobe:
     def __init__(self, p, geom=None):
         if (p.brain_senses != 0 or p.brain_noise != 127 or p.brain_round != 0 or p.brain_const != 0
                 or p.sense_shift != 10 or p.brain_table != ""
-                or p.energy_cap != 0.0 or p.forests != 0 or p.chem_k != 0 or p.chem_preset != 0):   # spec LS1 P1; spec FP1 S1, E1
+                or p.energy_cap != 0.0 or p.forests != 0 or p.chem_k != 0 or p.chem_preset != 0 or p.chem_scramble != 0):   # spec LS1 P1; spec FP1 S1, E1
             raise ValueError("brain settings (senses S1/S2, noise, rounding, constant input, sense shift, sense "
                              "table, energy cap, forests, chemistry) are "
                              "GPU-only: the CPU world thinks with S0 senses")

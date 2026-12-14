@@ -1,0 +1,153 @@
+SIM code job GUARD-RB-CODE. Edit ONLY these files in this folder: run_batch.py, test_run_batch.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec GUARDS part 1, run_batch v2): edit run_batch.py in this folder so it does everything below, and add the
+guardify helper (F3) to test_run_batch.py. Edit ONLY run_batch.py and test_run_batch.py. Do not open any other file.
+Keep every old behaviour not named here. The old test must still print its OK line.
+
+SPEC-BT2 FIXES (X4 is replaced by A1 below; X9 is out of scope):
+X1 GATE command split: shlex.split(cmd) in POSIX mode eats backslashes (a Windows path with backslashes loses every backslash). Use
+   shlex.split(cmd, posix=False) and then strip ONE pair of matching outer quotes ("..." or '...') from each part.
+   Check: GATE ok | . | python -B <a Windows-style path with backslashes to a script that prints ok> passes.
+X2 No uncaught crash, ever: any exception while running a step (ValueError from splitting, FileNotFoundError /
+   OSError from starting a process, UnicodeDecodeError, anything else) = that step FAILS: print
+   'BATCH STOP: <step> <ExceptionName>: <message>', print the MODEL STILL LOADED line if its rule (X5) says so, exit 3.
+   Never a Python traceback.
+   This includes the REVIEW step's booking delete in its finally block (book.py del failing to start = print
+   'REVIEW booking delete FAILED: <reason>' and go on; found by Qwen4's code review 12/14).
+X3 REVIEW and the stamp call decode output with errors="replace" (like JOB and GATE). A REVIEW still never stops the
+   batch (its failure prints 'REVIEW <out> FAILED: <reason>' and the batch goes on).
+X4 Parse error 'no JOB step' when the batch has no step of kind JOB (today only an EMPTY batch is refused: a batch with
+   only GATE/COPY/REVIEW steps is wrongly accepted). Exit 2 as for any parse error.
+X5 MODEL STILL LOADED rule, corrected: print 'MODEL STILL LOADED: unload <model>' at the end of a batch (stop or not)
+   when the model is believed loaded: loaded = True at start if --after-keep-loaded; after each JOB that RAN, loaded =
+   (that job had -KeepLoaded); REVIEW steps set loaded = True (the endpoint loads the model by name, see V2).
+X6 Batch file read with encoding utf-8-sig (a BOM no longer breaks line 1).
+X7 --runner FILE: a .py runner runs with the Python interpreter; any other file runs with powershell -NoProfile
+   -ExecutionPolicy Bypass -File (spec-BT wording; today every runner runs with Python).
+X8 JOB keys turns and minutes must be positive integers (parse error otherwise); brief must be non-empty.
+V3 Optional unload at the end: new batch line 'unload yes' (default no). When yes and the model is believed loaded at
+   the end (X5), call the Studio unload the same way run-job-priority.ps1 does (POST /api/inference/unload with the
+   key from the process env) and print 'UNLOADED <model>' or 'UNLOAD FAILED: <reason>' (then MODEL STILL LOADED).
+
+=== 1. G1: tools/run_batch.py v2 (jobs GUARD-RB-CODE, GUARD-RB-PROOF) ===
+Everything in spec-BT2 X1-X8, V1 and V3 applies, with these amendments:
+A1 (replaces X4) a batch must hold at least one JOB or REVIEW step; a batch of only GATE/COPY steps = parse error
+   'no JOB or REVIEW step' (exit 2). Review-only batches are legal (they are how a review batch runs).
+A2 (replaces V1) see N5. X9 is out of scope (it belongs to run-job-priority.ps1).
+
+N1 ROOT. ROOT = the batch file's own folder or the nearest folder above it that holds an entry named '.git' (a file OR a
+   folder: worktrees have a .git FILE). None found = exit 2 'PARSE ERROR line 0: batch file is not inside a git
+   checkout'. Every relative path in the batch (brief, task, review, workdir, GATE workdir, COPY dest and files, REVIEW
+   prompt and out) resolves against ROOT, never against the current folder. The first output line of every run, dry
+   run included, is 'ROOT <absolute ROOT path>'. The module-level ROOT = os.getcwd() goes away.
+N2 PATH CHECK before any step runs (dry run included): each JOB brief, task and review file exists; each JOB workdir
+   and GATE workdir is an existing folder; each COPY source file exists (COPY dest may be new); each REVIEW prompt
+   exists. A resolved path that is not inside ROOT (for example '..\other\x') is refused. Problem = print
+   'PATH ERROR line <n>: <key> <path> <not found|outside ROOT>', exit 2. All problems are printed, not only the first.
+N3 REVIEW GUARD (Owner's rule: the review must be newer than the task text the worker gets). New REQUIRED JOB keys:
+     task   <file>  the task text the brief was built from (briefs/task-<JOB>.txt)
+     review <file>  the Qwen4 review output that covered THIS task text
+   Optional JOB keys: review-note <text> (Claude's one-line reason, see c); review-prompt <file>.
+   The review's prompt file = the review path with its final '.txt' replaced by '-prompt.txt'
+   (reviews/spec-X-review.txt -> reviews/spec-X-review-prompt.txt), or review-prompt when given.
+   Before ANY step runs, and in dry run too, each JOB is checked; every failure prints
+   'REVIEW GUARD line <n> JOB <label>: <reason>' and the batch exits 6 with no step run:
+   (a) the review file is missing, under 200 bytes, or contains 'EMPTY ANSWER';
+   (b) the review file is the 'out' of a REVIEW step in this same batch (compare resolved paths, case-insensitive);
+       reason 'review runs in this batch; run the review batch first, read it, then launch the code batch';
+   (c) the review text does not contain 'SPEC OK' and the JOB has no review-note (reason: 'review has findings:
+       fix the task and re-review, or add review-note <why>'). A review-note is printed in the plan line;
+   (d) the review's prompt file is missing, or its modification time is LATER than the review file's (the prompt was
+       rebuilt after the review ran);
+   (e) the task text is not inside the review's prompt: compare after replacing every run of whitespace (spaces, tabs,
+       CR, LF) with one space and stripping both ends; the normalized task text must occur in the normalized prompt.
+       Reason: 'task text changed since its review (or was never reviewed): re-review'. This makes 'review newer than
+       the task text' exact: any edit of the task after its review fails (e), whatever the file times say.
+   Exit code 6 is new; 2 stays parse/path errors.
+N4 REVIEW settings from the batch header (same place and rules as model/window/check: before the first step, once):
+     review-tokens  <int 1000..200000>     default 30000
+     review-effort  low|medium|high         default medium
+     review-timeout <int seconds 60..14400> default 2400
+   Bad value = parse error, exit 2. A REVIEW step calls review_call with --max-tokens <review-tokens>
+   --reasoning-effort <review-effort> --timeout <review-timeout> (plus --model, --prompt-file, --out as today).
+   Its GPU booking line ends '~+<review-timeout // 60> min' instead of '~+5 min'. The --dry-run plan line for a REVIEW
+   shows 'tokens <n> effort <e> timeout <s>'.
+N5 REVIEW output. review_call's stdout and stderr are both captured (errors='replace'). Every stderr line is printed,
+   prefixed 'REVIEW stderr: ' (cap 40 lines, then 'REVIEW stderr: ... <k> more lines'). Then exactly one of:
+   'REVIEW OK <out> <bytes> bytes'  (exit 0 and the out file exists and is non-empty)
+   'REVIEW <out> FAILED: <reason>'  (reason = 'review_call exit <n>' or 'out file missing or empty').
+   A REVIEW still never stops the batch.
+N6 'BATCH DONE' becomes 'BATCH DONE <n> steps, <k> review failures'; exit 0 when k = 0, else exit 7 (12/14: the
+   launcher printed 'RUN_BATCH exit 0' after REVIEW FAILED).
+WRONG CODE THAT WOULD STILL PASS (the proof must catch each): (d) mtime compare reversed; (e) comparing raw text (a
+CRLF task file vs an LF prompt must still match); (e) checking only the first line; (b) names compared without
+resolving both against ROOT; N1 walking up from the current folder instead of the batch file's; N4 default left at
+12000; N6 still exiting 0.
+
+REVIEW FIXES:
+F3 (finding 3) GUARD-RB-CODE also adds to the OLD test_run_batch.py ONE helper, guardify(text), and calls it inside
+   put() for names ending in '.batch'. guardify: after every line starting 'JOB ' it inserts 'task t-<k>.txt' and
+   'review r-<k>.txt' (k = 1, 2, ... per JOB in that batch) and writes into T: t-<k>.txt = 'task <k>', r-<k>-prompt.txt =
+   'prompt task <k>' (written FIRST), then r-<k>.txt = 'SPEC OK' padded with '.' to 250 bytes (written AFTER the prompt,
+   with its mtime set 2 s later via os.utime); and for each 'workdir <d>' line it makes the folder T/<d>. No other
+   change to the old file; no switch that turns the guard off (a bypass flag would be the next slip).
+F4 (finding 4) Preamble correction: spec-BT2 X1-X3, X5-X8 and V3 stay; X4 is replaced by A1, V1 by N5.
+F5 (finding 5) Exit precedence: any BATCH STOP exits 3 whatever the review-failure count; N6's exit 7 only applies
+   when the batch reaches BATCH DONE with k > 0. 'REVIEW OK' is a printed line, not a step result (a REVIEW step never
+   returns a stop reason).
+
+TASK REVIEW FIXES (Qwen4 task review 12/14 10:31 AM; these WIN over the text above where they differ):
+T1 Old test setup: in test_run_batch.py add put('.git', 'gitdir: none') right after T is made (so N1 finds ROOT = T).
+T2 guardify is called inside put() for EVERY text that has a line starting 'JOB ' (whatever the file name: the old
+   fixtures are named batch.txt, one.txt, gate.txt and so on), not only names ending in '.batch'.
+T3 The ONLY other allowed edits of old test_run_batch.py lines: check 8's expected last line becomes
+   'BATCH DONE 2 steps, 0 review failures'; check 10 'COPY missing' expects exit 2 (A1: a COPY-only batch is a parse
+   error) instead of 3. Every other old check stays exactly as it is and must pass.
+T4 Order of the early checks (first failure group wins, nothing runs): parse errors (exit 2) -> PATH CHECK N2 (exit 2)
+   -> REVIEW GUARD N3 (exit 6; it runs only when N2 found nothing) -> UNSLOTH_API_KEY missing (exit 4) -> steps.
+   --dry-run does parse, N2 and N3, then prints the plan (no key needed).
+T5 V3 unload, exact call (standard library urllib.request, timeout 10 s then 60 s): key = os.environ UNSLOTH_API_KEY;
+   header Authorization = 'Bearer ' + key; GET http://127.0.0.1:8888/api/inference/status -> JSON reply; its field
+   model_identifier; then POST http://127.0.0.1:8888/api/inference/unload with header Content-Type application/json and
+   body json.dumps(dict(model_path=<model_identifier>)). Any exception = (False, '<ExceptionName>: <message>').
+   All of this lives in unload_model(model) -> (ok, reason) so the proof can replace it.
+T6 REVIEW failure reasons, complete list: 'missing prompt file'; 'stamp.py exit <n>'; 'book add exit <n>';
+   'review_call exit <n>'; 'out file missing or empty'; '<ExceptionName>: <message>' for any exception. The booking
+   delete in finally: on a non-zero exit print 'REVIEW booking delete FAILED: book del exit <n>'; on an exception
+   'REVIEW booking delete FAILED: <ExceptionName>: <message>'.
+
+RE-REVIEW FIXES (12/14 10:38 AM; these WIN over everything above):
+T9  N2 does NOT check that the JOB review file or its prompt file exists (N3 (a) and (d) own those cases, exit 6).
+    N2 checks: JOB brief, task, workdir; GATE workdir; COPY sources; REVIEW prompts; everything inside ROOT.
+T10 T2 supersedes F3's file-name condition: guardify runs in put() for every text with a line starting 'JOB '.
+T11 Exceptions inside a REVIEW step (stamp, book add, review_call, reading the out file) are REVIEW failures: print
+    'REVIEW <out> FAILED: <ExceptionName>: <message>', count k + 1, the batch continues. X2's BATCH STOP applies to
+    JOB, GATE and COPY steps only. The finally-block booking delete uses T6's messages.
+T12 X5: a REVIEW step sets loaded = True only when it printed 'REVIEW OK'. V3/T5: the unload uses the status reply's
+    model_identifier, and the printed line is 'UNLOADED <model_identifier>'.
+T13 X1 quote strip: after shlex.split(cmd, posix=False), a part loses its first and last character only when it is
+    at least 2 characters long and its first and last characters are the SAME quote character (both " or both ').
+    Any other part is kept as it is.
+
+RE-REVIEW 2 FIXES (12/14 10:47 AM; these WIN over everything above):
+T17 The 'MODEL STILL LOADED: unload <model>' line is printed immediately BEFORE the 'BATCH DONE ...' line, and on a
+    BATCH STOP right after the 'BATCH STOP ...' line, before exiting. 'BATCH DONE ...' is always the very last line.
+T18 N4 dry-run: the REVIEW plan line stays exactly 'STEP <i> REVIEW <prompt> -> <out>'; the settings go on the NEXT
+    line, on their own: 'REVIEW SETTINGS tokens <n> effort <e> timeout <s>'.
+
+OWNER RULE 12/14 10:50 AM: ONE spec review, improve from it, move on (no review loops). This WINS over N3 above:
+T20 N3 REVIEW GUARD keeps only these checks (exit 6, message format unchanged):
+    (a) the review file is missing, under 200 bytes, or contains 'EMPTY ANSWER';
+    (b) the review file is the 'out' of a REVIEW step in this same batch;
+    (d') the review's prompt file (same naming rule) is missing, or does not contain the task file's NAME (its last
+         path part, case-insensitive): the job's task must have been part of the reviewed material.
+    Checks (c) SPEC OK / review-note and (e) task text inside the prompt are DROPPED: findings are expected, Claude
+    fixes the task after the ONE review and the job goes on. The optional key review-note stays legal (printed in the
+    plan line) but is never required. old (d) (prompt newer than review) is dropped too.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B test_run_batch.py
+Done = it prints BT PROOF OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BT PROOF OK: one line.

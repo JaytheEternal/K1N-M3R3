@@ -330,8 +330,8 @@ class GpuGlobe:
         # spec CH1: chemistry params (always) + genome buffer (real when chemistry is on, else a 16-byte stand-in)
         self.chem_on = p.chem_k != 0 or p.chem_preset != 0
         self.gwords = cw.genome_words(p.F) if self.chem_on else 0
-        self.ch_buf = d.create_buffer(size=16, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
-        self.queue.write_buffer(self.ch_buf, 0, np.array([p.chem_k, p.chem_scale, p.chem_floor, self.gwords],
+        self.ch_buf = d.create_buffer(size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self.queue.write_buffer(self.ch_buf, 0, np.array([p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, 0, 0, 0],
                                                          dtype=np.uint32))
         self.gene_size = 4 * self.gwords * cap if self.chem_on else 16
         self.gene_buf = d.create_buffer(size=self.gene_size, usage=st)
@@ -385,7 +385,7 @@ class GpuGlobe:
                 e(13, self.bbufs[2], self.bbufs[2].size),
                 e(14, self.fam_buf, self.fam_size),
                 e(15, self.fld.light_buf, self.fld.light_size),
-                e(16, self.ch_buf, 16),
+                e(16, self.ch_buf, 32),
                 e(17, self.gene_buf, self.gene_size),
             ]))
 

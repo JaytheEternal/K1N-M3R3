@@ -8,7 +8,7 @@ CB = <CODER-BENCH>. KIN = this repo. Times: ALWAYS `python CB/prompts/stamp.py`.
 1. Studio up?  MCP `studio_status` (free use); if the unsloth-studio MCP failed at session start -> Owner types /mcp, Reconnect.
 2. GPU free?   read <HANDOFFS>/GPU-BOOKING.md (BOT 'IDLE since' = GO; 'ACTIVE' = wait).
    Priority order: Claude-Handoffs/GPU-PRIORITY.txt (KINMERE first, Owner 12/12).
-3. Models:     qwen4-64k for ALL jobs (code, proofs, tests, reviews; ONE slot, never parallel). Independence = a
+3. Models:     qwen4-64k/128k for ALL jobs and roles (runbook 1A MODELS) (code, proofs, tests, reviews; ONE slot, never parallel). Independence = a
                separate proof job that sees the spec only (HANDOFF-DEEP #models). Load errors: runbook sec 3.
 4. Records:    LOCAL-TEAM-SCORECARD.md (one row per job) + an NK-NOTES line; runs.csv ONLY via the wrapper.
 
@@ -27,24 +27,20 @@ In local-team mode the TEAM writes all code, tests included (Owner 12/13): Claud
 | planted bugs | CB/tools/mutate.py | `python -B CB/tools/mutate.py --dir <folder> --test "python -B <test>" --ok "<OK>" --mutants proofwork/mutants-<JOB>.txt` (format `=== MUTANT name (file) ===` / OLD: / NEW:) |
 | batches | proofwork/batch-*.ps1 | several jobs in a row: -KeepLoaded on all but the last, -AfterKeepLoaded on all but the FIRST (else the wrapper treats our loaded model as someone else's); full suite (-CheckCmd) on the LAST job only; gate each next job on a real check, not the worker's word. Pattern proofwork/batch-1213-fb.ps1 |
 
-COUNCIL (Owner 12/14 4:20 AM): run council tabs in CLAUDE IN CHROME (silent downloads; the built-in pane opens a Save dialog that
+COUNCIL + CLAUDE SCIENCE: every rule is in PARTNERS.md (Owner 12/14: the one place).
 Claude may not click). Retrieval = the site's own Download button -> python -B tools/watch_file.py "<HOME>/Downloads/*.md"
---new-only --stable 5 --move-to reviews/council/<NN-topic>. CS answers: watch_file --consult NN.
-Owner 12/14 4:30 AM: council seats live ONLY in Chrome (built-in council tabs closed); the built-in pane keeps just the Claude Science seed tab. Sign-in hiccup on a council site: click Sign in, let 1PASSWORD fill (Claude never sees or types the details), press the site's Sign in button (Owner's standing OK). Master password / 2FA code = Owner.
-COUNCIL ATTACHMENTS (Owner 12/14 4:46 AM): every packet uploads KINMERE-DOCKET.md + specs/IDEA-bonds-eating.md (whole plan) to each seat.
 CONTEXT FULL (watchdog 'WARN context 90%' then FATAL, Owner 12/14): retry the job on qwen4-128k (same alias style)
 before splitting it; FC-CODE 12/14 hit it on 64k after the work was done (Claude reran its test: OK).
-ORDER OF OPERATIONS for one Qwen4 batch (runbook sec 5 BATCHES + SPEC REVIEW FIRST; Owner 12/11, recalled 12/13):
-1 Claude writes ALL the batch's specs -> 2 ONE review_call per spec (first step of the batch, model already loaded; prompt
-= spec + WHOLE functions it touches + "at most 5 ... else SPEC OK") -> 3 Claude fixes specs, writes task texts, brief_make
--> 4 code jobs (own -TestCmd) and spec-only proof jobs (separate jobs; proof may come first = flip-the-order) ->
-5 last job: -CheckCmd full suite, unload -> 6 Claude: test_check on each proof, mutate.py with Claude's planted bugs,
-scorecard row + NK-NOTES line.
-| review panel (big code) | reviews/<job>/build_prompts.py + run-panel.ps1 | gpt-oss-64k / gemma4-12b-64k / ministral-3-8b-32k; log claims in CB/prompts/REVIEWER-FINDINGS.csv |
+ORDER OF OPERATIONS: the shared runbook section 1A (THE ONE PLACE, Owner 12/14); Kinmere checklist = PREFLIGHT.md.
+| review panel | RETIRED 12/14 | Qwen4 is the only reviewer (runbook 1A MODELS); old panel scripts stay as history |
 
 ## 2. Kinmere's own tools
 | need | tool | command |
 |---|---|---|
+| pre-flight (window start, before GPU, checkpoint) | tools/preflight.py | `python -B tools/preflight.py` (where, GPU, QUIET tracks, open reviews; PREFLIGHT.md) |
+| study world settings | tools/world_check.py | `python -B tools/world_check.py <spec>` (WORLD: line vs baseline_run) / `--table` (traps) |
+| run ANY batch | tools/run-batch.ps1 | `powershell -NoProfile -ExecutionPolicy Bypass -File tools/run-batch.ps1 -Batch proofwork/<b>.batch` (JOBs need task + review keys) |
+| ONE review | tools/run-review.ps1 | `... -File tools/run-review.ps1 -Prompt reviews/<x>-review-prompt.txt -Out reviews/<x>-review.txt` (unloads after; -KeepLoaded) |
 | whole check suite | gpu/run_checks.py | `cd gpu; python -B run_checks.py [--only a,b]` (auto-finds test_*.py; headless_gpu = known flaky) |
 | GPU line for plain sim runs | tools/book.py | `python -B tools/book.py add "Claude-Project: Kinmere \| <model or none (sim)> \| <stamp> \| <end> \| <why>"`, then `del "<text>"` |
 | wait for a file / consult | tools/watch_file.py | `python -B tools/watch_file.py --consult NN` (background; Claude Science answers) |
@@ -71,4 +67,3 @@ scorecard row + NK-NOTES line.
 - A brief that points outside the WorkDir fails (the worker's Read is blocked there).
 - WorkDir must be under <WORKSPACE> (wrapper exit 99 otherwise): use proofwork/<job>/, never the temp scratchpad.
 - Job 'success' / exit 0 = the worker FINISHED, not that its test passed: rerun the test yourself or GATE on its OK line.
-COUNCIL GPT CHAT: 12/14 7:24 AM GPT-council chat MOVED (Owner): new window https://chatgpt.com/c/<ID> 'Workflow Feasibility Review (53)' replaces (52) for council sessions.

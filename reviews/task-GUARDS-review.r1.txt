@@ -1,0 +1,15 @@
+**1. RB — N1 (.git walk) vs "the old test must still pass":** every old check runs batches from a bare `tempfile.mkdtemp()` (no `.git` anywhere above), so N1 prints `PARSE ERROR line 0 … not inside a git checkout` and exits 2 for checks 1, 5, 6, 7 and 10. Fix: state that ROOT falls back to the batch file's own folder when no `.git` is found (or that the fixtures get a `.git`).
+
+**2. RB — F3 guardify vs N2/N3 mandatory keys:** F3 only runs inside `put()` "for names ending in `.batch`", but all old fixtures are `batch.txt/one.txt/two.txt/gate.txt/copymiss.txt/copyok.txt`, so they carry no `task`/`review` keys and die on N2/N3 (exit 2/6) while the task forbids any other change to the old file. Fix: apply guardify to the existing fixture names (or rename them to `.batch`).
+
+**3. RB — N6 vs old check 8:** N6 makes the last line `BATCH DONE <n> steps, <k> review failures`, but check 8 asserts `last == 'BATCH DONE 2 steps'` exactly. Fix: allow check 8's expected string to be updated (or keep the old wording when k = 0).
+
+**4. RB — N2/N3 exit codes vs old check 10 and vs the key check:** `copymiss.txt` (missing COPY source) is now a `PATH ERROR` exit 2, not 3; and the precedence between API-key exit 4, parse/path exit 2, guard exit 6 and BATCH STOP exit 3 is never stated (N2 path errors and N3 review-guard errors overlap on the same missing files). Fix: state the exact precedence order and which of path/guard errors apply before the key check.
+
+**5. RB — V3 unload is not implementable from the folder:** the task says "the same way run-job-priority.ps1 does" and "Do not open any other file", and that `.ps1` is not in the RB folder, so the URL path (given), the env-var name for the key and the auth header form are all unknown. Fix: put the exact PowerShell/`curl` call (endpoint, header, env var name) in the task text.
+
+**6. RB — N5 REVIEW reasons are incomplete:** N5 allows only `review_call exit <n>` and `out file missing or empty`, but the step can also fail on a missing prompt, a stamp.py failure and a book-add failure (and X2's `REVIEW booking delete FAILED: <reason>` has no reason set defined). Fix: enumerate the reason string for each of those three failures.
+
+**7. WC — W3 mapping rule is ambiguous, and globe_cpu.py is invisible:** "each keyword=a.<setting>" can mean keyword-name == setting-name or value == a.<setting>; the two give different answers for `taxis_gain=a.taxis`, so the table's `-`/TRAP column and the required PASS/FAIL fixtures differ; no `gpu/globe_cpu.py` field list/defaults was provided to check the N=320/n0=5 fixtures at all. Fix: define the match as value == a.<setting> and state globe_cpu.py's annotated fields and defaults.
+
+**8. WC — skipped flags in W5:** W1 skips `name, resume, selftest, steps, log_every, save_every, brain_table`, but W5 only defines "unknown setting", "given twice", "differs", so `WORLD: steps 5` or `WORLD: name x` has no defined outcome (and they are not in `--table` output either). Fix: state that a skipped setting in a WORLD line is an unknown-setting FAIL.

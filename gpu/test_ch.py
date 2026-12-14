@@ -262,11 +262,15 @@ def write_gains(w, gains):
 
 
 def one_step_world(gains, chem_k, face, row, col, brains=0, brain_push=0.0,
-                   b2=4096, b3=8192, du=0, dv=0, brain_H=None):
+                   b2=4096, b3=8192, du=0, dv=0, brain_H=None, scramble=0,
+                   seed=None):
     kw = dict(G3_BASE)
     kw.update(chem_k=chem_k, brains=brains, brain_push=brain_push)
     if brain_H is not None:
         kw['brain_H'] = brain_H
+    kw['chem_scramble'] = scramble
+    if seed is not None:
+        kw['seed'] = seed
     w = make_world(**kw)
     # flat, indexed exactly the way the shader does: nbr[sq * 4 + j]
     nbr = np.asarray(w.geom['nbr']).reshape(-1)
@@ -588,6 +592,117 @@ def g8():
     return 'pack/unpack all -127..127 every byte (F 4 and 8), founders, presets 1/2/3, genomes'
 
 
+def g9():
+    # G9: chem_scramble 1 keeps the push SIZE and randomises each sign per axis
+    scale = G3_BASE['chem_scale']
+    flr = G3_BASE['chem_floor']
+    gains = np.array([0, 0, 64, 0], dtype=np.int32)
+    bad = []
+    seeds = list(range(101, 125))
+    xflips = []
+    yflips = []
+    for s in seeds:
+        vx, vy, alive, field, nbr, sq = one_step_world(
+            gains, 4096, 3, 8, 8, du=800, dv=300, scramble=0, seed=s)
+        if alive == 0:
+            bad.append('seed ' + str(s) + ' scramble 0: creature dead')
+            continue
+        cx, cy = ref_push(field, nbr, sq, gains, 4096, scale, flr)
+        if cx == 0 and cy == 0:
+            bad.append('seed ' + str(s) + ': reference push is zero')
+            continue
+        vx, vy, alive, field, nbr, sq = one_step_world(
+            gains, 4096, 3, 8, 8, du=800, dv=300, scramble=1, seed=s)
+        if alive == 0:
+            bad.append('seed ' + str(s) + ' scramble 1: creature dead')
+            continue
+        if abs(vx) != abs(cx):
+            bad.append('seed ' + str(s) + ': |vx| ' + str(vx) + ' want ' + str(abs(cx)))
+        if abs(vy) != abs(cy):
+            bad.append('seed ' + str(s) + ': |vy| ' + str(vy) + ' want ' + str(abs(cy)))
+        xflips.append('1' if vx == -cx else '0')
+        yflips.append('1' if vy == -cy else '0')
+    nx = xflips.count('1')
+    ny = yflips.count('1')
+    if not (4 <= nx <= 20):
+        bad.append('x flips ' + str(nx) + ' outside 4..20')
+    if not (4 <= ny <= 20):
+        bad.append('y flips ' + str(ny) + ' outside 4..20')
+    if ''.join(xflips) == ''.join(yflips):
+        bad.append('x and y flip patterns identical (axes not independent)')
+    note('G9 x flips ' + ''.join(xflips) + ' y flips ' + ''.join(yflips))
+    if bad:
+        raise ValueError('; '.join(bad[:4]))
+    return '24 seeds: size kept exactly, x flips ' + str(nx) + ', y flips ' + str(ny)
+
+
+def g10():
+    common = dict(N=N, F=F, n0=2000, capacity=8000, seed=23, sun_total=SUN,
+                  D=0.0, decay=0.0, taxis_gain=0.0, noise=0.0, brains=0,
+                  mut_sigma=0.0)
+    steps = 300
+    wk = make_world(**dict(common, chem_k=65536, chem_scramble=1))
+    w0 = make_world(**dict(common, chem_k=65536))
+    bad = []
+    for i in range(steps):
+        st = wk.step()
+        w0.step()
+        if int(st['error']) != 0:
+            bad.append('step ' + str(i) + ' error ' + str(st['error']))
+            break
+        if bool(st['overflow']):
+            bad.append('step ' + str(i) + ' overflow')
+            break
+    if bad:
+        raise ValueError('; '.join(bad[:3]))
+    pa = np.array(wk.get_parts(), copy=True)
+    pb = np.array(w0.get_parts(), copy=True)
+    nd = int(np.count_nonzero(as_i32(pa[2]) != as_i32(pb[2]))) + \
+         int(np.count_nonzero(as_i32(pa[3]) != as_i32(pb[3])))
+    if nd == 0:
+        raise ValueError('no velocity differs from chem_scramble 0 run')
+    return (str(steps) + ' steps, error 0, no overflow, ' + str(nd) +
+            ' velocity words differ vs chem_scramble 0')
+
+
+def g11():
+    bad = []
+
+    def expect(label, kinds, fn, msg_needle=None):
+        try:
+            fn()
+        except Exception as exc:
+            name = type(exc).__name__
+            if name not in kinds:
+                bad.append(label + ': ' + name + ': ' + str(exc))
+                return
+            if msg_needle is not None and msg_needle not in str(exc):
+                bad.append(label + ': ' + name + ' but no ' + msg_needle + ' in message: ' +
+                           str(exc))
+            return
+        bad.append(label + ' did not raise (expected ' + '/'.join(kinds) + ')')
+
+    expect('GlobeParams chem_scramble 2', ['AssertionError', 'ValueError'], lambda: gc.GlobeParams(
+        **dict(GUARD_BASE, chem_scramble=2)))
+    expect('CpuGlobe chem_scramble 1', ['ValueError'], lambda: gc.CpuGlobe(
+        gc.GlobeParams(**dict(GUARD_BASE, chem_scramble=1))))
+
+    def save_scr():
+        p = gc.GlobeParams(**dict(GUARD_BASE, chem_scramble=1))
+        w = gg.GpuGlobe(p)
+        path = os.path.join(tempfile.gettempdir(), 'ch_proof_save_scr.bin')
+        try:
+            savegame.save(w, path)
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
+
+    expect('savegame chem_scramble 1 world', ['ValueError'], save_scr, 'chemistry')
+    if bad:
+        raise ValueError('; '.join(bad))
+    return '3 guards: chem_scramble 2 rejected, CpuGlobe 1 rejected, save refuses with chemistry'
+
+
 def main():
     print('CH PROOF start N ' + str(N) + ' F ' + str(F))
     sys.stdout.flush()
@@ -599,7 +714,10 @@ def main():
     check('G6', g6)
     check('G7', g7)
     check('G8', g8)
-    if len(CHECKS) == 8 and all(CHECKS):
+    check('G9', g9)
+    check('G10', g10)
+    check('G11', g11)
+    if len(CHECKS) == 11 and all(CHECKS):
         print('CH PROOF OK')
     else:
         print('CH PROOF FAILED ' + str(CHECKS.count(False)) + ' of ' + str(len(CHECKS)) + ' checks')

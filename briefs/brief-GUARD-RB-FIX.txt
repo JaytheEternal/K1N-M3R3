@@ -1,0 +1,19 @@
+SIM code job GUARD-RB-FIX. Edit ONLY these files in this folder: run_batch.py, test_run_batch.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec GUARDS, ONE fix round after the Qwen4 code review 12/14): fix exactly these 2 defects in run_batch.py (numbered 2 and 3; item 1 was
+dropped: the loaded flag after a JOB stays exactly as it is now, old check 9 depends on it).
+Edit ONLY run_batch.py and ONE line of test_run_batch.py: in guardify, the prompt text written to r-<k>-prompt.txt
+becomes 'prompt t-%d.txt task %d' % (k, k) (today 'prompt task %d' % k), so each fixture prompt NAMES its task file,
+as item 2 requires. No other test line changes. The old test must still print its OK line.
+2. review_guard: delete the fallback that accepts a review when the normalized task TEXT is inside the prompt. Rule T20
+   (d') is the ONLY content rule: the prompt must contain the task file's NAME (last path part, case-insensitive).
+   A prompt that does not name the task file fails with the REVIEW GUARD message, exit 6.
+3. run: when UNSLOTH_API_KEY is missing, print the MODEL STILL LOADED line (same text and rule as everywhere else)
+   before returning 4 if the model is believed loaded (for example with --after-keep-loaded).
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B test_run_batch.py
+Done = it prints BT PROOF OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BT PROOF OK: one line.

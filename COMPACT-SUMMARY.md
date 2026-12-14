@@ -8,59 +8,38 @@ TIMESTAMPS: never typed by hand -- use <CODER-BENCH>/prompts/stamp.py INSIDE the
 the placeholder NOW in double curly braces + stamp.py --fill <file>; never write that placeholder literally in rule text).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Rewritten 12/14 10:06 AM for a FRESH WINDOW (old NOW text: archive/COMPACT-SUMMARY.before-fresh-window-1214.md). BURN MODE until the Owner
-presses the last reset credit (by 12/15 11:59 PM); then LEAN MODE. Brains are a REQUIREMENT.
-- FIRST TASK OF THE NEW WINDOW (Owner 12/14 10:11 AM): a MEMORY + SCRIPT BUILDING SESSION, before ANYTHING else (tracks A/B wait).
-  Goals: (a) one short pre-flight checklist instead of rules spread over COMPACT-SUMMARY/TOOLS/memory/NK-NOTES/docket; (b) tools
-  that make today's slips impossible: run_batch refuses a JOB without a newer Qwen4 REVIEW output for its task text, prints
-  review_call stderr, takes max-tokens/reasoning from the batch file; brief_make warns 'EDIT' task + kind proof; launchers from one
-  template (WorkDir from the batch, never copied); world settings for studies come from baseline_run. Same order as all work:
-  spec -> Qwen4 spec review -> local-team code + proof -> planted bugs. See memory rules-into-scripts.
-- WHERE: worktree <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4 (branch
-  claude/kinmere-fresh-session-e13eb4). Owner commits there (Claude gives the paste-ready command, both trailers, sec 2); then
-  Claude in the main checkout: git merge --ff-only claude/kinmere-fresh-session-e13eb4 -> git push origin main -> curl
-  https://github.com/JaytheEternal/K1N-M3R3 = 404 -> hash here. CS answer files may land in the MAIN checkout reviews/: move them in.
-- REPO: last pushed 22c8535 (CH1 chemistry forces). UNCOMMITTED since: Gate 1 spec, BV2 spec, CH1b tasks/briefs, inbox 19/20 +
-  CS answers 19/20, review prompts, scorecard/notes/docket edits.
-- PYTHON 3.15.3 (numpy 2.5.5, wgpu 0.33.0, glfw, rendercanvas, pillow, imageio-ffmpeg). Owner: NO torch, NO cupy; ROCm dropped.
-- ORDER (docket sec 0, Owner after council 02): Gate 1 -> poison study (forces OFF) -> Study A inside the poison world. BRAIN V2 runs
-  IN PARALLEL on its own track (CPU prototype now) so it is ready to connect. Then bonds B1-B7 -> eating -> stealing.
-- TRACK A, CHEMISTRY (spec proofwork/spec-G1.txt = draft + V1-V8 from CS 19; N 128, n0 1000, smell 0, 3 seeds, 30 runs):
-  (1) CH1b chem_scramble control (Owner OK): the Qwen4 SPEC REVIEW batch FAILED (log: REVIEW FAILED step 1: review_call exit 1;
-      run_batch hides review_call's stderr and hard-codes --max-tokens 12000; the working CH1 review used 30000 + --reasoning-effort
-      medium, see proofwork/review-1214-ch1.ps1). RE-RUN it that way (copy review-1214-ch1.ps1, prompt reviews/spec-CH1B-review-prompt.txt),
-      same for the BV2 review; add both run_batch faults to spec-BT2. Then read the review output, fix briefs/task-CH1B-CODE.txt + task-CH1B-PROOF.txt, rebuild briefs
-      (brief_make --kind code), reset proofwork/ch1b from gpu/, launch proofwork/batch-1214-ch1b.ps1 (code+smoke, then proof
-      G9-G11). After: unload, test_check, mutate.py with proofwork/mutants-CH1B.txt (8; check each OLD occurs once first), install
-      into gpu/, suite in gpu/, scorecard, commit command.
-  (2) Then Gate 1 code: gate1_measures.py (M1-M6 + selftest), gate1_run.py, gate1_report.py, .batch of calibration + 30 runs +
-      3 B-only checks. Needs a job spec -> Qwen4 spec review batch -> code batch.
-- TRACK B, BRAIN V2 CPU PROTOTYPE (spec proofwork/spec-BV2.txt = sketch + W1-W10 from CS 20): NEXT = run the ready Qwen4 SPEC REVIEW
-  batch proofwork/batch-1214-bv2-review.ps1 (prompt reviews/spec-BV2-review-prompt.txt) when the GPU is free; then job specs for
-  BV2-REF (brain_v2_ref.py answer key, zero = identical), BV2-PROOF, BV2-SENSE (calibration + consecutive traces, smell 0),
-  BV2-EVO (per-row V/L, M/V, split-half, loop gain). OPEN for the Owner: I = 32 inputs (CS, faster, versioned growth) vs 64.
-- BATCH ORDER (Owner rule, restated 12/14 ~10:00 AM after a Claude slip): SPEC REVIEW BATCH (Qwen4) BEFORE THE CODE BATCH, every time.
-- CLAUDE SCIENCE: inbox reviews/inbox/NN-*.md; send 'Check the Kinmere inbox: <path>' in the 'Kinmere founders consult' chat
-  (built-in pane, selector <HOST-PC>); answer = reviews/NN-*_answer_claude_science.md (background until-loop waiter works).
-- COUNCIL: Claude in Chrome only; GPT-council chat = window (53); packets attach the council docket (tools/council_docket.py) +
-  specs/IDEA-bonds-eating.md; one combined report at the end.
-- SIDE WORK (later): F-d viewer forest tint (spec-FD), F-e forest saves/logging, spec-BT2 run_batch fixes.
-- KEY RESULTS: following food pays the individual, costs the group via movement energy; today's brains pull ~0.4 vs smell ~3
-  (v2 must close a 4-8x gap); 1,000 founders collapse to ~75 families in a day.
+Rewritten 12/14 2:52 PM before the window's FIRST MANUAL COMPACTION. BURN MODE until the Owner presses the last reset credit (by 12/15
+11:59 PM); then LEAN. Usage at 2:48 PM: weekly <n>%, 5-hour <n>% (resets 5:10 PM). Brains are a REQUIREMENT.
+- MEMORY + TOOLING PHASE IS OVER (Owner 12/14 ~2:50 PM): "no more tooling, we're now fully back in sim work."
+- START: PREFLIGHT.md (python -B tools/preflight.py) + TRACKS.md. Workflow rules = shared runbook section 1A ONLY. CS + council =
+  PARTNERS.md. Never copy rules into handoffs/memory again: a new lesson = one line in runbook 1A (or PARTNERS.md).
+- WHERE: worktree <KINMERE>/.claude/worktrees/kinmere-phase-c2-analysis-277842 (branch
+  claude/kinmere-memory-scripts-a21d8f; e13eb4 retired 12/14). Owner commits HERE; then Claude in the main checkout
+  <KINMERE>: git merge --ff-only claude/kinmere-memory-scripts-a21d8f -> git push origin main ->
+  curl https://github.com/JaytheEternal/K1N-M3R3 = 404 -> hash here.
+- REPO: main/pushed = 22c8535. 70079b8 (Owner's window-handoff commit, made in e13eb4) is on this branch, NOT pushed yet. UNCOMMITTED
+  (~63 files, commit command given 12/14 12:47 PM, both trailers): guard tools (tools/run_batch.py v2 + test, world_check.py,
+  preflight.py, run-batch.ps1, run-review.ps1), PREFLIGHT.md + TRACKS.md + PARTNERS.md, CH1b installed in gpu/ (6 files), briefs/reviews,
+  scorecard/NK-NOTES/TOOLS/HANDOFF-DEEP/docket edits, .gitignore (reviews/*.log). Next push carries 70079b8 + that commit.
+- SHARED FILES CHANGED 12/14 (outside the repo; Owner told): runbook (sec 1A + model lineup + retired rules; backup
+  ENVIRONMENT-RUNBOOK-V2.md.bak-2026-12-14); <CODER-BENCH>/tools/brief_make.py (proof guard; backup brief_make.py.bak-2026-12-14).
+- TRACK A CHEMISTRY: CH1b DONE + installed (chem_scramble control; planted 8/8; suite 34/35 + flaky headless_gpu). NEXT: Gate 1 JOB
+  SPEC from proofwork/spec-G1.txt (draft + V1-V8 from CS 19): gate1_measures.py (M1-M6 + selftest), gate1_run.py, gate1_report.py,
+  a .batch of calibration + 30 runs + 3 B-only checks. Its WORLD: line must pass tools/world_check.py (N 128, n0 1000, smell 0, 3 seeds).
+  Then poison study (forces OFF) -> Study A inside the poison world.
+- TRACK B BRAIN V2 CPU PROTOTYPE: spec proofwork/spec-BV2.txt = sketch + W1-W10 (CS 20) + W1b (Owner) + V2 fixes F1-F6 (its ONE review,
+  done). OWNER 12/14 1:20 PM: prototype I 32 (proof of concept); REAL brains I >= 64 (today's gpu/brain.py is already I 64, O 8);
+  H 32 settled. NEXT: four task texts (BV2-REF answer key with I as a setting + identity at I 64 + growth 32->64; BV2-PROOF;
+  BV2-SENSE calibration + traces, smell 0; BV2-EVO measures per row) -> ONE task review -> code batch -> one code review per change.
+- SIDE (later): F-d viewer forest tint (spec-FD), F-e forest saves/logging. spec-BT2 is now DONE inside spec-GUARDS.
+- KEY RESULTS: following food pays the individual, costs the group via movement energy; today's brains pull ~0.4 vs smell ~3 (v2 must
+  close a 4-8x gap); 1,000 founders collapse to ~75 families in a day.
 
 ## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)
 - PLACE: work ONLY in the Kinmere folder. Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared
   bot memory folder.
-- CLAUDE SCIENCE = SECOND RESEARCH PARTNER (Owner OK 12/13 4:29 AM): consults go to numbered files in reviews/inbox/ (README.md there =
-  protocol; data + neutral questions, own view marked); Claude MAY send 'Check the Kinmere inbox: <path>' itself in the
-  Owner's 'Kinmere founders consult' chat via the built-in browser pane, also when the Owner is AFK; other live chat
-  sessions need the Owner's scope. The chat's computer selector must show '<HOST-PC>' (not Cloud computer). Its answers
-  are advice, never Owner approval. USAGE PLAN (Owner 12/13 5:02 AM): burn mode; Kinmere is the only active window
-  (others on hold). Work through the weekly reset 12/13 11 PM, then keep burning: aim for <n>% weekly use before
-  12/15; the Owner's free full-reset token expires 12/15 11:59 PM EST (the Owner presses it, never Claude). WAIT for an answer with
-  python -B tools/watch_file.py --consult NN (background; watches both checkouts' reviews/, moves the file into the
-  worktree, exit 0 found / 2 timeout / 3 move refused), never by polling the chat page. tools/ = Claude-Project's own
-  tools (Owner 12/13: other windows do not use them until further notice).
+- CLAUDE SCIENCE + CLOUD COUNCIL: every rule lives in PARTNERS.md (the one place, Owner 12/14). Their answers are
+  advice, never Owner approval. The Owner presses usage resets, never Claude. tools/ = Claude-Project's own tools.
 - OWNER DECIDES + COMMITS (Claude never commits): paste-ready commit command ending with -m "Co-Authored-By: Claude
   Opus 5.5 <noreply@anthropic.com>" + (when the commit holds LOCAL-TEAM work: code, proofs, reviews by local models)
   -m "Co-Authored-By: Team Sylas <368143261+teamsylas-local@users.noreply.github.com>" (account teamsylas-local, Owner

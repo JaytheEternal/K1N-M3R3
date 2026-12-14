@@ -1,0 +1,15 @@
+1. **§6 GUARD-RB-PROOF vs spec-BT2 PROOF CHECKS** — BT2 says BT2-PROOF "adds checks to tools/test_run_batch.py from THIS spec; old checks stay", §6 says GUARD-RB-PROOF creates *new* `test_run_batch2.py` (and GUARD-RB-CODE's test command is `python -B test_run_batch.py`, with no `tools/` prefix while every other job runs a `tools/` script). Fix: name one proof file, one path, and use the same path in the test command.
+
+2. **§1 A1 vs §6 "spec-BT2 PROOF CHECKS" (P5)** — P5 asserts a GATE-only batch gives exit 2 `no JOB step`, but A1 makes a GATE/COPY-only batch a parse error `no JOB or REVIEW step`; P5 as written cannot pass. Fix: restate P5 with the A1 wording and add a REVIEW-only batch that parses.
+
+3. **§1 N3 (new REQUIRED JOB keys) / N2 vs BT2 "old checks stay" + §6 GUARD-RB-CODE** — making `task` and `review` required (and N2's existence checks) turns every existing JOB fixture in `test_run_batch.py` into a parse/path error, yet the job adds only a `.git` line and BT2 forbids dropping old checks. Fix: state that all existing test JOB lines gain `task`/`review` + existing workdirs, or that N3 is skipped when a `--no-review-guard`/test hook is set.
+
+4. **§1 preamble vs A2/N5** — the preamble says "V1, V3 stay as written there", but A2 says "replaces V1" and N5 prints every stderr line (cap 40), not V1's last 3 lines. Fix: delete V1 from the "stay as written" list.
+
+5. **§1 N5/N6 vs BT2 X2 (exit-code precedence)** — if a REVIEW step fails (k>0 → exit 7 per N6) and a later JOB/GATE step stops the batch, is the exit 3 or 7? Unspecified; N5's "(exit 0)" for `REVIEW OK` also clashes with the step-level return in X2. Fix: state that BATCH STOP exits 3 regardless of k, and that review failures only affect the BATCH DONE line.
+
+6. **§4 W6** — "tiny fake baseline_run.py + globe_cpu.py in a temp folder" gives no layout (they must be reachable as `<gpu>/baseline_run.py` and `<gpu>/globe_cpu.py`), no fake flag/field contents, and no spec-file text, so two coders will produce different selftests. Fix: specify the temp layout, the exact fake flags/defaults, and the exact `--table`/W5 inputs and expected output.
+
+7. **§5 P1/P2/P5 undefined inputs** — `COMPACT-SUMMARY.md` and `TRACKS.md` are not resolved against a stated root, `git toplevel`/`git status` require a real git repo (the GUARD-PF fixture must be one), and P2's "not a bare stamp" has no defined pattern. Fix: resolve all paths under `--root`, require the fixture to be a git repo, and give the stamp regex.
+
+8. **§1 N1/N2 vs §6 "workdir proofwork/guards/<part> holding copies"** — if the batch file lives in the copied job folder, N1 makes ROOT that folder, so `tools/run_batch.py`, `reviews/...` and every relative path in the batch point into the copy rather than the repo, contradicting the job's intent to edit `tools/run_batch.py`. Fix: state where the batch file lives and that all relative paths are repo-root relative.

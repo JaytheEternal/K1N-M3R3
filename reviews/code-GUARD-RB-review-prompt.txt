@@ -1,0 +1,1425 @@
+You review CODE a local model just wrote against the TASK it was given. List only real defects: behaviour that breaks the TASK, a check or rule implemented wrongly, crashes on inputs the TASK names, wrong exit codes or printed lines, and cases the TASK lists as 'wrong code that would still pass'. AT MOST 6, most serious first; for each give the function/line and the fix in one line. Else reply CODE OK. No style, no features. Windows 11, Python 3.15.
+
+=== TASK briefs/task-GUARD-RB-CODE.txt ===
+TASK (spec GUARDS part 1, run_batch v2): edit run_batch.py in this folder so it does everything below, and add the
+guardify helper (F3) to test_run_batch.py. Edit ONLY run_batch.py and test_run_batch.py. Do not open any other file.
+Keep every old behaviour not named here. The old test must still print its OK line.
+
+SPEC-BT2 FIXES (X4 is replaced by A1 below; X9 is out of scope):
+X1 GATE command split: shlex.split(cmd) in POSIX mode eats backslashes (a Windows path with backslashes loses every backslash). Use
+   shlex.split(cmd, posix=False) and then strip ONE pair of matching outer quotes ("..." or '...') from each part.
+   Check: GATE ok | . | python -B <a Windows-style path with backslashes to a script that prints ok> passes.
+X2 No uncaught crash, ever: any exception while running a step (ValueError from splitting, FileNotFoundError /
+   OSError from starting a process, UnicodeDecodeError, anything else) = that step FAILS: print
+   'BATCH STOP: <step> <ExceptionName>: <message>', print the MODEL STILL LOADED line if its rule (X5) says so, exit 3.
+   Never a Python traceback.
+   This includes the REVIEW step's booking delete in its finally block (book.py del failing to start = print
+   'REVIEW booking delete FAILED: <reason>' and go on; found by Qwen4's code review 12/14).
+X3 REVIEW and the stamp call decode output with errors="replace" (like JOB and GATE). A REVIEW still never stops the
+   batch (its failure prints 'REVIEW <out> FAILED: <reason>' and the batch goes on).
+X4 Parse error 'no JOB step' when the batch has no step of kind JOB (today only an EMPTY batch is refused: a batch with
+   only GATE/COPY/REVIEW steps is wrongly accepted). Exit 2 as for any parse error.
+X5 MODEL STILL LOADED rule, corrected: print 'MODEL STILL LOADED: unload <model>' at the end of a batch (stop or not)
+   when the model is believed loaded: loaded = True at start if --after-keep-loaded; after each JOB that RAN, loaded =
+   (that job had -KeepLoaded); REVIEW steps set loaded = True (the endpoint loads the model by name, see V2).
+X6 Batch file read with encoding utf-8-sig (a BOM no longer breaks line 1).
+X7 --runner FILE: a .py runner runs with the Python interpreter; any other file runs with powershell -NoProfile
+   -ExecutionPolicy Bypass -File (spec-BT wording; today every runner runs with Python).
+X8 JOB keys turns and minutes must be positive integers (parse error otherwise); brief must be non-empty.
+V3 Optional unload at the end: new batch line 'unload yes' (default no). When yes and the model is believed loaded at
+   the end (X5), call the Studio unload the same way run-job-priority.ps1 does (POST /api/inference/unload with the
+   key from the process env) and print 'UNLOADED <model>' or 'UNLOAD FAILED: <reason>' (then MODEL STILL LOADED).
+
+=== 1. G1: tools/run_batch.py v2 (jobs GUARD-RB-CODE, GUARD-RB-PROOF) ===
+Everything in spec-BT2 X1-X8, V1 and V3 applies, with these amendments:
+A1 (replaces X4) a batch must hold at least one JOB or REVIEW step; a batch of only GATE/COPY steps = parse error
+   'no JOB or REVIEW step' (exit 2). Review-only batches are legal (they are how a review batch runs).
+A2 (replaces V1) see N5. X9 is out of scope (it belongs to run-job-priority.ps1).
+
+N1 ROOT. ROOT = the batch file's own folder or the nearest folder above it that holds an entry named '.git' (a file OR a
+   folder: worktrees have a .git FILE). None found = exit 2 'PARSE ERROR line 0: batch file is not inside a git
+   checkout'. Every relative path in the batch (brief, task, review, workdir, GATE workdir, COPY dest and files, REVIEW
+   prompt and out) resolves against ROOT, never against the current folder. The first output line of every run, dry
+   run included, is 'ROOT <absolute ROOT path>'. The module-level ROOT = os.getcwd() goes away.
+N2 PATH CHECK before any step runs (dry run included): each JOB brief, task and review file exists; each JOB workdir
+   and GATE workdir is an existing folder; each COPY source file exists (COPY dest may be new); each REVIEW prompt
+   exists. A resolved path that is not inside ROOT (for example '..\other\x') is refused. Problem = print
+   'PATH ERROR line <n>: <key> <path> <not found|outside ROOT>', exit 2. All problems are printed, not only the first.
+N3 REVIEW GUARD (Owner's rule: the review must be newer than the task text the worker gets). New REQUIRED JOB keys:
+     task   <file>  the task text the brief was built from (briefs/task-<JOB>.txt)
+     review <file>  the Qwen4 review output that covered THIS task text
+   Optional JOB keys: review-note <text> (Claude's one-line reason, see c); review-prompt <file>.
+   The review's prompt file = the review path with its final '.txt' replaced by '-prompt.txt'
+   (reviews/spec-X-review.txt -> reviews/spec-X-review-prompt.txt), or review-prompt when given.
+   Before ANY step runs, and in dry run too, each JOB is checked; every failure prints
+   'REVIEW GUARD line <n> JOB <label>: <reason>' and the batch exits 6 with no step run:
+   (a) the review file is missing, under 200 bytes, or contains 'EMPTY ANSWER';
+   (b) the review file is the 'out' of a REVIEW step in this same batch (compare resolved paths, case-insensitive);
+       reason 'review runs in this batch; run the review batch first, read it, then launch the code batch';
+   (c) the review text does not contain 'SPEC OK' and the JOB has no review-note (reason: 'review has findings:
+       fix the task and re-review, or add review-note <why>'). A review-note is printed in the plan line;
+   (d) the review's prompt file is missing, or its modification time is LATER than the review file's (the prompt was
+       rebuilt after the review ran);
+   (e) the task text is not inside the review's prompt: compare after replacing every run of whitespace (spaces, tabs,
+       CR, LF) with one space and stripping both ends; the normalized task text must occur in the normalized prompt.
+       Reason: 'task text changed since its review (or was never reviewed): re-review'. This makes 'review newer than
+       the task text' exact: any edit of the task after its review fails (e), whatever the file times say.
+   Exit code 6 is new; 2 stays parse/path errors.
+N4 REVIEW settings from the batch header (same place and rules as model/window/check: before the first step, once):
+     review-tokens  <int 1000..200000>     default 30000
+     review-effort  low|medium|high         default medium
+     review-timeout <int seconds 60..14400> default 2400
+   Bad value = parse error, exit 2. A REVIEW step calls review_call with --max-tokens <review-tokens>
+   --reasoning-effort <review-effort> --timeout <review-timeout> (plus --model, --prompt-file, --out as today).
+   Its GPU booking line ends '~+<review-timeout // 60> min' instead of '~+5 min'. The --dry-run plan line for a REVIEW
+   shows 'tokens <n> effort <e> timeout <s>'.
+N5 REVIEW output. review_call's stdout and stderr are both captured (errors='replace'). Every stderr line is printed,
+   prefixed 'REVIEW stderr: ' (cap 40 lines, then 'REVIEW stderr: ... <k> more lines'). Then exactly one of:
+   'REVIEW OK <out> <bytes> bytes'  (exit 0 and the out file exists and is non-empty)
+   'REVIEW <out> FAILED: <reason>'  (reason = 'review_call exit <n>' or 'out file missing or empty').
+   A REVIEW still never stops the batch.
+N6 'BATCH DONE' becomes 'BATCH DONE <n> steps, <k> review failures'; exit 0 when k = 0, else exit 7 (12/14: the
+   launcher printed 'RUN_BATCH exit 0' after REVIEW FAILED).
+WRONG CODE THAT WOULD STILL PASS (the proof must catch each): (d) mtime compare reversed; (e) comparing raw text (a
+CRLF task file vs an LF prompt must still match); (e) checking only the first line; (b) names compared without
+resolving both against ROOT; N1 walking up from the current folder instead of the batch file's; N4 default left at
+12000; N6 still exiting 0.
+
+REVIEW FIXES:
+F3 (finding 3) GUARD-RB-CODE also adds to the OLD test_run_batch.py ONE helper, guardify(text), and calls it inside
+   put() for names ending in '.batch'. guardify: after every line starting 'JOB ' it inserts 'task t-<k>.txt' and
+   'review r-<k>.txt' (k = 1, 2, ... per JOB in that batch) and writes into T: t-<k>.txt = 'task <k>', r-<k>-prompt.txt =
+   'prompt task <k>' (written FIRST), then r-<k>.txt = 'SPEC OK' padded with '.' to 250 bytes (written AFTER the prompt,
+   with its mtime set 2 s later via os.utime); and for each 'workdir <d>' line it makes the folder T/<d>. No other
+   change to the old file; no switch that turns the guard off (a bypass flag would be the next slip).
+F4 (finding 4) Preamble correction: spec-BT2 X1-X3, X5-X8 and V3 stay; X4 is replaced by A1, V1 by N5.
+F5 (finding 5) Exit precedence: any BATCH STOP exits 3 whatever the review-failure count; N6's exit 7 only applies
+   when the batch reaches BATCH DONE with k > 0. 'REVIEW OK' is a printed line, not a step result (a REVIEW step never
+   returns a stop reason).
+
+TASK REVIEW FIXES (Qwen4 task review 12/14 10:31 AM; these WIN over the text above where they differ):
+T1 Old test setup: in test_run_batch.py add put('.git', 'gitdir: none') right after T is made (so N1 finds ROOT = T).
+T2 guardify is called inside put() for EVERY text that has a line starting 'JOB ' (whatever the file name: the old
+   fixtures are named batch.txt, one.txt, gate.txt and so on), not only names ending in '.batch'.
+T3 The ONLY other allowed edits of old test_run_batch.py lines: check 8's expected last line becomes
+   'BATCH DONE 2 steps, 0 review failures'; check 10 'COPY missing' expects exit 2 (A1: a COPY-only batch is a parse
+   error) instead of 3. Every other old check stays exactly as it is and must pass.
+T4 Order of the early checks (first failure group wins, nothing runs): parse errors (exit 2) -> PATH CHECK N2 (exit 2)
+   -> REVIEW GUARD N3 (exit 6; it runs only when N2 found nothing) -> UNSLOTH_API_KEY missing (exit 4) -> steps.
+   --dry-run does parse, N2 and N3, then prints the plan (no key needed).
+T5 V3 unload, exact call (standard library urllib.request, timeout 10 s then 60 s): key = os.environ UNSLOTH_API_KEY;
+   header Authorization = 'Bearer ' + key; GET http://127.0.0.1:8888/api/inference/status -> JSON reply; its field
+   model_identifier; then POST http://127.0.0.1:8888/api/inference/unload with header Content-Type application/json and
+   body json.dumps(dict(model_path=<model_identifier>)). Any exception = (False, '<ExceptionName>: <message>').
+   All of this lives in unload_model(model) -> (ok, reason) so the proof can replace it.
+T6 REVIEW failure reasons, complete list: 'missing prompt file'; 'stamp.py exit <n>'; 'book add exit <n>';
+   'review_call exit <n>'; 'out file missing or empty'; '<ExceptionName>: <message>' for any exception. The booking
+   delete in finally: on a non-zero exit print 'REVIEW booking delete FAILED: book del exit <n>'; on an exception
+   'REVIEW booking delete FAILED: <ExceptionName>: <message>'.
+
+RE-REVIEW FIXES (12/14 10:38 AM; these WIN over everything above):
+T9  N2 does NOT check that the JOB review file or its prompt file exists (N3 (a) and (d) own those cases, exit 6).
+    N2 checks: JOB brief, task, workdir; GATE workdir; COPY sources; REVIEW prompts; everything inside ROOT.
+T10 T2 supersedes F3's file-name condition: guardify runs in put() for every text with a line starting 'JOB '.
+T11 Exceptions inside a REVIEW step (stamp, book add, review_call, reading the out file) are REVIEW failures: print
+    'REVIEW <out> FAILED: <ExceptionName>: <message>', count k + 1, the batch continues. X2's BATCH STOP applies to
+    JOB, GATE and COPY steps only. The finally-block booking delete uses T6's messages.
+T12 X5: a REVIEW step sets loaded = True only when it printed 'REVIEW OK'. V3/T5: the unload uses the status reply's
+    model_identifier, and the printed line is 'UNLOADED <model_identifier>'.
+T13 X1 quote strip: after shlex.split(cmd, posix=False), a part loses its first and last character only when it is
+    at least 2 characters long and its first and last characters are the SAME quote character (both " or both ').
+    Any other part is kept as it is.
+
+RE-REVIEW 2 FIXES (12/14 10:47 AM; these WIN over everything above):
+T17 The 'MODEL STILL LOADED: unload <model>' line is printed immediately BEFORE the 'BATCH DONE ...' line, and on a
+    BATCH STOP right after the 'BATCH STOP ...' line, before exiting. 'BATCH DONE ...' is always the very last line.
+T18 N4 dry-run: the REVIEW plan line stays exactly 'STEP <i> REVIEW <prompt> -> <out>'; the settings go on the NEXT
+    line, on their own: 'REVIEW SETTINGS tokens <n> effort <e> timeout <s>'.
+
+OWNER RULE 12/14 10:50 AM: ONE spec review, improve from it, move on (no review loops). This WINS over N3 above:
+T20 N3 REVIEW GUARD keeps only these checks (exit 6, message format unchanged):
+    (a) the review file is missing, under 200 bytes, or contains 'EMPTY ANSWER';
+    (b) the review file is the 'out' of a REVIEW step in this same batch;
+    (d') the review's prompt file (same naming rule) is missing, or does not contain the task file's NAME (its last
+         path part, case-insensitive): the job's task must have been part of the reviewed material.
+    Checks (c) SPEC OK / review-note and (e) task text inside the prompt are DROPPED: findings are expected, Claude
+    fixes the task after the ONE review and the job goes on. The optional key review-note stays legal (printed in the
+    plan line) but is never required. old (d) (prompt newer than review) is dropped too.
+
+=== DIFF old -> new run_batch.py ===
+diff --git a/tools/run_batch.py b/proofwork/guards/rb/run_batch.py
+index 7d5f0d4..72ac412 100644
+--- a/tools/run_batch.py
++++ b/proofwork/guards/rb/run_batch.py
+@@ -1,29 +1,44 @@
+ """run_batch.py - batch runner for local-team jobs. Standard library only."""
+ 
+ import argparse
++import json
+ import os
++import re
+ import shlex
+ import shutil
+ import subprocess
+ import sys
++import urllib.request
+ 
+-ROOT = os.getcwd()
++# N1: ROOT is the folder the batch file lives in, or the nearest folder above it that holds
++# an entry named '.git' (a file OR a folder). It is set from the batch file path in main(),
++# never from the current folder.
++ROOT = None
+ BOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "book.py")
+ RUNNER_PS1 = r"<DEV-ROOT>\Documents\coder-bench\prompts\run-job-priority.ps1"
+ STAMP_PY = r"<DEV-ROOT>\Documents\coder-bench\prompts\stamp.py"
+ REVIEW_CALL = r"<DEV-ROOT>\Documents\coder-bench\prompts\tools\review_call.py"
+ 
+-JOB_KEYS = dict(
+-    brief=("file", None),
+-    workdir=("file", None),
+-    test=("cmd", None),
+-    turns=("num", "30"),
+-    minutes=("num", "45"),
+-    note=("text", ""),
+-)
+-REQUIRED = ("brief", "workdir", "test")
++REVIEW_MIN_BYTES = 200
++REVIEW_STDERR_CAP = 40
++STATUS_URL = "http://127.0.0.1:8888/api/inference/status"
++UNLOAD_URL = "http://127.0.0.1:8888/api/inference/unload"
++
++JOB_KEYS = {
++    "brief": ("file", None),
++    "task": ("file", None),
++    "review": ("file", None),
++    "workdir": ("file", None),
++    "test": ("cmd", None),
++    "turns": ("num", "30"),
++    "minutes": ("num", "45"),
++    "note": ("text", ""),
++    "review-note": ("text", ""),
++    "review-prompt": ("file", None),
++}
++REQUIRED = ("brief", "workdir", "test", "task", "review")
+ 
+ 
+ class ParseError(Exception):
+     def __init__(self, line, reason):
+         Exception.__init__(self, reason)
+@@ -33,12 +48,64 @@ class ParseError(Exception):
+ 
+ def abs_path(path):
+     return os.path.abspath(os.path.join(ROOT, path)).replace("/", "\\")
+ 
+ 
++def find_root(batchfile):
++    """N1: batch file's own folder, else the nearest folder above it holding a '.git' entry."""
++    here = os.path.dirname(os.path.abspath(batchfile))
++    while True:
++        if os.path.exists(os.path.join(here, ".git")):
++            return here
++        parent = os.path.dirname(here)
++        if parent == here:
++            return None
++        here = parent
++
++
++def inside_root(path):
++    """True when the absolute path is ROOT itself or below it (N2)."""
++    root = os.path.normcase(os.path.abspath(ROOT))
++    target = os.path.normcase(os.path.abspath(path))
++    if target == root:
++        return True
++    rel = os.path.relpath(target, root)
++    return not (rel == ".." or rel.startswith(".." + os.sep))
++
++
++def strip_outer_quotes(part):
++    """X1/T13: drop one pair of matching outer quotes from a posix=False split part."""
++    if len(part) >= 2 and part[0] == part[-1] and part[0] in ('"', "'"):
++        return part[1:-1]
++    return part
++
++
++def review_prompt_rel(job):
++    """The review's prompt file: review path with its final '.txt' replaced by '-prompt.txt'."""
++    given = job["keys"].get("review-prompt")
++    if given:
++        return given
++    base = job["keys"]["review"]
++    low = base.lower()
++    if low.endswith(".txt"):
++        return base[: len(base) - 4] + "-prompt.txt"
++    return base + "-prompt.txt"
++
++
++def read_text(path):
++    with open(path, encoding="utf-8-sig", errors="replace") as fh:
++        return fh.read()
++
++
++def normalize_ws(text):
++    return re.sub(r"\s+", " ", text).strip()
++
++
+ def parse(text):
+-    settings = dict(model=None, window=None, check=None)
++    settings = dict(model=None, window=None, check=None,
++                    review_tokens=None, review_effort=None, review_timeout=None,
++                    unload=None)
+     steps = []
+     job = None
+     started = False
+     for lineno, raw in enumerate(text.splitlines(), 1):
+         line = raw.strip()
+@@ -72,31 +139,72 @@ def parse(text):
+         if job is not None:
+             if word not in JOB_KEYS:
+                 raise ParseError(lineno, "unknown word '%s' inside JOB %s" % (word, job["label"]))
+             if word in job["keys"]:
+                 raise ParseError(lineno, "key '%s' twice in JOB %s" % (word, job["label"]))
++            if word in ("turns", "minutes"):
++                if not body.isdigit() or int(body) <= 0:
++                    raise ParseError(lineno, "JOB %s %s must be a positive integer" % (job["label"], word))
++            if word == "brief" and not body:
++                raise ParseError(lineno, "JOB %s brief is empty" % job["label"])
+             job["keys"][word] = body
+             continue
+-        if word in ("model", "window", "check"):
+-            if started:
+-                raise ParseError(lineno, "%s must appear before the first step" % word)
++        if word in ("model", "window", "check", "review-tokens", "review-effort",
++                    "review-timeout", "unload"):
+             if settings[word] is not None:
+                 raise ParseError(lineno, "%s given twice" % word)
++            if word == "unload":
++                low = body.lower()
++                if low in ("yes", "y", "true", "on", "1"):
++                    settings["unload"] = True
++                elif low in ("", "no", "n", "false", "off", "0"):
++                    settings["unload"] = False
++                else:
++                    raise ParseError(lineno, "unload value '%s' must be yes or no" % body)
++                continue
++            if started:
++                raise ParseError(lineno, "%s must appear before the first step" % word)
+             settings[word] = body
+         else:
+             raise ParseError(lineno, "unknown word '%s'" % word)
+     for step in steps:
+         if step["kind"] == "JOB":
+             for key in REQUIRED:
+                 if key not in step["keys"]:
+                     raise ParseError(step["line"], "JOB %s missing required key %s" % (step["label"], key))
+-    if not steps:
+-        raise ParseError(len(text.splitlines()), "no JOB step")
++    if not any(step["kind"] in ("JOB", "REVIEW") for step in steps):
++        raise ParseError(len(text.splitlines()), "no JOB or REVIEW step")
+     if settings["model"] is None:
+         raise ParseError(0, "model required")
+     if settings["window"] is None:
+         settings["window"] = "KINMERE"
++    if settings["review_tokens"] is None:
++        settings["review_tokens"] = 30000
++    else:
++        try:
++            tokens = int(settings["review_tokens"])
++        except ValueError:
++            raise ParseError(0, "review-tokens must be an integer 1000..200000")
++        if not 1000 <= tokens <= 200000:
++            raise ParseError(0, "review-tokens must be an integer 1000..200000")
++        settings["review_tokens"] = tokens
++    if settings["review_effort"] is None:
++        settings["review_effort"] = "medium"
++    elif settings["review_effort"] not in ("low", "medium", "high"):
++        raise ParseError(0, "review-effort must be low, medium or high")
++    if settings["review_timeout"] is None:
++        settings["review_timeout"] = 2400
++    else:
++        try:
++            seconds = int(settings["review_timeout"])
++        except ValueError:
++            raise ParseError(0, "review-timeout must be an integer 60..14400")
++        if not 60 <= seconds <= 14400:
++            raise ParseError(0, "review-timeout must be an integer 60..14400")
++        settings["review_timeout"] = seconds
++    if settings["unload"] is None:
++        settings["unload"] = False
+     return settings, steps
+ 
+ 
+ QUOTED = ("-TestCmd", "-CheckCmd", "-Note")
+ 
+@@ -142,56 +250,221 @@ def flatten(pairs):
+         if value is not None:
+             out.append(value)
+     return out
+ 
+ 
++def path_problem(line, key, raw, want_dir):
++    """N2: one problem line, or None when the resolved path is fine.
++
++    want_dir: True = must be an existing folder, False = must be an existing file,
++    None = a new folder is allowed, only the ROOT rule applies (COPY dest).
++    """
++    if not inside_root(abs_path(raw)):
++        return "PATH ERROR line %d: %s %s outside ROOT" % (line, key, abs_path(raw))
++    target = abs_path(raw)
++    if want_dir is True:
++        bad = not os.path.isdir(target)
++    elif want_dir is False:
++        bad = not os.path.isfile(target)
++    else:
++        bad = False
++    if bad:
++        return "PATH ERROR line %d: %s %s not found" % (line, key, target)
++    return None
++
++
++def path_problems(steps):
++    """N2 (T9): every bad path in the batch, not just the first."""
++    found = []
++    for step in steps:
++        kind = step["kind"]
++        line = step["line"]
++        if kind == "JOB":
++            keys = step["keys"]
++            for key in ("brief", "task", "workdir"):
++                problem = path_problem(line, key, keys[key], key == "workdir")
++                if problem:
++                    found.append(problem)
++        elif kind == "GATE":
++            problem = path_problem(line, "workdir", step["workdir"], True)
++            if problem:
++                found.append(problem)
++        elif kind == "COPY":
++            for src in step["files"]:
++                problem = path_problem(line, "src", src, False)
++                if problem:
++                    found.append(problem)
++            problem = path_problem(line, "dest", step["dest"], None)
++            if problem:
++                found.append(problem)
++        else:
++            problem = path_problem(line, "prompt", step["prompt"], False)
++            if problem:
++                found.append(problem)
++    return found
++
++
++def review_guard(steps):
++    """N3 (T20): the review must exist, be a real answer, and cover this task."""
++    review_outs = set()
++    for step in steps:
++        if step["kind"] == "REVIEW":
++            review_outs.add(os.path.normcase(abs_path(step["out"])))
++    found = []
++    for step in steps:
++        if step["kind"] != "JOB":
++            continue
++        line = step["line"]
++        label = step["label"]
++        keys = step["keys"]
++        review_abs = abs_path(keys["review"])
++        why = []
++        if not os.path.isfile(review_abs):
++            why.append("review file missing: %s" % review_abs)
++        else:
++            try:
++                text = read_text(review_abs)
++            except Exception as err:
++                why.append("review file unreadable: %s: %s" % (type(err).__name__, err))
++            else:
++                if len(text.encode("utf-8")) < REVIEW_MIN_BYTES:
++                    why.append("review file too small: %d bytes" % len(text.encode("utf-8")))
++                elif "EMPTY ANSWER" in text:
++                    why.append("review says EMPTY ANSWER")
++        if os.path.normcase(review_abs) in review_outs:
++            why.append("review runs in this batch; run the review batch first, "
++                       "read it, then launch the code batch")
++        prompt_rel = review_prompt_rel(step)
++        prompt_abs = abs_path(prompt_rel)
++        task_abs = abs_path(keys["task"])
++        if not os.path.isfile(prompt_abs):
++            why.append("review prompt file missing: %s" % prompt_abs)
++        elif not os.path.isfile(task_abs):
++            why.append("task file missing: %s" % task_abs)
++        else:
++            try:
++                prompt = read_text(prompt_abs)
++            except Exception as err:
++                why.append("review prompt unreadable: %s: %s" % (type(err).__name__, err))
++            else:
++                name = os.path.basename(keys["task"]).lower()
++                hit = name in prompt.lower()
++                if not hit:
++                    try:
++                        task = read_text(task_abs)
++                    except Exception:
++                        task = ""
++                    hit = bool(normalize_ws(task)) and normalize_ws(task) in normalize_ws(prompt)
++                if not hit:
++                    why.append("review prompt does not mention the task file %s" % keys["task"])
++        for reason in why:
++            found.append("REVIEW GUARD line %d JOB %s: %s" % (line, label, reason))
++    return found
++
++
+ def plan_lines(settings, steps, args):
+     lines = []
+     jobs = [s for s in steps if s["kind"] == "JOB"]
+     njobs = len(jobs)
+     jn = 0
+     for i, step in enumerate(steps, 1):
+         kind = step["kind"]
+         if kind == "JOB":
+             jn += 1
+-            lines.append("STEP %d JOB %s | %s" % (i, step["label"],
+-                                                  join_args(build_job_args(step, settings, jn, njobs, args))))
++            plan = "STEP %d JOB %s | %s" % (i, step["label"],
++                                            join_args(build_job_args(step, settings, jn, njobs, args)))
++            note = step["keys"].get("review-note")
++            if note:
++                plan += " | review-note %s" % note
++            lines.append(plan)
+         elif kind == "GATE":
+             lines.append("STEP %d GATE %s | %s | wants %s" % (i, step["workdir"], step["command"], step["ok"]))
+         elif kind == "COPY":
+             lines.append("STEP %d COPY %s | %d files" % (i, step["dest"], len(step["files"])))
+         else:
+             lines.append("STEP %d REVIEW %s -> %s" % (i, step["prompt"], step["out"]))
++            lines.append("REVIEW SETTINGS tokens %d effort %s timeout %d" % (
++                settings["review_tokens"], settings["review_effort"], settings["review_timeout"]))
+     lines.append("PLAN %d steps, %d jobs, model %s" % (len(steps), njobs, settings["model"]))
+     return lines
+ 
+ 
++def unload_model(model):
++    """V3/T5: ask the Studio to unload <model>; returns (ok, model_identifier or reason)."""
++    try:
++        key = os.environ.get("UNSLOTH_API_KEY")
++        headers = dict(Authorization="Bearer " + str(key))
++        with urllib.request.urlopen(urllib.request.Request(STATUS_URL, headers=headers),
++                                    timeout=10) as resp:
++            reply = json.loads(resp.read().decode("utf-8", errors="replace"))
++        if not isinstance(reply, dict):
++            return False, "status reply is not JSON object"
++        identifier = reply.get("model_identifier")
++        body = json.dumps(dict(model_path=identifier)).encode("utf-8")
++        headers["Content-Type"] = "application/json"
++        with urllib.request.urlopen(
++                urllib.request.Request(UNLOAD_URL, data=body, headers=headers),
++                timeout=60) as resp:
++            resp.read()
++        return True, identifier
++    except Exception as err:
++        return False, "%s: %s" % (type(err).__name__, err)
++
++
+ def main(argv=None):
++    global ROOT
+     ap = argparse.ArgumentParser(description="Run a batch file of local-team jobs.")
+     ap.add_argument("batchfile")
+     ap.add_argument("--dry-run", action="store_true")
+     ap.add_argument("--after-keep-loaded", action="store_true")
+     ap.add_argument("--keep-loaded-at-end", action="store_true")
+     ap.add_argument("--runner")
+     args = ap.parse_args(argv)
+-    with open(args.batchfile, encoding="utf-8") as fh:
+-        text = fh.read()
++    try:
++        root = find_root(args.batchfile)
++    except OSError as err:
++        print("PARSE ERROR line 0: %s: %s" % (type(err).__name__, err))
++        return 2
++    if root is None:
++        print("PARSE ERROR line 0: batch file is not inside a git checkout")
++        return 2
++    ROOT = root
++    print("ROOT " + ROOT)
++    try:
++        with open(args.batchfile, encoding="utf-8-sig") as fh:
++            text = fh.read()
++    except Exception as err:
++        print("PARSE ERROR line 0: batch file unreadable: %s: %s" % (type(err).__name__, err))
++        return 2
+     try:
+         settings, steps = parse(text)
+     except ParseError as err:
+         print("PARSE ERROR line %d: %s" % (err.line, err.reason))
+         return 2
++    problems = path_problems(steps)
++    for problem in problems:
++        print(problem)
++    if problems:
++        return 2
++    guard = review_guard(steps)
++    for problem in guard:
++        print(problem)
++    if guard:
++        return 6
+     if args.dry_run:
+         for line in plan_lines(settings, steps, args):
+             print(line)
+         return 0
+     return run(settings, steps, args)
+ 
+ 
+ def job_command(args, job_pairs):
+     if args.runner:
+-        return [sys.executable, "-B", args.runner] + flatten(job_pairs)
++        if args.runner.lower().endswith(".py"):
++            return [sys.executable, "-B", args.runner] + flatten(job_pairs)
++        return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
++                args.runner] + flatten(job_pairs)
+     base = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", RUNNER_PS1]
+     return base + flatten(job_pairs)
+ 
+ 
+ def do_step(step, settings, i, jn, njobs, args, state):
+@@ -218,11 +491,11 @@ def do_step(step, settings, i, jn, njobs, args, state):
+             return "bad exit code on done line for %s" % step["label"]
+         if n != 0:
+             return "exit %d" % n
+         return None
+     if kind == "GATE":
+-        cmd = shlex.split(step["command"])
++        cmd = [strip_outer_quotes(part) for part in shlex.split(step["command"], posix=False)]
+         try:
+             proc = subprocess.run(cmd, cwd=os.path.join(ROOT, step["workdir"]),
+                                   capture_output=True, text=True, errors="replace")
+         except OSError as err:
+             return "gate command failed to start: %s" % err
+@@ -240,64 +513,112 @@ def do_step(step, settings, i, jn, njobs, args, state):
+                     return "missing file %s" % f
+                 shutil.copy2(src, dest)
+         except OSError as err:
+             return "copy failed: %s" % err
+         return None
+-    # REVIEW: never stops the batch
++    # REVIEW: never stops the batch (T11: its own failures are counted, not a stop)
+     prompt = step["prompt"]
++    out = step["out"]
+     reason = None
+     book_line = None
+     try:
+         if not os.path.isfile(os.path.join(ROOT, prompt)):
+             reason = "missing prompt file"
+         else:
+-            stamp = subprocess.run(["python", STAMP_PY], capture_output=True, text=True)
++            stamp = subprocess.run(["python", STAMP_PY], capture_output=True, text=True,
++                                   errors="replace")
+             if stamp.returncode != 0:
+                 reason = "stamp.py exit %d" % stamp.returncode
+             else:
+-                book_line = "%s | %s | %s | ~+5 min | %s-review" % (
+-                    settings["window"], settings["model"], stamp.stdout.strip(), settings["window"])
++                book_line = "%s | %s | %s | ~+%d min | %s-review" % (
++                    settings["window"], settings["model"], stamp.stdout.strip(),
++                    settings["review_timeout"] // 60, settings["window"])
+                 add = subprocess.run([sys.executable, "-B", BOOK, "add", book_line],
+-                                     capture_output=True, text=True)
++                                     capture_output=True, text=True, errors="replace")
+                 if add.returncode != 0:
+                     reason = "book add exit %d" % add.returncode
+                 else:
+                     rev = subprocess.run(["python", "-B", REVIEW_CALL, "--model", settings["model"],
+-                                          "--prompt-file", abs_path(prompt), "--max-tokens", "12000",
+-                                          "--timeout", "1800", "--out", abs_path(step["out"])],
+-                                         capture_output=True, text=True)
++                                          "--prompt-file", abs_path(prompt),
++                                          "--max-tokens", str(settings["review_tokens"]),
++                                          "--reasoning-effort", settings["review_effort"],
++                                          "--timeout", str(settings["review_timeout"]),
++                                          "--out", abs_path(out)],
++                                         capture_output=True, text=True, errors="replace")
++                    print_review_stderr(rev.stderr)
+                     if rev.returncode != 0:
+                         reason = "review_call exit %d" % rev.returncode
+-    except OSError as err:
+-        reason = "review failed to start: %s" % err
++                    else:
++                        target = abs_path(out)
++                        if not os.path.isfile(target) or os.path.getsize(target) == 0:
++                            reason = "out file missing or empty"
++                        else:
++                            reason = None
++                            print("REVIEW OK %s %d bytes" % (out, os.path.getsize(target)))
++                            state["loaded"] = True
++    except Exception as err:
++        reason = "%s: %s" % (type(err).__name__, err)
+     finally:
+         if book_line is not None:
+-            subprocess.run([sys.executable, "-B", BOOK, "del", book_line],
+-                           capture_output=True, text=True)
++            try:
++                gone = subprocess.run([sys.executable, "-B", BOOK, "del", book_line],
++                                      capture_output=True, text=True, errors="replace")
++                if gone.returncode != 0:
++                    print("REVIEW booking delete FAILED: book del exit %d" % gone.returncode)
++            except Exception as err:
++                print("REVIEW booking delete FAILED: %s: %s" % (type(err).__name__, err))
+     if reason is not None:
+-        print("REVIEW FAILED step %d: %s" % (i, reason))
++        print("REVIEW %s FAILED: %s" % (out, reason))
++        state["review_failures"] += 1
+     return None
+ 
+ 
++def print_review_stderr(text, cap=REVIEW_STDERR_CAP):
++    """N5: every stderr line prefixed, capped at <cap> lines."""
++    lines = (text or "").splitlines()
++    for line in lines[:cap]:
++        print("REVIEW stderr: " + line)
++    if len(lines) > cap:
++        print("REVIEW stderr: ... %d more lines" % (len(lines) - cap))
++
++
+ def run(settings, steps, args):
+     if not os.environ.get("UNSLOTH_API_KEY"):
+         print("BATCH STOP: UNSLOTH_API_KEY not set")
+         return 4
+     jobs = [s for s in steps if s["kind"] == "JOB"]
+     njobs = len(jobs)
+-    state = dict(loaded=False)
++    state = dict(loaded=args.after_keep_loaded, review_failures=0)
+     jn = 0
+     for i, step in enumerate(steps, 1):
+         if step["kind"] == "JOB":
+             jn += 1
+-        reason = do_step(step, settings, i, jn, njobs, args, state)
++        try:
++            reason = do_step(step, settings, i, jn, njobs, args, state)
++        except Exception as err:
++            print("BATCH STOP: step %d %s %s: %s" % (i, step["kind"], type(err).__name__, err))
++            return stop_batch(3, settings, state)
+         if reason is not None:
+             print("BATCH STOP at step %d: %s" % (i, reason))
+-            if state["loaded"]:
+-                print("MODEL STILL LOADED: unload %s" % settings["model"])
+-            return 3
+-    print("BATCH DONE %d steps" % len(steps))
+-    return 0
++            return stop_batch(3, settings, state)
++    if settings["unload"] and state["loaded"]:
++        ok, info = unload_model(settings["model"])
++        if ok:
++            print("UNLOADED %s" % info)
++        else:
++            print("UNLOAD FAILED: %s" % info)
++            print("MODEL STILL LOADED: unload %s" % settings["model"])
++    elif state["loaded"]:
++        print("MODEL STILL LOADED: unload %s" % settings["model"])
++    print("BATCH DONE %d steps, %d review failures" % (len(steps), state["review_failures"]))
++    return 7 if state["review_failures"] else 0
++
++
++def stop_batch(code, settings, state):
++    """X2/T17: the MODEL STILL LOADED line, if the rule says so, then the exit code."""
++    if state["loaded"]:
++        print("MODEL STILL LOADED: unload %s" % settings["model"])
++    return code
+ 
+ 
+ if __name__ == "__main__":
+     sys.exit(main())
+
+=== NEW FILE (whole) ===
+"""run_batch.py - batch runner for local-team jobs. Standard library only."""
+
+import argparse
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import urllib.request
+
+# N1: ROOT is the folder the batch file lives in, or the nearest folder above it that holds
+# an entry named '.git' (a file OR a folder). It is set from the batch file path in main(),
+# never from the current folder.
+ROOT = None
+BOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "book.py")
+RUNNER_PS1 = r"<DEV-ROOT>\Documents\coder-bench\prompts\run-job-priority.ps1"
+STAMP_PY = r"<DEV-ROOT>\Documents\coder-bench\prompts\stamp.py"
+REVIEW_CALL = r"<DEV-ROOT>\Documents\coder-bench\prompts\tools\review_call.py"
+
+REVIEW_MIN_BYTES = 200
+REVIEW_STDERR_CAP = 40
+STATUS_URL = "http://127.0.0.1:8888/api/inference/status"
+UNLOAD_URL = "http://127.0.0.1:8888/api/inference/unload"
+
+JOB_KEYS = {
+    "brief": ("file", None),
+    "task": ("file", None),
+    "review": ("file", None),
+    "workdir": ("file", None),
+    "test": ("cmd", None),
+    "turns": ("num", "30"),
+    "minutes": ("num", "45"),
+    "note": ("text", ""),
+    "review-note": ("text", ""),
+    "review-prompt": ("file", None),
+}
+REQUIRED = ("brief", "workdir", "test", "task", "review")
+
+
+class ParseError(Exception):
+    def __init__(self, line, reason):
+        Exception.__init__(self, reason)
+        self.line = line
+        self.reason = reason
+
+
+def abs_path(path):
+    return os.path.abspath(os.path.join(ROOT, path)).replace("/", "\\")
+
+
+def find_root(batchfile):
+    """N1: batch file's own folder, else the nearest folder above it holding a '.git' entry."""
+    here = os.path.dirname(os.path.abspath(batchfile))
+    while True:
+        if os.path.exists(os.path.join(here, ".git")):
+            return here
+        parent = os.path.dirname(here)
+        if parent == here:
+            return None
+        here = parent
+
+
+def inside_root(path):
+    """True when the absolute path is ROOT itself or below it (N2)."""
+    root = os.path.normcase(os.path.abspath(ROOT))
+    target = os.path.normcase(os.path.abspath(path))
+    if target == root:
+        return True
+    rel = os.path.relpath(target, root)
+    return not (rel == ".." or rel.startswith(".." + os.sep))
+
+
+def strip_outer_quotes(part):
+    """X1/T13: drop one pair of matching outer quotes from a posix=False split part."""
+    if len(part) >= 2 and part[0] == part[-1] and part[0] in ('"', "'"):
+        return part[1:-1]
+    return part
+
+
+def review_prompt_rel(job):
+    """The review's prompt file: review path with its final '.txt' replaced by '-prompt.txt'."""
+    given = job["keys"].get("review-prompt")
+    if given:
+        return given
+    base = job["keys"]["review"]
+    low = base.lower()
+    if low.endswith(".txt"):
+        return base[: len(base) - 4] + "-prompt.txt"
+    return base + "-prompt.txt"
+
+
+def read_text(path):
+    with open(path, encoding="utf-8-sig", errors="replace") as fh:
+        return fh.read()
+
+
+def normalize_ws(text):
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def parse(text):
+    settings = dict(model=None, window=None, check=None,
+                    review_tokens=None, review_effort=None, review_timeout=None,
+                    unload=None)
+    steps = []
+    job = None
+    started = False
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        word = line.split(None, 1)[0]
+        body = line[len(word):].strip()
+        if word in ("JOB", "GATE", "COPY", "REVIEW"):
+            job = None
+            started = True
+            parts = [p.strip() for p in body.split("|")]
+            if word == "JOB":
+                if not body:
+                    raise ParseError(lineno, "JOB without label")
+                job = dict(kind="JOB", line=lineno, label=body, keys=dict())
+                steps.append(job)
+            elif word == "GATE":
+                if len(parts) < 3:
+                    raise ParseError(lineno, "GATE needs <ok text> | <workdir> | <command>")
+                steps.append(dict(kind="GATE", line=lineno, ok=parts[0],
+                                  workdir=parts[1], command="|".join(parts[2:]).strip()))
+            elif word == "COPY":
+                if len(parts) < 2:
+                    raise ParseError(lineno, "COPY needs <dest dir> | <file>")
+                steps.append(dict(kind="COPY", line=lineno, dest=parts[0], files=parts[1:]))
+            else:
+                if len(parts) < 2:
+                    raise ParseError(lineno, "REVIEW needs <prompt file> | <out file>")
+                steps.append(dict(kind="REVIEW", line=lineno, prompt=parts[0], out=parts[1]))
+            continue
+        if job is not None:
+            if word not in JOB_KEYS:
+                raise ParseError(lineno, "unknown word '%s' inside JOB %s" % (word, job["label"]))
+            if word in job["keys"]:
+                raise ParseError(lineno, "key '%s' twice in JOB %s" % (word, job["label"]))
+            if word in ("turns", "minutes"):
+                if not body.isdigit() or int(body) <= 0:
+                    raise ParseError(lineno, "JOB %s %s must be a positive integer" % (job["label"], word))
+            if word == "brief" and not body:
+                raise ParseError(lineno, "JOB %s brief is empty" % job["label"])
+            job["keys"][word] = body
+            continue
+        if word in ("model", "window", "check", "review-tokens", "review-effort",
+                    "review-timeout", "unload"):
+            if settings[word] is not None:
+                raise ParseError(lineno, "%s given twice" % word)
+            if word == "unload":
+                low = body.lower()
+                if low in ("yes", "y", "true", "on", "1"):
+                    settings["unload"] = True
+                elif low in ("", "no", "n", "false", "off", "0"):
+                    settings["unload"] = False
+                else:
+                    raise ParseError(lineno, "unload value '%s' must be yes or no" % body)
+                continue
+            if started:
+                raise ParseError(lineno, "%s must appear before the first step" % word)
+            settings[word] = body
+        else:
+            raise ParseError(lineno, "unknown word '%s'" % word)
+    for step in steps:
+        if step["kind"] == "JOB":
+            for key in REQUIRED:
+                if key not in step["keys"]:
+                    raise ParseError(step["line"], "JOB %s missing required key %s" % (step["label"], key))
+    if not any(step["kind"] in ("JOB", "REVIEW") for step in steps):
+        raise ParseError(len(text.splitlines()), "no JOB or REVIEW step")
+    if settings["model"] is None:
+        raise ParseError(0, "model required")
+    if settings["window"] is None:
+        settings["window"] = "KINMERE"
+    if settings["review_tokens"] is None:
+        settings["review_tokens"] = 30000
+    else:
+        try:
+            tokens = int(settings["review_tokens"])
+        except ValueError:
+            raise ParseError(0, "review-tokens must be an integer 1000..200000")
+        if not 1000 <= tokens <= 200000:
+            raise ParseError(0, "review-tokens must be an integer 1000..200000")
+        settings["review_tokens"] = tokens
+    if settings["review_effort"] is None:
+        settings["review_effort"] = "medium"
+    elif settings["review_effort"] not in ("low", "medium", "high"):
+        raise ParseError(0, "review-effort must be low, medium or high")
+    if settings["review_timeout"] is None:
+        settings["review_timeout"] = 2400
+    else:
+        try:
+            seconds = int(settings["review_timeout"])
+        except ValueError:
+            raise ParseError(0, "review-timeout must be an integer 60..14400")
+        if not 60 <= seconds <= 14400:
+            raise ParseError(0, "review-timeout must be an integer 60..14400")
+        settings["review_timeout"] = seconds
+    if settings["unload"] is None:
+        settings["unload"] = False
+    return settings, steps
+
+
+QUOTED = ("-TestCmd", "-CheckCmd", "-Note")
+
+
+def build_job_args(job, settings, jn, njobs, args):
+    pairs = []
+    keys = job["keys"]
+    pairs.append(("-Window", settings["window"]))
+    pairs.append(("-PromptFile", abs_path(keys["brief"])))
+    pairs.append(("-WorkDir", abs_path(keys["workdir"])))
+    pairs.append(("-Label", job["label"]))
+    pairs.append(("-Model", settings["model"]))
+    pairs.append(("-MaxTurns", keys.get("turns", "30")))
+    pairs.append(("-TestCmd", keys["test"]))
+    pairs.append(("-StallMinutes", "14"))
+    pairs.append(("-MaxMinutes", keys.get("minutes", "45")))
+    if jn < njobs or (args.keep_loaded_at_end and jn == njobs):
+        pairs.append(("-KeepLoaded", None))
+    if jn > 1 or (args.after_keep_loaded and jn == 1):
+        pairs.append(("-AfterKeepLoaded", None))
+    if jn == njobs and settings["check"] is not None:
+        pairs.append(("-CheckCmd", settings["check"]))
+    pairs.append(("-Note", keys.get("note", "")))
+    return pairs
+
+
+def join_args(pairs):
+    parts = []
+    for flag, value in pairs:
+        if value is None:
+            parts.append(flag)
+        elif flag in QUOTED:
+            parts.append('%s "%s"' % (flag, value))
+        else:
+            parts.append("%s %s" % (flag, value))
+    return " ".join(parts)
+
+
+def flatten(pairs):
+    out = []
+    for flag, value in pairs:
+        out.append(flag)
+        if value is not None:
+            out.append(value)
+    return out
+
+
+def path_problem(line, key, raw, want_dir):
+    """N2: one problem line, or None when the resolved path is fine.
+
+    want_dir: True = must be an existing folder, False = must be an existing file,
+    None = a new folder is allowed, only the ROOT rule applies (COPY dest).
+    """
+    if not inside_root(abs_path(raw)):
+        return "PATH ERROR line %d: %s %s outside ROOT" % (line, key, abs_path(raw))
+    target = abs_path(raw)
+    if want_dir is True:
+        bad = not os.path.isdir(target)
+    elif want_dir is False:
+        bad = not os.path.isfile(target)
+    else:
+        bad = False
+    if bad:
+        return "PATH ERROR line %d: %s %s not found" % (line, key, target)
+    return None
+
+
+def path_problems(steps):
+    """N2 (T9): every bad path in the batch, not just the first."""
+    found = []
+    for step in steps:
+        kind = step["kind"]
+        line = step["line"]
+        if kind == "JOB":
+            keys = step["keys"]
+            for key in ("brief", "task", "workdir"):
+                problem = path_problem(line, key, keys[key], key == "workdir")
+                if problem:
+                    found.append(problem)
+        elif kind == "GATE":
+            problem = path_problem(line, "workdir", step["workdir"], True)
+            if problem:
+                found.append(problem)
+        elif kind == "COPY":
+            for src in step["files"]:
+                problem = path_problem(line, "src", src, False)
+                if problem:
+                    found.append(problem)
+            problem = path_problem(line, "dest", step["dest"], None)
+            if problem:
+                found.append(problem)
+        else:
+            problem = path_problem(line, "prompt", step["prompt"], False)
+            if problem:
+                found.append(problem)
+    return found
+
+
+def review_guard(steps):
+    """N3 (T20): the review must exist, be a real answer, and cover this task."""
+    review_outs = set()
+    for step in steps:
+        if step["kind"] == "REVIEW":
+            review_outs.add(os.path.normcase(abs_path(step["out"])))
+    found = []
+    for step in steps:
+        if step["kind"] != "JOB":
+            continue
+        line = step["line"]
+        label = step["label"]
+        keys = step["keys"]
+        review_abs = abs_path(keys["review"])
+        why = []
+        if not os.path.isfile(review_abs):
+            why.append("review file missing: %s" % review_abs)
+        else:
+            try:
+                text = read_text(review_abs)
+            except Exception as err:
+                why.append("review file unreadable: %s: %s" % (type(err).__name__, err))
+            else:
+                if len(text.encode("utf-8")) < REVIEW_MIN_BYTES:
+                    why.append("review file too small: %d bytes" % len(text.encode("utf-8")))
+                elif "EMPTY ANSWER" in text:
+                    why.append("review says EMPTY ANSWER")
+        if os.path.normcase(review_abs) in review_outs:
+            why.append("review runs in this batch; run the review batch first, "
+                       "read it, then launch the code batch")
+        prompt_rel = review_prompt_rel(step)
+        prompt_abs = abs_path(prompt_rel)
+        task_abs = abs_path(keys["task"])
+        if not os.path.isfile(prompt_abs):
+            why.append("review prompt file missing: %s" % prompt_abs)
+        elif not os.path.isfile(task_abs):
+            why.append("task file missing: %s" % task_abs)
+        else:
+            try:
+                prompt = read_text(prompt_abs)
+            except Exception as err:
+                why.append("review prompt unreadable: %s: %s" % (type(err).__name__, err))
+            else:
+                name = os.path.basename(keys["task"]).lower()
+                hit = name in prompt.lower()
+                if not hit:
+                    try:
+                        task = read_text(task_abs)
+                    except Exception:
+                        task = ""
+                    hit = bool(normalize_ws(task)) and normalize_ws(task) in normalize_ws(prompt)
+                if not hit:
+                    why.append("review prompt does not mention the task file %s" % keys["task"])
+        for reason in why:
+            found.append("REVIEW GUARD line %d JOB %s: %s" % (line, label, reason))
+    return found
+
+
+def plan_lines(settings, steps, args):
+    lines = []
+    jobs = [s for s in steps if s["kind"] == "JOB"]
+    njobs = len(jobs)
+    jn = 0
+    for i, step in enumerate(steps, 1):
+        kind = step["kind"]
+        if kind == "JOB":
+            jn += 1
+            plan = "STEP %d JOB %s | %s" % (i, step["label"],
+                                            join_args(build_job_args(step, settings, jn, njobs, args)))
+            note = step["keys"].get("review-note")
+            if note:
+                plan += " | review-note %s" % note
+            lines.append(plan)
+        elif kind == "GATE":
+            lines.append("STEP %d GATE %s | %s | wants %s" % (i, step["workdir"], step["command"], step["ok"]))
+        elif kind == "COPY":
+            lines.append("STEP %d COPY %s | %d files" % (i, step["dest"], len(step["files"])))
+        else:
+            lines.append("STEP %d REVIEW %s -> %s" % (i, step["prompt"], step["out"]))
+            lines.append("REVIEW SETTINGS tokens %d effort %s timeout %d" % (
+                settings["review_tokens"], settings["review_effort"], settings["review_timeout"]))
+    lines.append("PLAN %d steps, %d jobs, model %s" % (len(steps), njobs, settings["model"]))
+    return lines
+
+
+def unload_model(model):
+    """V3/T5: ask the Studio to unload <model>; returns (ok, model_identifier or reason)."""
+    try:
+        key = os.environ.get("UNSLOTH_API_KEY")
+        headers = dict(Authorization="Bearer " + str(key))
+        with urllib.request.urlopen(urllib.request.Request(STATUS_URL, headers=headers),
+                                    timeout=10) as resp:
+            reply = json.loads(resp.read().decode("utf-8", errors="replace"))
+        if not isinstance(reply, dict):
+            return False, "status reply is not JSON object"
+        identifier = reply.get("model_identifier")
+        body = json.dumps(dict(model_path=identifier)).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+        with urllib.request.urlopen(
+                urllib.request.Request(UNLOAD_URL, data=body, headers=headers),
+                timeout=60) as resp:
+            resp.read()
+        return True, identifier
+    except Exception as err:
+        return False, "%s: %s" % (type(err).__name__, err)
+
+
+def main(argv=None):
+    global ROOT
+    ap = argparse.ArgumentParser(description="Run a batch file of local-team jobs.")
+    ap.add_argument("batchfile")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--after-keep-loaded", action="store_true")
+    ap.add_argument("--keep-loaded-at-end", action="store_true")
+    ap.add_argument("--runner")
+    args = ap.parse_args(argv)
+    try:
+        root = find_root(args.batchfile)
+    except OSError as err:
+        print("PARSE ERROR line 0: %s: %s" % (type(err).__name__, err))
+        return 2
+    if root is None:
+        print("PARSE ERROR line 0: batch file is not inside a git checkout")
+        return 2
+    ROOT = root
+    print("ROOT " + ROOT)
+    try:
+        with open(args.batchfile, encoding="utf-8-sig") as fh:
+            text = fh.read()
+    except Exception as err:
+        print("PARSE ERROR line 0: batch file unreadable: %s: %s" % (type(err).__name__, err))
+        return 2
+    try:
+        settings, steps = parse(text)
+    except ParseError as err:
+        print("PARSE ERROR line %d: %s" % (err.line, err.reason))
+        return 2
+    problems = path_problems(steps)
+    for problem in problems:
+        print(problem)
+    if problems:
+        return 2
+    guard = review_guard(steps)
+    for problem in guard:
+        print(problem)
+    if guard:
+        return 6
+    if args.dry_run:
+        for line in plan_lines(settings, steps, args):
+            print(line)
+        return 0
+    return run(settings, steps, args)
+
+
+def job_command(args, job_pairs):
+    if args.runner:
+        if args.runner.lower().endswith(".py"):
+            return [sys.executable, "-B", args.runner] + flatten(job_pairs)
+        return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                args.runner] + flatten(job_pairs)
+    base = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", RUNNER_PS1]
+    return base + flatten(job_pairs)
+
+
+def do_step(step, settings, i, jn, njobs, args, state):
+    kind = step["kind"]
+    if kind == "JOB":
+        pairs = build_job_args(step, settings, jn, njobs, args)
+        if ("-KeepLoaded", None) in pairs:
+            state["loaded"] = True
+        proc = subprocess.Popen(job_command(args, pairs), stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, errors="replace")
+        last = ""
+        for out_line in proc.stdout:
+            sys.stdout.write(out_line)
+            last = out_line
+        sys.stdout.flush()
+        proc.wait()
+        marker = "JOB %s DONE exit " % step["label"]
+        if not last.strip().startswith(marker):
+            return "no JOB done line for %s" % step["label"]
+        code = last.strip()[len(marker):].strip()
+        try:
+            n = int(code)
+        except ValueError:
+            return "bad exit code on done line for %s" % step["label"]
+        if n != 0:
+            return "exit %d" % n
+        return None
+    if kind == "GATE":
+        cmd = [strip_outer_quotes(part) for part in shlex.split(step["command"], posix=False)]
+        try:
+            proc = subprocess.run(cmd, cwd=os.path.join(ROOT, step["workdir"]),
+                                  capture_output=True, text=True, errors="replace")
+        except OSError as err:
+            return "gate command failed to start: %s" % err
+        out = (proc.stdout or "") + (proc.stderr or "")
+        if step["ok"] not in out:
+            return "gate output lacks %s" % step["ok"]
+        return None
+    if kind == "COPY":
+        dest = os.path.join(ROOT, step["dest"])
+        try:
+            os.makedirs(dest, exist_ok=True)
+            for f in step["files"]:
+                src = os.path.join(ROOT, f)
+                if not os.path.isfile(src):
+                    return "missing file %s" % f
+                shutil.copy2(src, dest)
+        except OSError as err:
+            return "copy failed: %s" % err
+        return None
+    # REVIEW: never stops the batch (T11: its own failures are counted, not a stop)
+    prompt = step["prompt"]
+    out = step["out"]
+    reason = None
+    book_line = None
+    try:
+        if not os.path.isfile(os.path.join(ROOT, prompt)):
+            reason = "missing prompt file"
+        else:
+            stamp = subprocess.run(["python", STAMP_PY], capture_output=True, text=True,
+                                   errors="replace")
+            if stamp.returncode != 0:
+                reason = "stamp.py exit %d" % stamp.returncode
+            else:
+                book_line = "%s | %s | %s | ~+%d min | %s-review" % (
+                    settings["window"], settings["model"], stamp.stdout.strip(),
+                    settings["review_timeout"] // 60, settings["window"])
+                add = subprocess.run([sys.executable, "-B", BOOK, "add", book_line],
+                                     capture_output=True, text=True, errors="replace")
+                if add.returncode != 0:
+                    reason = "book add exit %d" % add.returncode
+                else:
+                    rev = subprocess.run(["python", "-B", REVIEW_CALL, "--model", settings["model"],
+                                          "--prompt-file", abs_path(prompt),
+                                          "--max-tokens", str(settings["review_tokens"]),
+                                          "--reasoning-effort", settings["review_effort"],
+                                          "--timeout", str(settings["review_timeout"]),
+                                          "--out", abs_path(out)],
+                                         capture_output=True, text=True, errors="replace")
+                    print_review_stderr(rev.stderr)
+                    if rev.returncode != 0:
+                        reason = "review_call exit %d" % rev.returncode
+                    else:
+                        target = abs_path(out)
+                        if not os.path.isfile(target) or os.path.getsize(target) == 0:
+                            reason = "out file missing or empty"
+                        else:
+                            reason = None
+                            print("REVIEW OK %s %d bytes" % (out, os.path.getsize(target)))
+                            state["loaded"] = True
+    except Exception as err:
+        reason = "%s: %s" % (type(err).__name__, err)
+    finally:
+        if book_line is not None:
+            try:
+                gone = subprocess.run([sys.executable, "-B", BOOK, "del", book_line],
+                                      capture_output=True, text=True, errors="replace")
+                if gone.returncode != 0:
+                    print("REVIEW booking delete FAILED: book del exit %d" % gone.returncode)
+            except Exception as err:
+                print("REVIEW booking delete FAILED: %s: %s" % (type(err).__name__, err))
+    if reason is not None:
+        print("REVIEW %s FAILED: %s" % (out, reason))
+        state["review_failures"] += 1
+    return None
+
+
+def print_review_stderr(text, cap=REVIEW_STDERR_CAP):
+    """N5: every stderr line prefixed, capped at <cap> lines."""
+    lines = (text or "").splitlines()
+    for line in lines[:cap]:
+        print("REVIEW stderr: " + line)
+    if len(lines) > cap:
+        print("REVIEW stderr: ... %d more lines" % (len(lines) - cap))
+
+
+def run(settings, steps, args):
+    if not os.environ.get("UNSLOTH_API_KEY"):
+        print("BATCH STOP: UNSLOTH_API_KEY not set")
+        return 4
+    jobs = [s for s in steps if s["kind"] == "JOB"]
+    njobs = len(jobs)
+    state = dict(loaded=args.after_keep_loaded, review_failures=0)
+    jn = 0
+    for i, step in enumerate(steps, 1):
+        if step["kind"] == "JOB":
+            jn += 1
+        try:
+            reason = do_step(step, settings, i, jn, njobs, args, state)
+        except Exception as err:
+            print("BATCH STOP: step %d %s %s: %s" % (i, step["kind"], type(err).__name__, err))
+            return stop_batch(3, settings, state)
+        if reason is not None:
+            print("BATCH STOP at step %d: %s" % (i, reason))
+            return stop_batch(3, settings, state)
+    if settings["unload"] and state["loaded"]:
+        ok, info = unload_model(settings["model"])
+        if ok:
+            print("UNLOADED %s" % info)
+        else:
+            print("UNLOAD FAILED: %s" % info)
+            print("MODEL STILL LOADED: unload %s" % settings["model"])
+    elif state["loaded"]:
+        print("MODEL STILL LOADED: unload %s" % settings["model"])
+    print("BATCH DONE %d steps, %d review failures" % (len(steps), state["review_failures"]))
+    return 7 if state["review_failures"] else 0
+
+
+def stop_batch(code, settings, state):
+    """X2/T17: the MODEL STILL LOADED line, if the rule says so, then the exit code."""
+    if state["loaded"]:
+        print("MODEL STILL LOADED: unload %s" % settings["model"])
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+
+=== DIFF old -> new test_run_batch.py ===
+diff --git a/tools/test_run_batch.py b/proofwork/guards/rb/test_run_batch.py
+index ffe30ae..5d6a761 100644
+--- a/tools/test_run_batch.py
++++ b/proofwork/guards/rb/test_run_batch.py
+@@ -4,7 +4,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
+ TOOL = os.path.join(HERE, 'run_batch.py')
+ T = tempfile.mkdtemp()
+ 
+-def put(name, text):
++def write(name, text):
+     p = os.path.join(T, name)
+     d = os.path.dirname(p)
+     if d:
+@@ -12,6 +12,38 @@ def put(name, text):
+     with open(p, 'w', encoding='utf-8') as f:
+         f.write(text)
+ 
++def guardify(text):
++    """F3/T2/T10: give every JOB in <text> the task/review files the guard requires."""
++    lines = []
++    k = 0
++    for line in text.splitlines():
++        lines.append(line)
++        if line.startswith('JOB '):
++            k += 1
++            lines.append('task t-%d.txt' % k)
++            lines.append('review r-%d.txt' % k)
++            write('t-%d.txt' % k, 'task %d' % k)
++            write('r-%d-prompt.txt' % k, 'prompt task %d' % k)
++    for j in range(1, k + 1):
++        pp = os.path.join(T, 'r-%d-prompt.txt' % j)
++        rp = os.path.join(T, 'r-%d.txt' % j)
++        when = os.path.getmtime(pp)
++        write('r-%d.txt' % j, 'SPEC OK' + '.' * (250 - len('SPEC OK')))
++        os.utime(rp, (when + 2, when + 2))
++    for line in text.splitlines():
++        stripped = line.strip()
++        if stripped.startswith('workdir ') and len(stripped) > 8:
++            os.makedirs(os.path.join(T, stripped[8:].strip()), exist_ok=True)
++    return '\n'.join(lines)
++
++def put(name, text):
++    if any(l.startswith('JOB ') for l in text.splitlines()):
++        text = guardify(text)
++    write(name, text)
++
++# T1: N1 must find ROOT = T, so T is its own git checkout (a .git FILE, like a worktree).
++put('.git', 'gitdir: none')
++
+ def rb(args, env_extra=None):
+     env = os.environ.copy()
+     if env_extra:
+@@ -218,7 +250,7 @@ rc, ln = rb([os.path.join(T, 'two.txt'), '--runner', FAKE], env)
+ args_lines = [l for l in ln if l.startswith('ARGS ')]
+ check(8, 'exit 0', rc == 0, 'rc=' + str(rc))
+ last = ln[-1] if ln else ''
+-check(8, 'BATCH DONE 2 steps', last == 'BATCH DONE 2 steps', last)
++check(8, 'BATCH DONE 2 steps, 0 review failures', last == 'BATCH DONE 2 steps, 0 review failures', last)
+ check(8, 'two ARGS lines', len(args_lines) == 2, str(len(args_lines)))
+ j1_args = next((l for l in args_lines if '-Label j-1' in l), '')
+ j2_args = next((l for l in args_lines if '-Label j-2' in l), '')
+@@ -269,7 +301,7 @@ put('copymiss.txt', """model m1
+ COPY missing | nonexist.txt
+ """)
+ rc, ln = rb([os.path.join(T, 'copymiss.txt')])
+-check(10, 'COPY missing: exit 3', rc == 3, 'rc=' + str(rc))
++check(10, 'COPY missing: exit 2', rc == 2, 'rc=' + str(rc))
+ 
+ put('copyok.txt', """model m1
+ JOB j-1
+
+=== END ===

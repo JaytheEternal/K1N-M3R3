@@ -1,0 +1,830 @@
+You review a SPEC before a local model codes it. List only what is impossible, contradictory or ambiguous in it, checked against the CODE below (names or behaviour that do not exist, rules that contradict each other or spec-BT2, checks that cannot fail or cannot pass, edge cases the spec leaves open that two coders would solve differently), AT MOST 8, most serious first; for each say where (section + item) and propose the fix in one line. Else reply SPEC OK. Do not suggest features or style. Facts: Windows 11, Python 3.15, PowerShell 5.1; git worktrees hold a .git FILE; review_call.py takes --model --prompt-file --max-tokens --reasoning-effort low|medium|high --timeout --out, prints 'usage: ...' or an error on stderr and exits 1 on an empty answer.
+
+=== SPEC proofwork/spec-GUARDS.txt ===
+SPEC GUARDS v1 - tools that make the 12/14 slips impossible. Claude 12/14 10:14 AM (stamp.py), Owner's FIRST TASK of the
+fresh window (memory rules-into-scripts). Builds on spec-BT2 (run_batch fixes X1-X8, V1, V3 stay as written there,
+with the amendments in section 1). Standard library only, plain ASCII, Windows paths, Python 3.15.
+ORDER (Owner, restated 12/14 10:16 AM): this spec -> Qwen4 SPEC REVIEW (spec + task texts) -> local team codes ->
+Qwen4 CODE REVIEW (model reloaded = fresh context per job) -> Claude's final review -> spec-only proofs -> planted bugs.
+
+THE SLIPS (12/14) AND THE GUARD FOR EACH
+S1 code batch launched without its Qwen4 review          -> G1 run_batch REVIEW GUARD (section 1, N3)
+S2 run_batch hid review_call's error, capped 12000 tokens -> G1 N4 + N5 (review settings from the batch file, stderr shown)
+S3 brief built as kind proof for an EDIT of an old proof  -> G2 brief_make B1 + B2
+S4 launcher copied with an old worktree path             -> G1 N1 (root from the batch file) + G3 template launchers
+S5 study world settings taken from GlobeParams defaults   -> G4 tools/world_check.py
+S6 a parallel track (brain v2) went quiet                -> G5 TRACKS.md + tools/preflight.py
+S7 (this window) work opened in a different worktree than NOW names -> G5 preflight P1
+
+=== 1. G1: tools/run_batch.py v2 (jobs GUARD-RB-CODE, GUARD-RB-PROOF) ===
+Everything in spec-BT2 X1-X8, V1 and V3 applies, with these amendments:
+A1 (replaces X4) a batch must hold at least one JOB or REVIEW step; a batch of only GATE/COPY steps = parse error
+   'no JOB or REVIEW step' (exit 2). Review-only batches are legal (they are how a review batch runs).
+A2 (replaces V1) see N5. X9 is out of scope (it belongs to run-job-priority.ps1).
+
+N1 ROOT. ROOT = the batch file's own folder or the nearest folder above it that holds an entry named '.git' (a file OR a
+   folder: worktrees have a .git FILE). None found = exit 2 'PARSE ERROR line 0: batch file is not inside a git
+   checkout'. Every relative path in the batch (brief, task, review, workdir, GATE workdir, COPY dest and files, REVIEW
+   prompt and out) resolves against ROOT, never against the current folder. The first output line of every run, dry
+   run included, is 'ROOT <absolute ROOT path>'. The module-level ROOT = os.getcwd() goes away.
+N2 PATH CHECK before any step runs (dry run included): each JOB brief, task and review file exists; each JOB workdir
+   and GATE workdir is an existing folder; each COPY source file exists (COPY dest may be new); each REVIEW prompt
+   exists. A resolved path that is not inside ROOT (for example '..\other\x') is refused. Problem = print
+   'PATH ERROR line <n>: <key> <path> <not found|outside ROOT>', exit 2. All problems are printed, not only the first.
+N3 REVIEW GUARD (Owner's rule: the review must be newer than the task text the worker gets). New REQUIRED JOB keys:
+     task   <file>  the task text the brief was built from (briefs/task-<JOB>.txt)
+     review <file>  the Qwen4 review output that covered THIS task text
+   Optional JOB keys: review-note <text> (Claude's one-line reason, see c); review-prompt <file>.
+   The review's prompt file = the review path with its final '.txt' replaced by '-prompt.txt'
+   (reviews/spec-X-review.txt -> reviews/spec-X-review-prompt.txt), or review-prompt when given.
+   Before ANY step runs, and in dry run too, each JOB is checked; every failure prints
+   'REVIEW GUARD line <n> JOB <label>: <reason>' and the batch exits 6 with no step run:
+   (a) the review file is missing, under 200 bytes, or contains 'EMPTY ANSWER';
+   (b) the review file is the 'out' of a REVIEW step in this same batch (compare resolved paths, case-insensitive);
+       reason 'review runs in this batch; run the review batch first, read it, then launch the code batch';
+   (c) the review text does not contain 'SPEC OK' and the JOB has no review-note (reason: 'review has findings:
+       fix the task and re-review, or add review-note <why>'). A review-note is printed in the plan line;
+   (d) the review's prompt file is missing, or its modification time is LATER than the review file's (the prompt was
+       rebuilt after the review ran);
+   (e) the task text is not inside the review's prompt: compare after replacing every run of whitespace (spaces, tabs,
+       CR, LF) with one space and stripping both ends; the normalized task text must occur in the normalized prompt.
+       Reason: 'task text changed since its review (or was never reviewed): re-review'. This makes 'review newer than
+       the task text' exact: any edit of the task after its review fails (e), whatever the file times say.
+   Exit code 6 is new; 2 stays parse/path errors.
+N4 REVIEW settings from the batch header (same place and rules as model/window/check: before the first step, once):
+     review-tokens  <int 1000..200000>     default 30000
+     review-effort  low|medium|high         default medium
+     review-timeout <int seconds 60..14400> default 2400
+   Bad value = parse error, exit 2. A REVIEW step calls review_call with --max-tokens <review-tokens>
+   --reasoning-effort <review-effort> --timeout <review-timeout> (plus --model, --prompt-file, --out as today).
+   Its GPU booking line ends '~+<review-timeout // 60> min' instead of '~+5 min'. The --dry-run plan line for a REVIEW
+   shows 'tokens <n> effort <e> timeout <s>'.
+N5 REVIEW output. review_call's stdout and stderr are both captured (errors='replace'). Every stderr line is printed,
+   prefixed 'REVIEW stderr: ' (cap 40 lines, then 'REVIEW stderr: ... <k> more lines'). Then exactly one of:
+   'REVIEW OK <out> <bytes> bytes'  (exit 0 and the out file exists and is non-empty)
+   'REVIEW <out> FAILED: <reason>'  (reason = 'review_call exit <n>' or 'out file missing or empty').
+   A REVIEW still never stops the batch.
+N6 'BATCH DONE' becomes 'BATCH DONE <n> steps, <k> review failures'; exit 0 when k = 0, else exit 7 (12/14: the
+   launcher printed 'RUN_BATCH exit 0' after REVIEW FAILED).
+WRONG CODE THAT WOULD STILL PASS (the proof must catch each): (d) mtime compare reversed; (e) comparing raw text (a
+CRLF task file vs an LF prompt must still match); (e) checking only the first line; (b) names compared without
+resolving both against ROOT; N1 walking up from the current folder instead of the batch file's; N4 default left at
+12000; N6 still exiting 0.
+
+=== 2. G2: coder-bench tools/brief_make.py (jobs GUARD-BM-CODE, GUARD-BM-PROOF) ===
+Shared tool: change only what is named; the Owner is told. On 12/14 --kind proof ('Write ONE new file ... Do not open
+ANY code file') was used for an EDIT of an existing proof (CH-PROOF2 failed in 1 turn).
+B1 --kind proof now REQUIRES --workdir (missing = 'ERROR: --kind proof needs --workdir (to check the file is new)',
+   exit 2). If <workdir>/<file> already exists = 'ERROR: --kind proof writes ONE NEW file, but <file> already exists in
+   <workdir>. To change an existing proof use --kind code --files <file> and a task line: open ONLY <file>.' exit 2.
+   Both checks run in check_args, before anything is written (no brief file is created on error).
+B2 --kind proof: each task-text line holding one of the words edit, change, fix, replace (whole word, any case) with
+   NONE of not, never, no, don't, 'do not' earlier on that line prints
+   'WARN kind proof but task line <n> says: <line, first 100 chars>' (n = 1-based). Warnings do not stop the brief;
+   after the warnings, when k > 0: 'WARN <k> edit words in a proof task' (before brief_fix's output).
+B3 --kind code: no change.
+WRONG CODE THAT WOULD PASS: B1 checking the current folder instead of --workdir; B2 matching 'prefix' (fix inside a
+word) or flagging 'Do not edit any other file'.
+
+=== 3. G3: template launchers (Claude writes these: small run scripts) ===
+tools/run-batch.ps1 -Batch <batch file>   and   tools/run-review.ps1 -Prompt <f> -Out <f> [-Tokens 30000]
+[-Effort medium] [-Timeout 2400] [-Model qwen4-128k]. No typed path: repo root = Split-Path $PSScriptRoot -Parent; the
+key goes from the User environment into THIS process only; output shown AND written to <batch>.log / <out>.log; last
+line 'RUN_BATCH exit <n>' / 'REVIEW exit <n>'. Per-batch .ps1 launchers retire (old ones stay as history).
+
+=== 4. G4: tools/world_check.py (jobs GUARD-WC-CODE, GUARD-WC-PROOF) ===
+A study spec's world settings must come from gpu/baseline_run.py (the Owner's world), never from GlobeParams defaults.
+W1 Read gpu/baseline_run.py with the ast module (never import it: it pulls in the GPU). Every ap.add_argument call
+   whose first argument starts with '--' gives a setting: name = dest= if given, else the flag without '--' with '-'
+   turned into '_'; default = the default= constant (int, float, str; none -> None). Skip: name, resume, selftest,
+   steps, log_every, save_every, brain_table.
+W2 Read gpu/globe_cpu.py with ast: class GlobeParams, each annotated field with a constant default -> field: default
+   (a default like 2 ** 20 is evaluated when it is constant arithmetic; else skipped).
+W3 Setting -> GlobeParams field, from main() of baseline_run.py: (i) each keyword=a.<setting> inside any call whose
+   function name ends in 'GlobeParams'; (ii) each assignment <x>.<field> = a.<setting>. No mapping -> '-'.
+W4 python -B tools/world_check.py --table [--gpu <dir>]: one line per setting, sorted by name:
+   '<setting> | baseline <value> | GlobeParams <field> = <value>|- | TRAP' (TRAP only when both exist and differ),
+   then 'SETTINGS <n>, TRAPS <k>'. Exit 0. --gpu default = <parent of tools/>/gpu.
+W5 python -B tools/world_check.py <spec file> [--gpu <dir>]: every line whose first non-space text is 'WORLD:' is a
+   world line (several allowed). The text after 'WORLD:' splits on commas; each part = '<setting> <value>' optionally
+   followed by '(baseline <value>)'. Numbers compare as numbers (128 == 128.0). FAIL lines (all printed):
+   - unknown setting -> 'FAIL unknown setting <s> (not a baseline_run flag)';
+   - given twice -> 'FAIL <s> given twice';
+   - differs from the baseline default, no '(baseline X)' -> 'FAIL <s> <v> differs from baseline_run <d>: write
+     "<s> <v> (baseline <d>)" if this is on purpose';
+   - '(baseline X)' given but X is not the true default -> 'FAIL <s>: baseline is <d>, not <X>';
+   - differs from baseline AND equals its field's GlobeParams default -> 'FAIL <s> <v> is the GlobeParams default; a
+     study world uses baseline_run values' (even with a correct '(baseline X)').
+   No WORLD: line -> 'FAIL no WORLD: line'. Last line 'WORLD CHECK OK <n> settings' (exit 0) or 'WORLD CHECK FAILED
+   <k>' (exit 1). Must PASS with today's files: 'WORLD: N 128, n0 1000 (baseline 5), taxis 0 (baseline 0.5), chem_k 2
+   (baseline 0)'. Must FAIL with the GlobeParams line: 'WORLD: N 320 (baseline 128)'.
+W6 --selftest: tiny fake baseline_run.py + globe_cpu.py in a temp folder, runs W4/W5 on them; 'WORLD CHECK SELFTEST OK'.
+
+=== 5. G5: TRACKS.md + tools/preflight.py (jobs GUARD-PF-CODE, GUARD-PF-PROOF) ===
+TRACKS.md (repo root; Claude keeps it): table | track | state | last step | next step | waiting on |, state ACTIVE |
+PAUSED | DONE; last step = a stamp.py stamp 'MM/DD h:mm AM|PM', then ' - ' and what was done.
+python -B tools/preflight.py [--quiet-hours 3] [--now 'MM/DD h:mm AM'] [--root <dir>] [--booking <file>] prints a
+short block, always exit 0 (it informs; G1/G2/G4 enforce):
+P1 'WHERE <git toplevel of --root> <branch>'. In COMPACT-SUMMARY.md the first line starting with '- WHERE:' plus its
+   continuation lines (until the next line starting with '- ' or '## '), whitespace collapsed: the first token holding
+   '.claude/worktrees/' or '.claude\worktrees\' (up to a space or '(') names a worktree. When its last path part is not
+   the toplevel's last path part: 'WHERE MISMATCH: NOW names <named>, you are in <current>'.
+P2 GPU: GPU-BOOKING.md (default <HANDOFFS>/GPU-BOOKING.md) lines after line 1 that are not
+   blank and not a bare stamp: each 'GPU BOOKED: <line>'; none -> 'GPU FREE'.
+P3 TRACKS: ACTIVE row with a last-step stamp older than --quiet-hours before now -> 'QUIET <track> <h.h> h: next =
+   <next step> | waiting on <waiting on>'; ACTIVE and fresh -> 'TRACK <track> ok'; PAUSED -> 'PAUSED <track>:
+   <waiting on>'; DONE not printed. A stamp has no year: current year; if that lies in the future, the year before.
+   12:xx AM = 00:xx, 12:xx PM = 12:xx. Unreadable -> 'TRACK <track> BAD STAMP <text>'.
+P4 every reviews/*-review-prompt.txt with no matching *-review.txt, or one older than the prompt ->
+   'REVIEW NOT RUN: <prompt>'.
+P5 'UNCOMMITTED <n> files' (git status --porcelain line count).
+P6 last line 'PREFLIGHT <k> warnings' (k = WHERE MISMATCH + QUIET + BAD STAMP + REVIEW NOT RUN lines).
+Wrong code that would still pass: 24 h parse of 12 AM/PM; quiet compare reversed; P1 with mixed slashes.
+
+=== 6. JOBS (qwen4-128k, ONE slot; workdir proofwork/guards/<part> holding copies) ===
+GUARD-RB-CODE  edit run_batch.py (section 1 + spec-BT2) + ONE setup line in the OLD test_run_batch.py:
+               put('.git', 'gitdir: none') right after T is made; test: python -B test_run_batch.py.
+GUARD-BM-CODE  edit brief_make.py (section 2); test: python -B test_brief_make.py.
+GUARD-WC-CODE  create world_check.py (section 4); test: python -B world_check.py --selftest.
+GUARD-PF-CODE  create preflight.py (section 5); test: python -B preflight.py --root fixture (fixture made by Claude).
+then QWEN4 CODE REVIEW of each changed file (one REVIEW step each, fresh load) -> Claude's final review -> proofs:
+GUARD-RB-PROOF new test_run_batch2.py (section 1 + spec-BT2 PROOF CHECKS) 'RB2 PROOF OK'.
+GUARD-BM-PROOF new test_brief_make2.py (B1, B2 incl. the two no-warn lines, no brief file on B1 error) 'BM2 PROOF OK'.
+GUARD-WC-PROOF new test_world_check.py (TRAP line, both W5 examples, unknown, wrong baseline, twice, no WORLD line,
+               CRLF spec) 'WC PROOF OK'.
+GUARD-PF-PROOF new test_preflight.py (12 AM / 12 PM, year rollback, quiet both sides, P1 slash mix, P4 older review)
+               'PF PROOF OK'.
+After: unload, Claude runs every proof, test_check, mutate.py with proofwork/mutants-GUARDS.txt, install, scorecard.
+
+=== SPEC proofwork/spec-BT2.txt (referenced) ===
+SPEC BT2 - tools/run_batch.py v2 (fixes + v2 ideas). Claude 12/13 by 11:57 PM (stamp.py), BURN-MODE queue. Source: independent Opus
+code review 12/13 ~11:50 PM (4 real findings; findings 1 and 4 re-checked by Claude: both reproduce) + the v2 idea list
+(NK-NOTES 12/13). Everything not named here stays as spec-BT says. Jobs: BT2-CODE (edits tools/run_batch.py only),
+BT2-PROOF (adds checks to tools/test_run_batch.py from THIS spec; old checks stay).
+
+FIXES
+X1 GATE command split: shlex.split(cmd) in POSIX mode eats backslashes ('D:\proj\x.py' -> 'D:projx.py'). Use
+   shlex.split(cmd, posix=False) and then strip ONE pair of matching outer quotes ("..." or '...') from each part.
+   Check: GATE ok | . | python -B <a Windows-style path with backslashes to a script that prints ok> passes.
+X2 No uncaught crash, ever: any exception while running a step (ValueError from splitting, FileNotFoundError /
+   OSError from starting a process, UnicodeDecodeError, anything else) = that step FAILS: print
+   'BATCH STOP: <step> <ExceptionName>: <message>', print the MODEL STILL LOADED line if its rule (X5) says so, exit 3.
+   Never a Python traceback.
+   This includes the REVIEW step's booking delete in its finally block (book.py del failing to start = print
+   'REVIEW booking delete FAILED: <reason>' and go on; found by Qwen4's code review 12/14).
+X3 REVIEW and the stamp call decode output with errors="replace" (like JOB and GATE). A REVIEW still never stops the
+   batch (its failure prints 'REVIEW <out> FAILED: <reason>' and the batch goes on).
+X4 Parse error 'no JOB step' when the batch has no step of kind JOB (today only an EMPTY batch is refused: a batch with
+   only GATE/COPY/REVIEW steps is wrongly accepted). Exit 2 as for any parse error.
+X5 MODEL STILL LOADED rule, corrected: print 'MODEL STILL LOADED: unload <model>' at the end of a batch (stop or not)
+   when the model is believed loaded: loaded = True at start if --after-keep-loaded; after each JOB that RAN, loaded =
+   (that job had -KeepLoaded); REVIEW steps set loaded = True (the endpoint loads the model by name, see V2).
+X6 Batch file read with encoding utf-8-sig (a BOM no longer breaks line 1).
+X7 --runner FILE: a .py runner runs with the Python interpreter; any other file runs with powershell -NoProfile
+   -ExecutionPolicy Bypass -File (spec-BT wording; today every runner runs with Python).
+X8 JOB keys turns and minutes must be positive integers (parse error otherwise); brief must be non-empty.
+
+V2 IDEAS
+V1 REVIEW failure text: when review_call exits non-zero, print its last 3 stderr lines after 'REVIEW <out> FAILED'.
+V2 REVIEW may run with the model unloaded: the Studio chat endpoint loads 'qwen4-64k' by name (seen 12/13 11:4x PM: a
+   bare review_call loaded Qwen4). So a batch may START with REVIEW steps (spec review first, the runbook order);
+   no change to the runner except X5's 'REVIEW -> loaded'.
+V3 Optional unload at the end: new batch line 'unload yes' (default no). When yes and the model is believed loaded at
+   the end (X5), call the Studio unload the same way run-job-priority.ps1 does (POST /api/inference/unload with the
+   key from the process env) and print 'UNLOADED <model>' or 'UNLOAD FAILED: <reason>' (then MODEL STILL LOADED).
+
+PROOF CHECKS (BT2-PROOF; fake runner as today; no real model, no network: V3's unload goes through a function the
+test can replace, named unload_model(model) -> (ok: bool, reason: str))
+P1 X1 backslash path GATE passes; P2 X2 GATE 'echo don't' -> BATCH STOP + exit 3, no 'Traceback' in output; P3 X2 a
+missing runner file -> BATCH STOP exit 3; P4 X3 a REVIEW whose tool prints bytes 0xE2 0x80 0x9D -> batch continues;
+P5 X4 GATE-only batch -> exit 2 'no JOB step'; P6 X5 the four cases: (a) last JOB without keep -> no line; (b) a JOB
+with keep then GATE fails -> line; (c) --after-keep-loaded + COPY fails before any JOB -> line; (d) REVIEW only after
+the last JOB unloaded -> line; P7 X6 BOM file parses; P8 X7 .ps1 runner path uses powershell (check the argv);
+P9 X8 'turns x' -> exit 2; P10 V1 stderr tail printed; P11 V3 unload yes + loaded -> unload_model called once, 'UNLOADED';
+unload yes + not loaded -> not called. Prints 'BT2 PROOF OK'.
+
+ADD 12/14 3:23 AM (Claude, from batch FC3): X9 run-job ran -CheckCmd (full suite) while qwen4-128k was still loaded -> 12/34 GPU MemoryError false FAILs. Fix: unload the model BEFORE the suite (or check free VRAM first and say so); a suite FAIL line that reads MemoryError must be labelled 'GPU memory', not a test failure.
+
+=== CODE tools/run_batch.py (whole) ===
+"""run_batch.py - batch runner for local-team jobs. Standard library only."""
+
+import argparse
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+
+ROOT = os.getcwd()
+BOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "book.py")
+RUNNER_PS1 = r"<DEV-ROOT>\Documents\coder-bench\prompts\run-job-priority.ps1"
+STAMP_PY = r"<DEV-ROOT>\Documents\coder-bench\prompts\stamp.py"
+REVIEW_CALL = r"<DEV-ROOT>\Documents\coder-bench\prompts\tools\review_call.py"
+
+JOB_KEYS = dict(
+    brief=("file", None),
+    workdir=("file", None),
+    test=("cmd", None),
+    turns=("num", "30"),
+    minutes=("num", "45"),
+    note=("text", ""),
+)
+REQUIRED = ("brief", "workdir", "test")
+
+
+class ParseError(Exception):
+    def __init__(self, line, reason):
+        Exception.__init__(self, reason)
+        self.line = line
+        self.reason = reason
+
+
+def abs_path(path):
+    return os.path.abspath(os.path.join(ROOT, path)).replace("/", "\\")
+
+
+def parse(text):
+    settings = dict(model=None, window=None, check=None)
+    steps = []
+    job = None
+    started = False
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        word = line.split(None, 1)[0]
+        body = line[len(word):].strip()
+        if word in ("JOB", "GATE", "COPY", "REVIEW"):
+            job = None
+            started = True
+            parts = [p.strip() for p in body.split("|")]
+            if word == "JOB":
+                if not body:
+                    raise ParseError(lineno, "JOB without label")
+                job = dict(kind="JOB", line=lineno, label=body, keys=dict())
+                steps.append(job)
+            elif word == "GATE":
+                if len(parts) < 3:
+                    raise ParseError(lineno, "GATE needs <ok text> | <workdir> | <command>")
+                steps.append(dict(kind="GATE", line=lineno, ok=parts[0],
+                                  workdir=parts[1], command="|".join(parts[2:]).strip()))
+            elif word == "COPY":
+                if len(parts) < 2:
+                    raise ParseError(lineno, "COPY needs <dest dir> | <file>")
+                steps.append(dict(kind="COPY", line=lineno, dest=parts[0], files=parts[1:]))
+            else:
+                if len(parts) < 2:
+                    raise ParseError(lineno, "REVIEW needs <prompt file> | <out file>")
+                steps.append(dict(kind="REVIEW", line=lineno, prompt=parts[0], out=parts[1]))
+            continue
+        if job is not None:
+            if word not in JOB_KEYS:
+                raise ParseError(lineno, "unknown word '%s' inside JOB %s" % (word, job["label"]))
+            if word in job["keys"]:
+                raise ParseError(lineno, "key '%s' twice in JOB %s" % (word, job["label"]))
+            job["keys"][word] = body
+            continue
+        if word in ("model", "window", "check"):
+            if started:
+                raise ParseError(lineno, "%s must appear before the first step" % word)
+            if settings[word] is not None:
+                raise ParseError(lineno, "%s given twice" % word)
+            settings[word] = body
+        else:
+            raise ParseError(lineno, "unknown word '%s'" % word)
+    for step in steps:
+        if step["kind"] == "JOB":
+            for key in REQUIRED:
+                if key not in step["keys"]:
+                    raise ParseError(step["line"], "JOB %s missing required key %s" % (step["label"], key))
+    if not steps:
+        raise ParseError(len(text.splitlines()), "no JOB step")
+    if settings["model"] is None:
+        raise ParseError(0, "model required")
+    if settings["window"] is None:
+        settings["window"] = "KINMERE"
+    return settings, steps
+
+
+QUOTED = ("-TestCmd", "-CheckCmd", "-Note")
+
+
+def build_job_args(job, settings, jn, njobs, args):
+    pairs = []
+    keys = job["keys"]
+    pairs.append(("-Window", settings["window"]))
+    pairs.append(("-PromptFile", abs_path(keys["brief"])))
+    pairs.append(("-WorkDir", abs_path(keys["workdir"])))
+    pairs.append(("-Label", job["label"]))
+    pairs.append(("-Model", settings["model"]))
+    pairs.append(("-MaxTurns", keys.get("turns", "30")))
+    pairs.append(("-TestCmd", keys["test"]))
+    pairs.append(("-StallMinutes", "14"))
+    pairs.append(("-MaxMinutes", keys.get("minutes", "45")))
+    if jn < njobs or (args.keep_loaded_at_end and jn == njobs):
+        pairs.append(("-KeepLoaded", None))
+    if jn > 1 or (args.after_keep_loaded and jn == 1):
+        pairs.append(("-AfterKeepLoaded", None))
+    if jn == njobs and settings["check"] is not None:
+        pairs.append(("-CheckCmd", settings["check"]))
+    pairs.append(("-Note", keys.get("note", "")))
+    return pairs
+
+
+def join_args(pairs):
+    parts = []
+    for flag, value in pairs:
+        if value is None:
+            parts.append(flag)
+        elif flag in QUOTED:
+            parts.append('%s "%s"' % (flag, value))
+        else:
+            parts.append("%s %s" % (flag, value))
+    return " ".join(parts)
+
+
+def flatten(pairs):
+    out = []
+    for flag, value in pairs:
+        out.append(flag)
+        if value is not None:
+            out.append(value)
+    return out
+
+
+def plan_lines(settings, steps, args):
+    lines = []
+    jobs = [s for s in steps if s["kind"] == "JOB"]
+    njobs = len(jobs)
+    jn = 0
+    for i, step in enumerate(steps, 1):
+        kind = step["kind"]
+        if kind == "JOB":
+            jn += 1
+            lines.append("STEP %d JOB %s | %s" % (i, step["label"],
+                                                  join_args(build_job_args(step, settings, jn, njobs, args))))
+        elif kind == "GATE":
+            lines.append("STEP %d GATE %s | %s | wants %s" % (i, step["workdir"], step["command"], step["ok"]))
+        elif kind == "COPY":
+            lines.append("STEP %d COPY %s | %d files" % (i, step["dest"], len(step["files"])))
+        else:
+            lines.append("STEP %d REVIEW %s -> %s" % (i, step["prompt"], step["out"]))
+    lines.append("PLAN %d steps, %d jobs, model %s" % (len(steps), njobs, settings["model"]))
+    return lines
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Run a batch file of local-team jobs.")
+    ap.add_argument("batchfile")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--after-keep-loaded", action="store_true")
+    ap.add_argument("--keep-loaded-at-end", action="store_true")
+    ap.add_argument("--runner")
+    args = ap.parse_args(argv)
+    with open(args.batchfile, encoding="utf-8") as fh:
+        text = fh.read()
+    try:
+        settings, steps = parse(text)
+    except ParseError as err:
+        print("PARSE ERROR line %d: %s" % (err.line, err.reason))
+        return 2
+    if args.dry_run:
+        for line in plan_lines(settings, steps, args):
+            print(line)
+        return 0
+    return run(settings, steps, args)
+
+
+def job_command(args, job_pairs):
+    if args.runner:
+        return [sys.executable, "-B", args.runner] + flatten(job_pairs)
+    base = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", RUNNER_PS1]
+    return base + flatten(job_pairs)
+
+
+def do_step(step, settings, i, jn, njobs, args, state):
+    kind = step["kind"]
+    if kind == "JOB":
+        pairs = build_job_args(step, settings, jn, njobs, args)
+        if ("-KeepLoaded", None) in pairs:
+            state["loaded"] = True
+        proc = subprocess.Popen(job_command(args, pairs), stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, errors="replace")
+        last = ""
+        for out_line in proc.stdout:
+            sys.stdout.write(out_line)
+            last = out_line
+        sys.stdout.flush()
+        proc.wait()
+        marker = "JOB %s DONE exit " % step["label"]
+        if not last.strip().startswith(marker):
+            return "no JOB done line for %s" % step["label"]
+        code = last.strip()[len(marker):].strip()
+        try:
+            n = int(code)
+        except ValueError:
+            return "bad exit code on done line for %s" % step["label"]
+        if n != 0:
+            return "exit %d" % n
+        return None
+    if kind == "GATE":
+        cmd = shlex.split(step["command"])
+        try:
+            proc = subprocess.run(cmd, cwd=os.path.join(ROOT, step["workdir"]),
+                                  capture_output=True, text=True, errors="replace")
+        except OSError as err:
+            return "gate command failed to start: %s" % err
+        out = (proc.stdout or "") + (proc.stderr or "")
+        if step["ok"] not in out:
+            return "gate output lacks %s" % step["ok"]
+        return None
+    if kind == "COPY":
+        dest = os.path.join(ROOT, step["dest"])
+        try:
+            os.makedirs(dest, exist_ok=True)
+            for f in step["files"]:
+                src = os.path.join(ROOT, f)
+                if not os.path.isfile(src):
+                    return "missing file %s" % f
+                shutil.copy2(src, dest)
+        except OSError as err:
+            return "copy failed: %s" % err
+        return None
+    # REVIEW: never stops the batch
+    prompt = step["prompt"]
+    reason = None
+    book_line = None
+    try:
+        if not os.path.isfile(os.path.join(ROOT, prompt)):
+            reason = "missing prompt file"
+        else:
+            stamp = subprocess.run(["python", STAMP_PY], capture_output=True, text=True)
+            if stamp.returncode != 0:
+                reason = "stamp.py exit %d" % stamp.returncode
+            else:
+                book_line = "%s | %s | %s | ~+5 min | %s-review" % (
+                    settings["window"], settings["model"], stamp.stdout.strip(), settings["window"])
+                add = subprocess.run([sys.executable, "-B", BOOK, "add", book_line],
+                                     capture_output=True, text=True)
+                if add.returncode != 0:
+                    reason = "book add exit %d" % add.returncode
+                else:
+                    rev = subprocess.run(["python", "-B", REVIEW_CALL, "--model", settings["model"],
+                                          "--prompt-file", abs_path(prompt), "--max-tokens", "12000",
+                                          "--timeout", "1800", "--out", abs_path(step["out"])],
+                                         capture_output=True, text=True)
+                    if rev.returncode != 0:
+                        reason = "review_call exit %d" % rev.returncode
+    except OSError as err:
+        reason = "review failed to start: %s" % err
+    finally:
+        if book_line is not None:
+            subprocess.run([sys.executable, "-B", BOOK, "del", book_line],
+                           capture_output=True, text=True)
+    if reason is not None:
+        print("REVIEW FAILED step %d: %s" % (i, reason))
+    return None
+
+
+def run(settings, steps, args):
+    if not os.environ.get("UNSLOTH_API_KEY"):
+        print("BATCH STOP: UNSLOTH_API_KEY not set")
+        return 4
+    jobs = [s for s in steps if s["kind"] == "JOB"]
+    njobs = len(jobs)
+    state = dict(loaded=False)
+    jn = 0
+    for i, step in enumerate(steps, 1):
+        if step["kind"] == "JOB":
+            jn += 1
+        reason = do_step(step, settings, i, jn, njobs, args, state)
+        if reason is not None:
+            print("BATCH STOP at step %d: %s" % (i, reason))
+            if state["loaded"]:
+                print("MODEL STILL LOADED: unload %s" % settings["model"])
+            return 3
+    print("BATCH DONE %d steps" % len(steps))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+
+=== CODE coder-bench tools/brief_make.py (whole) ===
+# brief_make.py - writes a brief with ALL the boilerplate; Claude writes only the task part.
+#
+# WHAT TO CHANGE FOR YOUR PROJECT
+# - PREFIX: your project's job prefix, used in every header line (e.g. 'BOT' for DeadLeagueBot).
+# - The header, footer and tail lines below are the exact SPEC T1.1 lines; do not change
+#   their wording without the Owner. Placeholders <PREFIX> <NAME> <FILES> <FILE> <CMD> <OK>
+#   are filled from the command line at run time.
+# Copy this file into your project folder and adapt only the constants above.
+# Plain ASCII files. Python 3, standard library only. No network.
+
+import argparse
+import os
+import subprocess
+import sys
+
+PREFIX = 'SIM'
+
+# ---8<--- code header (exact SPEC T1.1 lines; each list item is ONE output line)
+CODE_HEADER = [
+    '<PREFIX> code job <NAME>. Edit ONLY these files in this folder: <FILES>. Do not edit any other file.',
+    'They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.',
+]
+
+# ---8<--- proof header
+PROOF_HEADER = [
+    '<PREFIX> proof job <NAME>. Write ONE new file, <FILE>, in this folder. Do not edit any other file.',
+    'If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.',
+    'Do not open ANY code file: everything you need is in this brief. Plan and write ONE part at a time, starting with part 1 right away.',
+]
+
+# ---8<--- code footer
+CODE_FOOTER = [
+    'HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write '
+    + chr(123) + ' and ' + chr(34) + ' next to each other.',
+]
+
+# ---8<--- proof footer
+PROOF_FOOTER = [
+    'HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part '
+    "cat > <FILE> <<'EOF' , next parts cat >> <FILE> <<'EOF' . Never write "
+    + chr(123) + ' and ' + chr(34) + ' together. No backslashes in the file.',
+]
+
+# ---8<--- both, after the code or proof footer
+TAIL = [
+    'The ONLY command you may run is exactly:  <CMD>',
+    'Done = it prints <OK>. Rerunning an unchanged test is not a try.',
+    'If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.',
+    'Reply AS SOON AS it prints <OK>: one line.',
+]
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description='Write a brief with ALL the boilerplate; Claude writes only the task part.')
+    parser.add_argument('--job', required=True, help='job name, fills <NAME>')
+    parser.add_argument('--kind', required=True, choices=['code', 'proof'])
+    parser.add_argument('--files', required=True, nargs='+',
+                        help='file names to edit (code) or the one new file (proof)')
+    parser.add_argument('--test-cmd', dest='test_cmd', required=True, help='the exact test command')
+    parser.add_argument('--ok', required=True, help='the exact OK line the test prints')
+    parser.add_argument('--task', required=True, help='file with the task text')
+    parser.add_argument('--out', required=True, help='brief file to write')
+    parser.add_argument('--freeze', nargs='*', default=[],
+                        help='test files that are FROZEN (do not edit them)')
+    parser.add_argument('--interface', default=None, help='interface table file to include')
+    parser.add_argument('--model', default=None, help='model alias passed on to brief_fix')
+    parser.add_argument('--workdir', default=None, help='work dir passed on to brief_fix')
+    return parser.parse_args()
+
+
+def fail(text):
+    """T1.0: one ERROR line, exit 2, --out NOT written."""
+    print('ERROR ' + text)
+    sys.exit(2)
+
+
+def check_args(args):
+    """T1.0 argument checks; each problem -> one ERROR line, exit 2."""
+    if not os.path.exists(args.task):
+        fail('TASKFILE not found: ' + args.task)
+    if args.kind == 'proof' and len(args.files) > 1:
+        fail('proof job takes exactly one file, got ' + str(len(args.files))
+             + ': ' + ', '.join(args.files))
+    if args.kind == 'proof' and not args.files[0].endswith('.py'):
+        fail('proof file name must end with .py: ' + args.files[0])
+    for path in args.freeze:
+        if not os.path.exists(path):
+            fail('--freeze path does not exist: ' + path)
+    if args.interface is not None and not os.path.exists(args.interface):
+        fail('--interface file does not exist: ' + args.interface)
+
+
+def read_lines(path):
+    """Read a text file and return its lines (newline normalized to LF)."""
+    with open(path, 'r', encoding='utf-8', newline=None) as f:
+        text = f.read()
+    return text.split('\n')
+
+
+def strip_trailing_blank(lines):
+    """Remove trailing lines that hold nothing but whitespace."""
+    out = list(lines)
+    while out and out[-1].strip() == '':
+        out.pop()
+    return out
+
+
+def fill(line, mapping):
+    """Replace <PREFIX> <NAME> <FILES> <FILE> <CMD> <OK> in one boilerplate line."""
+    for key, value in mapping.items():
+        line = line.replace('<' + key + '>', value)
+    return line
+
+
+def build_brief(args, task_lines):
+    """T1.1: the whole brief as text; lines joined with newline, ends with one newline."""
+    mapping = dict([
+        ('PREFIX', PREFIX),
+        ('NAME', args.job),
+        ('FILES', ', '.join(args.files)),
+        ('FILE', args.files[0]),
+        ('CMD', args.test_cmd),
+        ('OK', args.ok),
+    ])
+    header = CODE_HEADER if args.kind == 'code' else PROOF_HEADER
+    lines = [fill(line, mapping) for line in header]
+    lines.append('')
+    lines.extend(task_lines)
+    lines.append('')
+    if args.interface is not None:
+        lines.append('INTERFACE TABLE:')
+        lines.extend(strip_trailing_blank(read_lines(args.interface)))
+        lines.append('')
+    if args.freeze:
+        frozen = ', '.join(path.replace(chr(92), '/') for path in args.freeze)
+        lines.append('These test files are FROZEN (do not edit them): ' + frozen)
+    footer = CODE_FOOTER if args.kind == 'code' else PROOF_FOOTER
+    for line in footer:
+        lines.append(fill(line, mapping))
+    for line in TAIL:
+        lines.append(fill(line, mapping))
+    return '\n'.join(lines) + '\n'
+
+
+def run_brief_fix(args):
+    """T1.2: run brief_fix.py on the brief; print its output; exit with its exit code."""
+    fix_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'brief_fix.py')
+    cmd = [sys.executable, '-B', fix_path, args.out, '--testcmd', args.test_cmd]
+    if args.model is not None:
+        cmd += ['--model', args.model]
+    if args.workdir is not None:
+        cmd += ['--workdir', args.workdir]
+    r = subprocess.run(cmd, capture_output=True)
+    sys.stdout.write(r.stdout.decode('utf-8', 'replace'))
+    sys.stdout.flush()
+    sys.exit(r.returncode)
+
+
+def main():
+    args = parse_args()
+    check_args(args)
+    task_lines = strip_trailing_blank(read_lines(args.task))
+    if not task_lines:
+        fail('TASKFILE is empty after removing trailing whitespace: ' + args.task)
+    text = build_brief(args, task_lines)
+    out_dir = os.path.dirname(os.path.abspath(args.out))
+    if out_dir and not os.path.isdir(out_dir):
+        os.makedirs(out_dir)
+    with open(args.out, 'w', encoding='utf-8', newline='') as f:
+        f.write(text)
+    run_brief_fix(args)
+
+
+if __name__ == '__main__':
+    main()
+
+=== CODE gpu/baseline_run.py lines 215-300 (main) ===
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--N", type=int, default=128)
+    ap.add_argument("--n0", type=int, default=5)
+    ap.add_argument("--cap", type=int, default=450000)
+    ap.add_argument("--sun", type=float, default=6000.0)
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--steps", type=int, default=0, help="stop at this step (default: one sim year)")
+    ap.add_argument("--log-every", type=int, default=100)
+    ap.add_argument("--save-every", type=int, default=10000)
+    ap.add_argument("--brains", type=int, default=0, choices=(0, 1))
+    ap.add_argument("--brain-H", type=int, default=64, dest="brain_H")
+    ap.add_argument("--brain-gain", type=int, default=0, dest="brain_gain",
+                    help="size-fair wiring of new brains: loop gain x100 (0 = off; 90 = every size starts near 0.9; spec v0.6 F1)")
+    ap.add_argument("--brain-senses", type=int, default=0, choices=(0, 1, 2), dest="brain_senses",
+                    help="senses ladder stage: 0 = S0 random number only, 1 = S1 + food slope, 2 = S1 with a random "
+                    "sign (scrambled control) (GPU worlds only; spec v0.6 C1, LS1 B1)")
+    ap.add_argument("--brain-noise", type=int, default=127, dest="brain_noise",
+                    help="size of the slot-0 random number 0..127 (127 = today; GPU only; spec LS1 B2)")
+    ap.add_argument("--brain-round", type=int, default=0, choices=(0, 1), dest="brain_round",
+                    help="brain activations: 0 = floor (today), 1 = round to nearest (GPU only; spec LS1 B3)")
+    ap.add_argument("--brain-const", type=int, default=0, dest="brain_const",
+                    help="constant input in sense slot 3, 0..127 (0 = today; GPU only; spec LS1 B4)")
+    ap.add_argument("--sense-shift", type=int, default=10, dest="sense_shift",
+                    help="slope sense = |slope| >> shift (10 = today; GPU only; spec LS1 B5)")
+    ap.add_argument("--brain-table", default="", dest="brain_table",
+                    help="sense table rows, e.g. \"0 noise size=127; 1 slope_u food; 2 slope_v food\" "
+                    "(empty = from the sense settings above; GPU only; spec FP1 S1, gpu/senses.py)")
+    ap.add_argument("--energy-cap", type=float, default=0.0, dest="energy_cap",
+                    help="most energy a creature can hold, x split_at (0 = no cap = today; 4 = spec FP1 D10; GPU only)")
+    ap.add_argument("--forests", type=int, default=0, choices=(0, 1),
+                    help="1 = forests on (spec FC); 0 = today; GPU only")
+    ap.add_argument("--forest-share", type=float, default=0.5, dest="forest_share",
+                    help="share of sunlight forest squares bank (spec FC D2)")
+    ap.add_argument("--forest-spinup", type=float, default=0.0, dest="forest_spinup",
+                    help="days of forest-only growth before step 0 (spec FC F5)")
+    ap.add_argument("--chem-k", type=int, default=0, dest="chem_k",
+                    help="chemistry force strength, 0 = off (spec CH1; GPU only)")
+    ap.add_argument("--chem-scale", type=int, default=64, dest="chem_scale",
+                    help="rel_sense scale (spec CH1; GPU only)")
+    ap.add_argument("--chem-floor", type=int, default=1024, dest="chem_floor",
+                    help="rel_sense floor (spec CH1; GPU only)")
+    ap.add_argument("--chem-preset", type=int, default=0, choices=(0, 1, 2, 3), dest="chem_preset",
+                    help="0 none, 1 A+B founders, 2 all A, 3 all B (spec CH1; GPU only)")
+    ap.add_argument("--chem-gain", type=int, default=64, dest="chem_preset_gain",
+                    help="preset gain size G (spec CH1; GPU only)")
+    ap.add_argument("--taxis", type=float, default=0.5, dest="taxis",
+                    help="food smell = the built-in pull toward food (world option taxis_gain): 0 = off (no built-in "
+                    "survival instinct), 0.5 = today's default; NO effect with brains on, the brain push replaces it (Owner toggle 12/13)")
+    ap.add_argument("--name", default="")
+    ap.add_argument("--resume", default="")
+    ap.add_argument("--selftest", action="store_true")
+    a = ap.parse_args()
+    name = a.name if a.name else ("baseline_y1" if a.brains == 0 else "brains_y1")
+    if a.selftest:
+        return selftest()
+    if a.resume:
+        world, _ = savegame.load(a.resume, "gpu")
+    else:
+        p = gc.GlobeParams(N=a.N, F=4, n0=a.n0, capacity=a.cap, seed=a.seed, sun_total=a.sun,
+                           brains=a.brains, brain_H=a.brain_H, brain_gain=a.brain_gain, brain_senses=a.brain_senses,
+                           brain_noise=a.brain_noise, brain_round=a.brain_round, brain_const=a.brain_const,
+                           sense_shift=a.sense_shift, taxis_gain=a.taxis,
+                           brain_table=a.brain_table, energy_cap=a.energy_cap, forests=a.forests, forest_share=a.forest_share, forest_spinup=a.forest_spinup, chem_k=a.chem_k, chem_scale=a.chem_scale, chem_floor=a.chem_floor, chem_preset=a.chem_preset, chem_preset_gain=a.chem_preset_gain)
+        world = savegame.make("gpu", p)
+    steps_to = a.steps if a.steps else world.p.day_steps * world.p.year_days
+    root = os.path.normpath(os.path.join(HERE, ".."))
+    log_path = os.path.join(root, "runs", name, "log.csv")
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    save_dir = os.path.join(root, "saves", name)
+    secs = run(world, steps_to, log_path, save_dir, a.log_every, a.save_every)
+    print(f"BASELINE DONE step {world.t} ({gc.sim_clock(world.t, world.p)}) in {secs:.0f} s -> {log_path}")
+    if hasattr(world, "headroom"):   # spec CF1 G4 (GPU worlds)
+        print(f"headroom x{round(world.headroom())}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+=== CODE gpu/globe_cpu.py lines 20-75 (GlobeParams) ===
+@dataclass
+class GlobeParams:
+    N: int = 320
+    F: int = 4
+    Q: int = 2 ** 20
+    D: float = 0.1
+    decay: float = 0.001
+    sun_total: float = 4000.0
+    sun_beam: int = 1
+    day_steps: int = 4300
+    tilt_deg: float = 0.0
+    year_days: int = 12
+    field_init: float = 0.01
+    seed: int = 1
+    n0: int = 300000
+    capacity: int = 400000
+    absorb_r: float = 0.5
+    write_frac: float = 0.01
+    c_basal: float = 0.01
+    c_move: float = 0.05
+    v_damp: float = 0.9
+    taxis_gain: float = 0.5
+    noise: float = 0.1
+    vmax: float = 1.0
+    split_at: float = 2.0
+    e_death: float = 1e-6
+    e_init: float = 1.0
+    mut_sigma: float = 0.05
+    split_sigma: float = 0.5
+    brains: int = 0           # spec v0.5: 1 = every creature has a brain (0 = the v0.4 sim, bit for bit)
+    brain_H: int = 64         # hidden neurons (= memory); 64 -> 8,776 numbers per brain
+    brain_rate16: int = 655   # chance per number to change at a birth, out of 65536 (~1%)
+    brain_size: int = 4       # largest change of one number at a birth
+    brain_push: float = 0.25  # strongest brain push (output 127), squares per step
+    brain_gain: int = 0       # spec v0.6 F1: size-fair wiring of NEW random brains (hundredths of loop gain); 0 = off
+    brain_senses: int = 0     # spec v0.6 C1: senses ladder stage: 0 = S0 (random number only), 1 = S1 (+ food slope)
+                              # spec LS1 B1: 2 = S1 with a random sign per creature, step and axis (scrambled control)
+    brain_noise: int = 127    # spec LS1 B2: size of the slot-0 random number, 0..127 (127 = today)
+    brain_round: int = 0      # spec LS1 B3: 0 = activations floor (today), 1 = round to nearest
+    brain_const: int = 0      # spec LS1 B4: constant input in slot 3, 0..127 (0 = today)
+    sense_shift: int = 10     # spec LS1 B5: slope sense = |d| >> sense_shift (10 = today)
+    brain_table: str = ""     # spec FP1 S1: sense rows (gpu/senses.py); "" = rows from the four knobs above (today)
+    energy_cap: float = 0.0   # spec FP1 E1 (D10): most energy a creature holds, x split_at (0 = no cap = today)
+    forests: int = 0           # spec FC: 1 = forests on (gpu/forest_world.py); 0 = today
+    forest_share: float = 0.5  # spec FC (D2): share of the sunlight a forest square banks in its tree store
+    forest_spinup: float = 0.0 # spec FC (F5): days of forest-only growth before step 0
+    forest_store_max: int = 1 << 30  # spec FC v2: a tree store is full at this (sunlight then stays on the ground)
+    chem_k: int = 0            # spec CH1: chemistry force strength (0 = off = today)
+    chem_scale: int = 64       # spec CH1: relative-slope scale (rel_sense)
+    chem_floor: int = 1024     # spec CH1: relative-slope floor (rel_sense)
+    chem_preset: int = 0       # spec CH1: 0 none, 1 A+B founders, 2 all A, 3 all B
+    chem_preset_gain: int = 64 # spec CH1: preset gain size G
+
+    def __post_init__(self):
+        assert self.brain_senses in (0, 1, 2), "brain_senses must be 0, 1 or 2"
+        assert 0 <= self.brain_noise <= 127, "brain_noise must be 0..127"
+
+=== END ===

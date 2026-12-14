@@ -1,0 +1,10 @@
+TASK (spec GUARDS, ONE fix round after the Qwen4 code review 12/14): fix exactly these 2 defects in run_batch.py (numbered 2 and 3; item 1 was
+dropped: the loaded flag after a JOB stays exactly as it is now, old check 9 depends on it).
+Edit ONLY run_batch.py and ONE line of test_run_batch.py: in guardify, the prompt text written to r-<k>-prompt.txt
+becomes 'prompt t-%d.txt task %d' % (k, k) (today 'prompt task %d' % k), so each fixture prompt NAMES its task file,
+as item 2 requires. No other test line changes. The old test must still print its OK line.
+2. review_guard: delete the fallback that accepts a review when the normalized task TEXT is inside the prompt. Rule T20
+   (d') is the ONLY content rule: the prompt must contain the task file's NAME (last path part, case-insensitive).
+   A prompt that does not name the task file fails with the REVIEW GUARD message, exit 6.
+3. run: when UNSLOTH_API_KEY is missing, print the MODEL STILL LOADED line (same text and rule as everywhere else)
+   before returning 4 if the model is believed loaded (for example with --after-keep-loaded).

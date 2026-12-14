@@ -1,0 +1,16 @@
+SIM code job GUARD-WC-FIX. Edit ONLY these files in this folder: world_check.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec GUARDS, ONE fix round after the Qwen4 code review 12/14): fix exactly these 2 defects in world_check.py.
+Edit ONLY world_check.py. python -B world_check.py --selftest must still print its OK line.
+1. read_globe_defaults uses ast.literal_eval, which fails on constant arithmetic such as 2 ** 20, so such fields are
+   skipped. W2 requires them: evaluate the default with a small walker that accepts ast.Constant (int, float, str),
+   ast.UnaryOp (+, -) and ast.BinOp (+, -, *, /, //, %, **) over those, and skips the field on anything else.
+2. build_table: drop the 'default is not None' condition from the TRAP test; TRAP = the setting has a GlobeParams field
+   and the two values differ (W4).
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B world_check.py --selftest
+Done = it prints WORLD CHECK SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints WORLD CHECK SELFTEST OK: one line.

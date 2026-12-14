@@ -4,13 +4,45 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(HERE, 'run_batch.py')
 T = tempfile.mkdtemp()
 
-def put(name, text):
+def write(name, text):
     p = os.path.join(T, name)
     d = os.path.dirname(p)
     if d:
         os.makedirs(d, exist_ok=True)
     with open(p, 'w', encoding='utf-8') as f:
         f.write(text)
+
+def guardify(text):
+    """F3/T2/T10: give every JOB in <text> the task/review files the guard requires."""
+    lines = []
+    k = 0
+    for line in text.splitlines():
+        lines.append(line)
+        if line.startswith('JOB '):
+            k += 1
+            lines.append('task t-%d.txt' % k)
+            lines.append('review r-%d.txt' % k)
+            write('t-%d.txt' % k, 'task %d' % k)
+            write('r-%d-prompt.txt' % k, 'prompt t-%d.txt task %d' % (k, k))
+    for j in range(1, k + 1):
+        pp = os.path.join(T, 'r-%d-prompt.txt' % j)
+        rp = os.path.join(T, 'r-%d.txt' % j)
+        when = os.path.getmtime(pp)
+        write('r-%d.txt' % j, 'SPEC OK' + '.' * (250 - len('SPEC OK')))
+        os.utime(rp, (when + 2, when + 2))
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith('workdir ') and len(stripped) > 8:
+            os.makedirs(os.path.join(T, stripped[8:].strip()), exist_ok=True)
+    return '\n'.join(lines)
+
+def put(name, text):
+    if any(l.startswith('JOB ') for l in text.splitlines()):
+        text = guardify(text)
+    write(name, text)
+
+# T1: N1 must find ROOT = T, so T is its own git checkout (a .git FILE, like a worktree).
+put('.git', 'gitdir: none')
 
 def rb(args, env_extra=None):
     env = os.environ.copy()
@@ -218,7 +250,7 @@ rc, ln = rb([os.path.join(T, 'two.txt'), '--runner', FAKE], env)
 args_lines = [l for l in ln if l.startswith('ARGS ')]
 check(8, 'exit 0', rc == 0, 'rc=' + str(rc))
 last = ln[-1] if ln else ''
-check(8, 'BATCH DONE 2 steps', last == 'BATCH DONE 2 steps', last)
+check(8, 'BATCH DONE 2 steps, 0 review failures', last == 'BATCH DONE 2 steps, 0 review failures', last)
 check(8, 'two ARGS lines', len(args_lines) == 2, str(len(args_lines)))
 j1_args = next((l for l in args_lines if '-Label j-1' in l), '')
 j2_args = next((l for l in args_lines if '-Label j-2' in l), '')
@@ -269,7 +301,7 @@ put('copymiss.txt', """model m1
 COPY missing | nonexist.txt
 """)
 rc, ln = rb([os.path.join(T, 'copymiss.txt')])
-check(10, 'COPY missing: exit 3', rc == 3, 'rc=' + str(rc))
+check(10, 'COPY missing: exit 2', rc == 2, 'rc=' + str(rc))
 
 put('copyok.txt', """model m1
 JOB j-1
