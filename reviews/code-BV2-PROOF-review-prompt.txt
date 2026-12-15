@@ -1,0 +1,384 @@
+You review CODE a local model just wrote against the TASK it was given. List only real defects: behaviour that breaks the TASK, a rule implemented wrongly, a check that cannot fail or that correct code would fail, a crash on inputs the TASK names. The files below are NEW (no old behaviour). AT MOST 5, most serious first; for each give the file/line and the fix in one line. Else reply CODE OK. No style, no features. Before you report a wrong NUMBER, recompute it step by step from the TASK's rule; report it only if your recomputation disagrees.
+DO NOT THINK TOO LONG: MAKE A PLAN, TRACE EACH CHECK ONCE, DECIDE, WRITE. Never re-check a verdict you already traced;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+
+=== TASK briefs/task-BV2-PROOF.txt ===
+PROOF JOB BV2-PROOF (spec BV2, Track B brain v2 CPU prototype). Write ONE new file, test_bv2_ref.py, in this folder.
+It proves brain_v2_ref.py (the brain v2 integer answer key, made by job BV2-REF) against the SPEC below. ORDER: job 2
+of 4; it runs after BV2-REF and before BV2-SENSE and BV2-EVO. Do not open brain_v2_ref.py or any other code file: the
+proof stays independent of the code it checks. Run it with: python -B test_bv2_ref.py (CPU only, no GPU).
+Imports: numpy as np, brain (today's brain, this folder), brain_v2_ref as v2.
+
+TODAY'S BRAIN (brain.py, use as given): brain.CpuBrains(H, capacity, seed, gain100=0, rnd=0) has .W (capacity, BW)
+uint32 packed weights, .HS (capacity, H) int32, .randomize(slots, key), .think(slots, X) -> int32 (len(slots), 8) for
+X (len(slots), 64). brain.hash3(a, b, c): a = Python int, b and c = np.uint64 arrays that broadcast; uint64 result.
+
+THE SPEC (what v2 must do). M = 0xFFFFFFFF. v2.O = 16, v2.R = 8, v2.REFLEX_ROWS = (1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12).
+  v2.BLOCKS = ('win', 'whh', 'wout', 'wr', 'bh', 'bo'); v2.SALTS = dict(found=0xF0D50000, mut=0x6D750000,
+  jump=0x4A4D0000, leak=0x1EA40000); v2.salt(kind, block) = SALTS[kind] + BLOCKS.index(block).
+  v2.numbers(I, H) = I*H + H*H + H*16 + I*8 + H + 16.
+  b = v2.V2Brains(n, I=32, H=32, seed=1, rnd=1, leak=0, rmul=0, gain100=0, r0=64) has int8 arrays b.win (n, I, H),
+  b.whh (n, H, H), b.wout (n, H, 16), b.wr (n, I, 8); int32 b.bh (n, H), b.bo (n, 16), b.HS (n, H); b.last_sat dict
+  with keys hidden and out07; b.I, b.leak, b.rmul. All zero at the start. Methods:
+  b.randomize(slots, key): for each block, idx = np.arange(per-brain size, dtype=np.uint64) in row-major order
+    (win: i*H + h), h = brain.hash3((seed ^ key ^ salt('found', block)) & M, slot, idx). win, whh, wout: (h % 255) - 127,
+    and for whh, wout: sign(v) * ((abs(v) * fair + 128) >> 8) with fair 256 when gain100 is 0 (so unchanged).
+    wr: (h % (2*r0 + 1)) - r0, rows not in REFLEX_ROWS = 0. bh, bo: (h % 129) - 64. HS of the slots = 0.
+  b.copy_mutate(children, parents, key, rate16=655, size=4, jump16=0, jump=32): child = copy of parent, then per int8
+    block: h = brain.hash3((key ^ salt('mut', block)) & M, child, idx); hit = (h & 0xffff) < rate16;
+    d = ((h >> 16) % (2*size + 1)) - size; v = clip(v + d, -127, 127) where hit. THEN g = brain.hash3((key ^
+    salt('jump', block)) & M, child, idx); where (g & 0xffff) < jump16: v = clip(v + ((g >> 16) % (2*jump + 1)) - jump,
+    -127, 127). wr rows outside REFLEX_ROWS back to 0. Biases: the small step only (salt 'mut'), clip -32767..32767.
+    Children's HS = 0. children == parents (in place) is allowed.
+  b.think(slots, X) -> int32 (len(slots), 16). r = 256 if rnd == 1 else 0. a = clip((bh + x.win + h.whh + r) >> 9,
+    -127, 127); leak 0: h2 = a; leak >= 1, rnd 1: h2 = h + (((a - h) + (1 << (leak - 1))) >> leak); leak >= 1, rnd 0:
+    h2 = h + ((a - h) >> leak) (>> = floor). q = bo + h2.wout; if rmul > 0: q[:, 0:8] += (x.wr) * rmul;
+    out = clip((q + r) >> 9, -127, 127); HS = h2; last_sat = dict(hidden = share of |a| == 127, out07 = share of
+    |out[:, 0:8]| == 127).
+  b.subset(slots) -> new V2Brains, row k = copy of row slots[k] (weights and HS). b.widen(64) -> new V2Brains with
+    I 64: win and wr rows 32-63 zero, the rest copied. v2.from_today(W, H, rnd) -> V2Brains with I 64, leak 0, rmul 0 from
+    today's packed rows W: wout columns 0-7 and bo 0-7 = today's, columns 8-15 = 0, wr = 0.
+  ZERO = IDENTICAL (spec F5): v2.from_today(cpu.W, H, rnd).think(X)[:, 0:8] == cpu.think(X) exactly, step after step.
+
+CHECKS (print one line per check, PASS or FAIL plus the values that were wrong; any exception = FAIL with its text):
+P1 IDENTITY: for H in (16, 32, 64), rnd in (0, 1): cpu = brain.CpuBrains(H, 257, 23, gain100=0, rnd=rnd);
+   cpu.randomize(np.arange(257), 9); v = v2.from_today(cpu.W, H, rnd); 7 steps of X = rng.integers(-127, 128, (257, 64))
+   (rng = np.random.default_rng(31)): outputs 0-7 equal every step and HS equal at the end. Also v.I == 64,
+   v.wr all 0, v.wout[:, :, 8:] all 0, v.bo[:, 8:] all 0.
+P2 GROWTH: for rnd in (0, 1): b = v2.V2Brains(150, I=32, H=16, rnd=rnd, leak=3, rmul=2); b.randomize(np.arange(150), 4);
+   w = b.widen(64): w.I == 64, w.win[:, 32:] and w.wr[:, 32:] all 0, w.win[:, :32] == b.win; then 6 steps with X64 =
+   random (150, 64) (rows 32-63 NOT zero): w.think(X64) == b.think(X64[:, :32]) in all 16 outputs, HS equal after.
+P3 WORKED EXAMPLE: v2.V2Brains(1, I=32, H=16, rnd=1, rmul=K), all zero except win[0, 1, 0] = 64, wout[0, 0, 0] = 100,
+   wr[0, 1, 0] = 64; X = zeros (1, 32) with X[0, 1] = 32; one think: output 0 is exactly 1 for K 0, 5 for K 1, 9 for
+   K 2, outputs 1-15 are 0, HS[0, 0] == 4. With rnd 0 and K 1: output 0 == 4.
+P4 SATURATION REPORT: n 2, I 32, H 16, rnd 1: brain 0 has win and wout all 127, brain 1 all zero; X all 127: after one
+   think last_sat hidden == 0.5 and out07 == 0.5 exactly. n 1, all weights 0, bh[0, 0:4] = 127 * 512, X zeros:
+   hidden == 0.25 and out07 == 0.0.
+P5 ROUNDING LEAK, NO DRIFT (spec W3/F3): n 4096, I 32, H 16, all weights 0. Unit k = slot * 16 + unit (k = 0..65535):
+   HS start = (k % 255) - 127; bh = A * 512 with A = ((k // 255) % 255) - 127 (so a = A exactly); X zeros; 64 thinks;
+   e = HS - A over all 65536 units. Expected min e, max e, mean e (rounded to 4 places):
+   rnd 1: leak 1 -> 0, 1, 0.5019 ; leak 2 -> -1, 2, 0.5057 ; leak 3 -> -3, 4, 0.5133
+   rnd 0: leak 1 -> -1, 0, -0.4942 ; leak 2 -> -3, 0, -1.4709 ; leak 3 -> -7, 0, -3.3783
+   (rounding keeps the error band centred; plain floor drifts negative). Also leak 0: e all 0 after one think.
+P6 SALT TABLE: v2.SALTS equals the table above; salt('found', 'win') == 0xF0D50000, salt('mut', 'wr') == 0x6D750003,
+   salt('jump', 'bo') == 0x4A4D0005, salt('leak', 'bh') == 0x1EA40004; the 24 values of salt(kind, block) are distinct.
+   FOUNDERS BY THE FORMULA: b = v2.V2Brains(4, I=32, H=16, seed=1); b.randomize(np.arange(4), 5); for slot 3:
+   b.win[3] == ((h % 255) - 127).reshape(32, 16) with h = brain.hash3((1 ^ 5 ^ 0xF0D50000) & M, np.uint64(3),
+   np.arange(512, dtype=np.uint64)); b.bh[3] and b.wr[3] likewise from their own salts (wr: (h % 129) - 64 on
+   REFLEX_ROWS, 0 elsewhere). Same call again -> identical; key 6 -> win differs.
+   MUTATION BY THE FORMULA: b2 = v2.V2Brains(2, I=32, H=16); b2.randomize([0], 5); b2.copy_mutate([1], [0], 9,
+   rate16=6554, size=3): b2.win[1] equals the formula on b2.win[0] (salt 'mut', child 1), b2.bh[1] likewise, HS[1] 0.
+   A fresh b3 the same but rate16=0, jump16=6554, jump=32: b3.win[1] equals the jump formula (salt 'jump').
+P7 REFLEX ROWS STAY ZERO: 500 founders, then 20 in-place rounds copy_mutate(all, all, key 100 + k, rate16=6554,
+   size=4, jump16=6554, jump=32): wr rows outside REFLEX_ROWS all 0, and some reflex-row weight changed.
+P8 NUMBERS: v2.numbers for (I, H) (32, 16) (32, 32) (32, 64) (64, 16) (64, 32) (64, 64) = 1312, 2864, 7504, 2080,
+   4144, 9808; array shapes as listed above for V2Brains(3, I=64, H=16).
+P9 OUTPUTS 8-15 NEVER FEED 0-7 (spec W10): c1 = 100 founders, c2 = c1.subset(np.arange(100)); set c2.wout[:, :, 8:]
+   and c2.bo[:, 8:] to other random values; 3 steps of the same X: outputs 0-7 and HS identical.
+P10 MUTATION SHARE: 2000 children of 2000 founders (I 32, H 32): share of changed int8 numbers (win, whh, wout, wr)
+   with rate16 655 size 4 jump16 0 between 0.006 and 0.012; with jump16 655 jump 32 added between 0.014 and 0.024.
+Every check must be able to fail. main() runs P1-P10; the last line is BV2 PROOF OK only when all 10 pass, else exit 1.
+Keep lines under 120 characters.
+
+=== NEW FILE proofwork/bv2/test_bv2_ref.py (whole) ===
+import sys
+import numpy as np
+import brain
+import brain_v2_ref as v2
+
+M = 0xFFFFFFFF
+REFLEX = set((1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12))
+
+def ok(name, cond, msg):
+    if not cond:
+        raise AssertionError("%s: FAIL %s" % (name, msg))
+    print("%s: PASS" % name)
+
+def run(fn):
+    try:
+        fn()
+        return True
+    except Exception as e:
+        print("FAIL: %s" % e)
+        return False
+
+def P1():
+    for H in (16, 32, 64):
+        for rnd in (0, 1):
+            cpu = brain.CpuBrains(H, 257, 23, gain100=0, rnd=rnd)
+            cpu.randomize(np.arange(257), 9)
+            v = v2.from_today(cpu.W, H, rnd)
+            tag = "H%d rnd%d" % (H, rnd)
+            ok("P1 I", v.I == 64, tag)
+            ok("P1 wr0", bool(np.all(v.wr == 0)), tag)
+            ok("P1 wout8", bool(np.all(v.wout[:, :, 8:] == 0)), tag)
+            ok("P1 bo8", bool(np.all(v.bo[:, 8:] == 0)), tag)
+            rng = np.random.default_rng(31)
+            for step in range(7):
+                X = rng.integers(-127, 128, (257, 64))
+                o1 = cpu.think(np.arange(257), X)
+                o2 = v.think(np.arange(257), X)
+                eq = np.array_equal(o1[:, :8], o2[:, 0:8])
+                ok("P1 out H%d rnd%d s%d" % (H, rnd, step), eq,
+                   "diff at %s" % (np.nonzero(o1[:, :8] != o2[:, 0:8]),))
+            hseq = np.array_equal(cpu.HS, v.HS)
+            ok("P1 HS H%d rnd%d" % (H, rnd), hseq, "HS mismatch")
+
+def P2():
+    for rnd in (0, 1):
+        b = v2.V2Brains(150, I=32, H=16, rnd=rnd, leak=3, rmul=2)
+        b.randomize(np.arange(150), 4)
+        w = b.widen(64)
+        ok("P2 wI rnd%d" % rnd, w.I == 64, "widen I")
+        ok("P2 wwin rnd%d" % rnd, bool(np.all(w.win[:, 32:] == 0)), "win 32:")
+        ok("P2 wwr rnd%d" % rnd, bool(np.all(w.wr[:, 32:] == 0)), "wr 32:")
+        ok("P2 wwinlo rnd%d" % rnd, np.array_equal(w.win[:, :32], b.win), "win lo")
+        rng = np.random.default_rng(7 + rnd)
+        X64 = rng.integers(-127, 128, (150, 64))
+        nz = bool(np.any(X64[:, 32:] != 0))
+        ok("P2 X64 nonzero rnd%d" % rnd, nz, "rows 32-63 all zero")
+        for step in range(6):
+            X64 = rng.integers(-127, 128, (150, 64))
+            o1 = w.think(np.arange(150), X64)
+            o2 = b.think(np.arange(150), X64[:, :32])
+            eq = np.array_equal(o1, o2)
+            ok("P2 think rnd%d s%d" % (rnd, step), eq, "outputs differ")
+        hseq = np.array_equal(w.HS, b.HS)
+        ok("P2 HS rnd%d" % rnd, hseq, "HS mismatch")
+
+def P3():
+    for K in (0, 1, 2):
+        b = v2.V2Brains(1, I=32, H=16, rnd=1, rmul=K)
+        b.win[0, 1, 0] = 64
+        b.wout[0, 0, 0] = 100
+        b.wr[0, 1, 0] = 64
+        X = np.zeros((1, 32), dtype=np.int32)
+        X[0, 1] = 32
+        out = b.think(np.arange(1), X)
+        o = out[0, 0]
+        ok("P3 out0 K%d" % K, int(o) == K * 4 + 1, "got %d want %d" % (o, K * 4 + 1))
+        rest = bool(np.all(out[0, 1:] == 0))
+        ok("P3 rest K%d" % K, rest, "outputs 1-15 nonzero")
+        ok("P3 HS K%d" % K, int(b.HS[0, 0]) == 4, "HS=%d" % b.HS[0, 0])
+    b = v2.V2Brains(1, I=32, H=16, rnd=0, rmul=1)
+    b.win[0, 1, 0] = 64
+    b.wout[0, 0, 0] = 100
+    b.wr[0, 1, 0] = 64
+    X = np.zeros((1, 32), dtype=np.int32)
+    X[0, 1] = 32
+    out = b.think(np.arange(1), X)
+    ok("P3 rnd0 K1", int(out[0, 0]) == 4, "got %d" % out[0, 0])
+
+def P4():
+    b = v2.V2Brains(2, I=32, H=16, rnd=1)
+    b.win[0] = 127
+    b.wout[0] = 127
+    X = np.full((2, 32), 127, dtype=np.int32)
+    b.think(np.arange(2), X)
+    hid = b.last_sat["hidden"]
+    o7 = b.last_sat["out07"]
+    ok("P4 hidden", abs(float(hid) - 0.5) < 1e-9, "hidden=%r" % hid)
+    ok("P4 out07", abs(float(o7) - 0.5) < 1e-9, "out07=%r" % o7)
+    b = v2.V2Brains(1, I=32, H=16, rnd=1)
+    b.bh[0, 0:4] = 127 * 512
+    X = np.zeros((1, 32), dtype=np.int32)
+    b.think(np.arange(1), X)
+    hid = b.last_sat["hidden"]
+    o7 = b.last_sat["out07"]
+    ok("P4b hidden", abs(float(hid) - 0.25) < 1e-9, "hidden=%r" % hid)
+    ok("P4b out07", abs(float(o7) - 0.0) < 1e-9, "out07=%r" % o7)
+
+def P5():
+    n, I, H = 4096, 32, 16
+    exp = {
+        (1, 1): (0, 1, 0.5019), (1, 2): (-1, 2, 0.5057), (1, 3): (-3, 4, 0.5133),
+        (0, 1): (-1, 0, -0.4942), (0, 2): (-3, 0, -1.4709), (0, 3): (-7, 0, -3.3783),
+    }
+    for rnd in (1, 0):
+        for leak in (1, 2, 3):
+            b = v2.V2Brains(n, I=I, H=H, rnd=rnd, leak=leak)
+            k = np.arange(n * H, dtype=np.int64)
+            b.HS.reshape(-1)[:] = (k % 255) - 127
+            A = ((k // 255) % 255) - 127
+            b.bh.reshape(-1)[:] = (A * 512).astype(np.int32)
+            X = np.zeros((n, I), dtype=np.int32)
+            slots = np.arange(n)
+            for _ in range(64):
+                b.think(slots, X)
+            e = (b.HS.reshape(-1).astype(np.int64) - A).astype(np.float64)
+            got = (int(e.min()), int(e.max()), round(float(e.mean()), 4))
+            want = exp[(rnd, leak)]
+            ok("P5 rnd%d leak%d" % (rnd, leak), got == want,
+               "got %s want %s" % (got, want))
+    b = v2.V2Brains(n, I=I, H=H, rnd=1, leak=0)
+    k = np.arange(n * H, dtype=np.int64)
+    b.HS.reshape(-1)[:] = (k % 255) - 127
+    A = ((k // 255) % 255) - 127
+    b.bh.reshape(-1)[:] = (A * 512).astype(np.int32)
+    X = np.zeros((n, I), dtype=np.int32)
+    b.think(np.arange(n), X)
+    e = b.HS.reshape(-1).astype(np.int64) - A
+    ok("P5 leak0", bool(np.all(e == 0)), "leak0 nonzero")
+
+def P6():
+    ok("P6 SALTS", v2.SALTS == dict(found=0xF0D50000, mut=0x6D750000,
+       jump=0x4A4D0000, leak=0x1EA40000), "SALTS table")
+    ok("P6 salt1", v2.salt("found", "win") == 0xF0D50000, "found win")
+    ok("P6 salt2", v2.salt("mut", "wr") == 0x6D750003, "mut wr")
+    ok("P6 salt3", v2.salt("jump", "bo") == 0x4A4D0005, "jump bo")
+    ok("P6 salt4", v2.salt("leak", "bh") == 0x1EA40004, "leak bh")
+    vals = set()
+    for kind in ("found", "mut", "jump", "leak"):
+        for blk in v2.BLOCKS:
+            vals.add(v2.salt(kind, blk))
+    ok("P6 distinct", len(vals) == 24, "got %d" % len(vals))
+    b = v2.V2Brains(4, I=32, H=16, seed=1)
+    b.randomize(np.arange(4), 5)
+    snap = b.win[3].copy()
+    idx = np.arange(512, dtype=np.uint64)
+    h = brain.hash3((1 ^ 5 ^ 0xF0D50000) & M, np.uint64(3), idx)
+    expw = ((h % 255).astype(np.int64) - 127).reshape(32, 16).astype(np.int8)
+    ok("P6 win3", np.array_equal(b.win[3], expw), "win3")
+    hb = brain.hash3((1 ^ 5 ^ 0xF0D50004) & M, np.uint64(3), np.arange(16, dtype=np.uint64))
+    expb = ((hb % 129).astype(np.int64) - 64).astype(np.int32)
+    ok("P6 bh3", np.array_equal(b.bh[3], expb), "bh3")
+    hr = brain.hash3((1 ^ 5 ^ 0xF0D50003) & M, np.uint64(3), np.arange(256, dtype=np.uint64))
+    wrx = ((hr % 129).astype(np.int64) - 64).reshape(32, 8).astype(np.int8)
+    for r in range(32):
+        if r not in REFLEX:
+            wrx[r] = 0
+    ok("P6 wr3", np.array_equal(b.wr[3], wrx.astype(np.int8)), "wr3")
+    b.randomize(np.arange(4), 5)
+    ok("P6 again", np.array_equal(b.win[3], snap), "same call differs")
+    b.randomize(np.arange(4), 6)
+    ok("P6 key6", not np.array_equal(b.win[3], snap), "key6 same")
+    P6b()
+
+def P6b():
+    b2 = v2.V2Brains(2, I=32, H=16)
+    b2.randomize([0], 5)
+    w0 = b2.win[0].copy()
+    b2.copy_mutate([1], [0], 9, rate16=6554, size=3)
+    idx = np.arange(512, dtype=np.uint64)
+    h = brain.hash3((9 ^ 0x6D750000) & M, np.uint64(1), idx)
+    hit = ((h & np.uint64(0xFFFF)) < np.uint64(6554)).reshape(32, 16)
+    d = (((h >> np.uint64(16)) % np.uint64(7)).astype(np.int64) - 3).reshape(32, 16)
+    exp = np.clip(w0.astype(np.int32) + d.astype(np.int32), -127, 127).astype(np.int8)
+    exp = np.where(hit, exp, w0)
+    ok("P6b win", np.array_equal(b2.win[1], exp), "win formula")
+    hb = brain.hash3((9 ^ 0x6D750004) & M, np.uint64(1), np.arange(16, dtype=np.uint64))
+    hitb = (hb & np.uint64(0xFFFF)) < np.uint64(6554)
+    db = ((hb >> np.uint64(16)) % np.uint64(7)).astype(np.int64) - 3
+    expb = np.clip(b2.bh[0].astype(np.int64) + db, -32767, 32767).astype(np.int32)
+    expb[~hitb] = b2.bh[0][~hitb]
+    ok("P6b bh", np.array_equal(b2.bh[1], expb), "bh formula")
+    ok("P6b HS", bool(np.all(b2.HS[1] == 0)), "HS[1] nonzero")
+    b3 = v2.V2Brains(2, I=32, H=16)
+    b3.randomize([0], 5)
+    w0 = b3.win[0].copy()
+    b3.copy_mutate([1], [0], 9, rate16=0, jump16=6554, jump=32)
+    g = brain.hash3((9 ^ 0x4A4D0000) & M, np.uint64(1), idx)
+    hj = ((g & np.uint64(0xFFFF)) < np.uint64(6554)).reshape(32, 16)
+    dj = (((g >> np.uint64(16)) % np.uint64(65)).astype(np.int64) - 32).reshape(32, 16)
+    expj = np.clip(w0.astype(np.int32) + dj.astype(np.int32), -127, 127).astype(np.int8)
+    expj = np.where(hj, expj, w0)
+    ok("P6b jump", np.array_equal(b3.win[1], expj), "jump formula")
+
+def P7():
+    n = 500
+    b = v2.V2Brains(n, I=32, H=16)
+    b.randomize(np.arange(n), 7)
+    wr_ref = b.wr.copy()
+    for k in range(20):
+        b.copy_mutate(np.arange(n), np.arange(n), 100 + k, rate16=6554,
+                      size=4, jump16=6554, jump=32)
+    zer = []
+    for r in range(32):
+        if r not in REFLEX:
+            if not bool(np.all(b.wr[:, r] == 0)):
+                zer.append(r)
+    ok("P7 zero rows", len(zer) == 0, "rows %s" % zer)
+    ch = np.any(b.wr != wr_ref, axis=2)
+    reflex_changed = 0
+    for r in sorted(REFLEX):
+        reflex_changed += int(np.any(ch[:, r]))
+    ok("P7 changed", reflex_changed > 0, "no reflex-row weight changed")
+
+def P8():
+    want = {(32, 16): 1312, (32, 32): 2864, (32, 64): 7504,
+            (64, 16): 2080, (64, 32): 4144, (64, 64): 9808}
+    for (I, H), n in want.items():
+        got = v2.numbers(I, H)
+        ok("P8 %d,%d" % (I, H), int(got) == n, "got %d want %d" % (got, n))
+    b = v2.V2Brains(3, I=64, H=16)
+    ok("P8 win", b.win.shape == (3, 64, 16), str(b.win.shape))
+    ok("P8 whh", b.whh.shape == (3, 16, 16), str(b.whh.shape))
+    ok("P8 wout", b.wout.shape == (3, 16, 16), str(b.wout.shape))
+    ok("P8 wr", b.wr.shape == (3, 64, 8), str(b.wr.shape))
+    ok("P8 bh", b.bh.shape == (3, 16), str(b.bh.shape))
+    ok("P8 bo", b.bo.shape == (3, 16), str(b.bo.shape))
+    ok("P8 HS", b.HS.shape == (3, 16), str(b.HS.shape))
+
+def P9():
+    c1 = v2.V2Brains(100, I=32, H=16)
+    c1.randomize(np.arange(100), 11)
+    c2 = c1.subset(np.arange(100))
+    rng = np.random.default_rng(5)
+    c2.wout[:, :, 8:] = rng.integers(-127, 128, (100, 16, 8))
+    c2.bo[:, 8:] = rng.integers(-127, 128, (100, 8))
+    rng = np.random.default_rng(13)
+    for step in range(3):
+        X = rng.integers(-127, 128, (100, 32))
+        o1 = c1.think(np.arange(100), X)
+        o2 = c2.think(np.arange(100), X)
+        eqo = np.array_equal(o1[:, :8], o2[:, 0:8])
+        ok("P9 out s%d" % step, eqo, "outputs 0-7 differ")
+        eqh = np.array_equal(c1.HS, c2.HS)
+        ok("P9 HS s%d" % step, eqh, "HS differ")
+
+def P10():
+    n = 2000
+    def snap_of(b):
+        s = v2.V2Brains(n, I=32, H=32)
+        for nm in ("win", "whh", "wout", "wr", "bh", "bo", "HS"):
+            getattr(s, nm)[:] = getattr(b, nm)
+        return s
+    def share(b, snap):
+        tot = 0
+        ch = 0
+        for name in ("win", "whh", "wout", "wr"):
+            a = getattr(b, name)
+            s = getattr(snap, name)
+            tot += a.size
+            ch += int(np.count_nonzero(a != s))
+        return ch / tot
+    b = v2.V2Brains(n, I=32, H=32)
+    b.randomize(np.arange(n), 21)
+    snap = snap_of(b)
+    b.copy_mutate(np.arange(n), np.arange(n), 31, rate16=655, size=4)
+    s1 = share(b, snap)
+    ok("P10 mut", 0.006 <= s1 <= 0.012, "share=%.5f" % s1)
+    b = v2.V2Brains(n, I=32, H=32)
+    b.randomize(np.arange(n), 21)
+    snap = snap_of(b)
+    b.copy_mutate(np.arange(n), np.arange(n), 31, rate16=655, size=4,
+                  jump16=655, jump=32)
+    s2 = share(b, snap)
+    ok("P10 jump", 0.014 <= s2 <= 0.024, "share=%.5f" % s2)
+
+def main():
+    fns = [("P1", P1), ("P2", P2), ("P3", P3), ("P4", P4), ("P5", P5),
+           ("P6", P6), ("P7", P7), ("P8", P8), ("P9", P9), ("P10", P10)]
+    all_ok = True
+    for name, fn in fns:
+        r = run(fn)
+        all_ok = all_ok and r
+    if all_ok:
+        print("BV2 PROOF OK")
+    else:
+        sys.exit(1)
+
+if __name__ == "__main__":
+    main()
+
+=== END ===

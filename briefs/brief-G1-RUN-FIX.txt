@@ -1,0 +1,18 @@
+SIM code job G1-RUN-FIX. Edit ONLY these files in this folder: gate1_run.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec G1, fix job G1-RUN-FIX): gate1_run.py reads the packed genome words where it needs the gains. Fix ONLY this line
+with the Edit tool; change nothing else. world.genome() returns the raw packed words (3 per creature here);
+world.genes() returns the gains, int32 (capacity, 4), which lineage() and chem_push() need.
+Replace the line
+                genes = world.genome()
+with
+                genes = world.genes()
+(The fingerprint at the end of the arm keeps using world.genome(): do not touch it.)
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B gate1_run.py --selftest
+Done = it prints G1 RUN SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints G1 RUN SELFTEST OK: one line.

@@ -8,3 +8,6 @@ research/visual-reference/videos/
 
 # launcher run logs (tools/run-review.ps1, run-batch.ps1)
 reviews/*.log
+
+# bulk run data (regenerable: rerun the script that made it; reports and logs stay tracked)
+runs/**/*.npz

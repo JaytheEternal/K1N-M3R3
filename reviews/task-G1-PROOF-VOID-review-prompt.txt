@@ -1,0 +1,138 @@
+You review ONE small proof-extension task text before a local model applies it: briefs/task-G1-PROOF-VOID.txt (one new check T8h in test_gate1.py). Check ONLY: is the insertion point unique and clear in the CODE below; do the stated expected values follow from the stated VOID/P2 rules. AT MOST 3 findings, numbered, each with the fix in one line. Else reply exactly SPEC OK.
+DO NOT THINK TOO LONG: MAKE A PLAN, TRACE EACH CHECK ONCE, DECIDE, WRITE. Never re-check a verdict you already traced;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+
+=== TASK briefs/task-G1-PROOF-VOID.txt ===
+TASK (spec G1, fix-round job G1-PROOF-VOID): add ONE check to the existing proof test_gate1.py. Open ONLY test_gate1.py;
+do not open gate1_measures.py. Planted bug 'VOID ignores the same-sign rule' survived because no check has MIXED signs.
+THE RULE (spec): VOID = for every seed |y.EB - z.EB| > 2*sqrt(y.sd^2 + z.sd^2) AND the difference y.EB - z.EB has the
+SAME sign in all 3 seeds (y = run (1,'kmid',1,s), z = run (1,'k0',0,s)).
+CHANGE: in t8(), right after the whole T8e block (it ends with the line  ok = False  inside  except Exception as e:  after
+line('T8e.crash', ...)), insert this new block with the same 4-space indentation as the T8e try:
+    try:
+        runs = base_runs()
+        for s, v in ((1, 0.90), (2, 0.90), (3, 1.10)):
+            find(runs, 1, 'kmid', 1, s)['EB_mean'] = v
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8h.void_mixed_sign', bool(r['VOID']) is False and r['GATE'] == 'PASS',
+                   (False, 'PASS'), (bool(r['VOID']), r['GATE']))
+    except Exception as e:
+        line('T8h.crash', False, 'no exception', repr(e))
+        ok = False
+WHY these values: z.EB = 1.00 in every seed; y - z = -0.10, -0.10, +0.10: each |d| = 0.10 > 0.028 but the signs are mixed,
+so VOID is False; P2 (y - x = 0.10, 0.10, 0.30 > 0.028 and z - x = 0.20) and P1, P3 still hold, so GATE is 'PASS'.
+
+=== CODE proofwork/g1/test_gate1.py lines 260-370 (today) ===
+    d['pop_mean'] = pop
+    d['crowd_max'] = crowd
+    d['max_err'] = err
+    d['overflow'] = ovf
+    d['fingerprint'] = fp
+    return d
+
+
+def base_runs():
+    runs = []
+    for s in (1, 2, 3):
+        runs.append(run(1, 'k0', 0, s, eb=1.00, sd=0.01, pop=1000, crowd=10))
+        runs.append(run(1, 'kmid', 0, s, eb=0.80, sd=0.01, push=100, pop=1000, crowd=20))
+        runs.append(run(1, 'kmid', 1, s, eb=0.99, sd=0.01, pop=1000, crowd=12))
+    for kl in ('k0', 'klow', 'kmid', 'khigh'):
+        runs.append(run(3, kl, 0, 1, fp='abc'))
+    return runs
+
+
+def find(runs, preset, klabel, scr, seed):
+    for r in runs:
+        if r['preset'] == preset and r['klabel'] == klabel and r['scr'] == scr \
+                and r['seed'] == seed:
+            return r
+    raise KeyError((preset, klabel, scr, seed))
+
+
+def t8():
+    ok = True
+    try:
+        r = gm.decide(base_runs(), 100.0)
+        ok &= line('T8.gate_pass', r['GATE'] == 'PASS', 'PASS', r['GATE'])
+    except Exception as e:
+        line('T8.gate_pass_crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = base_runs()
+        for s in (1, 2, 3):
+            find(runs, 1, 'kmid', 0, s)['push_med'] = 40
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8a.p1_fail', bool(r['P1']) is False and r['GATE'] == 'FAIL',
+                   (False, 'FAIL'), (bool(r['P1']), r['GATE']))
+    except Exception as e:
+        line('T8a.crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = base_runs()
+        find(runs, 1, 'kmid', 0, 2)['EB_mean'] = 0.995
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8b.p2_fail', bool(r['P2']) is False and r['GATE'] == 'FAIL',
+                   (False, 'FAIL'), (bool(r['P2']), r['GATE']))
+    except Exception as e:
+        line('T8b.crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = base_runs()
+        find(runs, 1, 'kmid', 0, 3)['pop_mean'] = 1100
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8c.1100_ok', bool(r['P3']) is True and r['GATE'] == 'PASS',
+                   (True, 'PASS'), (bool(r['P3']), r['GATE']))
+        runs = base_runs()
+        find(runs, 1, 'kmid', 0, 3)['pop_mean'] = 1110
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8c.p3_fail', bool(r['P3']) is False and r['GATE'] == 'FAIL',
+                   (False, 'FAIL'), (bool(r['P3']), r['GATE']))
+    except Exception as e:
+        line('T8c.crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = base_runs()
+        find(runs, 1, 'kmid', 1, 1)['overflow'] = True
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8d.overflow_fail', bool(r['P3']) is False, False, bool(r['P3']))
+    except Exception as e:
+        line('T8d.crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = base_runs()
+        for s in (1, 2, 3):
+            find(runs, 1, 'kmid', 1, s)['EB_mean'] = 0.90
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8e.void', bool(r['VOID']) is True and r['GATE'] == 'VOID',
+                   (True, 'VOID'), (bool(r['VOID']), r['GATE']))
+    except Exception as e:
+        line('T8e.crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = base_runs()
+        find(runs, 3, 'khigh', 0, 1)['fingerprint'] = 'abd'
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8f.code_fail', r['GATE'] == 'CODE-FAIL', 'CODE-FAIL', r['GATE'])
+    except Exception as e:
+        line('T8f.crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = [r for r in base_runs()
+                if not (r['preset'] == 1 and r['klabel'] == 'k0'
+                        and r['scr'] == 0 and r['seed'] == 2)]
+        try:
+            gm.decide(runs, 100.0)
+            ok &= line('T8g.keyerror', False, 'KeyError', 'no exception')
+        except KeyError:
+            ok &= line('T8g.keyerror', True, 'KeyError', 'KeyError')
+    except Exception as e:
+        line('T8g.crash', False, 'no exception', repr(e))
+        ok = False
+    return ok
+
+
+CHECKS = [('T1', t1), ('T2', t2), ('T3', t3), ('T4', t4), ('T5', t5),
+          ('T6', t6), ('T7', t7), ('T8', t8)]
+
+=== END ===

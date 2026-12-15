@@ -1,0 +1,91 @@
+TASK (spec G1, job G1-MEAS): CREATE the new file gate1_measures.py in this folder. Pure Python + numpy + math, CPU only.
+gate1_measures.py holds ONE placeholder line today: replace it with the Edit tool, then add the rest with more Edit calls
+(at most 150 lines per edit).
+It computes the chemistry Gate 1 measures from plain numpy arrays (a later job reads the arrays from the GPU world).
+Imports allowed: math, sys, numpy as np, and these two helpers that already exist in this folder (do not edit them):
+  from chem_world import rel_sense      rel_sense(d, here, scale, flr) -> sign(d*scale) * (|d*scale| // (here + flr)),
+                                        cut toward zero, clipped to -127..127; works on int64 arrays.
+  from globe_geom import pos_to_dir     pos_to_dir(f, a, b, Lr) -> unit vectors, shape (n, 3), float64.
+Do NOT edit any other file. Nothing prints unless --selftest is given. Run: python -B gate1_measures.py --selftest
+
+THE DATA (what the arrays mean)
+  P: creature table, uint32, shape (NROWS, capacity). Rows: 0 PU, 1 PV (position on the cube face, 16.16 fixed point:
+     square column = PU >> 16, square row = PV >> 16), 2 VU, 3 VV (velocity, int32 stored as uint32: read with
+     P[2].view(np.int32)), 4 E (energy), 5 ALIVE (1 = alive), 6 FACE (0..5).
+  N: squares per face edge. S = 6 * N * N squares. Square id sq = FACE * N * N + (PU >> 16) * N + (PV >> 16).
+  field: uint32, shape (F, S), F = 4 chemical channels. Use field.astype(np.int64) before any subtraction.
+  nbr: int, shape (S, 4): the 4 neighbour squares of each square, order (+u, -u, +v, -v).
+  genes: int32, shape (capacity, F): each slot's chemistry gains. Lineage of a creature: +1 (A) if genes[i, 2] > 0,
+     -1 (B) if genes[i, 2] < 0, 0 if genes[i, 2] == 0.
+  cover: uint32, shape (S,): 0 = bare square, non-zero = forest square.
+
+FUNCTIONS (exact names and signatures; every array result is numpy)
+1. alive_squares(P, N) -> (idx, sq): idx = int64 slot indices where P[5] == 1, ascending; sq = their square ids (int64).
+2. lineage(genes, idx) -> int8 array of +1 / -1 / 0 as defined above, one per idx entry.
+3. habitat(cover, nbr) -> int8 array (S,): 2 FOREST = forest square whose 4 neighbours are all forest; 0 BARE = bare
+   square whose 4 neighbours are all bare; 1 EDGE = every other square (forest touching bare, or bare touching forest).
+4. chem_push(field, nbr, sq, gains, k, scale, flr) -> (cx, cy), int64 arrays (one per creature). gains = genes rows of
+   those creatures, shape (n, F). For each creature and channel c with gain g != 0:
+     ru = rel_sense(f[c, nbr[sq,0]] - f[c, nbr[sq,1]], f[c, sq], scale, flr)
+     rv = rel_sense(f[c, nbr[sq,2]] - f[c, nbr[sq,3]], f[c, sq], scale, flr)
+     sx += g * ru ;  sy += g * rv
+   then cx = (sx * k) >> 16 and cy = (sy * k) >> 16 (numpy >> on int64 = floor, the same as the shader).
+   Worked example: one channel, g = 64, f(+u) = 3000, f(-u) = 1000, f(sq) = 1000, scale 64, flr 1024, k 4096:
+   d = 2000, ru = (2000 * 64) // (1000 + 1024) = 63, sx = 4032, cx = (4032 * 4096) >> 16 = 252.
+5. exposure(ch2, sq, lin, cls) -> dict with keys 'EA', 'EB', 'FA', 'FB' (floats). ch2 = field[2] as int64 (S,).
+   Only creatures with lin != 0 take part. For class c in 0, 1, 2: mean_c = mean of ch2[sq] over ALL taking-part
+   creatures whose square has cls == c.
+   For lineage L (A = +1 gives EA, B = -1 gives EB): observed = sum of ch2[sq] over creatures of L;
+   expected = sum over creatures of L of mean_c of their square's class. E_L = observed / expected.
+   FA / FB = (mean of ch2[sq] over creatures of L on class-2 squares) / mean_2.
+   Any value whose lineage has no creatures (or whose denominator is 0) = float('nan').
+   Worked example: cls [0, 0, 2], ch2 [10, 40, 30]; A on square 1 twice; B on square 0 twice and on square 2 once.
+   mean_0 = (40 + 40 + 10 + 10) / 4 = 25, mean_2 = 30. EA = 80 / 50 = 1.6. EB = (10 + 10 + 30) / (25 + 25 + 30) = 0.625.
+   FA = nan (no A on class 2), FB = 30 / 30 = 1.0.
+6. segregation(sq, lin, cover, nbr, N, shuffles=5) -> (m3, null) floats. Only creatures with lin != 0 on squares with
+   cover != 0 take part ("forest creatures"). Per square s: a[s], b[s] = counts of forest creatures of A and B there.
+   For square s, NA[s] = sum of a over its 4 neighbours, NB[s] = same for b (non-forest squares have a = b = 0).
+     same  = sum over s of a[s] * (a[s] - 1 + NA[s]) + b[s] * (b[s] - 1 + NB[s])
+     total = sum over s of (a[s] + b[s]) * (a[s] + b[s] - 1 + NA[s] + NB[s])
+     m3 = same / total   (nan if total == 0)
+   Null: block of a square = (face, (sq % (N*N)) // N // 5, (sq % N) // 5)  (5x5-square blocks). For shuffle seed r in
+   1 .. shuffles: rng = np.random.default_rng(r); inside each block, permute the lineage labels of its forest creatures
+   (labels move between creatures of the SAME block only; process blocks in ascending block order and call
+   rng.permutation once per block that has at least one forest creature); compute m3 of the shuffled labels.
+   null = mean of the shuffled m3 values.
+7. dispersal(P0, P1, N) -> (mask, dist): mask = bool (capacity,), P0[5] == 1 and P1[5] == 1. For those slots:
+   p = pos_to_dir(FACE, PU, PV, N * 65536) from P0 and q the same from P1 (PU, PV as int64, FACE as int64),
+   angle = atan2(|p x q|, p . q) (np.cross, np.linalg.norm, row-wise), dist = angle * N / (pi / 2) (in squares,
+   float64, one per masked slot, in ascending slot order).
+8. reuse_count(P0, P1, mask, split_q) -> int: number of masked slots with int64(E1) - int64(E0) > split_q // 2.
+9. speed(P, idx) -> float64 per creature: sqrt(VU^2 + VV^2) / 65536 (VU, VV read as int32).
+10. crowding(sq, S) -> (max_count, p99) : counts = np.bincount(sq, minlength=S); occupied = counts[counts > 0];
+    max_count = int(occupied.max()); p99 = float(np.percentile(occupied, 99)). (0, 0.0) if there are no creatures.
+11. block_sd(x, block=6, reps=1000, seed=12345) -> float: sd of the mean of x by a moving-block bootstrap.
+    x = 1-D float array, n = len(x). If n < block: return nan. nb = ceil(n / block); rng = np.random.default_rng(seed);
+    for each of reps: starts = rng.integers(0, n - block + 1, nb); sample = np.concatenate([x[s:s+block] for s in
+    starts])[:n]; keep sample.mean(). Return np.std(means, ddof=1). A constant x gives exactly 0.0.
+12. decide(runs, P) -> dict. runs = list of dicts, one per run, keys: preset (1, 2, 3), klabel ('k0', 'klow', 'kmid',
+    'khigh'), scr (0 or 1), seed (int), EB_mean, EB_sd, push_med, pop_mean, crowd_max, max_err, overflow (bool),
+    fingerprint (str). P = the calibration smell push (float). Let R(preset, klabel, scr, seed) = the one matching run.
+    Seeds = 1, 2, 3 for every check except CODE.
+    P1: m = median of push_med of R(1,'kmid',0,s) over the 3 seeds; P1 = 0.5 * P <= m <= 2 * P.
+    P2: per seed: x = R(1,'kmid',0,s), z = R(1,'k0',0,s), y = R(1,'kmid',1,s);
+        ok = (z.EB_mean - x.EB_mean) > 2 * sqrt(x.EB_sd^2 + z.EB_sd^2)
+             and (y.EB_mean - x.EB_mean) > 2 * sqrt(x.EB_sd^2 + y.EB_sd^2).  P2 = ok for all 3 seeds.
+    P3: per seed: abs(x.pop_mean - z.pop_mean) <= 0.10 * z.pop_mean and x.crowd_max <= 5 * z.crowd_max; and every run
+        with klabel 'kmid' has max_err == 0 and overflow False.  P3 = all of these.
+    VOID: per seed: d = y.EB_mean - z.EB_mean, e = 2 * sqrt(y.EB_sd^2 + z.EB_sd^2); VOID = abs(d) > e for all 3 seeds
+        AND d has the same sign in all 3.
+    CODE: the runs with preset 3 and seed 1 for klabel 'klow', 'kmid', 'khigh' all have the same fingerprint as
+        R(3,'k0',0,1).
+    GATE = 'CODE-FAIL' if not CODE, else 'VOID' if VOID, else 'PASS' if P1 and P2 and P3, else 'FAIL'.
+    A missing run raises KeyError naming (preset, klabel, scr, seed). Return dict(P1=, P2=, P3=, VOID=, CODE=, GATE=,
+    lines=[...]) where lines are short human-readable reasons, one per check (numbers included).
+
+SELF TEST (python -B gate1_measures.py --selftest): small hand cases, one PASS/FAIL line each, at least: the chem_push
+worked example (cx == 252, cy == 0 when the v neighbours are equal); the exposure worked example; habitat on a hand
+nbr table of 4 squares; block_sd of a constant series == 0.0 and of [0..41] > 0;
+decide() on a hand-made runs list that gives PASS, and the same list with one B-only fingerprint changed gives
+'CODE-FAIL'. Only if every case passes, print the last line  G1 MEASURES SELFTEST OK ; else exit 1.
+Keep lines under 120 characters. No other output files.

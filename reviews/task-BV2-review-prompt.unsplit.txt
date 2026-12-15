@@ -1,0 +1,1089 @@
+You review four TASK TEXTS before a local model codes them. Each task text is the whole instruction a coder gets (it cannot
+read anything else). They implement the SPEC below (a brain v2 CPU prototype: an integer answer key brain_v2_ref.py, its
+proof, a sense-table calibration runner, an evolvability runner). The SPEC is SETTLED (it had its one review; its V2 fix
+block F1-F6 and its REVISION lines W1-W10 OVERRIDE the text above them): do NOT re-open design decisions (I 32 prototype,
+H 16/32/64, RMUL ladder, read rule, sense rows). The four task files are:
+  briefs/task-BV2-REF.txt    (job 1: brain_v2_ref.py + --selftest)
+  briefs/task-BV2-PROOF.txt  (job 2: test_bv2_ref.py, spec-only proof of job 1)
+  briefs/task-BV2-SENSE.txt  (job 3: bv2_sense.py, CPU sense rows + calibration + snapshot/trace files)
+  briefs/task-BV2-EVO.txt    (job 4: bv2_evo.py, evolvability measures + read rule + report)
+All four run in ONE folder that holds a copy of today's gpu/ code (brain.py, globe_cpu.py, globe_gpu.py, ...).
+
+Check them against the SPEC and against today's CODE below. Report ONLY concrete problems that would make a coder fail or
+build the wrong thing:
+  - an exact number in a worked example or a check that is wrong (recompute the integer maths yourself);
+  - a check that cannot fail, or that correct code would fail;
+  - a name, signature, argument order, dtype or array shape that differs between the task texts (REF vs PROOF vs EVO);
+  - a rule in a task text that contradicts the SPEC or today's code (brain.py hashes, layout, think; the GPU world API);
+  - integer overflow, numpy dtype traps (int8 sums, uint64 vs int64 mixing), or memory blow-ups in what is asked;
+  - anything a coder would have to guess.
+Where the SPEC was silent, the task texts pick the simplest reading; these CHOICES are on purpose. Flag a choice only if it
+breaks something (say what):
+  C1 brains are stored unpacked (int8 arrays win/whh/wout/wr, int32 bh/bo) in the prototype; own salt table; mutation hash
+     keyed by key ^ salt (no seed, as today's copy_mutate); clip after the small step and again after the jump.
+  C2 W_r rows 0, 3 and 13+ stay 0 for ever (founders and mutation masked to REFLEX_ROWS).
+  C3 every evolvability design uses rnd 1 (round to nearest), as bg_evo.py did.
+  C4 'today' in BV2-EVO = v2 at I 64, H 64 with every feature off (the F5 identity makes it today's maths); its founders
+     come from v2's own hash streams.
+  C5 calibration world = baseline world + forests 1, taxis 0 (smell 0), brains 0, forest_spinup 30 days (spec-G1 V5 says a
+     whole number >= 30; the measured S does not exist yet), settle 0.5 day, then 24 snapshots 179 steps apart.
+  C6 level rows (cover, light, energy, food here, neighbours here) are CENTRED (Claude Science 21): (raw - MED) * 32 // DIV
+     toward zero, clipped -127..127, MED = median, DIV = MAD;
+     'food here (relative)' and 'energy vs the E1 cap' are read as 'scaled by this calibration'.
+  C7 slope rows use chem_world.calib_stats' CS/CF rule (u and v pooled); above 15 % saturation CS shrinks by 7/8 (level:
+     DIV grows by 8/7 + 1) until <= 15 %, flagged SAT-ADJUSTED.
+  C8 rows 11-12 = ch2 slope u, v (ch3 is not sensed in the prototype).
+  C9 bank = at most 20,000 random living creatures per hourly snapshot; snapshots keep parts rows 0-7 of living creatures.
+  C10 traces: 3 windows of 128 steps at hours 4, 12, 20; up to 667 creatures per habitat class; a track ends at its first death.
+  C11 every twin quiz draws 40 consecutive steps of a complete trace (spec W5); the hourly bank feeds only the loop-gain
+     input; every row (centred level rows too) is sign-flipped as the SPEC says and read on push u / push v alternately.
+  C12 noise row amplitude: setting, default 0 (bg_evo.py's NOISE). C13 read rule: H32 if any H32 design passes, else the
+     smallest passing H; simplest = fewest features on, then smaller rmul, leak, jump16. C14 both twins think in one call.
+
+ANSWER: AT MOST 5 findings, most serious first, numbered. Each: the task file and its line number (the numbers on the left
+of each line below), what breaks, and the fix in one line. No style remarks, no new features, no praise. If nothing
+breaks, reply exactly TASKS OK.
+DO NOT THINK TOO LONG: MAKE A PLAN, TRACE EACH CHECK ONCE, DECIDE, WRITE. Never re-check a verdict you already traced;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+
+=== SPEC proofwork/spec-BV2.txt (whole file) ===
+1| SPEC BV2 SKETCH - brain v2, CPU PROTOTYPE track (Owner-approved 12/14 12:31 AM: "v2 CPU prototype in parallel"). Claude-Project,
+2| 12/14 ~10:15 AM. SKETCH for Claude Science, then Qwen4 spec review, then the local team codes it. No gpu/ code changes in this track.
+3| Sources: CS 08 (draft), CS 12 (decision sheet + Part 4 build order), Owner choices 12/14 12:01 AM (HANDOFF-DEEP #owner), CS 13 (panel,
+4| memory growth), runs/brain_rework/EVOLVABILITY.md (bg_evo.py results + CS 07 corrected bars), gpu/brain.py (today's maths).
+5| 
+6| OWNER CHOICES THIS BUILDS ON: (1) H32 default, a SETTING; growing memory later = new units with RANDOM incoming, ZERO outgoing weights.
+7| (2) RANDOM founders every time, no seeded yardstick arm. (3) small steps + rare big jumps, a setting. (4) neighbour sense built into the
+8| brain from the start. (5) 16 outputs reserved now. (6) no thinking cost (setting, off). (7) success = a broader PANEL (CS 13).
+9| 
+10| WHY A PROTOTYPE FIRST: every technical number (reflex scale, leak, jump size/rate, sense scales) is picked here on the CPU, offline,
+11| against measures that can fail; the GPU jobs later copy an answer key whose numbers are already chosen (forest_ref.py pattern).
+12| 
+13| PART 1 - THE V2 BRAIN (integer answer key, new file brain_v2_ref.py; numpy only; today's brain.py untouched)
+14|   Sizes: I = 64 inputs (sense-table slots), H = 32 (setting: 16/32/64), O = 16 outputs, R = 8 reflex outputs (0-7).
+15|   Numbers per brain: W_in I x H, W_hh H x H, W_out H x O, W_r I x R (int8); b_h H, b_o O (int32). H32: 2048+1024+512+512+48 = 4144
+16|   (today H64: 8776 -> 0.47x; CS 12 estimate 150-180 s per 4-day run vs 256 s).
+17|   THINK (all int64, SHIFT 9, rnd = +256 before each shift when rounding is on, as today):
+18|     a  = clip((b_h + x.W_in + h.W_hh + rnd) >> 9, -127, 127)           (today's hidden update)
+19|     h' = h + ((a - h) >> LEAK)  if LEAK > 0, else h' = a                 (leaky memory; LEAK setting, 0 = today; >> = floor)
+20|     q  = b_o + h'.W_out                                                  (O = 16 values)
+21|     q[0:8] += (x.W_r) * RMUL                                             (reflex; RMUL setting, 0 = no reflex)
+22|     out = clip((q + rnd) >> 9, -127, 127)
+23|   OUTPUTS: 0 push u, 1 push v, 2 ready to split (as today); 3 child share; 4-7 field-write modulators (CS 14: MODULATE the genome
+24|   write, not replace); 8-11 bond; 12-15 message. Only 0-2 are read by the world in study 1; the rest are computed and logged.
+25|   FOUNDERS (random, as today's randomize, own hash streams): W_in/W_hh/W_out uniform -127..127 with today's fair scale on W_hh and
+26|   W_out; W_r uniform -R0..R0 (R0 setting); biases as today. Memory growth rule (CS 13) documented, built later.
+27|   MUTATION at birth: each int8 number: with p = rate16/65536 add uniform -size..size (today: 655, 4); THEN, independently, with
+28|   p = jump16/65536 add uniform -JUMP..JUMP (jump16 0 = today); clip -127..127. Biases: today's rule. All via hash3 with fixed salts.
+29|   ZERO = IDENTICAL: with LEAK 0, RMUL 0, jump16 0 and outputs 0-7 only, v2 must equal today's CpuBrains.think maths with O = 8
+30|   (proof: same weights in, same outputs out, on random inputs).
+31| 
+32| PART 2 - THE V2 SENSE TABLE (CPU computation of each row from a snapshot; rows map to input slots)
+33|   0 noise (amplitude: technical) | 1-2 relative food slope u/v (ch0, rel_sense) | 3 constant 64 | 4 tree cover here | 5 light here
+34|   6 own energy (vs the E1 cap) | 7 food here (relative) | 8 neighbours here (count) | 9-10 neighbour slope u/v (relative)
+35|   11-12 chemistry slope u/v (ch2, ch3: relative; for the chemistry world) | 13-63 reserved (0).
+36|   CALIBRATION RUN (GPU world, existing code only: forests on, spin-up S days as in spec-G1, brains 0, smell 0.5, N 128, 1 day,
+37|   snapshots every 1/24 day): for every row, the raw value distribution over living creatures -> scale so median |sense| ~ 32 and
+38|   <= 15 % saturate at 127 (the CH calib rule). Printed into the spec. The snapshots are SAVED as .npz (fields, parts, cover), so
+39|   Part 3 can draw real inputs.
+40| 
+41| PART 3 - EVOLVABILITY (the bg_evo.py measures, CS 07 corrected bars), on REAL inputs drawn from the Part 2 snapshots
+42|   Designs: v2 at H 16 / 32 / 64, LEAK {0, 2}, RMUL ladder {0, 1, 4, 16} (picked by this test, not guessed), jump {0, 1/100 x +-32}.
+43|   Per design: V, L, V/L (vs today), M, M/V, split-half correlation of the lifetime-mean response, and per-row response (twin test one
+44|   input at a time, CS 13). Read rule (pre-registered): pick the SMALLEST H and simplest settings with V/L >= 2x today, M/V >= 0.03,
+45|   split-half >= 0.8; H32 preferred (Owner default) when H32 passes. No design passes -> report all, no pick, back to CS.
+46|   Speed: numbers per brain + a CPU think-time ratio (v2 vs today, same n) as the proxy until the GPU job exists.
+47| 
+48| PART 4 - WHAT COMES AFTER (not in this track): GPU jobs (a) layout v2 + version in saves, (b) reflex, (c) leak, (d) jumps,
+49|   (e) neighbour/chem sense rows, each "zero = identical"; then the v2 study with CS 13's panel (3 arms: full / food-scrambled /
+50|   neighbour-scrambled, 10 paired seeds, Holm).
+51| 
+52| LOCAL-TEAM JOBS (after the reviews): BV2-REF (brain_v2_ref.py + selftest incl. the zero = identical check), BV2-PROOF (spec-only),
+53|   BV2-SENSE (calibration runner, existing GPU code only, writes .npz + a table), BV2-EVO (the evolvability runner on the .npz).
+54| 
+55| QUESTIONS FOR CLAUDE SCIENCE
+56|   Q1 Owner choice 4 says neighbour sense "built into the brain from the start"; CS 13 planned 3 arms because it is ON in study 1.
+57|      Anything in the prototype that changes because of that (e.g. the neighbour rows must be calibrated now, not later)?
+58|   Q2 Reflex onto outputs 0-7 only (push, split, child share, writes), or all 16? Bonds/messages reflexes seem premature.
+59|   Q3 RMUL ladder {0, 1, 4, 16}: does the bg_evo finding "+-32 >> 8 too small" put the useful range there, or higher?
+60|   Q4 LEAK as a world setting (fixed) vs a per-creature evolvable number (one more byte in the genome)?
+61|   Q5 I = 64 input slots vs I = 32 (W_in halves; 13 rows used today): worth the speed now, given memory growth is easy but INPUT
+62|      growth changes the layout?
+63|   Q6 Real inputs from saved snapshots (Part 3) vs today's synthetic twin trials: any trap (e.g. snapshot inputs are correlated
+64|      across rows, which is the point, but makes per-row response harder to read)?
+65|   Q7 Anything missing before the GPU jobs can copy this answer key?
+66| 
+67| REVISION v1 12/14 10:04 AM after Claude Science 20 (reviews/20-brain-v2-prototype-sketch_answer_claude_science.md) - OVERRIDES the text above:
+68| W1 INPUTS I = 32 (not 64): W_in is half the brain at H32; I 32 saves ~25 % of the numbers; 13 rows used. GROWTH PATH (inputs and
+69|    memory): save layout version with I, H, O, R in the header; new input rows / memory units start with ZERO OUTGOING effect (new
+70|    input rows: zero W_in and W_r weights; new memory units: random incoming, zero outgoing), so behaviour is identical at the switch.
+71|    (Technical per CS; flagged to the Owner in case he prefers headroom over speed.)
+72| W1b OWNER 12/14 1:20 PM: PROTOTYPE I = 32, REAL BRAINS I >= 64. The prototype must also prove the growth path: a 32-input brain
+73|    widened to 64 with zero W_in/W_r rows gives byte-identical outputs (BV2-PROOF check). WATCH in every prototype read
+74|    (what changes at 64): (a) the hidden sum runs over up to 2x the informative rows, so the >> 9 activation shift and
+75|    saturation share may need retuning; report saturation per run; (b) a fixed per-weight mutation rate gives ~2x the
+76|    mutations per birth in W_in at 64: report results per mutated weight AND per birth; (c) brain time and memory per
+77|    creature: report the 32-input cost and the 64-input estimate together.
+78| W2 REFLEX = INFORMATIVE ROWS ONLY: W_r covers rows 1-2 and 4-12 (food slope, cover, light, energy, food here, neighbours, chem);
+79|    NOT row 0 (noise) or row 3 (constant). Targets outputs 0-7 only. R0 64; RMUL ladder {0, 1, 2, 4, 8} (one weight x sense 32 gives
+80|    ~4 x RMUL output units; the smell push is ~3).
+81| W3 LEAK ROUNDED: with rounding on, h' = h + (((a - h) + (1 << (LEAK - 1))) >> LEAK) (plain >> drifts negative, v1's bug class).
+82|    LEAK a world setting; one genome byte reserved for an evolvable per-creature leak later (not built now).
+83| W4 CALIBRATION with SMELL 0 (and brains 0): smell 0.5 makes crowds brain worlds never have. Calibrate rows 8-10 (neighbours) now.
+84| W5 CONSECUTIVE-STEP TRACES: besides the hourly snapshots, record 3 windows of 128 consecutive steps for ~2,000 tracked creatures,
+85|    STRATIFIED by habitat (bare / edge / forest), sense rows computed every step. Memory designs are warmed up and tested on these.
+86| W6 MEASURES PER ROW: V/L and M/V per input row (twin flips ONE row at a time: food slope and neighbour slope flipped separately),
+87|    split-half >= 0.8, and LOOP GAIN reported per design (H and leak are confounded: H32 alone is ~0.8, already calm).
+88| W7 READ RULE applies to the study-1 rows (food slope, tree cover, neighbour slope), not the total. Smallest H that passes; H32 preferred.
+89| W8 SALT TABLE: one fixed table of hash salts for W_r founders, jumps and leak, written once in the answer key (CPU and GPU match).
+90| W9 SPEED: report numbers per brain (trusted: the GPU is memory-bound) AND numpy timings.
+91| W10 ZERO = IDENTICAL also for O = 16: the world reads only outputs 0-2 in study 1; outputs 3-15 must never change a step's result.
+92| 
+93| === V2 REVIEW FIXES (Qwen4 spec review 12/14 12:5x PM, reviews/spec-BV2-review.txt: 6 findings; ONE review, fixed, moving on) ===
+94| F1 (rows not computable) The sense rows are computed by the prototype's OWN CPU code (BV2-SENSE, new file) from the saved
+95|    snapshot (fields, parts, forest cover), never by gpu/senses.py (its NOT_YET 'crowd'/'trees' guards stay as they are).
+96|    'Existing GPU code only' in Part 2 means the CALIBRATION WORLD runs on today's GPU code; every row is CPU-computed.
+97| F2 (reflex scale) ONE placement, the spec's: q[0:8] += (x.W_r) * RMUL BEFORE the >> 9 (bg_evo.py's post-shift '>> 8' is
+98|    history, not the reference). Typical size at RMUL 1: one weight 64 x sense 32 = 2048 -> 4 output units; 11 random-sign
+99|    rows ~ 13 units; the worst case (all rows at 127, same sign) clips. Ladder now {0, 1, 2, 4}; every run REPORTS the share
+100|    of reflex outputs at +-127 (a pick with > 15 % saturated is flagged, not chosen).
+101| F3 (leak) LEAK = 0 means h' = a exactly (Part 1 already says so); the rounded formula of W3 applies for LEAK >= 1 only.
+102|    BV2-EVO imports think() from brain_v2_ref.py; it never re-implements a brain (bg_evo.py's unrounded '>> 2' leak = history).
+103| F4 (sizes) brain_v2_ref.py takes I as a SETTING (32 or 64). Numbers per brain (int8 weights + 48 int32 biases):
+104|    I 32: W_in 1024 + W_hh 1024 + W_out 512 + W_r 256 + 48 = 2864 (0.33x today's H64 8776);
+105|    I 64: 2048 + 1024 + 512 + 512 + 48 = 4144 (0.47x). Prototype default I 32 (Owner W1b); W1's '~25 %' is replaced: I 32 is
+106|    ~31 % smaller than I 64. Every save/answer-key header carries I, H, O, R.
+107| F5 (identity) ZERO = IDENTICAL runs at I 64 (today's brain.py has I = 64, O = 8): v2 with I 64, O 16, LEAK 0, RMUL 0,
+108|    jump16 0, W_out columns 0-7 = today's W_out, must give today's 8 outputs exactly in its outputs 0-7, on random inputs
+109|    (columns 8-15 any; they never feed 0-7). GROWTH (W1b): an I 32 brain padded to I 64 with zero W_in and W_r rows gives
+110|    byte-identical outputs 0-15.
+111| F6 (measures) Rows 0 (noise) and 3 (constant 64) are exempt from the calibration targets. V, L, M and split-half are
+112|    bg_evo.py quiz() definitions, unchanged, run per input row: a twin pair = two copies with the SAME hidden state whose
+113|    inputs differ only in the SIGN of that one row; per trial d = sg x (out_a - out_b) / 2 on the output of the matching axis;
+114|    r = mean d over 24 trials; V = std of r over brains; L = loudness = mean (|out0| + |out1|) / 2 over 16 plain steps;
+115|    M = mean |r_child - r_parent| over 200 parents x 20 kids; split-half = Pearson correlation of r computed from trials
+116|    1-12 vs 13-24 over the same brains. LOOP GAIN = mean |h'(t+1) - h'(t)| with the input held fixed, after 64 warm-up steps.
+117|    Bars as W7: V/L >= 2x today's and M/V >= 0.03 on the study-1 rows; split-half >= 0.8.
+
+=== TASK briefs/task-BV2-REF.txt (whole file) ===
+1| TASK (spec BV2, job BV2-REF, Track B brain v2 CPU prototype): write the brain v2 INTEGER ANSWER KEY brain_v2_ref.py
+2| (numpy only, CPU only) with its own --selftest. brain_v2_ref.py holds ONE placeholder line today: replace that line
+3| with the module using the Edit tool, then add the rest with more Edit calls (at most 150 lines per edit).
+4| ORDER: job 1 of 4. BV2-PROOF (next) tests this file; BV2-SENSE and BV2-EVO come after, and BV2-EVO imports this file.
+5| Create ONLY brain_v2_ref.py. brain.py in this folder is TODAY's brain: import it, never edit it. Edit no other file.
+6| 
+7| IMPORTS: argparse, numpy as np, brain. Use brain.hash3(a, b, c) (a = a Python int; b, c = np.uint64 arrays that
+8| broadcast; returns uint64 values below 2**32), brain.fair_scale(H, gain100) (256 when gain100 is 0) and, in from_today
+9| only, brain.layout(H). Do all maths in np.int64: cast int8 weights with .astype(np.int64) BEFORE any sum.
+10| 
+11| CONSTANTS (exactly these names and values):
+12|   M = 0xFFFFFFFF ; SHIFT = 9 ; O = 16 ; R = 8
+13|   REFLEX_ROWS = (1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12)   (W_r rows that may be non-zero; every other W_r row stays 0)
+14|   BLOCKS = ('win', 'whh', 'wout', 'wr', 'bh', 'bo')
+15|   SALTS = dict(found=0xF0D50000, mut=0x6D750000, jump=0x4A4D0000, leak=0x1EA40000)   (leak: reserved, unused now)
+16|   def salt(kind, block): return SALTS[kind] + BLOCKS.index(block)        e.g. salt('jump', 'bo') == 0x4A4D0005
+17|   def numbers(I, H): return I * H + H * H + H * O + I * R + H + O        (I 32 H 32 -> 2864; I 64 H 32 -> 4144)
+18| 
+19| class V2Brains:
+20|   __init__(self, n, I=32, H=32, seed=1, rnd=1, leak=0, rmul=0, gain100=0, r0=64). Asserts: I in (32, 64),
+21|   H in (16, 32, 64), rnd in (0, 1), 0 <= leak <= 7, rmul >= 0, 1 <= r0 <= 127. Keep every argument as an attribute
+22|   (self.seed = seed & M); self.fair = brain.fair_scale(H, gain100). Arrays, all zero at the start:
+23|     win (n, I, H) int8, whh (n, H, H) int8, wout (n, H, O) int8, wr (n, I, R) int8, bh (n, H) int32, bo (n, O) int32,
+24|     HS (n, H) int32 (the memory). self.last_sat = dict(hidden=0.0, out07=0.0).
+25| 
+26|   randomize(self, slots, key): random founders. Work in chunks of 256 slots. For each block, s = the slot numbers as
+27|   a uint64 column, idx = np.arange(numbers in that block per brain, dtype=np.uint64) as a row, in row-major order
+28|   (win: idx = i * H + h), and h = brain.hash3((self.seed ^ key ^ salt('found', block)) & M, s, idx). Then:
+29|     win, whh, wout: v = (h % 255) - 127. For whh and wout only: v = sign(v) * ((abs(v) * self.fair + 128) >> 8).
+30|     wr: v = (h % (2 * r0 + 1)) - r0, then every row NOT in REFLEX_ROWS is set to 0.
+31|     bh, bo: v = (h % 129) - 64.
+32|   HS of those slots = 0.
+33| 
+34|   copy_mutate(self, children, parents, key, rate16=655, size=4, jump16=0, jump=32): read ALL parent rows first (so
+35|   children == parents works in place), copy them to the children, then per child c (uint64 column) and idx:
+36|     int8 blocks win, whh, wout, wr: h = brain.hash3((key ^ salt('mut', block)) & M, c, idx);
+37|       hit = (h & 0xffff) < rate16 ; d = ((h >> 16) % (2 * size + 1)) - size ; v = where(hit, clip(v + d, -127, 127), v)
+38|       THEN, independently: g = brain.hash3((key ^ salt('jump', block)) & M, c, idx);
+39|       hitj = (g & 0xffff) < jump16 ; dj = ((g >> 16) % (2 * jump + 1)) - jump ; v = where(hitj, clip(v + dj, -127, 127), v)
+40|       wr rows NOT in REFLEX_ROWS go back to 0.
+41|     biases bh, bo: the same small step with salt('mut', block), clip -32767..32767, NO jump.
+42|   HS of the children = 0.
+43| 
+44|   think(self, slots, X) -> int32 array (len(slots), 16). s = slots as int64, x = X as int64 shape (len(slots), I),
+45|   h = HS[s] as int64, r = 256 if rnd == 1 else 0:
+46|     a  = clip((bh + x.win + h.whh + r) >> 9, -127, 127)             (np.einsum ni,nih->nh and nk,nkh->nh)
+47|     leak 0: h2 = a ; leak >= 1 and rnd 1: h2 = h + (((a - h) + (1 << (leak - 1))) >> leak) ; leak >= 1 and rnd 0:
+48|     h2 = h + ((a - h) >> leak)                                         (>> is floor, as numpy does it)
+49|     q  = bo + h2.wout                                                  (16 values)
+50|     if rmul > 0: q[:, 0:8] += (x.wr) * rmul                            (reflex, BEFORE the shift)
+51|     out = clip((q + r) >> 9, -127, 127)
+52|   HS[s] = h2. self.last_sat = dict(hidden = share of |a| == 127 over all of a, out07 = share of |out[:, 0:8]| == 127).
+53| 
+54|   subset(self, slots) -> a NEW V2Brains (same I, H, seed, rnd, leak, rmul, gain100, r0) whose row k is a copy of row
+55|   slots[k] of all 6 blocks and HS. (Slots may repeat: twins and families are made this way.)
+56|   widen(self, I_new) -> a NEW V2Brains with I = I_new (64), everything copied (HS too), win and wr rows I..I_new-1 = 0.
+57|   This is the growth path: new input rows start with zero outgoing effect, so outputs stay identical.
+58| 
+59| def from_today(W, H, rnd): -> V2Brains(W.shape[0], I=64, H=H, rnd=rnd) (leak 0, rmul 0) from today's packed rows
+60|   W (n, BW) uint32 (brain.CpuBrains.W). With L = brain.layout(H), Wb = np.ascontiguousarray(W) (today's think does this):
+61|     win  = Wb[:, L['OFF_WIN']:L['OFF_WHH']].view(np.int8).reshape(n, 16, H, 4).transpose(0, 1, 3, 2).reshape(n, 64, H)
+62|     whh  = Wb[:, L['OFF_WHH']:L['OFF_WOUT']].view(np.int8).reshape(n, H // 4, H, 4).transpose(0, 1, 3, 2).reshape(n, H, H)
+63|     wout = Wb[:, L['OFF_WOUT']:L['OFF_BH']].view(np.int8).reshape(n, H // 4, 8, 4).transpose(0, 1, 3, 2).reshape(n, H, 8)
+64|     bh   = Wb[:, L['OFF_BH']:L['OFF_BO']].view(np.int32) ; bo = Wb[:, L['OFF_BO']:L['BW']].view(np.int32)
+65|   New wout[:, :, 0:8] = today's wout, wout[:, :, 8:16] = 0; bo[:, 0:8] = today's bo, bo[:, 8:16] = 0; wr = 0; HS = 0.
+66| 
+67| TODAY's think (brain.CpuBrains.think, for reference only): hn = clip((bh + x.win + h.whh + r) >> 9, -127, 127);
+68| out = clip((bo + hn.wout + r) >> 9, -127, 127) with O = 8; HS = hn. So v2 with leak 0, rmul 0 must give the same 8.
+69| 
+70| SELFTEST: python -B brain_v2_ref.py --selftest. Print one line per check, PASS or FAIL plus what was wrong:
+71|   1 IDENTITY (spec F5): for H in (16, 32, 64) and rnd in (0, 1): cpu = brain.CpuBrains(H, 300, 11, gain100=0, rnd=rnd);
+72|     cpu.randomize(np.arange(300), 5); v = from_today(cpu.W, H, rnd); 5 steps of X = rng.integers(-127, 128, (300, 64)):
+73|     v.think(...)[:, 0:8] equals cpu.think(...) exactly every step, and v.HS equals cpu.HS after the 5 steps.
+74|   2 GROWTH (spec W1b): b = V2Brains(200, I=32, H=32, leak=2, rmul=1); b.randomize(np.arange(200), 7);
+75|     w = b.widen(64); 5 steps of X64 = random (200, 64): w.think(X64) equals b.think(X64[:, 0:32]) in ALL 16 outputs,
+76|     and the HS arrays are equal after.
+77|   3 WORKED EXAMPLE: V2Brains(1, I=32, H=16, rnd=1, rmul=K), all zero except win[0, 1, 0] = 64, wout[0, 0, 0] = 100,
+78|     wr[0, 1, 0] = 64; X = zeros with X[0, 1] = 32. Then a[0] = (32*64 + 256) >> 9 = 4 and output 0 is exactly
+79|     1 for K 0, 5 for K 1, 9 for K 2; outputs 1-15 are 0. With rnd 0 and K 1: output 0 = (400 + 2048) >> 9 = 4.
+80|   4 LEAK EXAMPLES: V2Brains(1, I=32, H=16, leak=L, rnd=rd), all weights 0, bh[0, 0] = A * 512 (so a = A exactly),
+81|     HS[0, 0] = h0, X = zeros, one think: HS[0, 0] must be: (h0 0, A 5, L 2, rd 1) -> 1 ; (0, -5, 2, 1) -> -1 ;
+82|     (0, 5, 2, 0) -> 1 ; (0, -5, 2, 0) -> -2 ; (10, -7, 1, 1) -> 2 ; (10, -7, 1, 0) -> 1.
+83|   5 NUMBERS: numbers(32, 32) == 2864, numbers(64, 32) == 4144, numbers(32, 16) == 1312, numbers(64, 64) == 9808.
+84|   6 OUTPUTS 8-15 NEVER FEED 0-7 (spec W10): two copies of 100 random founders; in one copy set wout[:, :, 8:16] and
+85|     bo[:, 8:16] to other random values; 3 steps of the same X: outputs 0-7 and HS identical.
+86|   7 FOUNDERS: randomize twice with the same seed and key -> identical blocks; another key -> win differs; 100 founders
+87|     I 32 H 32: win min -127 and max 127; wr rows outside REFLEX_ROWS all 0 and wr inside within -64..64; bh within -64..64.
+88|   8 MUTATION: rate16 0 and jump16 0 -> children equal parents exactly; rate16 655 size 4 jump16 0 -> share of changed
+89|     int8 numbers (win, whh, wout, wr) over 2000 children between 0.006 and 0.012; rate16 655 and jump16 655 jump 32 ->
+90|     between 0.014 and 0.024; wr rows outside REFLEX_ROWS still all 0; children's HS all 0.
+91|   9 FEATURES ACT: same founders and X, 3 steps: rmul 1 outputs differ from rmul 0; leak 2 outputs differ from leak 0.
+92|   Last line, only if all 9 pass: BV2 REF SELFTEST OK ; else exit 1.
+93| Keep lines under 120 characters. No other output files.
+
+=== TASK briefs/task-BV2-PROOF.txt (whole file) ===
+1| PROOF JOB BV2-PROOF (spec BV2, Track B brain v2 CPU prototype). Write ONE new file, test_bv2_ref.py, in this folder.
+2| It proves brain_v2_ref.py (the brain v2 integer answer key, made by job BV2-REF) against the SPEC below. ORDER: job 2
+3| of 4; it runs after BV2-REF and before BV2-SENSE and BV2-EVO. Do not open brain_v2_ref.py or any other code file: the
+4| proof stays independent of the code it checks. Run it with: python -B test_bv2_ref.py (CPU only, no GPU).
+5| Imports: numpy as np, brain (today's brain, this folder), brain_v2_ref as v2.
+6| 
+7| TODAY'S BRAIN (brain.py, use as given): brain.CpuBrains(H, capacity, seed, gain100=0, rnd=0) has .W (capacity, BW)
+8| uint32 packed weights, .HS (capacity, H) int32, .randomize(slots, key), .think(slots, X) -> int32 (len(slots), 8) for
+9| X (len(slots), 64). brain.hash3(a, b, c): a = Python int, b and c = np.uint64 arrays that broadcast; uint64 result.
+10| 
+11| THE SPEC (what v2 must do). M = 0xFFFFFFFF. v2.O = 16, v2.R = 8, v2.REFLEX_ROWS = (1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12).
+12|   v2.BLOCKS = ('win', 'whh', 'wout', 'wr', 'bh', 'bo'); v2.SALTS = dict(found=0xF0D50000, mut=0x6D750000,
+13|   jump=0x4A4D0000, leak=0x1EA40000); v2.salt(kind, block) = SALTS[kind] + BLOCKS.index(block).
+14|   v2.numbers(I, H) = I*H + H*H + H*16 + I*8 + H + 16.
+15|   b = v2.V2Brains(n, I=32, H=32, seed=1, rnd=1, leak=0, rmul=0, gain100=0, r0=64) has int8 arrays b.win (n, I, H),
+16|   b.whh (n, H, H), b.wout (n, H, 16), b.wr (n, I, 8); int32 b.bh (n, H), b.bo (n, 16), b.HS (n, H); b.last_sat dict
+17|   with keys hidden and out07; b.I, b.leak, b.rmul. All zero at the start. Methods:
+18|   b.randomize(slots, key): for each block, idx = np.arange(per-brain size, dtype=np.uint64) in row-major order
+19|     (win: i*H + h), h = brain.hash3((seed ^ key ^ salt('found', block)) & M, slot, idx). win, whh, wout: (h % 255) - 127,
+20|     and for whh, wout: sign(v) * ((abs(v) * fair + 128) >> 8) with fair 256 when gain100 is 0 (so unchanged).
+21|     wr: (h % (2*r0 + 1)) - r0, rows not in REFLEX_ROWS = 0. bh, bo: (h % 129) - 64. HS of the slots = 0.
+22|   b.copy_mutate(children, parents, key, rate16=655, size=4, jump16=0, jump=32): child = copy of parent, then per int8
+23|     block: h = brain.hash3((key ^ salt('mut', block)) & M, child, idx); hit = (h & 0xffff) < rate16;
+24|     d = ((h >> 16) % (2*size + 1)) - size; v = clip(v + d, -127, 127) where hit. THEN g = brain.hash3((key ^
+25|     salt('jump', block)) & M, child, idx); where (g & 0xffff) < jump16: v = clip(v + ((g >> 16) % (2*jump + 1)) - jump,
+26|     -127, 127). wr rows outside REFLEX_ROWS back to 0. Biases: the small step only (salt 'mut'), clip -32767..32767.
+27|     Children's HS = 0. children == parents (in place) is allowed.
+28|   b.think(slots, X) -> int32 (len(slots), 16). r = 256 if rnd == 1 else 0. a = clip((bh + x.win + h.whh + r) >> 9,
+29|     -127, 127); leak 0: h2 = a; leak >= 1, rnd 1: h2 = h + (((a - h) + (1 << (leak - 1))) >> leak); leak >= 1, rnd 0:
+30|     h2 = h + ((a - h) >> leak) (>> = floor). q = bo + h2.wout; if rmul > 0: q[:, 0:8] += (x.wr) * rmul;
+31|     out = clip((q + r) >> 9, -127, 127); HS = h2; last_sat = dict(hidden = share of |a| == 127, out07 = share of
+32|     |out[:, 0:8]| == 127).
+33|   b.subset(slots) -> new V2Brains, row k = copy of row slots[k] (weights and HS). b.widen(64) -> new V2Brains with
+34|     I 64: win and wr rows 32-63 zero, the rest copied. v2.from_today(W, H, rnd) -> V2Brains with I 64, leak 0, rmul 0 from
+35|     today's packed rows W: wout columns 0-7 and bo 0-7 = today's, columns 8-15 = 0, wr = 0.
+36|   ZERO = IDENTICAL (spec F5): v2.from_today(cpu.W, H, rnd).think(X)[:, 0:8] == cpu.think(X) exactly, step after step.
+37| 
+38| CHECKS (print one line per check, PASS or FAIL plus the values that were wrong; any exception = FAIL with its text):
+39| P1 IDENTITY: for H in (16, 32, 64), rnd in (0, 1): cpu = brain.CpuBrains(H, 257, 23, gain100=0, rnd=rnd);
+40|    cpu.randomize(np.arange(257), 9); v = v2.from_today(cpu.W, H, rnd); 7 steps of X = rng.integers(-127, 128, (257, 64))
+41|    (rng = np.random.default_rng(31)): outputs 0-7 equal every step and HS equal at the end. Also v.I == 64,
+42|    v.wr all 0, v.wout[:, :, 8:] all 0, v.bo[:, 8:] all 0.
+43| P2 GROWTH: for rnd in (0, 1): b = v2.V2Brains(150, I=32, H=16, rnd=rnd, leak=3, rmul=2); b.randomize(np.arange(150), 4);
+44|    w = b.widen(64): w.I == 64, w.win[:, 32:] and w.wr[:, 32:] all 0, w.win[:, :32] == b.win; then 6 steps with X64 =
+45|    random (150, 64) (rows 32-63 NOT zero): w.think(X64) == b.think(X64[:, :32]) in all 16 outputs, HS equal after.
+46| P3 WORKED EXAMPLE: v2.V2Brains(1, I=32, H=16, rnd=1, rmul=K), all zero except win[0, 1, 0] = 64, wout[0, 0, 0] = 100,
+47|    wr[0, 1, 0] = 64; X = zeros (1, 32) with X[0, 1] = 32; one think: output 0 is exactly 1 for K 0, 5 for K 1, 9 for
+48|    K 2, outputs 1-15 are 0, HS[0, 0] == 4. With rnd 0 and K 1: output 0 == 4.
+49| P4 SATURATION REPORT: n 2, I 32, H 16, rnd 1: brain 0 has win and wout all 127, brain 1 all zero; X all 127: after one
+50|    think last_sat hidden == 0.5 and out07 == 0.5 exactly. n 1, all weights 0, bh[0, 0:4] = 127 * 512, X zeros:
+51|    hidden == 0.25 and out07 == 0.0.
+52| P5 ROUNDING LEAK, NO DRIFT (spec W3/F3): n 4096, I 32, H 16, all weights 0. Unit k = slot * 16 + unit (k = 0..65535):
+53|    HS start = (k % 255) - 127; bh = A * 512 with A = ((k // 255) % 255) - 127 (so a = A exactly); X zeros; 64 thinks;
+54|    e = HS - A over all 65536 units. Expected min e, max e, mean e (rounded to 4 places):
+55|    rnd 1: leak 1 -> 0, 1, 0.5019 ; leak 2 -> -1, 2, 0.5057 ; leak 3 -> -3, 4, 0.5133
+56|    rnd 0: leak 1 -> -1, 0, -0.4942 ; leak 2 -> -3, 0, -1.4709 ; leak 3 -> -7, 0, -3.3783
+57|    (rounding keeps the error band centred; plain floor drifts negative). Also leak 0: e all 0 after one think.
+58| P6 SALT TABLE: v2.SALTS equals the table above; salt('found', 'win') == 0xF0D50000, salt('mut', 'wr') == 0x6D750003,
+59|    salt('jump', 'bo') == 0x4A4D0005, salt('leak', 'bh') == 0x1EA40004; the 24 values of salt(kind, block) are distinct.
+60|    FOUNDERS BY THE FORMULA: b = v2.V2Brains(4, I=32, H=16, seed=1); b.randomize(np.arange(4), 5); for slot 3:
+61|    b.win[3] == ((h % 255) - 127).reshape(32, 16) with h = brain.hash3((1 ^ 5 ^ 0xF0D50000) & M, np.uint64(3),
+62|    np.arange(512, dtype=np.uint64)); b.bh[3] and b.wr[3] likewise from their own salts (wr: (h % 129) - 64 on
+63|    REFLEX_ROWS, 0 elsewhere). Same call again -> identical; key 6 -> win differs.
+64|    MUTATION BY THE FORMULA: b2 = v2.V2Brains(2, I=32, H=16); b2.randomize([0], 5); b2.copy_mutate([1], [0], 9,
+65|    rate16=6554, size=3): b2.win[1] equals the formula on b2.win[0] (salt 'mut', child 1), b2.bh[1] likewise, HS[1] 0.
+66|    A fresh b3 the same but rate16=0, jump16=6554, jump=32: b3.win[1] equals the jump formula (salt 'jump').
+67| P7 REFLEX ROWS STAY ZERO: 500 founders, then 20 in-place rounds copy_mutate(all, all, key 100 + k, rate16=6554,
+68|    size=4, jump16=6554, jump=32): wr rows outside REFLEX_ROWS all 0, and some reflex-row weight changed.
+69| P8 NUMBERS: v2.numbers for (I, H) (32, 16) (32, 32) (32, 64) (64, 16) (64, 32) (64, 64) = 1312, 2864, 7504, 2080,
+70|    4144, 9808; array shapes as listed above for V2Brains(3, I=64, H=16).
+71| P9 OUTPUTS 8-15 NEVER FEED 0-7 (spec W10): c1 = 100 founders, c2 = c1.subset(np.arange(100)); set c2.wout[:, :, 8:]
+72|    and c2.bo[:, 8:] to other random values; 3 steps of the same X: outputs 0-7 and HS identical.
+73| P10 MUTATION SHARE: 2000 children of 2000 founders (I 32, H 32): share of changed int8 numbers (win, whh, wout, wr)
+74|    with rate16 655 size 4 jump16 0 between 0.006 and 0.012; with jump16 655 jump 32 added between 0.014 and 0.024.
+75| Every check must be able to fail. main() runs P1-P10; the last line is BV2 PROOF OK only when all 10 pass, else exit 1.
+76| Keep lines under 120 characters.
+
+=== TASK briefs/task-BV2-SENSE.txt (whole file) ===
+1| TASK (spec BV2 Part 2 + W4, W5, F1, F6; job BV2-SENSE, Track B brain v2 CPU prototype): write bv2_sense.py, the v2
+2| SENSE TABLE computed on the CPU from GPU world snapshots, plus its calibration and the input files job BV2-EVO reads.
+3| bv2_sense.py holds ONE placeholder line today: replace it with the Edit tool, then add the rest with more Edit calls
+4| (at most 150 lines per edit). ORDER: job 3 of 4, after BV2-REF and BV2-PROOF; BV2-EVO (job 4) reads what this writes.
+5| Create ONLY bv2_sense.py. Edit NO other file (the world code here is today's and stays as it is; never senses.py).
+6| The world runs on today's GPU code (globe_gpu); every sense row is computed by THIS file on the CPU (spec F1).
+7| 
+8| IMPORTS: argparse, os, tempfile, numpy as np, globe_cpu as gc, globe_gpu as gg, globe_geom.
+9| Parts rows: gc.ROW_PU 0, gc.ROW_PV 1, gc.ROW_E 4, gc.ROW_ALIVE 5, gc.ROW_FACE 6. A creature's square:
+10| sq = face * N * N + (pu >> 16) * N + (pv >> 16). nbr = np.asarray(geom['nbr']).astype(np.int64), shape (S, 4):
+11| directions 0 +u, 1 -u, 2 +v, 3 -v. field = world.get_field(), uint32 (F, S): channel 0 food, channel 2 chemistry.
+12| cover = world.forest.cover_soil()[0], uint32 (S,), 255 forest, 0 bare. light = world.light(), uint32 (S,).
+13| Use int64 for every sum or product.
+14| 
+15| THE 13 ROWS (input slots 0-12; slots 13+ are 0):
+16|   0 noise -> stored 0 (BV2-EVO adds noise) | 1, 2 food slope u, v (SLOPE rule, field ch0) | 3 constant 64 |
+17|   4 tree cover here (LEVEL, raw = cover[sq]) | 5 light here (LEVEL, raw = light[sq]) | 6 own energy (LEVEL, raw =
+18|   parts ROW_E) | 7 food here (LEVEL, raw = field[0, sq]) | 8 neighbours here (LEVEL, raw = crowd[sq] - 1) |
+19|   9, 10 neighbour slope u, v (SLOPE, layer = crowd) | 11, 12 chemistry slope u, v (SLOPE, field ch2).
+20|   crowd[q] = number of LIVING creatures (parts ROW_ALIVE == 1) on square q. NAMES = ['noise', 'food_u', 'food_v',
+21|   'const', 'cover', 'light', 'energy', 'food_here', 'crowd', 'crowd_u', 'crowd_v', 'ch2_u', 'ch2_v'].
+22|   SLOPE values: d_u = layer[nbr[sq, 0]] - layer[nbr[sq, 1]], d_v = layer[nbr[sq, 2]] - layer[nbr[sq, 3]],
+23|   here = layer[sq]; value = rel_sense(d, here, CS, CF). LEVEL values are CENTRED (CS 21: 0 = typical, so a level row
+24|   is not a hidden bias): c = (raw - MED) * 32; value = sign(c) * (|c| // DIV) clipped to -127..127 (toward zero).
+25|   rel_sense(d, here, scale, flr) = sign(d*scale) * (|d*scale| // max(here + flr, 1)), clipped to -127..127 (int64).
+26| 
+27| FUNCTIONS (exact names):
+28|   squares(parts, N) -> int64 square of every column of parts.
+29|   raw_rows(field, parts, cover, light, nbr, N, cols) -> dict of int64 arrays, one value per column in cols, keys:
+30|     food_du, food_dv, food_here, cover, light, energy, crowd_others, crowd_du, crowd_dv, crowd_here, ch2_du, ch2_dv,
+31|     ch2_here. crowd is counted over ALL columns of parts whose ROW_ALIVE is 1 (np.bincount, minlength S).
+32|   calib_slope(d, here) -> (CS, CF, flags): CF = max(1, int(np.percentile(here, 5))); nz = d != 0; no nz -> (0, CF,
+33|     'NO SIGNAL'); ratio = 32.0 * (here[nz] + CF) / abs(d[nz]); CS = max(1, min(65535, int(np.round(np.median(ratio))))).
+34|   calib_level(raw) -> (MED, DIV, flags): raw int64; if raw.max() == raw.min() -> (0, 0, 'NO SIGNAL'); MED =
+35|     int(np.median(raw)); DIV = max(1, int(np.median(np.abs(raw - MED)))) (the MAD).
+36|   SATURATION (both rules, spec: <= 15 % at 127): sat = share of |value| == 127 over all samples; while sat > 0.15:
+37|     slope CS = max(1, CS * 7 // 8) (stop at CS 1), level DIV = DIV * 8 // 7 + 1; flags = 'SAT-ADJUSTED'. Else '-'.
+38|     A scale of 0 (NO SIGNAL) gives value 0.
+39|   calibrate(raw) -> cal dict(food=(CS, CF), crowd_slope=(CS, CF), ch2=(CS, CF), cover=(MED, DIV), light=(MED, DIV),
+40|     energy=(MED, DIV), food_here=(MED, DIV), crowd=(MED, DIV), flags=dict per key). u and v samples are POOLED for one slope calibration (d = concat
+41|     of du and dv, here repeated twice). raw = the pooled raw_rows of every snapshot sample.
+42|   sense_rows(raw, cal) -> int16 (n, 13): the 13 rows above (row 0 = 0, row 3 = 64).
+43|   habitat(cover, nbr, sq) -> int8: f = cover == 255; edge (1) when any of the 4 neighbours differs from f[sq]; else
+44|     forest (2) if f[sq], else bare (0).
+45|   run(p, out, settle, hours, hour_steps, window_hours, win_len, track, sample, seed) -> dict of counts.
+46|   main(): --selftest, or --run [--out bv2_data] [--spinup 30.0] [--seed 1].
+47| 
+48| RUN (the calibration world; spec Part 2, W4 smell 0 and brains 0, W5 traces). world = gg.GpuGlobe(p); geom = world.geom.
+49|   1. settle steps first. Every world.step() result must have error 0 and overflow False, else raise RuntimeError.
+50|   2. Then s = 0 .. hours * hour_steps - 1 (state BEFORE the step s):
+51|      SNAPSHOT when s % hour_steps == 0 (hour h = s // hour_steps): living columns slots = np.nonzero(alive)[0];
+52|        np.savez_compressed(out/snap_HH.npz (HH = 2 digits), field=field, parts8=parts[0:8][:, slots], slots=slots,
+53|        cover=cover, light=light, t=world.t). Sample: rng = np.random.default_rng(seed * 100 + h);
+54|        cols = np.sort(rng.choice(len(slots), min(sample, len(slots)), replace=False)); keep raw_rows(field, parts8,
+55|        cover, light, nbr, N, cols) plus snap h, col cols, habitat for the bank.
+56|      WINDOW k (k = 0, 1, 2) starts when s == window_hours[k] * hour_steps: rng = np.random.default_rng(seed * 1000 + k);
+57|        for class 0, 1, 2 pick min(track, count) living slots of that habitat, rng.choice without replacement, sorted.
+58|        For the next win_len steps (offset o = 0 .. win_len - 1) keep raw_rows(field, parts, cover, light, nbr, N, tracked)
+59|        (full parts, cols = the tracked slots) and
+60|        alive[o] = alive[o - 1] AND (ROW_ALIVE == 1) (o = 0: all True): once dead, a track stays dead.
+61|   3. After the day: cal = calibrate(all bank raws). Write out/bank.npz (rows int16 (K, 13), snap int16, col int64,
+62|      habitat int8), out/traces.npz (rows int16 (n_tracks, win_len, 13) with rows 0 where not alive, alive bool
+63|      (n_tracks, win_len), habitat int8, window int8, slots int64, start int64 (3,) = world.t at each window start),
+64|      out/calib.npz (food_cs, food_cf, crowd_cs, crowd_cf, ch2_cs, ch2_cf, cover_div, light_div, energy_div,
+65|      food_here_div, crowd_div, cover_med, light_med, energy_med, food_here_med, crowd_med) and out/calib.txt: 13 lines, row k: row K NAME RULE scale X floor Y median M sat Z flags F
+66|      (RULE slope, level or exempt; level rows print scale DIV floor MED; rows 0 and 3 exempt: scale 0 floor 0, spec F6;
+67|      rows 11 and 12 (chemistry) put PROVISIONAL in front of their flags: recalibrated after Gate 1, never in a pass bar; M = median |value| over the bank;
+68|      Z with 3 decimals). Print calib.txt too.
+69| The REAL run (--run) is NOT part of this job: Claude runs it after the model is unloaded (it books the GPU). It uses
+70| WORLD: N 128, n0 5, cap 450000, sun 6000.0, seed 1, brains 0, taxis 0 (baseline 0.5), forests 1 (baseline 0), forest_share 0.5, forest_spinup 30 (baseline 0.0)
+71| i.e. gc.GlobeParams(N=128, F=4, n0=5, capacity=450000, seed=1, sun_total=6000.0, brains=0, taxis_gain=0.0, forests=1,
+72| forest_share=0.5, forest_spinup=30.0) and run(p, 'bv2_data', settle=2150, hours=24, hour_steps=179,
+73| window_hours=(4, 12, 20), win_len=128, track=667, sample=20000, seed=1). (2150 = 0.5 day after the forest spin-up, as
+74| spec-G1 step 0; 179 steps = 1/24 day.)
+75| 
+76| SELFTEST: python -B bv2_sense.py --selftest. One PASS/FAIL line per check:
+77|   1 HAND WORLD (CPU only): geom = globe_geom.build_geom(4) (N 4, S 96; nbr[5] = [9, 1, 6, 4]); field = zeros (4, 96)
+78|     uint32 with field[0, [9, 1, 6, 4, 5]] = [9000, 1000, 500, 2500, 4000] and field[2, [9, 1, 6, 4, 5]] = [300, 100, 0,
+79|     700, 50]; cover = zeros (96,) with cover[[5, 8, 9, 10, 13]] = 255; light = zeros with light[5] = 777;
+80|     parts = zeros (8, 5) uint32, face 0 everywhere: slot 0 pu (1 << 16) + 100, pv (1 << 16) + 200, E 1000, alive 1;
+81|     slot 1 pu (1 << 16) + 5000, pv (1 << 16) + 60000, E 3000, alive 1; slot 2 pu 2 << 16, pv 1 << 16, E 500, alive 1;
+82|     slot 3 pu 1 << 16, pv 2 << 16, E 0, alive 1; slot 4 pu 0, pv 1 << 16, E 700, alive 0 (dead: never counted).
+83|     Squares [5, 5, 9, 6, 1]. raw_rows for column 0 must be exactly: food_du 8000, food_dv -2000, food_here 4000,
+84|     cover 255, light 777, energy 1000, crowd_others 1, crowd_du 1, crowd_dv 1, crowd_here 2, ch2_du 200, ch2_dv -700,
+85|     ch2_here 50. habitat(cover, nbr, [9, 5, 6, 1, 50]) == [2, 1, 1, 1, 0].
+86|   2 ROWS: with cal food (64, 1024), crowd_slope (32, 1), ch2 (64, 1024), (MED, DIV) cover (0, 255), light (0, 777),
+87|     energy (2000, 1000), food_here (0, 4000), crowd (0, 1): sense_rows for columns 0 and 1 =
+88|     [0, 101, -25, 64, 32, 32, -32, 32, 32, 10, 10, 11, -41] and [0, 101, -25, 64, 32, 32, 32, 32, 32, 10, 10, 11, -41].
+89|   3 CALIBRATION: calib_level([0, 0, 10, 20, 30, 40]) -> MED 15, DIV 15, values [-32, -32, -10, 10, 32, 53], '-';
+90|     calib_level(80 x 1 then 20 x 1000) -> MED 1, DIV 274, values 0 and 116, 'SAT-ADJUSTED'; calib_level(8 x 0 then
+91|     2 x 255) -> MED 0, DIV 69, 'SAT-ADJUSTED'; calib_level(all 0) and calib_level(all 5) -> (0, 0, 'NO SIGNAL');
+92|     calib_slope(d [100, -50, 0, 200], here [0, 1000, 500, 3000]) -> CS 84, CF 75, values [112, -3, 0, 5], 'SAT-ADJUSTED';
+93|     calib_slope(d [100, -50, 0, 200, 30, -30, 10, 5], here [0, 1000, 500, 3000, 900, 900, 100, 100]) -> CS 662, CF 35,
+94|     values [127, -31, 0, 43, 21, -21, 49, 24], '-'.
+95|   4 SMALL GPU RUN (a test world, not a study): p = gc.GlobeParams(N=16, F=4, n0=200, capacity=800, seed=3, forests=1,
+96|     forest_spinup=1.0, taxis_gain=0.0); with tempfile.TemporaryDirectory() as d: run(p, d, settle=40, hours=6, hour_steps=20,
+97|     window_hours=(1, 3, 5), win_len=16, track=20, sample=300, seed=1). Then: snap_00..snap_05.npz, bank.npz,
+98|     traces.npz, calib.npz, calib.txt exist; calib.txt has 13 lines; bank rows within -127..127, row 0 all 0, row 3 all
+99|     64, row 4 has at most 2 distinct values; traces rows shape (n_tracks, 16, 13) with n_tracks > 0; along each track
+100|     alive never goes False -> True; habitat values in {0, 1, 2}.
+101|   5 RELOAD: for every bank sample of snapshot 0, raw_rows recomputed from snap_00.npz (field, parts8, cover, light,
+102|     cols = the bank's col) and sense_rows with calib.npz give exactly the bank rows.
+103|   Last line, only if all 5 pass: BV2 SENSE OK ; else exit 1. Keep lines under 120 characters.
+
+=== TASK briefs/task-BV2-EVO.txt (whole file) ===
+1| TASK (spec BV2 Part 3 + W5, W6, W7, W9, W1b, F2, F3, F6; job BV2-EVO, Track B brain v2 CPU prototype): write
+2| bv2_evo.py, the EVOLVABILITY runner for brain v2 designs on REAL inputs. bv2_evo.py holds ONE placeholder line today:
+3| replace it with the Edit tool, then add the rest with more Edit calls (at most 150 lines per edit). ORDER: job 4 of 4;
+4| it imports brain_v2_ref.py (job BV2-REF, proven by BV2-PROOF) and reads the files bv2_sense.py (BV2-SENSE) writes.
+5| Create ONLY bv2_evo.py. Edit no other file. Never write a brain here: every think, founder and mutation comes from
+6| brain_v2_ref (spec F3). Imports: argparse, time, numpy as np, brain (today's, for the speed ratio only),
+7| brain_v2_ref as v2.
+8| 
+9| THE BRAIN API YOU USE (brain_v2_ref): b = v2.V2Brains(n, I=32, H=32, seed=1, rnd=1, leak=0, rmul=0, gain100=0, r0=64);
+10| b.randomize(slots, key); b.copy_mutate(children, parents, key, rate16=655, size=4, jump16=0, jump=32) (children ==
+11| parents allowed); b.think(slots, X) -> int32 (len(slots), 16), X (len(slots), b.I); b.HS (n, H) int32 memory;
+12| b.last_sat dict(hidden, out07) of the last think; b.subset(slots) -> new V2Brains (row k = copy of row slots[k]);
+13| int8 arrays b.win, b.whh, b.wout, b.wr; v2.numbers(I, H). Founders always use key 0x0B4A1E5, seed 1.
+14| 
+15| INPUTS (files in --data, made by bv2_sense.py): traces.npz: rows int16 (T, W, 13), alive bool (T, W) (W = 128 steps);
+16| bank.npz: rows int16 (K, 13). Input slots 13..I-1 are 0.
+17| class Stream(traces, alive, n, I, seed, noise=0): complete = the tracks alive at every one of the W steps; rng =
+18|   np.random.default_rng(seed); pick = rng.integers(0, len(complete), n); start = rng.integers(0, W - 40 + 1, n); k = 0.
+19|   next() -> int64 X (n, I): X[:, 0:13] = rows of track complete[pick] at step start + k; then r = rng.integers(-127,
+20|   128, n) (drawn EVERY call) and X[:, 0] = np.trunc(r * noise / 127.0); X[:, 3] = 64; k += 1.
+21| 
+22| GROUPS (spec W6: one twin quiz per input row; slope rows u and v alternate like bg_evo):
+23|   GROUPS = [('food', (1, 2)), ('nbr', (9, 10)), ('chem', (11, 12)), ('cover', (4,)), ('light', (5,)), ('energy', (6,)),
+24|   ('foodhere', (7,)), ('crowd', (8,))]; STUDY1 = ('food', 'cover', 'nbr') (spec W7).
+25| quiz(B, n, rows, traces, alive, seed, noise) (bg_evo quiz(), unchanged except the input source): B holds 2n brains,
+26|   0..n-1 originals and n..2n-1 their twins (same weights). st = Stream(traces, alive, n, B.I, seed, noise).
+27|   WARM-UP: 16 times o = B.think(arange(n), st.next()); loud += (|o[:, 0]| + |o[:, 1]|) / 2; then loud /= 16.
+28|   TRIALS k = 0..23: axis = k % 2; row = rows[axis] if len(rows) == 2 else rows[0]; sg = 1 if (k // 2) % 2 == 0 else -1;
+29|     B.HS[n:2n] = B.HS[0:n]; X = st.next(); Xp = X.copy(); Xm = X.copy();
+30|     s = abs(X[:, row]); Xp[:, row] = sg * s; Xm[:, row] = -sg * s (every group: level rows are CENTRED by bv2_sense,
+31|     0 = typical, so a sign flip means "more vs less than typical", CS 21).
+32|     o = B.think(arange(2n), concatenate([Xp, Xm])); d[k] = sg * (o[:n, axis] - o[n:, axis]) / 2.0.
+33|   Returns dict(r = d.mean(0), r1 = d[0:12].mean(0), r2 = d[12:24].mean(0), loud = loud, sat_hidden, sat_out07) where
+34|   the two sat values are the means of B.last_sat over every think of this quiz.
+35| pearson(a, b) -> float: 0.0 if either std is 0, else np.corrcoef(a, b)[0, 1].
+36| 
+37| DESIGNS: today = name 'today', I 64, H 64, leak 0, rmul 0, jump16 0, rnd 1 (spec F5: v2 with everything off IS today's
+38|   maths; rounded like every design, the read-rule yardstick); 'today-floor' = the same with rnd 0 (today's real v1
+39|   maths; reported, never a yardstick or a candidate, CS 21).
+40|   Grid at I = --I (default 32, the prototype; 64 allowed): for H in (16, 32, 64), leak in (0, 2), rmul in (0, 1, 2, 4),
+41|   jump16 in (0, 655) (655 = 1/100 per number, jump 32): name 'H%d L%d R%d J%d' % (H, leak, rmul, 1 if jump16 else 0).
+42|   All designs except 'today-floor' use rnd 1; all use gain100 0, r0 64, small mutation rate16 655 size 4.
+43| 
+44| measure(design, traces, alive, bank, n, m, kids, groups, noise, speed_n) -> dict (one design):
+45|   F = V2Brains(n, I, H, rnd=design rnd, leak, rmul); F.randomize(arange(n), 0x0B4A1E5). Twins: F.subset(concatenate([arange(n),
+46|   arange(n)])) (a fresh twin table for every quiz).
+47|   Per group g: q = quiz(twins, n, rows, ..., seed=1001): V = std(q.r); L = mean(q.loud); VL = V / L (None if L == 0);
+48|     split = pearson(q.r1, q.r2).
+49|   M (per birth): par = repeat(arange(m), kids); P = F.subset(par); C = F.subset(par); C.copy_mutate(arange(m*kids),
+50|     arange(m*kids), 0x5EED, 655, 4, jump16, 32). changed = per child the number of int8 numbers (win, whh, wout, wr)
+51|     that differ from P; per group: rp = quiz(twins of P, seed=2002).r, rc = quiz(twins of C, seed=2002).r,
+52|     M = mean |rc - rp|; MV = M / V (None if V == 0); Mw = M / mean(changed) (None if 0) (spec W1b b: per weight).
+53|   LOOP GAIN (spec F6): G = F.subset(arange(n)); G.HS[:] = 0; X = zeros (n, I) with X[:, 0:13] = bank rows
+54|     np.random.default_rng(3003).integers(0, K, n), X[:, 0] = 0, X[:, 3] = 64; 64 thinks with that X; h64 = G.HS copy;
+55|     one more think; loop = mean |G.HS - h64|.
+56|   SPEED (spec W9, W1b c): X = np.random.default_rng(4).integers(-127, 128, (speed_n, 64)); median of 5 timed thinks
+57|     (time.perf_counter) of speed_n founders of this design at its I (X[:, :I]) and again at I 64 -> ms, ms64;
+58|     today_ms (measured ONCE per run) = the same for brain.CpuBrains(64, speed_n, 1, gain100=0, rnd=1) after
+59|     randomize(arange(speed_n), 1).
+60|   Returns name, I, H, leak, rmul, jump16, numbers v2.numbers(I, H), numbers64 v2.numbers(64, H), loop, sat_hidden and
+61|   sat_out07 (from the founder quiz of the first group run), ms, ms64, ratio ms / today_ms, changed mean, and per group V, L, VL, M,
+62|   MV, Mw, split.
+63| 
+64| pick(rows, today) -> (name or None, flags): READ RULE (spec W7, F2). A design PASSES when for EVERY group in STUDY1:
+65|   VL >= 2 * today VL of that group, MV >= 0.03 and split >= 0.8 (None fails). A passing design with sat_out07 > 0.15 is
+66|   FLAGGED ('FLAG <name>: reflex saturation X > 0.15') and never chosen. Among the rest: if any has H 32, keep only H 32
+67|   (Owner default), else keep the smallest H. Choose the simplest: smallest (number of rmul > 0, leak > 0, jump16 > 0
+68|   that are on, rmul, leak, jump16). 'today' and 'today-floor' are never candidates.
+69| I64 CHECK (spec W1b, CS 21): when the grid ran at I 32 and pick() chose a design, measure that design again at I 64
+70|   (same H, leak, rmul, jump16; rows 13..63 are 0) and apply the same pass test against today. Pass -> last line
+71|   'PICK: <name> (I64 PASS)'; fail -> last line 'NO PICK: <name> fails at I 64'. At --I 64 there is no extra run.
+72| 
+73| REPORT (--out, default bv2_evo_report.md, overwritten; also printed):
+74|   '| design | I | H | leak | rmul | jump16 | numbers | numbers I64 | loop gain | sat hidden | sat out0-7 | think ms |
+75|   think ms I64 | x today | changed per birth |' then one row per design (today first);
+76|   '| design | group | V | L | V/L | V/L vs today | M | M/V | M per changed weight | split-half | pass |' then one row per
+77|   design and group (None prints n/a; pass = yes/no for STUDY1 groups, - for others);
+78|   then one line 'TRACKS: T total, C complete, share ended early X' (3 decimals), every FLAG line, then the I64 CHECK
+79|   rows (the same two tables, one design) and the last line: 'PICK: <name> (I64 PASS)', 'NO PICK: <name> fails at I 64'
+80|   or 'NO PICK: no design passes the read rule'.
+81| main(): --selftest, or --data DIR [--n 2000] [--m 200] [--kids 20] [--I 32] [--groups all] [--designs all]
+82|   [--noise 0] [--speed-n 4000] [--out bv2_evo_report.md]. --designs / --groups take comma lists of names; today always
+83|   runs. The REAL run is NOT part of this job: Claude runs it on the files of the real BV2-SENSE run.
+84| 
+85| SELFTEST: python -B bv2_evo.py --selftest (no files read, CPU only). Synthetic inputs: rng = default_rng(5);
+86| traces = rng.integers(-60, 61, (40, 128, 13)), column 0 = 0, column 3 = 64; alive all True except tracks 0 and 1 dead
+87| from step 50; bank = rng.integers(-60, 61, (500, 13)). One PASS/FAIL line per check:
+88|   1 STREAM: X shape (30, 32); X[:, 3] all 64; X[:, 13:] all 0; tracks 0 and 1 never picked; the first two next() rows
+89|     equal traces[complete[pick], start] and [.., start + 1]; same seed -> same picks and starts.
+90|   2 NULL TWIN: traces with columns 1 and 2 set to 0 -> quiz of group food gives r == 0 for every brain exactly.
+91|   3 COMMON RANDOM NUMBERS: two quizzes of fresh twin tables of the same founders, same seed -> identical r.
+92|   4 REFLEX ACTS: 200 founders H 16: food V with rmul 4 > food V with rmul 0 (same founders, seed, inputs).
+93|   5 PEARSON: pearson([1, 2, 3, 4], [2, 4, 6, 8]) == 1.0; pearson([1, 2, 3], [3, 2, 1]) == -1.0; pearson([1, 1], [1, 2])
+94|     == 0.0.
+95|   6 LOOP GAIN: an all-zero brain gives exactly 0.0; 50 founders H 16 give > 0.
+96|   7 M: rate16 0 and jump16 0 -> changed all 0 and M == 0.0 for group food; rate16 655 -> mean changed > 0.
+97|   8 PICK on a hand table (today VL 1.0 for food, cover and nbr; every group of a design gets the same values):
+98|     'H16 L0 R1 J0' VL 2.5 MV 0.05 split 0.9 sat 0.0 ; 'H32 L2 R1 J0' 2.5 0.05 0.9 0.0 ; 'H32 L0 R2 J0' 3.0 0.05 0.9
+99|     0.0 ; 'H32 L0 R4 J0' 4.0 0.05 0.9 0.30 ; 'H64 L0 R0 J0' 1.5 0.05 0.9 0.0 -> pick 'H32 L0 R2 J0' and one flag naming
+100|     'H32 L0 R4 J0'. Without 'H32 L2 R1 J0' and 'H32 L0 R2 J0' -> 'H16 L0 R1 J0'. All splits 0.7 -> None.
+101|   9 TINY RUN: designs today, today-floor, 'H16 L0 R0 J0', 'H16 L2 R2 J1' with n 40, m 8, kids 3, speed_n 50, groups food and
+102|     cover, report to a file in a tempfile.TemporaryDirectory(): at least 4 design rows (5 if a pick ran the I64 CHECK),
+103|     a TRACKS line, last line starts with
+104|     'PICK:' or 'NO PICK:'.
+105|   Last line, only if all 9 pass: BV2 EVO OK ; else exit 1. Keep lines under 120 characters.
+
+=== CODE gpu/brain.py lines 1-235 (today: module constants, layout, fair_scale, mix32/hash3, pack_rows, unpack_rows, the WHOLE CpuBrains class; GpuBrains and the selftest after line 235 are not used by these jobs) ===
+1| # brain.py -- Kinmere creature brains (spec v0.5 V5B). One whole-number (i8) recurrent brain per creature slot.
+2| # CpuBrains is the answer key (numpy); GpuBrains (brain.wgsl) must give EXACTLY the same numbers.
+3| # Both offer: randomize(slots, key), copy_mutate(children, parents, key, rate16, size), think(slots, X) -> OUT,
+4| # get_state() -> (W, HS), set_state(W, HS). Senses X and outputs OUT are i32 in [-127, 127], one row per slot.
+5| #   python -B brain.py --selftest      (GPU == CPU on small worlds, 3 sizes, several blocks; prints BRAIN SELFTEST OK)
+6| 
+7| import argparse
+8| import os
+9| import zlib
+10| 
+11| import numpy as np
+12| 
+13| I = 64                 # sense slots (senses are added one at a time; unused slots read 0)
+14| O = 8                  # outputs (v0.5 uses 3: push u, push v, ready to split)
+15| SHIFT = 9
+16| M = 0xFFFFFFFF
+17| ROWS_CHUNK = 16384     # rows per piece when moving many brains at once (keeps memory use small)
+18| 
+19| 
+20| def layout(H):
+21|     assert H % 4 == 0 and 4 <= H <= 128, "H must be 4..128 and divisible by 4"
+22|     L = {"OFF_WIN": 0, "OFF_WHH": (I // 4) * H}
+23|     L["OFF_WOUT"] = L["OFF_WHH"] + (H // 4) * H
+24|     L["OFF_BH"] = L["OFF_WOUT"] + (H // 4) * O
+25|     L["OFF_BO"] = L["OFF_BH"] + H
+26|     L["BW"] = L["OFF_BO"] + O
+27|     L["numbers"] = I * H + H * H + H * O + H + O
+28|     return L
+29| 
+30| 
+31| SIGMA = float(np.sqrt((255 ** 2 - 1) / 12.0))     # 73.6115932898254 = spread of uniform -127..127
+32| 
+33| 
+34| def fair_scale(H, gain100):
+35|     """Size-fair wiring (spec v0.6 F1): the factor f (1..256, out of 256) for W_hh and W_out of NEW random brains.
+36|     gain100 = 0 -> 256 (today's brains, unchanged). Else the factor that gives loop gain gain100/100 at size H,
+37|     capped at 256 because numbers cannot grow past +-127."""
+38|     assert isinstance(gain100, (int, np.integer)) and 0 <= gain100 <= 200, "brain_gain must be a whole number 0..200"
+39|     if gain100 == 0:
+40|         return 256
+41|     return int(min(256, max(1, np.floor(gain100 * 512 * 256 / (100 * SIGMA * np.sqrt(H)) + 0.5))))
+42| 
+43| 
+44| def mix32(x):
+45|     x = np.asarray(x, dtype=np.uint64) & np.uint64(M)
+46|     x = x ^ (x >> np.uint64(16))
+47|     x = (x * np.uint64(0x7feb352d)) & np.uint64(M)
+48|     x = x ^ (x >> np.uint64(15))
+49|     x = (x * np.uint64(0x846ca68b)) & np.uint64(M)
+50|     x = x ^ (x >> np.uint64(16))
+51|     return x
+52| 
+53| 
+54| def hash3(a, b, c):
+55|     return mix32(np.uint64(a & M) ^ mix32(np.asarray(b, np.uint64) ^ mix32(c)))
+56| 
+57| 
+58| def pack_rows(W):
+59|     """Brains (rows of BW words) -> (order, data). Sorted by family (first 16 words) so relatives sit side by side,
+60|     each row stored as its byte difference from the row before, then zipped. unpack_rows gives the rows back EXACTLY,
+61|     in the sorted order: row k of the result = W[order[k]]."""
+62|     W = np.ascontiguousarray(W, np.uint32)
+63|     n, BW = W.shape
+64|     order = np.lexsort(tuple(W[:, k] for k in range(min(16, BW) - 1, -1, -1))) if n else np.zeros(0, np.int64)
+65|     z = zlib.compressobj(1)
+66|     out = []
+67|     prev = np.zeros(BW * 4, np.uint8)
+68|     for a in range(0, n, ROWS_CHUNK):
+69|         S = W[order[a:a + ROWS_CHUNK]].view(np.uint8)
+70|         D = S.copy()
+71|         D[0] -= prev
+72|         D[1:] -= S[:-1]
+73|         prev = S[-1].copy()
+74|         out.append(z.compress(D.tobytes()))
+75|     out.append(z.flush())
+76|     return order, b"".join(out)
+77| 
+78| 
+79| def unpack_rows(data, n, BW):
+80|     """The inverse of pack_rows: data -> (n, BW) uint32 rows in the packed (sorted) order. Bad data raises ValueError."""
+81|     W = np.empty((n, BW), np.uint32)
+82|     B = W.view(np.uint8)
+83|     rb = BW * 4
+84|     d = zlib.decompressobj()
+85|     mv = memoryview(data)
+86|     pos = 0
+87|     pending = bytearray()
+88|     prev = np.zeros(rb, np.uint8)
+89|     try:
+90|         for a in range(0, n, ROWS_CHUNK):
+91|             m = min(ROWS_CHUNK, n - a)
+92|             need = m * rb
+93|             while len(pending) < need:
+94|                 if pos >= len(mv):
+95|                     raise ValueError("brain data is cut short")
+96|                 pending += d.decompress(mv[pos:pos + (1 << 20)])
+97|                 pos += 1 << 20
+98|             D = np.frombuffer(bytes(pending[:need]), np.uint8).reshape(m, rb)
+99|             del pending[:need]
+100|             S = np.cumsum(np.concatenate([prev[None, :], D]), axis=0, dtype=np.uint8)[1:]
+101|             B[a:a + m] = S
+102|             prev = S[-1].copy()
+103|         if pending or d.unused_data or (pos < len(mv) and d.decompress(mv[pos:])):
+104|             raise ValueError("brain data is longer than expected")
+105|     except zlib.error as e:
+106|         raise ValueError(f"brain data is damaged ({e})")
+107|     return W
+108| 
+109| 
+110| class CpuBrains:
+111|     def __init__(self, H, capacity, seed, gain100=0, rnd=0):
+112|         self.H, self.capacity, self.seed = H, capacity, seed & M
+113|         self.gain100 = gain100
+114|         assert rnd in (0, 1), "rnd must be 0 (floor) or 1 (round to nearest)"
+115|         self.rnd = int(rnd)   # spec LS1 B3
+116|         self.fair = fair_scale(H, gain100)
+117|         self.L = layout(H)
+118|         self.W = np.zeros((capacity, self.L["BW"]), np.uint32)
+119|         self.HS = np.zeros((capacity, H), np.int32)
+120| 
+121|     def randomize(self, slots, key):
+122|         L, BW = self.L, self.L["BW"]
+123|         slots = np.asarray(slots, np.int64)
+124|         wq = np.arange(L["OFF_BH"], dtype=np.uint64)
+125|         for a in range(0, slots.size, 256):
+126|             s = slots[a:a + 256].astype(np.uint64)
+127|             c = wq[None, :, None] * np.uint64(4) + np.arange(4, dtype=np.uint64)[None, None, :]
+128|             h = hash3((self.seed ^ key) & M, s[:, None, None], c)
+129|             v = ((h % np.uint64(255)).astype(np.int64) - 127).astype(np.int8)
+130|             # size-fair wiring (spec v0.6 F1): scale W_hh and W_out (words OFF_WHH .. OFF_BH - 1); f 256 = unchanged
+131|             vw = v[:, L["OFF_WHH"]:L["OFF_BH"]].astype(np.int32)
+132|             vw = np.sign(vw) * ((np.abs(vw) * self.fair + 128) >> 8)
+133|             v[:, L["OFF_WHH"]:L["OFF_BH"]] = vw.astype(np.int8)
+134|             blk = np.zeros((s.size, BW), np.uint32)
+135|             blk[:, :L["OFF_BH"]] = np.ascontiguousarray(v).view(np.uint32).reshape(s.size, L["OFF_BH"])
+136|             hb = hash3((self.seed ^ key ^ 0xb1a5b1a5) & M, s[:, None],
+137|                        np.arange(L["OFF_BH"], BW, dtype=np.uint64)[None, :])
+138|             blk[:, L["OFF_BH"]:] = ((hb % np.uint64(129)).astype(np.int64) - 64).astype(np.int32).view(np.uint32)
+139|             self.W[slots[a:a + 256]] = blk
+140|             self.HS[slots[a:a + 256]] = 0
+141| 
+142|     def copy_mutate(self, children, parents, key, rate16, size):
+143|         L, BW = self.L, self.L["BW"]
+144|         children = np.asarray(children, np.int64)
+145|         parents = np.asarray(parents, np.int64)
+146|         span = np.uint64(2 * size + 1)
+147|         for a in range(0, children.size, 256):
+148|             ch = children[a:a + 256]
+149|             blk = self.W[parents[a:a + 256]].copy()
+150|             cu = ch.astype(np.uint64)
+151|             nb = L["OFF_BH"]
+152|             b = blk[:, :nb].view(np.int8).reshape(ch.size, nb, 4).astype(np.int64)
+153|             c = np.arange(nb, dtype=np.uint64)[None, :, None] * np.uint64(4) + np.arange(4, dtype=np.uint64)[None, None, :]
+154|             h = hash3(key ^ 0x6d757461, cu[:, None, None], c)
+155|             hit = (h & np.uint64(0xffff)) < np.uint64(rate16)
+156|             d = ((h >> np.uint64(16)) % span).astype(np.int64) - size
+157|             b = np.where(hit, np.clip(b + d, -127, 127), b)
+158|             blk[:, :nb] = np.ascontiguousarray(b.astype(np.int8)).view(np.uint32).reshape(ch.size, nb)
+159|             bi = blk[:, nb:].view(np.int32).astype(np.int64)
+160|             hb = hash3(key ^ 0x6d757461, cu[:, None], np.arange(nb, BW, dtype=np.uint64)[None, :] * np.uint64(4))
+161|             hitb = (hb & np.uint64(0xffff)) < np.uint64(rate16)
+162|             db = ((hb >> np.uint64(16)) % span).astype(np.int64) - size
+163|             bi = np.where(hitb, np.clip(bi + db, -32767, 32767), bi)
+164|             blk[:, nb:] = bi.astype(np.int32).view(np.uint32)
+165|             self.W[ch] = blk
+166|             self.HS[ch] = 0
+167| 
+168|     def think(self, slots, X):
+169|         L, H = self.L, self.H
+170|         slots = np.asarray(slots, np.int64)
+171|         n = slots.size
+172|         Wb = self.W[slots]
+173|         x = np.asarray(X, np.int64).reshape(n, I)
+174|         h = self.HS[slots].astype(np.int64)
+175|         win = Wb[:, L["OFF_WIN"]:L["OFF_WHH"]].view(np.int8).reshape(n, I // 4, H, 4) \
+176|             .transpose(0, 1, 3, 2).reshape(n, I, H).astype(np.int64)
+177|         whh = Wb[:, L["OFF_WHH"]:L["OFF_WOUT"]].view(np.int8).reshape(n, H // 4, H, 4) \
+178|             .transpose(0, 1, 3, 2).reshape(n, H, H).astype(np.int64)
+179|         wout = Wb[:, L["OFF_WOUT"]:L["OFF_BH"]].view(np.int8).reshape(n, H // 4, O, 4) \
+180|             .transpose(0, 1, 3, 2).reshape(n, H, O).astype(np.int64)
+181|         bh = Wb[:, L["OFF_BH"]:L["OFF_BO"]].view(np.int32).astype(np.int64)
+182|         bo = Wb[:, L["OFF_BO"]:L["BW"]].view(np.int32).astype(np.int64)
+183|         r = 256 if self.rnd == 1 else 0   # spec LS1 B3: round to nearest adds half a step before the shift
+184|         hn = np.clip((bh + np.einsum("ni,nih->nh", x, win) + np.einsum("nk,nkh->nh", h, whh) + r) >> SHIFT, -127, 127)
+185|         out = np.clip((bo + np.einsum("nk,nko->no", hn, wout) + r) >> SHIFT, -127, 127)
+186|         self.HS[slots] = hn.astype(np.int32)
+187|         return out.astype(np.int32)
+188| 
+189|     def get_state(self):
+190|         return self.W.copy(), self.HS.copy()
+191| 
+192|     def set_state(self, W, HS):
+193|         self.W[...] = W
+194|         self.HS[...] = HS
+195| 
+196|     def get_memories(self):
+197|         """Every slot's memories as int8, shape (capacity, H) -- a new array, never a view of self.HS.
+198|         A memory that does not fit one signed byte raises ValueError."""
+199|         HS = self.HS
+200|         if np.any((HS < -127) | (HS > 127)):
+201|             raise ValueError("a memory value does not fit one byte")
+202|         return HS.astype(np.int8)
+203| 
+204|     def set_memories(self, M):
+205|         """Every slot's memories become M (any integer dtype, shape (capacity, H)); the weights are NOT touched."""
+206|         M = np.asarray(M)
+207|         if M.shape != (self.capacity, self.H):
+208|             raise ValueError("memories have the wrong shape")
+209|         self.HS[...] = M.astype(np.int32)
+210| 
+211|     def get_rows(self, slots):
+212|         """Brains + memories of the listed slots (any order) -> (W rows, HS rows) in that order."""
+213|         s = np.asarray(slots, np.int64)
+214|         return self.W[s].copy(), self.HS[s].copy()
+215| 
+216|     def get_rows_fast(self, slots):
+217|         """Same result as get_rows (the undo path of birth); on the CPU the direct read already IS the fast path."""
+218|         return self.get_rows(slots)
+219| 
+220|     def load_rows(self, slots, W, HS):
+221|         """A fresh table: the listed slots get W / HS rows, every other slot is 0 (load of a save)."""
+222|         s = np.asarray(slots, np.int64)
+223|         self.W[...] = 0
+224|         self.HS[...] = 0
+225|         self.W[s] = W
+226|         self.HS[s] = HS
+227| 
+228|     def put_rows(self, slots, W, HS):
+229|         """The listed slots get the W / HS rows, every other slot keeps what it had (undo of birth)."""
+230|         s = np.asarray(slots, np.int64)
+231|         if s.size == 0:
+232|             return
+233|         self.W[s] = np.ascontiguousarray(W, np.uint32)
+234|         self.HS[s] = np.ascontiguousarray(HS, np.int32)
+235| 
+
+=== CODE proofwork/bg_evo.py (whole file: quiz() is the measure BV2-EVO keeps) ===
+1| """Evolvability test (runs/brain_rework/EVOLVABILITY.md). Offline CPU prototypes of brain rework designs; no gpu/ code.
+2|   python -B proofwork/bg_evo.py [--n 2000] [--m 200] [--kids 20]
+3| Each design is scored by V / L (standing variation of the food response per unit loudness), C (consistency) and M
+4| (response change per birth, common random inputs). 'today' is asserted equal to CpuBrains.think.
+5| """
+6| import argparse
+7| import os
+8| 
+9| import numpy as np
+10| 
+11| import bg_common as bc
+12| brain = bc.brain
+13| I, O, SHIFT = brain.I, brain.O, brain.SHIFT
+14| H, SEED, NOISE, CONST = 64, 1, 0, 64
+15| 
+16| 
+17| class Proto:
+18|     """CpuBrains.think plus optional reflex (W_r, >> 8) and leaky memory (h += (new - h) >> 2)."""
+19|     def __init__(self, W, Wr, reflex, leak, rnd=1):
+20|         self.W, self.Wr, self.reflex, self.leak = W, Wr, reflex, leak
+21|         self.L = brain.layout(H)
+22|         self.r = 256 if rnd == 1 else 0
+23|         self.HS = np.zeros((W.shape[0], H), np.int32)
+24| 
+25|     def think(self, slots, X):
+26|         L = self.L
+27|         slots = np.asarray(slots, np.int64)
+28|         n = slots.size
+29|         Wb = self.W[slots]
+30|         x = np.asarray(X, np.int64).reshape(n, I)
+31|         h = self.HS[slots].astype(np.int64)
+32|         win = Wb[:, L["OFF_WIN"]:L["OFF_WHH"]].view(np.int8).reshape(n, I // 4, H, 4).transpose(0, 1, 3, 2).reshape(n, I, H).astype(np.int64)
+33|         whh = Wb[:, L["OFF_WHH"]:L["OFF_WOUT"]].view(np.int8).reshape(n, H // 4, H, 4).transpose(0, 1, 3, 2).reshape(n, H, H).astype(np.int64)
+34|         wout = Wb[:, L["OFF_WOUT"]:L["OFF_BH"]].view(np.int8).reshape(n, H // 4, O, 4).transpose(0, 1, 3, 2).reshape(n, H, O).astype(np.int64)
+35|         bh = Wb[:, L["OFF_BH"]:L["OFF_BO"]].view(np.int32).astype(np.int64)
+36|         bo = Wb[:, L["OFF_BO"]:L["BW"]].view(np.int32).astype(np.int64)
+37|         hn = np.clip((bh + np.einsum("ni,nih->nh", x, win) + np.einsum("nk,nkh->nh", h, whh) + self.r) >> SHIFT, -127, 127)
+38|         if self.leak:
+39|             hn = h + ((hn - h) >> 2)
+40|         pre = (bo + np.einsum("nk,nko->no", hn, wout) + self.r) >> SHIFT
+41|         if self.reflex:
+42|             pre = pre + (np.einsum("ni,nio->no", x, self.Wr[slots].astype(np.int64)) >> 8)
+43|         self.HS[slots] = hn.astype(np.int32)
+44|         return np.clip(pre, -127, 127).astype(np.int32)
+45| 
+46| 
+47| def twin(W, Wr, reflex, leak):
+48|     return Proto(np.concatenate([W, W]), np.concatenate([Wr, Wr]), reflex, leak)
+49| 
+50| 
+51| def mutate(W, Wr, big, rng, key):
+52|     """Children of parents W / Wr: today's mutation (CpuBrains.copy_mutate, p 655/65536, +-4) + optional big steps."""
+53|     m = W.shape[0]
+54|     B = brain.CpuBrains(H, 2 * m, SEED, gain100=0)
+55|     B.W[:m] = W
+56|     B.copy_mutate(np.arange(m, 2 * m), np.arange(m), key, 655, 4)
+57|     Wc = B.W[m:].copy()
+58|     nb = B.L["OFF_BH"]
+59|     Wrc = Wr.astype(np.int64).copy()
+60|     hit = rng.random(Wrc.shape) < 655 / 65536.0
+61|     Wrc = np.where(hit, np.clip(Wrc + rng.integers(-4, 5, Wrc.shape), -127, 127), Wrc)
+62|     if big:
+63|         b8 = Wc[:, :nb].view(np.int8).astype(np.int64)
+64|         hb = rng.random(b8.shape) < 0.01
+65|         b8 = np.where(hb, np.clip(b8 + rng.integers(-32, 33, b8.shape), -127, 127), b8)
+66|         Wc[:, :nb] = np.ascontiguousarray(b8.astype(np.int8)).view(np.uint32)
+67|         hr = rng.random(Wrc.shape) < 0.01
+68|         Wrc = np.where(hr, np.clip(Wrc + rng.integers(-32, 33, Wrc.shape), -127, 127), Wrc)
+69|     return Wc, Wrc.astype(np.int8)
+70| 
+71| 
+72| def quiz(W, Wr, reflex, leak, shift, dsamp, seed_inputs, trials=24):
+73|     """Per brain: mean r, sd of r over trials, loudness. Same seed_inputs -> same input stream (common random numbers)."""
+74|     n = W.shape[0]
+75|     B = twin(W, Wr, reflex, leak)
+76|     rng = np.random.default_rng(seed_inputs)
+77|     A_, T_ = np.arange(n), np.arange(n, 2 * n)
+78| 
+79|     def inputs():
+80|         X = np.zeros((n, I), np.int64)
+81|         r0 = rng.integers(-127, 128, n)                       # same draws as bg_common.responses (slot 0 noise)
+82|         X[:, 0] = np.trunc(r0 * NOISE / 127.0).astype(np.int64)
+83|         X[:, 3] = CONST
+84|         for c in (1, 2):
+85|             X[:, c] = rng.choice([-1, 1], n) * bc.sense(rng.choice(dsamp, n), shift)
+86|         return X
+87|     loud = np.zeros(n)
+88|     for _ in range(16):
+89|         o = B.think(A_, inputs())
+90|         loud += (np.abs(o[:, 0]) + np.abs(o[:, 1])) / 2.0
+91|     loud /= 16
+92|     diffs, svals = np.zeros((trials, n)), np.zeros((trials, n))
+93|     for k in range(trials):
+94|         axis = 1 + (k % 2)
+95|         B.HS[T_] = B.HS[A_]
+96|         X = inputs()
+97|         s = bc.sense(rng.choice(dsamp, n), shift)
+98|         sg = 1 if (k // 2) % 2 == 0 else -1
+99|         Xp, Xm = X.copy(), X.copy()
+100|         Xp[:, axis] = sg * s
+101|         Xm[:, axis] = -sg * s
+102|         oa = B.think(A_, Xp)[:, axis - 1].astype(np.int64)
+103|         ot = B.think(T_, Xm)[:, axis - 1].astype(np.int64)
+104|         diffs[k] = sg * (oa - ot) / 2.0
+105|         svals[k] = s
+106|     ps = np.where(svals > 0, diffs / np.maximum(svals, 1), 0.0)
+107|     cs = np.where(ps.std(0) > 0, np.abs(ps.mean(0)) / np.maximum(ps.std(0), 1e-9), np.inf)
+108|     quiz.last_cs = cs
+109|     return diffs.mean(0), diffs.std(0), loud
+110| 
+111| 
+112| def selfcheck(W, dsamp):
+113|     """'today' prototype == CpuBrains.think, and the bg_common quiz gives the same r (checks that can fail)."""
+114|     n = 300
+115|     P = Proto(W[:n].copy(), np.zeros((n, I, O), np.int8), False, False)
+116|     B = brain.CpuBrains(H, n, SEED, gain100=0, rnd=1)
+117|     B.W[:] = W[:n]
+118|     rng = np.random.default_rng(3)
+119|     for _ in range(5):
+120|         X = rng.integers(-127, 128, (n, I))
+121|         assert np.array_equal(P.think(np.arange(n), X), B.think(np.arange(n), X)), "prototype differs from CpuBrains"
+122|     r1, _, _ = quiz(W[:n], np.zeros((n, I, O), np.int8), False, False, 10, dsamp, 99)
+123|     r2, _ = bc.responses(bc.twin_table(W[:n], H, SEED, 1), n, dsamp, NOISE, CONST, 10, np.random.default_rng(99))
+124|     assert np.allclose(r1, r2), "quiz differs from bg_common.responses"
+125|     # the options must actually act (a planted no-op would pass the equality checks above)
+126|     Wr1 = np.random.default_rng(5).integers(-32, 33, (n, I, O)).astype(np.int8)
+127|     P0 = Proto(W[:n].copy(), Wr1, False, False)
+128|     Pl = Proto(W[:n].copy(), Wr1, False, True)
+129|     Pr = Proto(W[:n].copy(), Wr1, True, False)
+130|     outs = [[], [], []]
+131|     for _ in range(3):
+132|         X = rng.integers(-127, 128, (n, I))
+133|         for k, Pk in enumerate((P0, Pl, Pr)):
+134|             outs[k].append(Pk.think(np.arange(n), X))
+135|     assert not np.array_equal(outs[0], outs[1]), "leak changes nothing"
+136|     assert not np.array_equal(outs[0], outs[2]), "reflex changes nothing"
+137|     print("SELFCHECK OK: today == CpuBrains.think; quiz == bg_common.responses; leak and reflex both act")
+138| 
+139| 
+140| def main():
+141|     ap = argparse.ArgumentParser()
+142|     ap.add_argument("--n", type=int, default=2000)
+143|     ap.add_argument("--m", type=int, default=200)
+144|     ap.add_argument("--kids", type=int, default=20)
+145|     a = ap.parse_args()
+146|     dsamp = bc.felt_slopes()
+147|     W = bc.founder_weights(a.n, SEED)
+148|     Wr = np.random.default_rng(42).integers(-32, 33, (a.n, I, O)).astype(np.int8)
+149|     selfcheck(W, dsamp)
+150|     designs = [("today", False, False, False, 10), ("tune", False, False, False, 8), ("reflex", True, False, False, 10),
+151|                ("leak", False, True, False, 10), ("reflex+leak", True, True, False, 10),
+152|                ("reflex+leak+big", True, True, True, 10)]
+153|     rows = []
+154|     for name, rf, lk, big, sh in designs:
+155|         r, sd, loud = quiz(W, Wr, rf, lk, sh, dsamp, 1001)
+156|         quiz.last_cs_founders = quiz.last_cs
+157|         C = np.where(sd > 0, np.abs(r) / np.maximum(sd, 1e-9), np.inf)
+158|         V, L = float(r.std()), float(loud.mean())
+159|         par = np.repeat(np.arange(a.m), a.kids)
+160|         Wc, Wrc = mutate(W[par], Wr[par], big, np.random.default_rng(7), 0x5EED)
+161|         rp, _, _ = quiz(W[par], Wr[par], rf, lk, sh, dsamp, 2002)
+162|         rc, _, _ = quiz(Wc, Wrc, rf, lk, sh, dsamp, 2002)
+163|         M = float(np.abs(rc - rp).mean())
+164|         cs = quiz.last_cs_founders
+165|         rows.append((name, V, L, V / L, float(np.median(C[np.isfinite(C)])), M, float(np.median(cs[np.isfinite(cs)]))))
+166|         print("%-16s V %6.2f  L %6.1f  V/L %.4f  C %5.2f  M %6.3f  C_s %5.2f" % rows[-1], flush=True)
+167|     base = rows[0][3]
+168|     ok = [r_ for r_ in rows if r_[4] >= 2 and r_[5] >= 0.3 and r_[3] >= 2 * base]
+169|     pick = max(ok, key=lambda r_: r_[3])[0] if ok else None
+170|     lines = ["", "## Result (bg_evo.py, %d founders, M on %d x %d)" % (a.n, a.m, a.kids), "",
+171|              "| design | V | L | V/L | V/L vs today | C median | M | C_s (added, not in the rule) |", "|---|---|---|---|---|---|---|---|"]
+172|     for r_ in rows:
+173|         lines.append("| %s | %.2f | %.1f | %.4f | %.2fx | %.2f | %.3f | %.2f |" % (r_[0], r_[1], r_[2], r_[3], r_[3] / base, r_[4], r_[5], r_[6]))
+174|     if pick:
+175|         lines.append("\nPICK by the read rule: **%s**" % pick)
+176|     elif not any(r_[4] >= 2 for r_ in rows):
+177|         lines.append("\nNO PICK: no design reaches C >= 2 (read-rule break; leak strength is the next question)")
+178|     else:
+179|         lines.append("\nNO PICK: no design with C >= 2 and M >= 0.3 reaches 2x today's V/L (brain design is not the bottleneck)")
+180|     text = "\n".join(lines) + "\n"
+181|     print(text)
+182|     out = os.path.normpath(os.path.join(bc.HERE, "..", "runs", "brain_rework", "EVOLVABILITY.md"))
+183|     with open(out, "a", encoding="utf-8") as fh:
+184|         fh.write(text)
+185| 
+186| 
+187| if __name__ == "__main__":
+188|     main()
+
+=== CODE gpu/chem_world.py lines 104-157 (whole rel_sense and calib_stats: the CH calibration rule) ===
+104| # ---------------------------------------------------------------- section 3: slope sense
+105| 
+106| def rel_sense(d, here, scale, flr):
+107|     """Sense of a slope: sign(d*scale) * (|d*scale| // (here + flr)) cut toward zero, clipped to -127..127."""
+108|     n = np.asarray(d, np.int64) * np.int64(int(scale))
+109|     den = np.maximum(np.asarray(here, np.int64) + np.int64(int(flr)), 1)
+110|     q = np.clip(np.sign(n) * (np.abs(n) // den), -127, 127)
+111|     if q.ndim == 0:
+112|         return int(q)
+113|     return q
+114| 
+115| 
+116| # ---------------------------------------------------------------- section 4: calibration
+117| 
+118| def calib_stats(field, nbr, squares, tg16, G):
+119|     """Calibration constants for the chemistry slope sense: CF, CS, sat, P, mru, k_low, k_mid, k_high, n."""
+120|     f = np.asarray(field, np.int64)
+121|     nbr = np.asarray(nbr, np.int64)
+122|     HERE, D, H = [], [], []
+123|     for sq in squares:
+124|         sq = int(sq)
+125|         for c in (2, 3):
+126|             here = int(f[c, sq])
+127|             HERE.append(here)
+128|             du = int(f[c, int(nbr[sq, 0])]) - int(f[c, int(nbr[sq, 1])])
+129|             dv = int(f[c, int(nbr[sq, 2])]) - int(f[c, int(nbr[sq, 3])])
+130|             D.append(du)
+131|             H.append(here)
+132|             D.append(dv)
+133|             H.append(here)
+134|     n = len(D)
+135|     CF = max(1, int(np.percentile(np.asarray(HERE, np.int64), 5)))
+136|     dA = np.asarray(D, np.int64)
+137|     hA = np.asarray(H, np.int64)
+138|     nz = dA != 0
+139|     if not bool(np.any(nz)):
+140|         raise ValueError("calib_stats: every pooled slope sample is 0")
+141|     ratio = 32.0 * (hA[nz] + CF) / np.abs(dA[nz]).astype(np.float64)
+142|     CS = max(1, min(65535, int(np.round(float(np.median(ratio))))))
+143|     ru = rel_sense(dA, hA, CS, CF)
+144|     sat = float(np.count_nonzero(np.abs(ru) == 127)) / float(n)
+145|     mru = int(np.median(np.abs(ru)))
+146|     if mru == 0:
+147|         raise ValueError("calib_stats: median |rel_sense| is 0")
+148|     Ps = []
+149|     for sq in squares:
+150|         sq = int(sq)
+151|         d0 = int(f[0, int(nbr[sq, 0])]) - int(f[0, int(nbr[sq, 1])])
+152|         Ps.append(abs((d0 * int(int(tg16))) >> 21))
+153|     P = float(np.median(np.asarray(Ps, np.int64)))
+154|     k_mid = (int(P) * 65536) // (int(G) * mru)
+155|     return dict(CF=CF, CS=CS, sat=sat, P=P, mru=mru, k_low=k_mid // 4, k_mid=k_mid, k_high=4 * k_mid, n=n)
+156| 
+157| 
+
+=== CODE gpu/globe_cpu.py lines 136-143 (parts rows) ===
+136| ROW_PU = 0
+137| ROW_PV = 1
+138| ROW_VU = 2
+139| ROW_VV = 3
+140| ROW_E = 4
+141| ROW_ALIVE = 5
+142| ROW_FACE = 6
+143| ROW_A = 7
+
+=== CODE gpu/globe_gpu.py lines 459-485 (whole get_parts, set_field, get_field, set_follow tail, light) ===
+459|     def get_parts(self):
+460|         raw = self.device.queue.read_buffer(self.parts_buf)
+461|         return np.frombuffer(raw, dtype=np.uint32).reshape(
+462|             self.p.NROWS, self.p.capacity).copy()
+463| 
+464|     def set_field(self, arr):
+465|         self.fld.set_field(arr)
+466|         self._total = self._recompute_total()
+467| 
+468|     def get_field(self):
+469|         return self.fld.get_field()
+470| 
+471|     def set_follow(self, tenths):
+472|         """Spec CT1 competition-test hook: 0 = everyone follows the food slope (today); 1..10 = only creatures whose
+473|         family ID % 10 < tenths follow it, the others wander (no pull). Experiment use only: not a world option and
+474|         not stored in saves (a loaded world follows everywhere again)."""
+475|         assert isinstance(tenths, (int, np.integer)) and 0 <= tenths <= 10, "follow tenths must be 0..10"
+476|         self.follow = int(tenths)
+477|         self._write_pparams()
+478| 
+479|     def light(self):
+480|         """Spec FP1 S3: the sunlight each square got in the last step (after the weather multiplier), uint32 (S,)."""
+481|         return np.frombuffer(self.queue.read_buffer(self.fld.light_buf), np.uint32).copy()
+482| 
+483|     def light_mult(self):
+484|         """Spec FP1 D9: the per-square sun multiplier, 16.16 fixed point (65536 = 1.0), uint32 (S,)."""
+485|         return np.frombuffer(self.queue.read_buffer(self.fld.mult_buf), np.uint32).copy()
+
+=== CODE gpu/forest_world.py lines 125-126 (whole cover_soil) + gpu/forest_gpu.py lines 111-118 (whole read) ===
+125|     def cover_soil(self):
+126|         return self.rig.read()
+111|     def read(self):
+112|         cover = np.frombuffer(
+113|             self.device.queue.read_buffer(self.cover[self.cur]),
+114|             dtype=np.uint32).copy()
+115|         soil = np.frombuffer(
+116|             self.device.queue.read_buffer(self.soil[self.cur]),
+117|             dtype=np.uint32).copy()
+118|         return cover, soil
+
+NOTE GpuGlobe.step() returns a dict with keys including error (energy ledger, must be 0), overflow (bool), births, deaths, n_alive, forest. World geometry: globe_geom.build_geom(N) returns a dict with nbr (S, 4) int64, directions 0 +u, 1 -u, 2 +v, 3 -v; build_geom(4): nbr[5] = [9, 1, 6, 4], nbr[9] = [13, 5, 10, 8], nbr[6] = [10, 2, 7, 5], nbr[50] = [54, 46, 51, 49].
+
+=== END ===

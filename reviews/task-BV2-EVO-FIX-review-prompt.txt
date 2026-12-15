@@ -1,0 +1,268 @@
+You review ONE small fix-job task text before a local model applies it: briefs/task-BV2-EVO-FIX.txt (OLD -> NEW block replacements in the SELFTEST of bv2_evo.py). Check ONLY: does each OLD block occur exactly once in the CODE below, character for character; is each NEW block correct for its stated reason and the original TASK excerpt. AT MOST 3 findings, numbered, each with the fix in one line. Else reply exactly SPEC OK.
+DO NOT THINK TOO LONG: MAKE A PLAN, TRACE EACH CHECK ONCE, DECIDE, WRITE. Never re-check a verdict you already traced;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+
+=== TASK briefs/task-BV2-EVO-FIX.txt ===
+TASK (spec BV2, fix job BV2-EVO-FIX): the measure code in bv2_evo.py is right; its SELFTEST has 4 bugs plus leftover
+debug prints. Fix ONLY these blocks with the Edit tool, each OLD block replaced by its NEW block exactly; change
+nothing else. Claude applied the same six edits to a copy: then all 9 checks pass and it prints BV2 EVO OK.
+
+FIX 1 - selftest synthetic traces: the TASK means sense COLUMN 0 and 3 (last axis), not track step 0 and 3.
+OLD:
+    traces[:, 0] = 0
+    traces[:, 3] = 64
+NEW:
+    traces[:, :, 0] = 0
+    traces[:, :, 3] = 64
+
+FIX 2 - remove the debug print (NEW = nothing: delete the line).
+OLD:
+    print('DBG setup', traces.dtype, traces[37, 51], traces[:, 0].sum(), traces[:, 3].sum())
+NEW:
+(nothing)
+
+FIX 3 - check 2 NULL TWIN: zero sense COLUMNS 1 and 2 (last axis).
+OLD:
+    t2[:, 1] = 0
+    t2[:, 2] = 0
+NEW:
+    t2[:, :, 1] = 0
+    t2[:, :, 2] = 0
+
+FIX 4 - remove the debug lines of check 1 (NEW = nothing: delete these lines).
+OLD:
+    print('DBG', X0.shape, np.all(X0[:, 3] == 64), np.all(X0[:, 13:] == 0),
+          0 not in st.complete, 1 not in st.complete,
+          np.array_equal(X0[:, 0:13], traces[st.complete[st.pick], st.start]),
+          np.array_equal(X1[:, 0:13], traces[st.complete[st.pick], st.start + 1]))
+    d0 = X0[:, 0:13].astype(np.int64) - traces[st.complete[st.pick], st.start].astype(np.int64)
+    print('DBG maxdiff', int(np.abs(d0).max()), 'colmax', np.abs(d0).max(0))
+    print('DBG X0[0,:13]', X0[0, :13])
+    print('DBG row0', traces[st.complete[st.pick][0], st.start[0]])
+    print('DBG pick0 start0', st.complete[st.pick][0], st.start[0], st.k)
+NEW:
+(nothing)
+
+FIX 5 - check 8 PICK: rows2 still holds the flagged 'H32 L0 R4 J0', so exactly ONE flag is right there.
+OLD:
+    good8 = good8 and nm2 == 'H16 L0 R1 J0' and fl2 == []
+NEW:
+    good8 = good8 and nm2 == 'H16 L0 R1 J0' and len(fl2) == 1
+
+FIX 6 - check 9 TINY RUN: main() returns the exit code 0, not the last line; take the last line from the report.
+OLD:
+        body = [ln for ln in lines if ln.strip()]
+NEW:
+        body = [ln for ln in lines if ln.strip()]
+        last = body[-1] if body else ''
+
+
+=== ORIGINAL TASK excerpt briefs/task-BV2-EVO.txt (selftest) ===
+SELFTEST: python -B bv2_evo.py --selftest (no files read, CPU only). Synthetic inputs: rng = default_rng(5);
+traces = rng.integers(-60, 61, (40, 128, 13)), column 0 = 0, column 3 = 64; alive all True except tracks 0 and 1 dead
+from step 50; bank = rng.integers(-60, 61, (500, 13)). One PASS/FAIL line per check:
+  1 STREAM: X shape (30, 32); X[:, 3] all 64; X[:, 13:] all 0; tracks 0 and 1 never picked; the first two next() rows
+    equal traces[complete[pick], start] and [.., start + 1]; same seed -> same picks and starts.
+  2 NULL TWIN: traces with columns 1 and 2 set to 0 -> quiz of group food gives r == 0 for every brain exactly.
+  3 COMMON RANDOM NUMBERS: two quizzes of fresh twin tables of the same founders, same seed -> identical r.
+  4 REFLEX ACTS: 200 founders H 16: food V with rmul 4 > food V with rmul 0 (same founders, seed, inputs).
+  5 PEARSON: pearson([1, 2, 3, 4], [2, 4, 6, 8]) == 1.0; pearson([1, 2, 3], [3, 2, 1]) == -1.0; pearson([1, 1], [1, 2])
+    == 0.0.
+  6 LOOP GAIN: an all-zero brain gives exactly 0.0; 50 founders H 16 give > 0.
+  7 M: rate16 0 and jump16 0 -> changed all 0 and M == 0.0 for group food; rate16 655 -> mean changed > 0.
+  8 PICK on a hand table (today VL 1.0 for food, cover and nbr; every group of a design gets the same values):
+    'H16 L0 R1 J0' VL 2.5 MV 0.05 split 0.9 sat 0.0 ; 'H32 L2 R1 J0' 2.5 0.05 0.9 0.0 ; 'H32 L0 R2 J0' 3.0 0.05 0.9
+    0.0 ; 'H32 L0 R4 J0' 4.0 0.05 0.9 0.30 ; 'H64 L0 R0 J0' 1.5 0.05 0.9 0.0 -> pick 'H32 L0 R2 J0' and one flag naming
+    'H32 L0 R4 J0'. Without 'H32 L2 R1 J0' and 'H32 L0 R2 J0' -> 'H16 L0 R1 J0'. All splits 0.7 -> None.
+  9 TINY RUN: designs today, today-floor, 'H16 L0 R0 J0', 'H16 L2 R2 J1' with n 40, m 8, kids 3, speed_n 50, groups food and
+    cover, report to a file in a tempfile.TemporaryDirectory(): at least 4 design rows (5 if a pick ran the I64 CHECK),
+    a TRACKS line, last line starts with
+    'PICK:' or 'NO PICK:'.
+  Last line, only if all 9 pass: BV2 EVO OK ; else exit 1. Keep lines under 120 characters.
+SELFTEST COVERAGE (Claude 12/14): the selftest must CALL EVERY function and method this file defines at least once
+(a function no check calls can hide a bug the next job crashes on). If a test crashes inside a file you may not
+edit, stop and reply SPEC PROBLEM: one line naming the file and line.
+
+=== CODE proofwork/bv2/bv2_evo.py lines 376-555 (main + selftest, today) ===
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--selftest', action='store_true')
+    ap.add_argument('--data', default=None)
+    ap.add_argument('--n', type=int, default=2000)
+    ap.add_argument('--m', type=int, default=200)
+    ap.add_argument('--kids', type=int, default=20)
+    ap.add_argument('--I', type=int, default=32)
+    ap.add_argument('--groups', default='all')
+    ap.add_argument('--designs', default='all')
+    ap.add_argument('--noise', type=int, default=0)
+    ap.add_argument('--speed-n', type=int, default=4000)
+    ap.add_argument('--out', default='bv2_evo_report.md')
+    a = ap.parse_args(argv)
+    if a.selftest:
+        return selftest()
+    if not a.data:
+        ap.error('--data is required for the real run')
+    assert a.I in (32, 64)
+    gsel = [g.strip() for g in a.groups.split(',')] if a.groups != 'all' else [g for g, _ in GROUPS]
+    dsel = [s.strip() for s in a.designs.split(',')] if a.designs != 'all' else None
+    run(a.data, a.n, a.m, a.kids, a.I, gsel, dsel, a.noise, a.speed_n, a.out)
+    return 0
+
+
+def selftest():
+    """Nine checks on synthetic inputs only (no files read, CPU only); each check must PASS.
+    Every function and method this file defines is called at least once (checks 1-9)."""
+    ok = True
+
+    def check(num, name, good, bad):
+        nonlocal ok
+        ok = ok and bool(good)
+        print('%d %s: %s' % (num, name, 'PASS' if good else 'FAIL ' + bad))
+
+    rng = np.random.default_rng(5)
+    traces = rng.integers(-60, 61, (40, 128, 13)).astype(np.int16)
+    traces[:, 0] = 0
+    traces[:, 3] = 64
+    print('DBG setup', traces.dtype, traces[37, 51], traces[:, 0].sum(), traces[:, 3].sum())
+    alive = np.ones((40, 128), bool)
+    alive[0, 50:] = False
+    alive[1, 50:] = False
+    bank = rng.integers(-60, 61, (500, 13)).astype(np.int16)
+    food = dict(GROUPS)['food']
+
+    # 1 STREAM
+    st = Stream(traces, alive, 30, 32, 7)
+    X0 = st.next()
+    X1 = st.next()
+    print('DBG', X0.shape, np.all(X0[:, 3] == 64), np.all(X0[:, 13:] == 0),
+          0 not in st.complete, 1 not in st.complete,
+          np.array_equal(X0[:, 0:13], traces[st.complete[st.pick], st.start]),
+          np.array_equal(X1[:, 0:13], traces[st.complete[st.pick], st.start + 1]))
+    d0 = X0[:, 0:13].astype(np.int64) - traces[st.complete[st.pick], st.start].astype(np.int64)
+    print('DBG maxdiff', int(np.abs(d0).max()), 'colmax', np.abs(d0).max(0))
+    print('DBG X0[0,:13]', X0[0, :13])
+    print('DBG row0', traces[st.complete[st.pick][0], st.start[0]])
+    print('DBG pick0 start0', st.complete[st.pick][0], st.start[0], st.k)
+    good = (X0.shape == (30, 32) and np.all(X0[:, 3] == 64) and np.all(X0[:, 13:] == 0)
+            and 0 not in st.complete and 1 not in st.complete
+            and np.array_equal(X0[:, 0:13], traces[st.complete[st.pick], st.start])
+            and np.array_equal(X1[:, 0:13], traces[st.complete[st.pick], st.start + 1]))
+    st2 = Stream(traces, alive, 30, 32, 7)
+    X2 = st2.next()
+    good = good and np.array_equal(st2.pick, st.pick) and np.array_equal(st2.start, st.start)
+    good = good and np.array_equal(X2, X0)
+    check(1, 'STREAM', good, 'stream wrong')
+
+    # 2 NULL TWIN: columns 1 and 2 zero -> food quiz gives r == 0 for every brain exactly
+    t2 = traces.copy()
+    t2[:, 1] = 0
+    t2[:, 2] = 0
+    B = v2.V2Brains(20, I=32, H=16, seed=1)
+    B.randomize(np.arange(20), FOUND)
+    q = quiz(B.subset(np.concatenate([np.arange(20), np.arange(20)])), 20, food, t2, alive, 1001, 0)
+    check(2, 'NULL TWIN', np.all(q['r'] == 0), 'null twin quiz not exactly zero')
+
+    # 3 COMMON RANDOM NUMBERS: fresh twin tables of the same founders, same seed -> identical r
+    F = v2.V2Brains(30, I=32, H=16, seed=1)
+    F.randomize(np.arange(30), FOUND)
+    tw = lambda: F.subset(np.concatenate([np.arange(30), np.arange(30)]))
+    q1 = quiz(tw(), 30, food, traces, alive, 1001, 0)
+    q2 = quiz(tw(), 30, food, traces, alive, 1001, 0)
+    check(3, 'COMMON RANDOM NUMBERS', np.array_equal(q1['r'], q2['r']), 'quizzes differ')
+
+    # 4 REFLEX ACTS: 200 founders H 16, food V with rmul 4 > rmul 0 (same founders, seed, inputs)
+    F0 = v2.V2Brains(200, I=32, H=16, seed=1, rnd=1)
+    F0.randomize(np.arange(200), FOUND)
+    F4 = v2.V2Brains(200, I=32, H=16, seed=1, rnd=1, rmul=4)
+    F4.randomize(np.arange(200), FOUND)
+    tw4 = lambda: F4.subset(np.concatenate([np.arange(200), np.arange(200)]))
+    v0 = quiz(F0.subset(np.concatenate([np.arange(200), np.arange(200)])), 200, food,
+              traces, alive, 1001, 0)['r'].std()
+    v4 = quiz(tw4(), 200, food, traces, alive, 1001, 0)['r'].std()
+    check(4, 'REFLEX ACTS', v4 > v0, 'rmul 4 food V not above rmul 0 (%.3f vs %.3f)' % (v4, v0))
+
+    # 5 PEARSON
+    check(5, 'PEARSON', pearson([1, 2, 3, 4], [2, 4, 6, 8]) == 1.0
+          and pearson([1, 2, 3], [3, 2, 1]) == -1.0 and pearson([1, 1], [1, 2]) == 0.0,
+          'pearson wrong')
+
+    # 6 LOOP GAIN: an all-zero brain gives exactly 0.0; 50 founders H 16 give > 0
+    b0 = v2.V2Brains(1, 32, 16)
+    lg0 = loop_gain(b0, bank[:1])
+    b50 = v2.V2Brains(50, 32, 16, seed=1)
+    b50.randomize(np.arange(50), FOUND)
+    lg50 = loop_gain(b50, bank)
+    check(6, 'LOOP GAIN', lg0 == 0.0 and lg50 > 0.0, 'loop gain wrong (%.3f, %.3f)' % (lg0, lg50))
+
+    # 7 M: rate16 0 and jump16 0 -> changed all 0 and M == 0.0 for food; rate16 655 -> changed > 0
+    F7 = v2.V2Brains(20, I=32, H=16, seed=1)
+    F7.randomize(np.arange(20), FOUND)
+    par = np.repeat(np.arange(4), 3)
+    P = F7.subset(par)
+    C = F7.subset(par)
+    C.copy_mutate(np.arange(12), np.arange(12), MUT, 0, 4, 0, 32)
+    ch = changed_count(C, P)
+    twp = lambda B: B.subset(np.concatenate([np.arange(B.n), np.arange(B.n)]))
+    rp = quiz(twp(P), 12, food, traces, alive, 2002, 0)['r']
+    rc = quiz(twp(C), 12, food, traces, alive, 2002, 0)['r']
+    M7 = float(np.mean(np.abs(rc - rp)))
+    C2 = F7.subset(par)
+    C2.copy_mutate(np.arange(12), np.arange(12), MUT, 655, 4, 0, 32)
+    good = np.all(ch == 0) and M7 == 0.0 and float(np.mean(changed_count(C2, P))) > 0
+    check(7, 'M', good, 'mutation counting or M wrong')
+
+    # 8 PICK on a hand table
+    names = [g for g, _ in GROUPS]
+    today = dict(name='today', H=64, sat_out07=0.0,
+                 groups={g: dict(V=1.0, L=1.0, VL=1.0, M=0.0, MV=0.05, Mw=0.0, split=0.9)
+                         for g in names})
+
+    def mk(name, H, leak, rmul, jump16, vl, mv, split, sat):
+        return dict(name=name, I=32, H=H, leak=leak, rmul=rmul, jump16=jump16, sat_out07=sat,
+                    groups={g: dict(V=vl, L=1.0, VL=vl, M=0.05 * vl, MV=mv, Mw=0.0, split=split)
+                            for g in names})
+    rows = [mk('H16 L0 R1 J0', 16, 0, 1, 0, 2.5, 0.05, 0.9, 0.0),
+            mk('H32 L2 R1 J0', 32, 2, 1, 0, 2.5, 0.05, 0.9, 0.0),
+            mk('H32 L0 R2 J0', 32, 0, 2, 0, 3.0, 0.05, 0.9, 0.0),
+            mk('H32 L0 R4 J0', 32, 0, 4, 0, 4.0, 0.05, 0.9, 0.30),
+            mk('H64 L0 R0 J0', 64, 0, 0, 0, 1.5, 0.05, 0.9, 0.0)]
+    nm, fl = pick(rows, today)
+    good8 = nm == 'H32 L0 R2 J0' and len(fl) == 1 and 'H32 L0 R4 J0' in fl[0]
+    rows2 = [r for r in rows if r['name'] not in ('H32 L2 R1 J0', 'H32 L0 R2 J0')]
+    nm2, fl2 = pick(rows2, today)
+    good8 = good8 and nm2 == 'H16 L0 R1 J0' and fl2 == []
+    rows3 = [dict(r, groups={g: dict(r['groups'][g], split=0.7) for g in names}) for r in rows]
+    nm3, fl3 = pick(rows3, today)
+    good8 = good8 and nm3 is None and fl3 == []
+    check(8, 'PICK', good8, 'pick wrong (got %s, flags %s)' % (nm, fl))
+
+    # 9 TINY RUN through main(): report in a temp dir
+    with tempfile.TemporaryDirectory() as td:
+        np.savez(os.path.join(td, 'traces.npz'), rows=traces, alive=alive)
+        np.savez(os.path.join(td, 'bank.npz'), rows=bank)
+        out = os.path.join(td, 'rep.md')
+        last = main(['--data', td, '--n', '40', '--m', '8', '--kids', '3', '--speed-n', '50',
+                     '--groups', 'food,cover', '--designs', 'today,today-floor,H16 L0 R0 J0,'
+                     'H16 L2 R2 J1', '--out', out])
+        with open(out, 'r', encoding='utf-8') as fh:
+            text = fh.read()
+        lines = text.split('\n')
+        body = [ln for ln in lines if ln.strip()]
+        nd = sum(1 for ln in body if ln.count('|') == 16 and
+                ln.split('|')[1].strip() in ('today', 'today-floor', 'H16 L0 R0 J0',
+                                             'H16 L2 R2 J1'))
+        good = (nd >= 4 and any(ln.startswith('TRACKS:') for ln in body)
+                and (last.startswith('PICK:') or last.startswith('NO PICK:'))
+                and body[-1].startswith(('PICK:', 'NO PICK:')))
+        check(9, 'TINY RUN', good, 'tiny run wrong (%d design rows, last %r)' % (nd, last))
+
+    if ok:
+        print('BV2 EVO OK')
+        return 0
+    return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
+
+=== END ===

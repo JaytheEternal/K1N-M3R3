@@ -1,0 +1,45 @@
+SIM code job G1-MEAS-FIX. Edit ONLY these files in this folder: gate1_measures.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec G1, fix job G1-MEAS-FIX): gate1_measures.py has three bugs found by Claude when gate1_run.py called it. Fix ONLY
+these lines with the Edit tool; change nothing else. The creature table P has shape (NROWS, capacity): the ROW comes first
+(row 0 PU, row 1 PV, row 6 FACE), so a value of the creatures idx is P[row, idx], never P[idx, row].
+
+FIX 1 - alive_squares: replace these three lines
+    PU = P[idx, 1].astype(np.int64)
+    PV = P[idx, 2].astype(np.int64)
+    FACE = P[idx, 6].astype(np.int64)
+with
+    PU = P[0, idx].astype(np.int64)
+    PV = P[1, idx].astype(np.int64)
+    FACE = P[6, idx].astype(np.int64)
+
+FIX 2 - dispersal: replace these four lines
+    p = pos_to_dir(P0[idx, 6].astype(np.int64), P0[idx, 1].astype(np.int64),
+                   P0[idx, 2].astype(np.int64), Lr)
+    q = pos_to_dir(P1[idx, 6].astype(np.int64), P1[idx, 1].astype(np.int64),
+                   P1[idx, 2].astype(np.int64), Lr)
+with
+    p = pos_to_dir(P0[6, idx].astype(np.int64), P0[0, idx].astype(np.int64),
+                   P0[1, idx].astype(np.int64), Lr)
+    q = pos_to_dir(P1[6, idx].astype(np.int64), P1[0, idx].astype(np.int64),
+                   P1[1, idx].astype(np.int64), Lr)
+
+FIX 3 - segregation: cover has one value per SQUARE, lin one per CREATURE; the mask needs the cover of each creature's
+square. Replace the line
+    m = (cover != 0) & (lin != 0)
+with
+    m = (cover[sq] != 0) & (lin != 0)
+
+FIX 4 - add two checks to the existing selftest (same PASS/FAIL line style, before the final OK line):
+  alive_squares: N 4, P = np.zeros((7, 3), np.uint32); slots 0 and 2 alive (row 5 = 1); slot 2 has FACE 1 (row 6),
+  PU 2*65536 (row 0), PV 3*65536 (row 1) -> idx == [0, 2] and the square of slot 2 == 1*16 + 2*4 + 3 == 27.
+  segregation: N 10, nbr from globe_geom.build_geom(10)['nbr'] (import globe_geom inside the selftest), cover all 255
+  (600 squares), sq [22, 22, 22, 22, 32, 88, 88], lin [1, 1, 1, -1, 1, -1, -1] -> m3 == 14 / 22.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B gate1_measures.py --selftest
+Done = it prints G1 MEASURES SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints G1 MEASURES SELFTEST OK: one line.

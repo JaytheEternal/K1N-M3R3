@@ -1,0 +1,18 @@
+TASK (spec G1, fix-round job G1-PROOF-VOID): add ONE check to the existing proof test_gate1.py. Open ONLY test_gate1.py;
+do not open gate1_measures.py. Planted bug 'VOID ignores the same-sign rule' survived because no check has MIXED signs.
+THE RULE (spec): VOID = for every seed |y.EB - z.EB| > 2*sqrt(y.sd^2 + z.sd^2) AND the difference y.EB - z.EB has the
+SAME sign in all 3 seeds (y = run (1,'kmid',1,s), z = run (1,'k0',0,s)).
+CHANGE: in t8(), right after the whole T8e block (it ends with the line  ok = False  inside  except Exception as e:  after
+line('T8e.crash', ...)), insert this new block with the same 4-space indentation as the T8e try:
+    try:
+        runs = base_runs()
+        for s, v in ((1, 0.90), (2, 0.90), (3, 1.10)):
+            find(runs, 1, 'kmid', 1, s)['EB_mean'] = v
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8h.void_mixed_sign', bool(r['VOID']) is False and r['GATE'] == 'PASS',
+                   (False, 'PASS'), (bool(r['VOID']), r['GATE']))
+    except Exception as e:
+        line('T8h.crash', False, 'no exception', repr(e))
+        ok = False
+WHY these values: z.EB = 1.00 in every seed; y - z = -0.10, -0.10, +0.10: each |d| = 0.10 > 0.028 but the signs are mixed,
+so VOID is False; P2 (y - x = 0.10, 0.10, 0.30 > 0.028 and z - x = 0.20) and P1, P3 still hold, so GATE is 'PASS'.

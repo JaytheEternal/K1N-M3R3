@@ -1,0 +1,182 @@
+You review two SMALL fix-job task texts before a local model applies them: briefs/task-G1-MEAS-FIX.txt (3 line fixes + 2 selftest checks in gate1_measures.py) and briefs/task-G1-RUN-FIX.txt (1 line in gate1_run.py). Check ONLY: does each OLD block occur exactly once in the CODE below, character for character (spaces included); is each NEW block correct for the stated reason (P has shape (NROWS, capacity): row first); is any expected value in the two new selftest checks wrong. AT MOST 3 findings, numbered, each with the fix in one line. Else reply exactly SPEC OK.
+DO NOT THINK TOO LONG: MAKE A PLAN, TRACE EACH CHECK ONCE, DECIDE, WRITE. Never re-check a verdict you already traced;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+
+=== TASK briefs/task-G1-MEAS-FIX.txt ===
+TASK (spec G1, fix job G1-MEAS-FIX): gate1_measures.py has three bugs found by Claude when gate1_run.py called it. Fix ONLY
+these lines with the Edit tool; change nothing else. The creature table P has shape (NROWS, capacity): the ROW comes first
+(row 0 PU, row 1 PV, row 6 FACE), so a value of the creatures idx is P[row, idx], never P[idx, row].
+
+FIX 1 - alive_squares: replace these three lines
+    PU = P[idx, 1].astype(np.int64)
+    PV = P[idx, 2].astype(np.int64)
+    FACE = P[idx, 6].astype(np.int64)
+with
+    PU = P[0, idx].astype(np.int64)
+    PV = P[1, idx].astype(np.int64)
+    FACE = P[6, idx].astype(np.int64)
+
+FIX 2 - dispersal: replace these four lines
+    p = pos_to_dir(P0[idx, 6].astype(np.int64), P0[idx, 1].astype(np.int64),
+                   P0[idx, 2].astype(np.int64), Lr)
+    q = pos_to_dir(P1[idx, 6].astype(np.int64), P1[idx, 1].astype(np.int64),
+                   P1[idx, 2].astype(np.int64), Lr)
+with
+    p = pos_to_dir(P0[6, idx].astype(np.int64), P0[0, idx].astype(np.int64),
+                   P0[1, idx].astype(np.int64), Lr)
+    q = pos_to_dir(P1[6, idx].astype(np.int64), P1[0, idx].astype(np.int64),
+                   P1[1, idx].astype(np.int64), Lr)
+
+FIX 3 - segregation: cover has one value per SQUARE, lin one per CREATURE; the mask needs the cover of each creature's
+square. Replace the line
+    m = (cover != 0) & (lin != 0)
+with
+    m = (cover[sq] != 0) & (lin != 0)
+
+FIX 4 - add two checks to the existing selftest (same PASS/FAIL line style, before the final OK line):
+  alive_squares: N 4, P = np.zeros((7, 3), np.uint32); slots 0 and 2 alive (row 5 = 1); slot 2 has FACE 1 (row 6),
+  PU 2*65536 (row 0), PV 3*65536 (row 1) -> idx == [0, 2] and the square of slot 2 == 1*16 + 2*4 + 3 == 27.
+  segregation: N 10, nbr from globe_geom.build_geom(10)['nbr'] (import globe_geom inside the selftest), cover all 255
+  (600 squares), sq [22, 22, 22, 22, 32, 88, 88], lin [1, 1, 1, -1, 1, -1, -1] -> m3 == 14 / 22.
+
+=== TASK briefs/task-G1-RUN-FIX.txt ===
+TASK (spec G1, fix job G1-RUN-FIX): gate1_run.py reads the packed genome words where it needs the gains. Fix ONLY this line
+with the Edit tool; change nothing else. world.genome() returns the raw packed words (3 per creature here);
+world.genes() returns the gains, int32 (capacity, 4), which lineage() and chem_push() need.
+Replace the line
+                genes = world.genome()
+with
+                genes = world.genes()
+(The fingerprint at the end of the arm keeps using world.genome(): do not touch it.)
+
+=== CODE proofwork/g1/gate1_measures.py lines 1-30 and 90-160 (today) ===
+# gate1_measures.py -- Chemistry Gate 1 measures, plain numpy, CPU only.
+# Nothing prints unless --selftest is given.
+import math
+import sys
+
+import numpy as np
+
+from chem_world import rel_sense
+from globe_geom import pos_to_dir
+
+
+def alive_squares(P, N):
+    """(idx, sq): int64 slot indices with P[5] == 1 (ascending), and their square ids."""
+    P = np.asarray(P)
+    idx = np.flatnonzero(P[5] == 1).astype(np.int64)
+    if idx.size == 0:
+        return idx, np.zeros(0, np.int64)
+    PU = P[idx, 1].astype(np.int64)
+    PV = P[idx, 2].astype(np.int64)
+    FACE = P[idx, 6].astype(np.int64)
+    sq = FACE * (N * N) + (PU >> 16) * N + (PV >> 16)
+    return idx, sq
+
+
+def lineage(genes, idx):
+    """int8 array (+1 / -1 / 0) of each idx slot's lineage from genes[:, 2]."""
+    g = np.asarray(genes)[idx, 2].astype(np.int64)
+    out = np.zeros(g.shape[0], np.int8)
+    out[g > 0] = 1
+    out[g < 0] = -1
+...
+
+def segregation(sq, lin, cover, nbr, N, shuffles=5):
+    """(m3, null): clustering of forest creatures, plus within-block shuffle null mean."""
+    sq = np.asarray(sq, np.int64)
+    lin = np.asarray(lin)
+    cover = np.asarray(cover)
+    nbr = np.asarray(nbr, np.int64)
+    S = 6 * N * N
+    m = (cover != 0) & (lin != 0)
+    nb = nbr[:, :4]
+
+    def m3_of(av, bv):
+        NA = np.zeros(S, np.int64)
+        NB = np.zeros(S, np.int64)
+        for j in range(nb.shape[1]):
+            NA += av[nb[:, j]]
+            NB += bv[nb[:, j]]
+        same = np.sum(av * (av - 1 + NA) + bv * (bv - 1 + NB))
+        tot = np.sum((av + bv) * (av + bv - 1 + NA + NB))
+        return float(same / tot) if tot else float('nan')
+
+    a = np.bincount(sq[m & (lin == 1)], minlength=S).astype(np.int64)
+    b = np.bincount(sq[m & (lin == -1)], minlength=S).astype(np.int64)
+    obs = m3_of(a, b)
+    W = int(math.ceil(N / 5.0))
+    qn = sq % (N * N)
+    key = (sq // (N * N)) * W * W + ((qn // N) // 5) * W + (qn % N // 5)
+    nulls = []
+    if m.any():
+        csq, clab, ckey = sq[m], lin[m].astype(np.int64), key[m]
+        o = np.argsort(ckey, kind='stable')
+        csq, clab, ckey = csq[o], clab[o], ckey[o]
+        bounds = np.flatnonzero(np.diff(ckey)) + 1
+        starts = np.concatenate(([0], bounds, [len(csq)])) if bounds.size \
+            else np.array([0, len(csq)])
+        for r in range(1, int(shuffles) + 1):
+            rng = np.random.default_rng(r)
+            lab = clab.copy()
+            for i in range(len(starts) - 1):
+                lab[starts[i]:starts[i + 1]] = rng.permutation(
+                    clab[starts[i]:starts[i + 1]])
+            av = np.bincount(csq, weights=(lab == 1).astype(np.float64),
+                             minlength=S).astype(np.int64)
+            bv = np.bincount(csq, weights=(lab == -1).astype(np.float64),
+                             minlength=S).astype(np.int64)
+            nulls.append(m3_of(av, bv))
+    null = float(np.mean(nulls)) if nulls else float('nan')
+    return obs, null
+
+
+def dispersal(P0, P1, N):
+    """(mask, dist): mask = both alive; dist = angle in squares per masked slot."""
+    P0 = np.asarray(P0)
+    P1 = np.asarray(P1)
+    mask = (P0[5] == 1) & (P1[5] == 1)
+    idx = np.flatnonzero(mask)
+    Lr = N * 65536
+    p = pos_to_dir(P0[idx, 6].astype(np.int64), P0[idx, 1].astype(np.int64),
+                   P0[idx, 2].astype(np.int64), Lr)
+    q = pos_to_dir(P1[idx, 6].astype(np.int64), P1[idx, 1].astype(np.int64),
+                   P1[idx, 2].astype(np.int64), Lr)
+    dot = np.sum(p * q, axis=-1)
+    cross = np.linalg.norm(np.cross(p, q, axis=-1), axis=-1)
+    angle = np.arctan2(cross, dot)
+    return mask, angle * N / (math.pi / 2.0)
+
+
+def reuse_count(P0, P1, mask, split_q):
+    """Masked slots whose energy gain exceeds split_q // 2."""
+    P0 = np.asarray(P0)
+    P1 = np.asarray(P1)
+
+=== CODE proofwork/g1/gate1_run.py lines 135-150 and 200-206 (today) ===
+                write_summary(folder, summary)
+                fh.close()
+                print('OVERFLOW', flush=True)
+                sys.exit(5)
+            t = world.t
+            if t in kept_set:
+                P0 = world.get_parts()
+                field = world.get_field()
+                genes = world.genome()
+                cover = world.forest.cover_soil()[0]
+                idx, sq = gm.alive_squares(P0, N)
+                lin = gm.lineage(genes, idx)
+                cls = gm.habitat(cover, nbr)
+                cx, cy = gm.chem_push(field, nbr, sq, genes[idx], k, scale, flr)
+                row = dict(t=t, n_alive=int(idx.size),
+                           nA=int(np.count_nonzero(lin == 1)),
+...
+    secs = time.perf_counter() - t0
+    fp = hashlib.md5()
+    fp.update(world.get_parts().tobytes())
+    fp.update(world.get_field().tobytes())
+    fp.update(world.genome().tobytes())
+    summary = make_summary(preset, klabel, k, scr, seed, spinup, scale, flr,
+                           days, steps, rows, secs, max_err, False,
+
+=== END ===

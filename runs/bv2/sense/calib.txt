@@ -1,0 +1,13 @@
+row 0 noise exempt scale 0 floor 0 median 0 sat 0.000 flags -
+row 1 food_u slope scale 121 floor 9281 median 32 sat 0.050 flags -
+row 2 food_v slope scale 121 floor 9281 median 32 sat 0.049 flags -
+row 3 const exempt scale 0 floor 0 median 64 sat 0.000 flags -
+row 4 cover level scale 69 floor 0 median 0 sat 0.000 flags SAT-ADJUSTED
+row 5 light level scale 48943 floor 172949 median 32 sat 0.000 flags -
+row 6 energy level scale 361070 floor 1393369 median 32 sat 0.000 flags -
+row 7 food_here level scale 35969 floor 71773 median 32 sat 0.011 flags -
+row 8 crowd level scale 4 floor 10 median 32 sat 0.002 flags -
+row 9 crowd_u slope scale 133 floor 3 median 28 sat 0.013 flags -
+row 10 crowd_v slope scale 133 floor 3 median 28 sat 0.013 flags -
+row 11 ch2_u slope scale 193 floor 11817 median 31 sat 0.022 flags PROVISIONAL -
+row 12 ch2_v slope scale 193 floor 11817 median 31 sat 0.021 flags PROVISIONAL -

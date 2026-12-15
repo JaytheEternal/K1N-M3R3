@@ -13,6 +13,11 @@ Folder: <KINMERE>/.claude/worktrees/kinmere-phase-c2-analysis-277842/reviews/inb
 ## OPEN
 
 ## DONE
+- 23 (12/14): keep NO PICK; cover M/V bar was set from a slope row; one diagnostic (2 designs x 3 cover encodings) then re-run the unchanged rule on fresh founders if encoding; jumps ON by default + mutation per birth not per weight.
+- 22 (12/14): don't run the batch as specified (dose-limited); dose by Peclet number; titrate 7 runs on seed 1, then gate on fresh seeds 2-4; sim: creatures live on a grazing front, noise = the sim's temperature.
+- 21-brain-v2-task-texts.md -> reviews/21-brain-v2-task-texts_answer_claude_science.md (answered by 12/14 ~4:35 PM; centre level rows (MED/MAD) + plain sign flip, Claude's T1 mirror rejected (contrast 127 -> 1); 'today-floor' rnd-0 row; I 32 pick must pass at I 64; chem rows 11-12 provisional; recalibrate after first GPU v2 run)
+- 20-brain-v2-prototype-sketch.md -> reviews/20-brain-v2-prototype-sketch_answer_claude_science.md (answered 12/14 morning; folded into spec-BV2)
+- 19-gate1-spec-draft.md -> reviews/19-gate1-spec-draft_answer_claude_science.md (answered 12/14 9:4x AM; N 128 not 320, scrambled-chemistry control, B-only = code check, V1-V8)
 - 17-chem-gate0-gate1-sketch.md -> reviews/17-chemistry-gate-sketch_answer_claude_science.md (answered by 12/14 3:33 AM; D2 ordering BUG (chem lost under the brain override), D4 absorb confound, ceil(F/4) words, brain mutation scheme, chem requires brains 0 until the fork, calibration anchored to smell push, block-shuffle null hourly, cluster lifetime every ~20 steps)
 - 16-council-on-chemistry-v1.md -> reviews/16-council-on-chemistry-v1_answer_claude_science.md (answered by 12/14 3:18 AM; accepts food lock g0=g1=0, local null, drop co-movement, Gate 0/1 physics, scramble control, 6 seeds >=5/6; REJECTS 'writing purged' on facts (writing mandatory 1%/step, Claude verified); fork = values choice for the Owner; revised plan Gate 0 -> Gate 1 -> Study A -> Study B)
 - 15-a-third-partner.md -> reviews/15-a-third-partner_answer_claude_science.md (answered by 12/14 12:33 AM; YES with conditions: blind first, advice only, phase gates only, claims verified, argue-the-opposite first, ~1-page packets)

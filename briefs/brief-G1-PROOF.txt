@@ -1,0 +1,87 @@
+SIM proof job G1-PROOF. Write ONE new file, test_gate1.py, in this folder. Do not edit any other file.
+If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.
+Do not open ANY code file: everything you need is in this brief. Plan and write ONE part at a time, starting with part 1 right away.
+
+TASK (spec G1, job G1-PROOF): CREATE the new file test_gate1.py in this folder: an independent proof of gate1_measures.py
+(made by another job). Open ONLY test_gate1.py; do NOT open or edit gate1_measures.py or any other file. Everything you
+need is in this brief. Run: python -B test_gate1.py (CPU only). Last line  G1 PROOF OK  only when every check passes;
+else exit 1. One line per check: PASS or FAIL + name + what was expected and what came back.
+Imports: math, sys, numpy as np, gate1_measures as gm, globe_geom (only for globe_geom.build_geom(10)['nbr']).
+
+THE RULES BEING CHECKED (gate1_measures functions; arrays are numpy)
+  Creature table P: uint32 (NROWS, capacity); rows 0 PU, 1 PV (16.16 fixed point, square column PU >> 16, row PV >> 16),
+  2 VU, 3 VV (int32 stored as uint32), 4 E, 5 ALIVE (1 = alive), 6 FACE. Square id = FACE*N*N + (PU>>16)*N + (PV>>16).
+  Use NROWS 7 for hand tables. nbr (S, 4) order (+u, -u, +v, -v). Lineage: +1 if genes[i,2] > 0, -1 if < 0, else 0.
+  gm.alive_squares(P, N) -> (idx, sq) ascending alive slots and their squares.
+  gm.lineage(genes, idx) -> int8 +1/-1/0.
+  gm.habitat(cover, nbr) -> int8 (S,): 2 = forest square (cover != 0) with all 4 neighbours forest; 0 = bare square with
+     all 4 neighbours bare; 1 = every other square.
+  gm.chem_push(field, nbr, sq, gains, k, scale, flr) -> (cx, cy) int64: per channel c with gain g != 0,
+     ru = rel(f[c,+u] - f[c,-u], f[c,sq]), rv = rel(f[c,+v] - f[c,-v], f[c,sq]), rel(d, h) = sign(d*scale) *
+     (|d*scale| // (h + flr)) clipped -127..127; sx += g*ru, sy += g*rv; cx = floor(sx*k / 65536), cy likewise (FLOOR,
+     not toward zero).
+  gm.exposure(ch2, sq, lin, cls) -> dict EA, EB, FA, FB: creatures with lin != 0; mean_c = mean ch2[sq] of ALL of them on
+     class-c squares; E_L = sum ch2[sq] over lineage L / sum of mean_(class of its square) over lineage L;
+     F_L = mean ch2[sq] of L on class-2 squares / mean_2; nan when that lineage has no creatures there.
+  gm.segregation(sq, lin, cover, nbr, N, shuffles=5) -> (m3, null): forest creatures only (lin != 0, cover[sq] != 0);
+     a[s], b[s] = A and B counts on square s; NA[s], NB[s] = sums of a, b over the 4 neighbours of s;
+     same = sum a(a - 1 + NA) + b(b - 1 + NB); total = sum (a + b)(a + b - 1 + NA + NB); m3 = same / total.
+     null = mean m3 after permuting labels inside 5x5-square blocks (random; only test cases where it cannot matter).
+  gm.dispersal(P0, P1, N) -> (mask, dist): slots alive in both; great-circle distance in squares.
+  gm.reuse_count(P0, P1, mask, split_q) -> count of masked slots with E1 - E0 > split_q // 2.
+  gm.speed(P, idx) -> sqrt(VU^2 + VV^2) / 65536 per creature (VU, VV as int32).
+  gm.crowding(sq, S) -> (max count on one square, 99th percentile (np.percentile, linear) of the occupied-square counts).
+  gm.block_sd(x, block=6, reps=1000, seed=12345) -> moving-block bootstrap sd of the mean; nan if len(x) < block.
+  gm.decide(runs, P) -> dict P1, P2, P3, VOID, CODE (bools), GATE, lines. runs = dicts with keys preset, klabel ('k0',
+     'klow', 'kmid', 'khigh'), scr, seed, EB_mean, EB_sd, push_med, pop_mean, crowd_max, max_err, overflow, fingerprint.
+     x = (1,'kmid',0,s), z = (1,'k0',0,s), y = (1,'kmid',1,s) for seeds 1-3.
+     P1: median over seeds of x.push_med within [0.5*P, 2*P].
+     P2: every seed: z.EB - x.EB > 2*sqrt(x.sd^2 + z.sd^2) AND y.EB - x.EB > 2*sqrt(x.sd^2 + y.sd^2) (EB = EB_mean).
+     P3: every seed: |x.pop - z.pop| <= 0.10*z.pop and x.crowd_max <= 5*z.crowd_max; every 'kmid' run max_err 0, no
+         overflow.
+     VOID: every seed |y.EB - z.EB| > 2*sqrt(y.sd^2 + z.sd^2), same sign in all 3 seeds.
+     CODE: preset-3 seed-1 runs 'klow', 'kmid', 'khigh' have the fingerprint of (3,'k0',0,1).
+     GATE: 'CODE-FAIL' if not CODE, else 'VOID' if VOID, else 'PASS' if P1 and P2 and P3, else 'FAIL'.
+     A missing needed run raises KeyError.
+
+CHECKS (exact expected values; they were computed from the rules above)
+T1 CHEM PUSH: one creature on square 0, 5 squares, nbr row 0 = [1, 2, 3, 4], F 4, gains [0, 0, 64, -32], scale 64,
+   flr 1024, k 8193. field ch2 = [1000, 3000, 1000, 500, 1000], ch3 = [500, 0, 1500, 700, 700], ch0 = ch1 = all 1000000
+   (gain 0: must not matter). Expect cx == 752 and cy == -121 (toward zero would give -120: a FAIL).
+   Also k 0 gives (0, 0).
+T2 HABITAT: 5 squares, cover [255, 255, 0, 0, 255], nbr rows: 0 -> [1, 4, 1, 4]; 1 -> [0, 4, 0, 4]; 2 -> [3, 3, 3, 3];
+   3 -> [2, 2, 2, 2]; 4 -> [0, 1, 2, 3]. Expect [2, 2, 0, 0, 1].
+T3 EXPOSURE: cls [0, 0, 2], ch2 [10, 40, 30]; creatures sq [1, 1, 0, 0, 2], lin [1, 1, -1, -1, -1].
+   Expect EA 1.6, EB 0.625, FA nan, FB 1.0 (compare floats with abs diff < 1e-12; nan via math.isnan).
+   Second case: add one creature with lin 0 on square 2: same four results (lin 0 takes no part).
+T4 SEGREGATION (nbr = globe_geom.build_geom(10)['nbr'], N 10, S 600; square 22 has +u neighbour 32; square 88 is
+   far away): creatures sq [22, 22, 22, 22, 32, 88, 88], lin [1, 1, 1, -1, 1, -1, -1], cover all 255.
+   Expect m3 == 14 / 22. With cover[32] = 0 (that creature drops out): m3 == 8 / 14.
+   NULL CASE: creatures only on squares 22 (3 A, 1 B) and 88 (2 B), cover all 255: every block's creatures sit on one
+   square, so null == m3 exactly (== 8 / 14).
+T5 DISPERSAL: N 10, capacity 3. Slot 0 alive in both, FACE 0, PU 4*65536 -> 5*65536, PV 5*65536 both: dist 1.0 (abs diff
+   < 1e-9). Slot 1 alive in both and not moved: dist 0.0. Slot 2 alive in P0 only: mask False. mask == [T, T, F].
+T6 SMALL ONES: reuse_count with split_q 1000: E0 [100, 100], E1 [700, 600] both masked -> 1 (600 - 100 = 500 is NOT
+   > 500). speed: VU 3*65536, VV -4*65536 (stored as uint32 of the int32) -> 5.0. crowding of sq [7, 7, 7, 2] with S 10
+   -> (3, p99 == np.percentile([1, 3], 99) == 2.98). alive_squares: N 4, slots [alive, dead, alive] with FACE 1, PU 2*65536,
+   PV 3*65536 for slot 2 -> idx [0, 2], sq of slot 2 == 1*16 + 2*4 + 3 == 27.
+T7 BLOCK SD: constant [5.0]*42 -> 0.0; the alternating series [0.0, 1.0]*21 -> 0.0 exactly (every 6-long block holds
+   three 0 and three 1); [0..41] as floats -> a value > 0 and the same value on a second call; a 5-long series -> nan.
+T8 DECIDE: build a PASS runs list with P = 100.0, seeds 1-3:
+   (1,'k0',0,s): EB 1.00, sd 0.01, pop 1000, crowd 10;  (1,'kmid',0,s): EB 0.80, sd 0.01, push_med 100, pop 1000, crowd 20;
+   (1,'kmid',1,s): EB 0.99, sd 0.01, pop 1000, crowd 12; (2,'kmid',0,s) and (2,'kmid',1,s): max_err 0, overflow False;
+   preset 3 seed 1 'k0','klow','kmid','khigh': fingerprint 'abc'. Every other field: max_err 0, overflow False, push_med 0,
+   pop 1000, crowd 10, fingerprint 'x', EB 1.0, sd 0.01. Expect GATE 'PASS'. Then, each from a fresh copy:
+   a. x.push_med 40 in all seeds -> P1 False, GATE 'FAIL'.  b. seed 2 x.EB 0.995 -> P2 False, 'FAIL'.
+   c. seed 3 x.pop 1110 -> P3 False, 'FAIL' (1100 must still pass: check that too).  d. seed 1 'kmid' scr 1 overflow True
+   -> P3 False.  e. y.EB 0.90 in all seeds -> VOID True, GATE 'VOID'.  f. preset 3 'khigh' fingerprint 'abd' ->
+   'CODE-FAIL'.  g. drop (1,'k0',0,2) -> KeyError.
+Keep lines under 120 characters. Each check is a function; a crash inside one check is a FAIL with the exception shown,
+and the other checks still run.
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > test_gate1.py <<'EOF' , next parts cat >> test_gate1.py <<'EOF' . Never write { and " together. No backslashes in the file.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_gate1.py
+Done = it prints G1 PROOF OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints G1 PROOF OK: one line.

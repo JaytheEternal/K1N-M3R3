@@ -1,0 +1,96 @@
+TASK (spec BV2, job BV2-REF, Track B brain v2 CPU prototype): write the brain v2 INTEGER ANSWER KEY brain_v2_ref.py
+(numpy only, CPU only) with its own --selftest. brain_v2_ref.py holds ONE placeholder line today: replace that line
+with the module using the Edit tool, then add the rest with more Edit calls (at most 150 lines per edit).
+ORDER: job 1 of 4. BV2-PROOF (next) tests this file; BV2-SENSE and BV2-EVO come after, and BV2-EVO imports this file.
+Create ONLY brain_v2_ref.py. brain.py in this folder is TODAY's brain: import it, never edit it. Edit no other file.
+
+IMPORTS: argparse, numpy as np, brain. Use brain.hash3(a, b, c) (a = a Python int; b, c = np.uint64 arrays that
+broadcast; returns uint64 values below 2**32), brain.fair_scale(H, gain100) (256 when gain100 is 0) and, in from_today
+only, brain.layout(H). Do all maths in np.int64: cast int8 weights with .astype(np.int64) BEFORE any sum.
+
+CONSTANTS (exactly these names and values):
+  M = 0xFFFFFFFF ; SHIFT = 9 ; O = 16 ; R = 8
+  REFLEX_ROWS = (1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12)   (W_r rows that may be non-zero; every other W_r row stays 0)
+  BLOCKS = ('win', 'whh', 'wout', 'wr', 'bh', 'bo')
+  SALTS = dict(found=0xF0D50000, mut=0x6D750000, jump=0x4A4D0000, leak=0x1EA40000)   (leak: reserved, unused now)
+  def salt(kind, block): return SALTS[kind] + BLOCKS.index(block)        e.g. salt('jump', 'bo') == 0x4A4D0005
+  def numbers(I, H): return I * H + H * H + H * O + I * R + H + O        (I 32 H 32 -> 2864; I 64 H 32 -> 4144)
+
+class V2Brains:
+  __init__(self, n, I=32, H=32, seed=1, rnd=1, leak=0, rmul=0, gain100=0, r0=64). Asserts: I in (32, 64),
+  H in (16, 32, 64), rnd in (0, 1), 0 <= leak <= 7, rmul >= 0, 1 <= r0 <= 127. Keep every argument as an attribute
+  (self.seed = seed & M); self.fair = brain.fair_scale(H, gain100). Arrays, all zero at the start:
+    win (n, I, H) int8, whh (n, H, H) int8, wout (n, H, O) int8, wr (n, I, R) int8, bh (n, H) int32, bo (n, O) int32,
+    HS (n, H) int32 (the memory). self.last_sat = dict(hidden=0.0, out07=0.0).
+
+  randomize(self, slots, key): random founders. Work in chunks of 256 slots. For each block, s = the slot numbers as
+  a uint64 column, idx = np.arange(numbers in that block per brain, dtype=np.uint64) as a row, in row-major order
+  (win: idx = i * H + h), and h = brain.hash3((self.seed ^ key ^ salt('found', block)) & M, s, idx). Then:
+    win, whh, wout: v = (h % 255) - 127. For whh and wout only: v = sign(v) * ((abs(v) * self.fair + 128) >> 8).
+    wr: v = (h % (2 * r0 + 1)) - r0, then every row NOT in REFLEX_ROWS is set to 0.
+    bh, bo: v = (h % 129) - 64.
+  HS of those slots = 0.
+
+  copy_mutate(self, children, parents, key, rate16=655, size=4, jump16=0, jump=32): read ALL parent rows first (so
+  children == parents works in place), copy them to the children, then per child c (uint64 column) and idx:
+    int8 blocks win, whh, wout, wr: h = brain.hash3((key ^ salt('mut', block)) & M, c, idx);
+      hit = (h & 0xffff) < rate16 ; d = ((h >> 16) % (2 * size + 1)) - size ; v = where(hit, clip(v + d, -127, 127), v)
+      THEN, independently: g = brain.hash3((key ^ salt('jump', block)) & M, c, idx);
+      hitj = (g & 0xffff) < jump16 ; dj = ((g >> 16) % (2 * jump + 1)) - jump ; v = where(hitj, clip(v + dj, -127, 127), v)
+      wr rows NOT in REFLEX_ROWS go back to 0.
+    biases bh, bo: the same small step with salt('mut', block), clip -32767..32767, NO jump.
+  HS of the children = 0.
+
+  think(self, slots, X) -> int32 array (len(slots), 16). s = slots as int64, x = X as int64 shape (len(slots), I),
+  h = HS[s] as int64, r = 256 if rnd == 1 else 0:
+    a  = clip((bh + x.win + h.whh + r) >> 9, -127, 127)             (np.einsum ni,nih->nh and nk,nkh->nh)
+    leak 0: h2 = a ; leak >= 1 and rnd 1: h2 = h + (((a - h) + (1 << (leak - 1))) >> leak) ; leak >= 1 and rnd 0:
+    h2 = h + ((a - h) >> leak)                                         (>> is floor, as numpy does it)
+    q  = bo + h2.wout                                                  (16 values)
+    if rmul > 0: q[:, 0:8] += (x.wr) * rmul                            (reflex, BEFORE the shift)
+    out = clip((q + r) >> 9, -127, 127)
+  HS[s] = h2. self.last_sat = dict(hidden = share of |a| == 127 over all of a, out07 = share of |out[:, 0:8]| == 127).
+
+  subset(self, slots) -> a NEW V2Brains (same I, H, seed, rnd, leak, rmul, gain100, r0) whose row k is a copy of row
+  slots[k] of all 6 blocks and HS. (Slots may repeat: twins and families are made this way.)
+  widen(self, I_new) -> a NEW V2Brains with I = I_new (64), everything copied (HS too), win and wr rows I..I_new-1 = 0.
+  This is the growth path: new input rows start with zero outgoing effect, so outputs stay identical.
+
+def from_today(W, H, rnd): -> V2Brains(W.shape[0], I=64, H=H, rnd=rnd) (leak 0, rmul 0) from today's packed rows
+  W (n, BW) uint32 (brain.CpuBrains.W). With L = brain.layout(H), Wb = np.ascontiguousarray(W) (today's think does this):
+    win  = Wb[:, L['OFF_WIN']:L['OFF_WHH']].view(np.int8).reshape(n, 16, H, 4).transpose(0, 1, 3, 2).reshape(n, 64, H)
+    whh  = Wb[:, L['OFF_WHH']:L['OFF_WOUT']].view(np.int8).reshape(n, H // 4, H, 4).transpose(0, 1, 3, 2).reshape(n, H, H)
+    wout = Wb[:, L['OFF_WOUT']:L['OFF_BH']].view(np.int8).reshape(n, H // 4, 8, 4).transpose(0, 1, 3, 2).reshape(n, H, 8)
+    bh   = Wb[:, L['OFF_BH']:L['OFF_BO']].view(np.int32) ; bo = Wb[:, L['OFF_BO']:L['BW']].view(np.int32)
+  New wout[:, :, 0:8] = today's wout, wout[:, :, 8:16] = 0; bo[:, 0:8] = today's bo, bo[:, 8:16] = 0; wr = 0; HS = 0.
+
+TODAY's think (brain.CpuBrains.think, for reference only): hn = clip((bh + x.win + h.whh + r) >> 9, -127, 127);
+out = clip((bo + hn.wout + r) >> 9, -127, 127) with O = 8; HS = hn. So v2 with leak 0, rmul 0 must give the same 8.
+
+SELFTEST: python -B brain_v2_ref.py --selftest. Print one line per check, PASS or FAIL plus what was wrong:
+  1 IDENTITY (spec F5): for H in (16, 32, 64) and rnd in (0, 1): cpu = brain.CpuBrains(H, 300, 11, gain100=0, rnd=rnd);
+    cpu.randomize(np.arange(300), 5); v = from_today(cpu.W, H, rnd); 5 steps of X = rng.integers(-127, 128, (300, 64)):
+    v.think(...)[:, 0:8] equals cpu.think(...) exactly every step, and v.HS equals cpu.HS after the 5 steps.
+  2 GROWTH (spec W1b): b = V2Brains(200, I=32, H=32, leak=2, rmul=1); b.randomize(np.arange(200), 7);
+    w = b.widen(64); 5 steps of X64 = random (200, 64): w.think(X64) equals b.think(X64[:, 0:32]) in ALL 16 outputs,
+    and the HS arrays are equal after.
+  3 WORKED EXAMPLE: V2Brains(1, I=32, H=16, rnd=1, rmul=K), all zero except win[0, 1, 0] = 64, wout[0, 0, 0] = 100,
+    wr[0, 1, 0] = 64; X = zeros with X[0, 1] = 32. Then a[0] = (32*64 + 256) >> 9 = 4 and output 0 is exactly
+    1 for K 0, 5 for K 1, 9 for K 2; outputs 1-15 are 0. With rnd 0 and K 1: output 0 = (400 + 2048) >> 9 = 4.
+  4 LEAK EXAMPLES: V2Brains(1, I=32, H=16, leak=L, rnd=rd), all weights 0, bh[0, 0] = A * 512 (so a = A exactly),
+    HS[0, 0] = h0, X = zeros, one think: HS[0, 0] must be: (h0 0, A 5, L 2, rd 1) -> 1 ; (0, -5, 2, 1) -> -1 ;
+    (0, 5, 2, 0) -> 1 ; (0, -5, 2, 0) -> -2 ; (10, -7, 1, 1) -> 2 ; (10, -7, 1, 0) -> 1.
+  5 NUMBERS: numbers(32, 32) == 2864, numbers(64, 32) == 4144, numbers(32, 16) == 1312, numbers(64, 64) == 9808.
+  6 OUTPUTS 8-15 NEVER FEED 0-7 (spec W10): two copies of 100 random founders; in one copy set wout[:, :, 8:16] and
+    bo[:, 8:16] to other random values; 3 steps of the same X: outputs 0-7 and HS identical.
+  7 FOUNDERS: randomize twice with the same seed and key -> identical blocks; another key -> win differs; 100 founders
+    I 32 H 32: win min -127 and max 127; wr rows outside REFLEX_ROWS all 0 and wr inside within -64..64; bh within -64..64.
+  8 MUTATION: rate16 0 and jump16 0 -> children equal parents exactly; rate16 655 size 4 jump16 0 -> share of changed
+    int8 numbers (win, whh, wout, wr) over 2000 children between 0.006 and 0.012; rate16 655 and jump16 655 jump 32 ->
+    between 0.014 and 0.024; wr rows outside REFLEX_ROWS still all 0; children's HS all 0.
+  9 FEATURES ACT: same founders and X, 3 steps: rmul 1 outputs differ from rmul 0; leak 2 outputs differ from leak 0.
+  Last line, only if all 9 pass: BV2 REF SELFTEST OK ; else exit 1.
+Keep lines under 120 characters. No other output files.
+SELFTEST COVERAGE (Claude 12/14): the selftest must CALL EVERY function and method this file defines at least once
+(a function no check calls can hide a bug the next job crashes on). If a test crashes inside a file you may not
+edit, stop and reply SPEC PROBLEM: one line naming the file and line.

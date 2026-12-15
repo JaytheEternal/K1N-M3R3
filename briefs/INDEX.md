@@ -2,12 +2,24 @@
 Current work lives in briefs/; shipped versions are moved to archive/briefs/<version>/ at the
 housekeeping pass (then rerun this script). Results per job: LOCAL-TEAM-SCORECARD.md.
 
-## current (17)
+## current (48)
 - briefs/brief-BIG-CODE.txt | SIM code job BIG-CODE. Edit TWO files in this folder (gpu): brain.py and brain.wgsl. Do not edit any other file.
 - briefs/brief-BIG-PROOF.txt | SIM proof job BIG-PROOF. Write ONE new file, test_brain_big.py, in this folder (gpu). Do not edit any other file.
 - briefs/brief-BT-CODE.txt | SIM code job BT-CODE. Edit ONLY these files in this folder: run_batch.py. Do not edit any other file.
 - briefs/brief-BT-FIX.txt | SIM code job BT-FIX. Edit ONLY these files in this folder: run_batch.py. Do not edit any other file.
 - briefs/brief-BT-PROOF.txt | SIM proof job BT-PROOF. Write ONE new file, test_run_batch.py, in this folder. Do not edit any other file.
+- briefs/brief-BV2-EVO.txt | SIM code job BV2-EVO. Edit ONLY these files in this folder: bv2_evo.py. Do not edit any other file.
+- briefs/brief-BV2-PROOF.txt | SIM proof job BV2-PROOF. Write ONE new file, test_bv2_ref.py, in this folder. Do not edit any other file.
+- briefs/brief-BV2-REF.txt | SIM code job BV2-REF. Edit ONLY these files in this folder: brain_v2_ref.py. Do not edit any other file.
+- briefs/brief-BV2-SENSE.txt | SIM code job BV2-SENSE. Edit ONLY these files in this folder: bv2_sense.py. Do not edit any other file.
+- briefs/brief-CH-CODE.txt | SIM code job CH-CODE. Edit ONLY these files in this folder: chem_world.py. Do not edit any other file.
+- briefs/brief-CH-CODE2.txt | SIM code job CH-CODE2. Edit ONLY these files in this folder: chem_world.py. Do not edit any other file.
+- briefs/brief-CH-PROOF.txt | SIM proof job CH-PROOF. Write ONE new file, test_ch.py, in this folder. Do not edit any other file.
+- briefs/brief-CH-PROOF2.try1.txt | SIM proof job CH-PROOF2. Write ONE new file, test_ch.py, in this folder. Do not edit any other file.
+- briefs/brief-CH-PROOF2.txt | SIM code job CH-PROOF2. Edit ONLY these files in this folder: test_ch.py. Do not edit any other file.
+- briefs/brief-CH-WIRE.txt | SIM code job CH-WIRE. Edit ONLY these files in this folder: globe_cpu.py, particles_globe.wgsl, globe_gpu.py, savegame.py, baseline_run.py, ch_wire...
+- briefs/brief-CH1B-CODE.txt | SIM code job CH1B-CODE. Edit ONLY these files in this folder: globe_cpu.py, particles_globe.wgsl, globe_gpu.py, savegame.py, baseline_run.py, ch1b_...
+- briefs/brief-CH1B-PROOF.txt | SIM code job CH1B-PROOF. Edit ONLY these files in this folder: test_ch.py. Do not edit any other file.
 - briefs/brief-FA-CODE.txt | SIM code job FA-CODE. Edit ONLY these files in this folder: forest_ref.py. Do not edit any other file.
 - briefs/brief-FA-PROOF.txt | SIM proof job FA-PROOF. Write ONE new file, test_forest_ref.py, in this folder. Do not edit any other file.
 - briefs/brief-FAIR-CODE.txt | SIM code job FAIR-CODE (spec v0.6 F1, size-fair wiring). Worker: Claude subagent (weekend exception, Owner OK).
@@ -15,8 +27,27 @@ housekeeping pass (then rerun this script). Results per job: LOCAL-TEAM-SCORECAR
 - briefs/brief-FB-CODE.txt | SIM code job FB-CODE. Edit ONLY these files in this folder: forest.wgsl, forest_gpu.py. Do not edit any other file.
 - briefs/brief-FB-PROOF.txt | SIM proof job FB-PROOF. Write ONE new file, test_forest_gpu.py, in this folder. Do not edit any other file.
 - briefs/brief-FB-PROOF2.txt | SIM proof job FB-PROOF2. Write ONE new file, test_forest_gpu.py, in this folder. Do not edit any other file.
+- briefs/brief-FC-CODE.txt | SIM code job FC-CODE. Edit ONLY these files in this folder: forest_energy.wgsl, forest_world.py. Do not edit any other file.
+- briefs/brief-FC-CODE2.txt | SIM code job FC-CODE2. Edit ONLY these files in this folder: forest_energy.wgsl, forest_world.py. Do not edit any other file.
+- briefs/brief-FC-PROOF.txt | SIM proof job FC-PROOF. Write ONE new file, test_fc.py, in this folder. Do not edit any other file.
+- briefs/brief-FC-PROOF2.txt | SIM proof FIX job FC-PROOF2. EDIT the existing file test_fc.py in this folder (read it first). Do not edit any other file.
+- briefs/brief-FC-PROOF3.txt | SIM proof ADD job FC-PROOF3. EDIT the existing file test_fc.py in this folder (read it first). Do not edit any other file.
+- briefs/brief-FC-WIRE.txt | SIM code job FC-WIRE. Edit ONLY these files in this folder: globe_cpu.py, globe_gpu.py, savegame.py, baseline_run.py, fc_wire_smoke.py. Do not edit...
+- briefs/brief-G1-MEAS.txt | SIM code job G1-MEAS. Edit ONLY these files in this folder: gate1_measures.py. Do not edit any other file.
+- briefs/brief-G1-PROOF.txt | SIM proof job G1-PROOF. Write ONE new file, test_gate1.py, in this folder. Do not edit any other file.
+- briefs/brief-G1-REPORT.txt | SIM code job G1-REPORT. Edit ONLY these files in this folder: gate1_report.py. Do not edit any other file.
+- briefs/brief-G1-RUN.txt | SIM code job G1-RUN. Edit ONLY these files in this folder: gate1_run.py. Do not edit any other file.
+- briefs/brief-GUARD-BM-CODE.txt | SIM code job GUARD-BM-CODE. Edit ONLY these files in this folder: brief_make.py. Do not edit any other file.
+- briefs/brief-GUARD-BM-FIX.txt | SIM code job GUARD-BM-FIX. Edit ONLY these files in this folder: brief_make.py. Do not edit any other file.
+- briefs/brief-GUARD-PF-CODE.txt | SIM code job GUARD-PF-CODE. Edit ONLY these files in this folder: preflight.py. Do not edit any other file.
+- briefs/brief-GUARD-PF-FIX.txt | SIM code job GUARD-PF-FIX. Edit ONLY these files in this folder: preflight.py. Do not edit any other file.
+- briefs/brief-GUARD-RB-CODE.txt | SIM code job GUARD-RB-CODE. Edit ONLY these files in this folder: run_batch.py, test_run_batch.py. Do not edit any other file.
+- briefs/brief-GUARD-RB-FIX.txt | SIM code job GUARD-RB-FIX. Edit ONLY these files in this folder: run_batch.py, test_run_batch.py. Do not edit any other file.
+- briefs/brief-GUARD-WC-CODE.txt | SIM code job GUARD-WC-CODE. Edit ONLY these files in this folder: world_check.py. Do not edit any other file.
+- briefs/brief-GUARD-WC-FIX.txt | SIM code job GUARD-WC-FIX. Edit ONLY these files in this folder: world_check.py. Do not edit any other file.
 - briefs/brief-KEEP-CODE.txt | TOOLS code job KEEP-CODE. Edit ONE file, code_lint.py, in this folder. Do not edit any other file.
 - briefs/brief-KEEP-PROOF.txt | TOOLS proof job KEEP-PROOF. Write ONE new file, test_code_lint_keep.py, in this folder. Do not edit any other file.
+- briefs/brief-LINT-TIDY.txt | SIM code job LINT-TIDY. Edit ONLY these files in this folder: test_run_batch.py. Do not edit any other file.
 - briefs/brief-NOW-CODE.txt | TOOLS code job NOW-CODE. Edit ONE file, mem_lint.py, in this folder. Do not edit any other file.
 - briefs/brief-NOW-FIX.txt | TOOLS fix job NOW-FIX. Edit ONE file, mem_lint.py, in this folder. Do not edit any other file.
 - briefs/brief-NOW-PROOF.txt | TOOLS proof job NOW-PROOF. Write ONE new file, test_mem_lint_now.py, in this folder. Do not edit any other file.

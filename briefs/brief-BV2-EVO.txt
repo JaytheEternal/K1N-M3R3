@@ -1,0 +1,119 @@
+SIM code job BV2-EVO. Edit ONLY these files in this folder: bv2_evo.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec BV2 Part 3 + W5, W6, W7, W9, W1b, F2, F3, F6; job BV2-EVO, Track B brain v2 CPU prototype): write
+bv2_evo.py, the EVOLVABILITY runner for brain v2 designs on REAL inputs. bv2_evo.py holds ONE placeholder line today:
+replace it with the Edit tool, then add the rest with more Edit calls (at most 150 lines per edit). ORDER: job 4 of 4;
+it imports brain_v2_ref.py (job BV2-REF, proven by BV2-PROOF) and reads the files bv2_sense.py (BV2-SENSE) writes.
+Create ONLY bv2_evo.py. Edit no other file. Never write a brain here: every think, founder and mutation comes from
+brain_v2_ref (spec F3). Imports: argparse, time, numpy as np, brain (today's, for the speed ratio only),
+brain_v2_ref as v2.
+
+THE BRAIN API YOU USE (brain_v2_ref): b = v2.V2Brains(n, I=32, H=32, seed=1, rnd=1, leak=0, rmul=0, gain100=0, r0=64);
+b.randomize(slots, key); b.copy_mutate(children, parents, key, rate16=655, size=4, jump16=0, jump=32) (children ==
+parents allowed); b.think(slots, X) -> int32 (len(slots), 16), X (len(slots), b.I); b.HS (n, H) int32 memory;
+b.last_sat dict(hidden, out07) of the last think; b.subset(slots) -> new V2Brains (row k = copy of row slots[k]);
+int8 arrays b.win, b.whh, b.wout, b.wr; v2.numbers(I, H). Founders always use key 0x0B4A1E5, seed 1.
+
+INPUTS (files in --data, made by bv2_sense.py): traces.npz: rows int16 (T, W, 13), alive bool (T, W) (W = 128 steps);
+bank.npz: rows int16 (K, 13). Input slots 13..I-1 are 0.
+class Stream(traces, alive, n, I, seed, noise=0): complete = the tracks alive at every one of the W steps; rng =
+  np.random.default_rng(seed); pick = rng.integers(0, len(complete), n); start = rng.integers(0, W - 40 + 1, n); k = 0.
+  next() -> int64 X (n, I): X[:, 0:13] = rows of track complete[pick] at step start + k; then r = rng.integers(-127,
+  128, n) (drawn EVERY call) and X[:, 0] = np.trunc(r * noise / 127.0); X[:, 3] = 64; k += 1.
+
+GROUPS (spec W6: one twin quiz per input row; slope rows u and v alternate like bg_evo):
+  GROUPS = [('food', (1, 2)), ('nbr', (9, 10)), ('chem', (11, 12)), ('cover', (4,)), ('light', (5,)), ('energy', (6,)),
+  ('foodhere', (7,)), ('crowd', (8,))]; STUDY1 = ('food', 'cover', 'nbr') (spec W7).
+quiz(B, n, rows, traces, alive, seed, noise) (bg_evo quiz(), unchanged except the input source): B holds 2n brains,
+  0..n-1 originals and n..2n-1 their twins (same weights). st = Stream(traces, alive, n, B.I, seed, noise).
+  WARM-UP: 16 times o = B.think(arange(n), st.next()); loud += (|o[:, 0]| + |o[:, 1]|) / 2; then loud /= 16.
+  TRIALS k = 0..23: axis = k % 2; row = rows[axis] if len(rows) == 2 else rows[0]; sg = 1 if (k // 2) % 2 == 0 else -1;
+    B.HS[n:2n] = B.HS[0:n]; X = st.next(); Xp = X.copy(); Xm = X.copy();
+    s = abs(X[:, row]); Xp[:, row] = sg * s; Xm[:, row] = -sg * s (every group: level rows are CENTRED by bv2_sense,
+    0 = typical, so a sign flip means "more vs less than typical", CS 21).
+    o = B.think(arange(2n), concatenate([Xp, Xm])); d[k] = sg * (o[:n, axis] - o[n:, axis]) / 2.0.
+  Returns dict(r = d.mean(0), r1 = d[0:12].mean(0), r2 = d[12:24].mean(0), loud = loud, sat_hidden, sat_out07) where
+  the two sat values are the means of B.last_sat over every think of this quiz.
+pearson(a, b) -> float: 0.0 if either std is 0, else np.corrcoef(a, b)[0, 1].
+
+DESIGNS: today = name 'today', I 64, H 64, leak 0, rmul 0, jump16 0, rnd 1 (spec F5: v2 with everything off IS today's
+  maths; rounded like every design, the read-rule yardstick); 'today-floor' = the same with rnd 0 (today's real v1
+  maths; reported, never a yardstick or a candidate, CS 21).
+  Grid at I = --I (default 32, the prototype; 64 allowed): for H in (16, 32, 64), leak in (0, 2), rmul in (0, 1, 2, 4),
+  jump16 in (0, 655) (655 = 1/100 per number, jump 32): name 'H%d L%d R%d J%d' % (H, leak, rmul, 1 if jump16 else 0).
+  All designs except 'today-floor' use rnd 1; all use gain100 0, r0 64, small mutation rate16 655 size 4.
+
+measure(design, traces, alive, bank, n, m, kids, groups, noise, speed_n) -> dict (one design):
+  F = V2Brains(n, I, H, rnd=design rnd, leak, rmul); F.randomize(arange(n), 0x0B4A1E5). Twins: F.subset(concatenate([arange(n),
+  arange(n)])) (a fresh twin table for every quiz).
+  Per group g: q = quiz(twins, n, rows, ..., seed=1001): V = std(q.r); L = mean(q.loud); VL = V / L (None if L == 0);
+    split = pearson(q.r1, q.r2).
+  M (per birth): par = repeat(arange(m), kids); P = F.subset(par); C = F.subset(par); C.copy_mutate(arange(m*kids),
+    arange(m*kids), 0x5EED, 655, 4, jump16, 32). changed = per child the number of int8 numbers (win, whh, wout, wr)
+    that differ from P; per group: rp = quiz(twins of P, seed=2002).r, rc = quiz(twins of C, seed=2002).r,
+    M = mean |rc - rp|; MV = M / V (None if V == 0); Mw = M / mean(changed) (None if 0) (spec W1b b: per weight).
+  LOOP GAIN (spec F6): G = F.subset(arange(n)); G.HS[:] = 0; X = zeros (n, I) with X[:, 0:13] = bank rows
+    np.random.default_rng(3003).integers(0, K, n), X[:, 0] = 0, X[:, 3] = 64; 64 thinks with that X; h64 = G.HS copy;
+    one more think; loop = mean |G.HS - h64|.
+  SPEED (spec W9, W1b c): X = np.random.default_rng(4).integers(-127, 128, (speed_n, 64)); median of 5 timed thinks
+    (time.perf_counter) of speed_n founders of this design at its I (X[:, :I]) -> ms; ms64 = the same timing of FRESH founders built at
+    I 64 (V2Brains(speed_n, 64, H, same settings), randomize(arange(speed_n), 0x0B4A1E5), full X) -> ms64;
+    today_ms (measured ONCE per run) = the same for brain.CpuBrains(64, speed_n, 1, gain100=0, rnd=1) after
+    randomize(arange(speed_n), 1).
+  Returns name, I, H, leak, rmul, jump16, numbers v2.numbers(I, H), numbers64 v2.numbers(64, H), loop, sat_hidden and
+  sat_out07 (from the founder quiz of the first group run), ms, ms64, ratio ms / today_ms, changed mean, and per group V, L, VL, M,
+  MV, Mw, split.
+
+pick(rows, today) -> (name or None, flags): READ RULE (spec W7, F2). A design PASSES when for EVERY group in STUDY1:
+  VL >= 2 * today VL of that group, MV >= 0.03 and split >= 0.8 (None fails). A passing design with sat_out07 > 0.15 is
+  FLAGGED ('FLAG <name>: reflex saturation X > 0.15') and never chosen. Among the rest: if any has H 32, keep only H 32
+  (Owner default), else keep the smallest H. Choose the simplest: smallest (number of rmul > 0, leak > 0, jump16 > 0
+  that are on, rmul, leak, jump16). 'today' and 'today-floor' are never candidates.
+I64 CHECK (spec W1b, CS 21): when the grid ran at I 32 and pick() chose a design, measure that design again at I 64
+  (same H, leak, rmul, jump16; rows 13..63 are 0) and apply the same pass test against today. Pass -> last line
+  'PICK: <name> (I64 PASS)'; fail -> last line 'NO PICK: <name> fails at I 64'. At --I 64 there is no extra run.
+
+REPORT (--out, default bv2_evo_report.md, overwritten; also printed):
+  '| design | I | H | leak | rmul | jump16 | numbers | numbers I64 | loop gain | sat hidden | sat out0-7 | think ms |
+  think ms I64 | x today | changed per birth |' then one row per design (today first);
+  '| design | group | V | L | V/L | V/L vs today | M | M/V | M per changed weight | split-half | pass |' then one row per
+  design and group (None prints n/a; pass = yes/no for STUDY1 groups, - for others);
+  then one line 'TRACKS: T total, C complete, share ended early X' (3 decimals), every FLAG line, then the I64 CHECK
+  rows (the same two tables, one design) and the last line: 'PICK: <name> (I64 PASS)', 'NO PICK: <name> fails at I 64'
+  or 'NO PICK: no design passes the read rule'.
+main(): --selftest, or --data DIR [--n 2000] [--m 200] [--kids 20] [--I 32] [--groups all] [--designs all]
+  [--noise 0] [--speed-n 4000] [--out bv2_evo_report.md]. --designs / --groups take comma lists of names; today always
+  runs. The REAL run is NOT part of this job: Claude runs it on the files of the real BV2-SENSE run.
+
+SELFTEST: python -B bv2_evo.py --selftest (no files read, CPU only). Synthetic inputs: rng = default_rng(5);
+traces = rng.integers(-60, 61, (40, 128, 13)), column 0 = 0, column 3 = 64; alive all True except tracks 0 and 1 dead
+from step 50; bank = rng.integers(-60, 61, (500, 13)). One PASS/FAIL line per check:
+  1 STREAM: X shape (30, 32); X[:, 3] all 64; X[:, 13:] all 0; tracks 0 and 1 never picked; the first two next() rows
+    equal traces[complete[pick], start] and [.., start + 1]; same seed -> same picks and starts.
+  2 NULL TWIN: traces with columns 1 and 2 set to 0 -> quiz of group food gives r == 0 for every brain exactly.
+  3 COMMON RANDOM NUMBERS: two quizzes of fresh twin tables of the same founders, same seed -> identical r.
+  4 REFLEX ACTS: 200 founders H 16: food V with rmul 4 > food V with rmul 0 (same founders, seed, inputs).
+  5 PEARSON: pearson([1, 2, 3, 4], [2, 4, 6, 8]) == 1.0; pearson([1, 2, 3], [3, 2, 1]) == -1.0; pearson([1, 1], [1, 2])
+    == 0.0.
+  6 LOOP GAIN: an all-zero brain gives exactly 0.0; 50 founders H 16 give > 0.
+  7 M: rate16 0 and jump16 0 -> changed all 0 and M == 0.0 for group food; rate16 655 -> mean changed > 0.
+  8 PICK on a hand table (today VL 1.0 for food, cover and nbr; every group of a design gets the same values):
+    'H16 L0 R1 J0' VL 2.5 MV 0.05 split 0.9 sat 0.0 ; 'H32 L2 R1 J0' 2.5 0.05 0.9 0.0 ; 'H32 L0 R2 J0' 3.0 0.05 0.9
+    0.0 ; 'H32 L0 R4 J0' 4.0 0.05 0.9 0.30 ; 'H64 L0 R0 J0' 1.5 0.05 0.9 0.0 -> pick 'H32 L0 R2 J0' and one flag naming
+    'H32 L0 R4 J0'. Without 'H32 L2 R1 J0' and 'H32 L0 R2 J0' -> 'H16 L0 R1 J0'. All splits 0.7 -> None.
+  9 TINY RUN: designs today, today-floor, 'H16 L0 R0 J0', 'H16 L2 R2 J1' with n 40, m 8, kids 3, speed_n 50, groups food and
+    cover, report to a file in a tempfile.TemporaryDirectory(): at least 4 design rows (5 if a pick ran the I64 CHECK),
+    a TRACKS line, last line starts with
+    'PICK:' or 'NO PICK:'.
+  Last line, only if all 9 pass: BV2 EVO OK ; else exit 1. Keep lines under 120 characters.
+SELFTEST COVERAGE (Claude 12/14): the selftest must CALL EVERY function and method this file defines at least once
+(a function no check calls can hide a bug the next job crashes on). If a test crashes inside a file you may not
+edit, stop and reply SPEC PROBLEM: one line naming the file and line.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B bv2_evo.py --selftest
+Done = it prints BV2 EVO OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BV2 EVO OK: one line.

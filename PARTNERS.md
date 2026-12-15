@@ -15,7 +15,9 @@ HANDOFF-DEEP (#science THIRD PARTNER, CS consult 15) and reviews/inbox/README.md
 - Raw answers saved one file per voice, next to any synthesis. Owner decisions -> one HANDOFF-DEEP #science line.
 
 ## 2. Claude Science (CS) = standing research partner (Owner 12/13 4:29 AM)
-- Use it OFTEN for specs and design, and always while the Owner is away (Owner: "crucial"). The only partner that
+- Use it OFTEN for specs and design, and always while the Owner is away (Owner: "crucial"). WHY (Owner 12/14): when we
+  design together we think like engineers; CS thinks like a scientist and keeps us on the question and how best to
+  answer it (12/14 example: it caught that my level-row twin fix measured where a creature sits, not how it responds). The only partner that
   costs Claude-plan usage; consults on effort High.
 - WHERE: the Owner's chat 'Kinmere founders consult', in the BUILT-IN browser pane (seed tab). Computer selector must
   show '<HOST-PC>' (not 'Cloud computer'), or it cannot see D:.

@@ -1,0 +1,1 @@
+1. The segregation selftest's expected denominator is wrong: with cover/sq/lin as given, `nbr[:, :4]` (32 is a 4‑neighbour of square 22) yields same = 9+3+2 = 14 and tot = 16+3+2 = 21, so the check must be `m3 == 14 / 21` (not 14/22) — the brief's stated numerator is right, the denominator is off by one.

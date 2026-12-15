@@ -1,0 +1,87 @@
+SIM proof job BV2-PROOF. Write ONE new file, test_bv2_ref.py, in this folder. Do not edit any other file.
+If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.
+Do not open ANY code file: everything you need is in this brief. Plan and write ONE part at a time, starting with part 1 right away.
+
+PROOF JOB BV2-PROOF (spec BV2, Track B brain v2 CPU prototype). Write ONE new file, test_bv2_ref.py, in this folder.
+It proves brain_v2_ref.py (the brain v2 integer answer key, made by job BV2-REF) against the SPEC below. ORDER: job 2
+of 4; it runs after BV2-REF and before BV2-SENSE and BV2-EVO. Do not open brain_v2_ref.py or any other code file: the
+proof stays independent of the code it checks. Run it with: python -B test_bv2_ref.py (CPU only, no GPU).
+Imports: numpy as np, brain (today's brain, this folder), brain_v2_ref as v2.
+
+TODAY'S BRAIN (brain.py, use as given): brain.CpuBrains(H, capacity, seed, gain100=0, rnd=0) has .W (capacity, BW)
+uint32 packed weights, .HS (capacity, H) int32, .randomize(slots, key), .think(slots, X) -> int32 (len(slots), 8) for
+X (len(slots), 64). brain.hash3(a, b, c): a = Python int, b and c = np.uint64 arrays that broadcast; uint64 result.
+
+THE SPEC (what v2 must do). M = 0xFFFFFFFF. v2.O = 16, v2.R = 8, v2.REFLEX_ROWS = (1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12).
+  v2.BLOCKS = ('win', 'whh', 'wout', 'wr', 'bh', 'bo'); v2.SALTS = dict(found=0xF0D50000, mut=0x6D750000,
+  jump=0x4A4D0000, leak=0x1EA40000); v2.salt(kind, block) = SALTS[kind] + BLOCKS.index(block).
+  v2.numbers(I, H) = I*H + H*H + H*16 + I*8 + H + 16.
+  b = v2.V2Brains(n, I=32, H=32, seed=1, rnd=1, leak=0, rmul=0, gain100=0, r0=64) has int8 arrays b.win (n, I, H),
+  b.whh (n, H, H), b.wout (n, H, 16), b.wr (n, I, 8); int32 b.bh (n, H), b.bo (n, 16), b.HS (n, H); b.last_sat dict
+  with keys hidden and out07; b.I, b.leak, b.rmul. All zero at the start. Methods:
+  b.randomize(slots, key): for each block, idx = np.arange(per-brain size, dtype=np.uint64) in row-major order
+    (win: i*H + h), h = brain.hash3((seed ^ key ^ salt('found', block)) & M, slot, idx). win, whh, wout: (h % 255) - 127,
+    and for whh, wout: sign(v) * ((abs(v) * fair + 128) >> 8) with fair 256 when gain100 is 0 (so unchanged).
+    wr: (h % (2*r0 + 1)) - r0, rows not in REFLEX_ROWS = 0. bh, bo: (h % 129) - 64. HS of the slots = 0.
+  b.copy_mutate(children, parents, key, rate16=655, size=4, jump16=0, jump=32): child = copy of parent, then per int8
+    block: h = brain.hash3((key ^ salt('mut', block)) & M, child, idx); hit = (h & 0xffff) < rate16;
+    d = ((h >> 16) % (2*size + 1)) - size; v = clip(v + d, -127, 127) where hit. THEN g = brain.hash3((key ^
+    salt('jump', block)) & M, child, idx); where (g & 0xffff) < jump16: v = clip(v + ((g >> 16) % (2*jump + 1)) - jump,
+    -127, 127). wr rows outside REFLEX_ROWS back to 0. Biases: the small step only (salt 'mut'), clip -32767..32767.
+    Children's HS = 0. children == parents (in place) is allowed.
+  b.think(slots, X) -> int32 (len(slots), 16). r = 256 if rnd == 1 else 0. a = clip((bh + x.win + h.whh + r) >> 9,
+    -127, 127); leak 0: h2 = a; leak >= 1, rnd 1: h2 = h + (((a - h) + (1 << (leak - 1))) >> leak); leak >= 1, rnd 0:
+    h2 = h + ((a - h) >> leak) (>> = floor). q = bo + h2.wout; if rmul > 0: q[:, 0:8] += (x.wr) * rmul;
+    out = clip((q + r) >> 9, -127, 127); HS = h2; last_sat = dict(hidden = share of |a| == 127, out07 = share of
+    |out[:, 0:8]| == 127).
+  b.subset(slots) -> new V2Brains, row k = copy of row slots[k] (weights and HS). b.widen(64) -> new V2Brains with
+    I 64: win and wr rows 32-63 zero, the rest copied. v2.from_today(W, H, rnd) -> V2Brains with I 64, leak 0, rmul 0 from
+    today's packed rows W: wout columns 0-7 and bo 0-7 = today's, columns 8-15 = 0, wr = 0.
+  ZERO = IDENTICAL (spec F5): v2.from_today(cpu.W, H, rnd).think(X)[:, 0:8] == cpu.think(X) exactly, step after step.
+
+CHECKS (print one line per check, PASS or FAIL plus the values that were wrong; any exception = FAIL with its text):
+P1 IDENTITY: for H in (16, 32, 64), rnd in (0, 1): cpu = brain.CpuBrains(H, 257, 23, gain100=0, rnd=rnd);
+   cpu.randomize(np.arange(257), 9); v = v2.from_today(cpu.W, H, rnd); 7 steps of X = rng.integers(-127, 128, (257, 64))
+   (rng = np.random.default_rng(31)): outputs 0-7 equal every step and HS equal at the end. Also v.I == 64,
+   v.wr all 0, v.wout[:, :, 8:] all 0, v.bo[:, 8:] all 0.
+P2 GROWTH: for rnd in (0, 1): b = v2.V2Brains(150, I=32, H=16, rnd=rnd, leak=3, rmul=2); b.randomize(np.arange(150), 4);
+   w = b.widen(64): w.I == 64, w.win[:, 32:] and w.wr[:, 32:] all 0, w.win[:, :32] == b.win; then 6 steps with X64 =
+   random (150, 64) (rows 32-63 NOT zero): w.think(X64) == b.think(X64[:, :32]) in all 16 outputs, HS equal after.
+P3 WORKED EXAMPLE: v2.V2Brains(1, I=32, H=16, rnd=1, rmul=K), all zero except win[0, 1, 0] = 64, wout[0, 0, 0] = 100,
+   wr[0, 1, 0] = 64; X = zeros (1, 32) with X[0, 1] = 32; one think: output 0 is exactly 1 for K 0, 5 for K 1, 9 for
+   K 2, outputs 1-15 are 0, HS[0, 0] == 4. With rnd 0 and K 1: output 0 == 4.
+P4 SATURATION REPORT: n 2, I 32, H 16, rnd 1: brain 0 has win and wout all 127, brain 1 all zero; X all 127: after one
+   think last_sat hidden == 0.5 and out07 == 0.5 exactly. n 1, all weights 0, bh[0, 0:4] = 127 * 512, X zeros:
+   hidden == 0.25 and out07 == 0.0.
+P5 ROUNDING LEAK, NO DRIFT (spec W3/F3): n 4096, I 32, H 16, all weights 0. Unit k = slot * 16 + unit (k = 0..65535):
+   HS start = (k % 255) - 127; bh = A * 512 with A = ((k // 255) % 255) - 127 (so a = A exactly); X zeros; 64 thinks;
+   e = HS - A over all 65536 units. Expected min e, max e, mean e (rounded to 4 places):
+   rnd 1: leak 1 -> 0, 1, 0.5019 ; leak 2 -> -1, 2, 0.5057 ; leak 3 -> -3, 4, 0.5133
+   rnd 0: leak 1 -> -1, 0, -0.4942 ; leak 2 -> -3, 0, -1.4709 ; leak 3 -> -7, 0, -3.3783
+   (rounding keeps the error band centred; plain floor drifts negative). Also leak 0: e all 0 after one think.
+P6 SALT TABLE: v2.SALTS equals the table above; salt('found', 'win') == 0xF0D50000, salt('mut', 'wr') == 0x6D750003,
+   salt('jump', 'bo') == 0x4A4D0005, salt('leak', 'bh') == 0x1EA40004; the 24 values of salt(kind, block) are distinct.
+   FOUNDERS BY THE FORMULA: b = v2.V2Brains(4, I=32, H=16, seed=1); b.randomize(np.arange(4), 5); for slot 3:
+   b.win[3] == ((h % 255) - 127).reshape(32, 16) with h = brain.hash3((1 ^ 5 ^ 0xF0D50000) & M, np.uint64(3),
+   np.arange(512, dtype=np.uint64)); b.bh[3] and b.wr[3] likewise from their own salts (wr: (h % 129) - 64 on
+   REFLEX_ROWS, 0 elsewhere). Same call again -> identical; key 6 -> win differs.
+   MUTATION BY THE FORMULA: b2 = v2.V2Brains(2, I=32, H=16); b2.randomize([0], 5); b2.copy_mutate([1], [0], 9,
+   rate16=6554, size=3): b2.win[1] equals the formula on b2.win[0] (salt 'mut', child 1), b2.bh[1] likewise, HS[1] 0.
+   A fresh b3 the same but rate16=0, jump16=6554, jump=32: b3.win[1] equals the jump formula (salt 'jump').
+P7 REFLEX ROWS STAY ZERO: 500 founders, then 20 in-place rounds copy_mutate(all, all, key 100 + k, rate16=6554,
+   size=4, jump16=6554, jump=32): wr rows outside REFLEX_ROWS all 0, and some reflex-row weight changed.
+P8 NUMBERS: v2.numbers for (I, H) (32, 16) (32, 32) (32, 64) (64, 16) (64, 32) (64, 64) = 1312, 2864, 7504, 2080,
+   4144, 9808; array shapes as listed above for V2Brains(3, I=64, H=16).
+P9 OUTPUTS 8-15 NEVER FEED 0-7 (spec W10): c1 = 100 founders, c2 = c1.subset(np.arange(100)); set c2.wout[:, :, 8:]
+   and c2.bo[:, 8:] to other random values; 3 steps of the same X: outputs 0-7 and HS identical.
+P10 MUTATION SHARE: 2000 children of 2000 founders (I 32, H 32): share of changed int8 numbers (win, whh, wout, wr)
+   with rate16 655 size 4 jump16 0 between 0.006 and 0.012; with jump16 655 jump 32 added between 0.014 and 0.024.
+Every check must be able to fail. main() runs P1-P10; the last line is BV2 PROOF OK only when all 10 pass, else exit 1.
+Keep lines under 120 characters.
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > test_bv2_ref.py <<'EOF' , next parts cat >> test_bv2_ref.py <<'EOF' . Never write { and " together. No backslashes in the file.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_bv2_ref.py
+Done = it prints BV2 PROOF OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BV2 PROOF OK: one line.

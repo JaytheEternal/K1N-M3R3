@@ -4,7 +4,7 @@
 | track | state | last step | next step | waiting on |
 |---|---|---|---|---|
 | G guards (memory + scripts) | DONE | 12/14 12:46 PM - 4 tools installed + proven on real files; lints 0 | - | - |
-| A chemistry (Gate 1) | ACTIVE | 12/14 1:24 PM - CH1b DONE + installed (planted 8/8, suite 34/35 + flaky) | Gate 1 job spec (gate1_measures M1-M6 + selftest, gate1_run, gate1_report, .batch: calibration + 30 runs + 3 B-only) -> one review -> code batch | Claude (job spec) |
-| B brain v2 CPU prototype | ACTIVE | 12/14 1:22 PM - Owner: prototype I 32, real brains I >= 64 (W1b); spec-BV2 V2 fixes F1-F6 written after ONE review | job specs + task texts for BV2-REF (answer key, I setting, identity at I 64, growth 32->64), BV2-PROOF, BV2-SENSE, BV2-EVO -> one task review -> code batch | Claude (task texts) |
+| A chemistry (Gate 1) | BLOCKED (Owner) | 12/14 11:33 PM - CS 22: batch as specified is dose-limited; proposes Pe yardstick + titration (7 runs, seed 1) then the gate on seeds 2-4 | Owner picks the dose plan -> spec change + short review -> titration -> gate | Owner decision |
+| B brain v2 CPU prototype | WAITING (CS 23) | 12/14 11:55 PM - SENSE OK; EVO study 1 = NO PICK (cover M/V fails in all 50; all passes are jump designs; H32 L0 R0 J1 misses only cover) | CS 23 answer -> Owner -> (maybe one settling measurement) -> remaining groups | CS 23 |
 | side: F-d viewer tint, F-e forest saves | PAUSED | 12/14 3:47 AM - spec-FD written | review + jobs | tracks A/B |
 | M memory consolidation | DONE | 12/14 2:52 PM - runbook 1A + PARTNERS.md; Owner: no more tooling (scatter-lint idea shelved) | - | - |

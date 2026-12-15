@@ -1,0 +1,9 @@
+SPEC has issues; two real ones:
+
+**1. briefs/task-G1-RUN.txt (arm mode C, "Row columns" line) — EA/EB/FA/FB are undefined.**
+The run writes four exposure values per row but neither brief nor the spec (V6: "M2 stratified bare / EDGE / forest … + exposure on forest squares only; PRIMARY = B's exposure ratio") says which of EA/EB is the within-class stratified E_L and which is the forest-square-only E_L. gate1_report.py's table prints all four and gm.decide()'s P2 must pick the right one for B, so the coder has to guess. Fix: state in the RUN row list that EA/EB = the within-class (bare/edge/forest pooled) E_L of A/B and FA/FB = the forest-square-only E_L, and use the same names in the REPORT table/P2.
+
+**2. briefs/task-G1-RUN.txt (arm mode C, "births" column) — ambiguous interval.**
+Rows are written at t_j+43 (after the second read), but n_alive/push/exposure are read at t_j; "births (since the previous written row)" does not say whether the count ends at t_j or at t_j+43, so births/creature-day in the report differs by ~43 steps of births. Fix: define births as the sum of L['births'] over steps (prev row's write step, t_j], i.e. aligned with the snapshot the row's other columns come from.
+
+Everything else traced clean: WORLD line vs gate1_run params (N 128 / cap 450000 / sun 6000 / n0 1000 / forests 1 / forest_share 0.5 / mut_sigma 0 / noise 0.1 / taxis 0 / gain 64) match, snapshot arithmetic gives the 41 rows of J2f, calib_stats/calib_stats call signature and tg16=32768, G=64 match the code, and the snap.csv / summary.json / calib.json writer (RUN) and reader (REPORT) column and key lists are identical; selftests S1–S5 and R1–R5 all can fail and correct code passes them (P1 ratio 1.0, P2 margin 0.20 vs ~0.004 tolerance).

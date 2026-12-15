@@ -1,0 +1,69 @@
+SIM code job BV2-SENSE-FIX. Edit ONLY these files in this folder: bv2_sense.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec BV2, fix job BV2-SENSE-FIX): bv2_sense.py has six bugs found by Claude when its selftest crashed (checks 1-3
+already pass). Fix ONLY these blocks with the Edit tool, each OLD block replaced by its NEW block exactly; change nothing
+else. Claude applied the same six fixes to a copy: then all 5 selftest checks pass.
+
+FIX 1 - run(): bank_col is already an ARRAY here (it was concatenated one line above), so 'if bank_col' crashes.
+OLD:
+                 if bank_col else np.zeros(0, np.int16))
+NEW:
+                 if lens else np.zeros(0, np.int16))
+
+FIX 2 - traces must be (n_tracks, win_len, 13) and alive (n_tracks, win_len): stack the steps on axis 1, not 0.
+OLD:
+        rows_l.append(np.stack(rl))
+NEW:
+        rows_l.append(np.stack(rl, axis=1))
+
+FIX 3 - same for alive.
+OLD:
+        alive_l.append(np.stack(win_alive[wi]))
+NEW:
+        alive_l.append(np.stack(win_alive[wi], axis=1))
+
+FIX 4 - _test_gpu: the TASK says alive never goes False -> True, i.e. a step from 0 to 1 (diff > 0) is the error; a
+death (1 -> 0) is normal.
+OLD:
+    if (np.diff(av, axis=1) < 0).any():
+NEW:
+    if (np.diff(av, axis=1) > 0).any():
+
+FIX 5 - _test_reload: build_geom lives in globe_geom, not globe_gpu.
+OLD:
+    geom = gg.build_geom(p.N, d16=p.d16, init_amount=p.field_init * p.Q)
+NEW:
+    geom = globe_geom.build_geom(p.N, d16=p.d16, init_amount=p.field_init * p.Q)
+
+FIX 6 - _test_reload: bank.npz has ONE row per sampled creature (keys rows, snap, col, habitat; there is no 'coln').
+Select the bank rows of snapshot 0 and compare them all at once.
+OLD:
+    rows, sn, cols, coln = bank['rows'], bank['snap'], bank['col'], bank['coln']
+    pos, n0 = 0, 0
+    for i in range(len(sn)):
+        if int(sn[i]) != 0:
+            pos += int(coln[i])
+            continue
+        c = cols[pos:pos + int(coln[i])]
+        pos += int(coln[i])
+        raw = raw_rows(snap['field'], snap['parts8'], snap['cover'], snap['light'], nbr, int(p.N), c)
+        if not np.array_equal(sense_rows(raw, cd), rows[i]):
+            print('reload mismatch at sample %d' % i)
+            return False
+        n0 += 1
+NEW:
+    sel = bank['snap'] == 0
+    n0 = int(sel.sum())
+    if n0:
+        raw = raw_rows(snap['field'], snap['parts8'], snap['cover'], snap['light'], nbr, int(p.N), bank['col'][sel])
+        if not np.array_equal(sense_rows(raw, cd), bank['rows'][sel]):
+            print('reload mismatch')
+            return False
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B bv2_sense.py --selftest
+Done = it prints BV2 SENSE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BV2 SENSE OK: one line.

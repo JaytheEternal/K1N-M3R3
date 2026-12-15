@@ -1,0 +1,7 @@
+**1. `gate1_measures.py` ~line 341 — selftest check `segregation cover per square` expects `14/22`, which contradicts the spec formula (recomputed: `14/21`), so the selftest always FAILs and exits 1.**
+
+Recomputed from the rule, N=10, face 0 (sq22: a=3,b=1; sq32: a=1,b=0; sq88: b=2; neighbours 23,21,32,12 / 33,31,22,42 / 89,87,98,78, so NA[22]=1, NA[32]=3, all NB=0):
+- same = 3·(3−1+1) + 1·(1−1+0) + 1·(1−1+3) + 2·(2−1+0) = 9 + 0 + 3 + 2 = **14**
+- total = 4·(4−1+1+0) + 1·(1−1+3+0) + 2·(2−1+0+0) = 16 + 3 + 2 = **21** → m3 = 14/21, not 14/22.
+
+Fix: change the expected value in that check to `14.0 / 21.0` (leave the formula in `segregation` untouched, since it matches the spec).

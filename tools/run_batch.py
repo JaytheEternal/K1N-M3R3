@@ -322,7 +322,7 @@ def review_guard(steps):
             except Exception as err:
                 why.append("review file unreadable: %s: %s" % (type(err).__name__, err))
             else:
-                if len(text.encode("utf-8")) < REVIEW_MIN_BYTES:
+                if len(text.encode("utf-8")) < REVIEW_MIN_BYTES and not any(w in text for w in ("SPEC OK", "CODE OK", "TASKS OK")):
                     why.append("review file too small: %d bytes" % len(text.encode("utf-8")))
                 elif "EMPTY ANSWER" in text:
                     why.append("review says EMPTY ANSWER")

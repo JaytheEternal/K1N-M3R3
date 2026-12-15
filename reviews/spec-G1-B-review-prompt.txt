@@ -1,0 +1,638 @@
+You review two job task texts before a local model codes them: briefs/task-G1-RUN.txt (new GPU runner gate1_run.py: cover trace, calibration, one study arm per call) and briefs/task-G1-REPORT.txt (new report gate1_report.py reading the runner's files). The study they serve is proofwork/spec-G1.txt (its JOB SPEC v2 part and the V1-V8 revision override the older text); gate1_measures.py (its functions are named in the RUN text) is made by another job. Report ONLY: an API call, key, dtype or row number that does not match the CODE below; a file format that differs between RUN (writer) and REPORT (reader); a world setting that differs from the spec's WORLD line; a self-test check that cannot fail or that correct code would fail; a rule a coder would have to guess. AT MOST 5, most serious first; for each: file + line, what breaks, the fix in one line. Else reply exactly SPEC OK. No style, no new features.
+DO NOT THINK TOO LONG: MAKE A PLAN, TRACE EACH CHECK ONCE, DECIDE, WRITE. Never re-check a verdict you already traced;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+Facts: numpy >> on int64 is a floor shift, like the shader's i64 >>; 1 sim day = 4300 steps; the forest updates once every 43 steps; field values are uint32; the CODE below is unchanged by these jobs.
+
+=== SPEC proofwork/spec-G1.txt ===
+SPEC G1 DRAFT - chemistry Gate 1 (fixed-phenotype physics study). Claude-Project, 12/14 ~10:20 AM. DRAFT FOR CLAUDE SCIENCE.
+Built on: CH1 (committed 22c8535: chem_k / chem_scale / chem_floor / chem_preset 0-3 / chem_preset_gain, genes(),
+genome(), chem_world.calib_stats), council 02 (reviews/council/02-chemistry-job/council-02-synthesis.md), the Owner's
+order after council 02 (Gate 1 -> poison study with forces OFF -> Study A inside the poison world; brain v2 own track).
+
+QUESTION GATE 1 ANSWERS: with gains FIXED (no evolution), does the chemistry force produce a READABLE, NON-TRIVIAL change in
+how creatures move and where they sit, beyond (a) movement noise, (b) habitat (forests), (c) birth proximity, and (d) a
+creature's own trail? Gate 1 does NOT test whether chemistry is useful or selected (that is Study A, in the poison world).
+FAIL at every k -> no evolving-force study; chemistry continues as senses (brain v2) + poison only.
+
+WHAT THE PRESETS MEAN (all founders absorb [61440, 0, 2048, 2048]; mut_sigma 0, so children copy exactly)
+  A  = writes ch2, gain g2 = +G (pulled UP the ch2 slope = toward A writing, incl. its own trail)
+  B  = writes ch3, gain g2 = -G (pushed DOWN the ch2 slope = away from A writing); nobody has a ch3 gain.
+  preset 1 = A+B (half each), preset 2 = A only, preset 3 = B only.
+  READING: A-only isolates SELF-TRAIL attraction. B-only is a NEGATIVE CONTROL: no one writes ch2, so the force has no
+  source and B-only at any k must match k 0 (any difference = artefact or bug). A+B is the only arm with a CROSS-LINEAGE
+  effect (B flees A's writing) - the effect the Owner's Study A measure is built on.
+  Lineage label of any living creature = sign of its g2 (genes()[:, 2]): > 0 A, < 0 B. Exact, because no mutation.
+
+STEP 0 - CALIBRATION (one run, prints numbers into this spec before step 1)
+  World: the Gate 1 world below, preset 1, k 0, after spin-up + 0.5 day. ~20 samples, spaced evenly, of the ch0/ch2/ch3
+  fields + nbr -> chem_world.calib_stats -> CF, CS, P (the real smell push on ch0), k_mid; k_low = k_mid/4, k_high =
+  4*k_mid. Also printed: the share of |rel_sense| at 127 (want <= 15 %), median ch2 / ch3 on forest vs bare squares.
+
+THE GATE 1 WORLD (one world for every arm; only preset and k change)
+  N 320 (default), F 4, n0 300000 (default), forests 1, forest_spinup S days (no forest study has run yet: S = the smallest whole number of days after which
+  forest cover changes by < 5 % per day, measured once in step 0), brains 0,
+  taxis_gain 0 (smell OFF, so the only steering force is chemistry), noise default 0.1, follow 0, mut_sigma 0,
+  chem_scale CS, chem_floor CF, chem_preset_gain G 64.
+  Arms: preset {1, 2, 3} x k {0, k_low, k_mid, k_high} x seeds {2 seeds} x 2 days = 24 runs. (k 0 runs of presets
+  1-3 differ only in who writes what, so they are the matched no-force baselines.)
+
+MEASURES (CPU, from snapshots every 1/24 day = 179 steps; first 0.25 day discarded as transient)
+  M1 FORCE vs NOISE vs SMELL: for every living creature, its chem push |(Sum g*rel_sense)*k >> 16| (computed on the CPU
+     from the snapshot field + its gains, same integer rule as the shader) vs the noise step (sigma = n16 = 6554 velocity
+     units at noise 0.1: the shader adds (gauss * n16) >> 16 per axis per step) and vs P. Report
+     medians by lineage. Readable = median chem push >= 0.25 x noise step for some k.
+  M2 EXPOSURE: mean ch2 on the squares A sit on and on the squares B sit on, divided by the creature-weighted mean ch2 of
+     the same snapshot with lineage labels shuffled WITHIN forest / bare classes (habitat-matched null). A > 1 = A sits on
+     its kind's writing; B < 1 = B avoids it.
+  M3 WITHIN-FOREST SEGREGATION (A+B only): on forest squares only, the share of a creature's same-square + 4-neighbour
+     companions that are its own lineage, vs a 5x5-square BLOCK shuffle null (5 shuffles) restricted to forest squares.
+  M4 DISPERSAL: mean great-circle displacement over 43 steps (one forest tick) by lineage, slots alive at both ends
+     (slot reuse inside 43 steps assumed rare; the count of slots whose energy rose by more than a birth share is
+     reported as a reuse warning). Also mean |velocity|.
+  M5 OUTCOMES: population by lineage, births per creature-day, mean energy (the intake proxy: no per-creature intake
+     counter exists yet), share of creatures on forest squares.
+  M6 CROWDING: max creatures on one square and the 99th percentile, vs k 0.
+  (Morisita + cluster life via track_clusters.py: reported only, not in PASS.)
+
+PASS (pre-registered; all three)
+  P1 READABLE: M1 readable for some k in A-only or A+B.
+  P2 REAL: for that k, in A+B, M2 for B is below its k 0 value AND below 1 by more than the seed-to-seed spread (the
+     cross-lineage effect), OR M3 above the block null and above k 0 by more than the seed spread.
+  P3 SAFE: population within 10 % of k 0, M6 max <= 5x the k 0 max, ledger error 0, no overflow, for that k.
+  CONTROL: B-only at every k within the k 0 seed spread on M2/M4/M5/M6, else Gate 1 is VOID (find the artefact first).
+  SELF-TRAIL FLAG (reported, not PASS): A-only M4 dispersal falling with k = self-trapping; if A-only shows the same
+  M3-like clumping as A+B, the A+B segregation is self-trail, not cross-lineage.
+
+BUILD (local team, after this spec is reviewed): gate1_measures.py (M1-M6 on numpy arrays, with a --selftest of hand
+  worlds where each measure has a known answer and each can fail), gate1_run.py (one arm per call, snapshots ->
+  measures CSV), a .batch of the 24 runs + calibration, gate1_report.py (table + PASS lines). Proof job writes the
+  hand-world answers from this spec only.
+
+QUESTIONS FOR CLAUDE SCIENCE
+  Q1 Smell OFF for all of Gate 1 (cleanest physics) or add one A+B x k_mid arm with smell ON (does chemistry survive
+     next to the force that actually feeds them)?
+  Q2 Is mean energy a good enough intake proxy for Gemini's "food intake per creature", or should a per-creature intake
+     counter be built first (a shader change; would delay Gate 1)?
+  Q3 M2's habitat-matched null (shuffle within forest / bare) - enough to separate chemistry from HABITAT SHADOW, or
+     should exposure be computed per forest square only, like M3?
+  Q4 DeepSeek's "no-self" shader variant (a creature ignores its own writes) - is A-only + B-only a good enough
+     substitute, as written above?
+  Q5 2 seeds x 2 days per cell - enough, given the seed-spread comparisons in P2?
+  Q6 Thresholds: 0.25 x noise step (P1), 10 % population, 5x crowding. Too loose, too strict?
+  Q8 Forest spin-up rule (cover changing < 5 %/day) - fine, or a fixed number of days?
+  Q7 Anything that makes a PASS here a false positive that the order (poison study, then Study A) would not catch?
+
+REVISION v1 12/14 9:49 AM after Claude Science 19 (reviews/19-gate1-spec-draft_answer_claude_science.md) - these OVERRIDE the text above:
+V1 WORLD: N 128, capacity 450000, sun 6000 (the baseline_run / Owner world; N 320 was Claude's slip, taken from the bare
+   GlobeParams default). n0 1000 founders (500 A / 500 B under preset 1; baseline's n0 5 would give a 3:2 seed-dependent split).
+V2 NEW CONTROL "SCRAMBLED CHEMISTRY" (needs a small build, CH1b): param chem_scramble 0/1; when 1 the chem push gets a random
+   sign per creature, step and axis (same trick as brain_senses 2): same push size, speed and movement cost, no direction.
+   Default 0 = byte-identical. This is the control for the biggest false PASS (movement-cost artefact: any push raises speed,
+   speed^2 cost, dispersal and survival whatever its direction).
+V3 B-ONLY is a CODE check, not a measurement control (nothing writes ch2 in B-only, so it is bit-identical to k 0 by
+   construction): ONE run per k at seed 1, compared byte-for-byte with k 0.
+V4 GRID: presets {1 A+B, 2 A-only} x k {0, k_low, k_mid, k_high} + scramble {1, 2} at k_mid, x 3 seeds x 2 days = 30 runs;
+   + B-only 3 runs (V3) + calibration. Spin-up: the forest layer ignores creatures and is seeded by p.seed, so every arm of a
+   seed already starts from the SAME forest; no save/load needed (saves of forest/chemistry worlds are not supported yet).
+V5 SPIN-UP: measure the cover trace once (calibration step), then FREEZE a whole number of days >= 30 as a constant here.
+V6 MEASURES: M1 report only (realised push by lineage). M2 stratified bare / EDGE / forest (edge = a bare square touching a
+   forest square, or the reverse) + exposure on forest squares only; PRIMARY = B's exposure ratio. M3 supporting, read with
+   the A-only self-trail flag. M4 + dispersal vs scrambled. M5/M6 keep + mean speed by lineage. Cluster life report only.
+   Mean energy is NOT an intake measure (E1 cap, reset at splits); a per-lineage-class absorbed counter is a Study A build.
+V7 PASS (all, for some k; N 128; 3 seeds):
+   P1 CALIBRATION: realised median chem push at k_mid within 0.5x-2x the measured smell push P.
+   P2 CROSS-LINEAGE: B's stratified exposure below its k 0 value AND below the scrambled arm, in 3/3 seeds, each by more
+      than 2x the within-run sd (block bootstrap over the hourly snapshots).
+   P3 SAFE: population within 10 % of k 0, max crowding <= 5x k 0 max, ledger error 0, no overflow.
+   VOID: the scrambled arm alone moves B's exposure by a P2-sized amount (the effect is movement, not chemistry).
+V8 Q1 smell stays OFF for all of Gate 1 (later steps are smell-off too). Carry the scrambled arm into Study A as well.
+
+JOB SPEC v2 12/14 3:46 PM (Claude; builds on V1-V8; these OVERRIDE the text above where they differ). Track A, TRACKS.md.
+WORLD: N 128, cap 450000, sun 6000, n0 1000 (baseline 5), forests 1 (baseline 0), forest_spinup 30 (baseline 0.0), taxis 0 (baseline 0.5), chem_preset 1 (baseline 0), chem_preset_gain 64, seed 1
+  (arms change only chem_preset 1/2/3, chem_k, chem_scramble, seed 1-3; chem_scale CS / chem_floor CF from step 0;
+  forest_spinup 30 is provisional: step 0a freezes a whole number of days >= 30 and this line is rewritten with it.)
+  NOT baseline_run flags (set in gate1_run.py code, never on a WORLD line): mut_sigma 0.0 (CH1: a preset needs it),
+  noise 0.1 (GlobeParams default = today), forest_share 0.5. gate1_run passes N, capacity, sun_total EXPLICITLY (the 3
+  GlobeParams traps: 320 / 400000 / 4000).
+J1 FOUR JOBS (local team, qwen4-128k, workdir proofwork/g1 = a copy of gpu/): G1-MEAS (new gate1_measures.py, pure numpy:
+   measures + bootstrap + decide), G1-RUN (new gate1_run.py, GPU: cover trace, calibration, one arm per call), G1-REPORT
+   (new gate1_report.py: reads runs/gate1, table + PASS lines), G1-PROOF (new test_gate1.py, sees the G1-MEAS task text
+   only = hand worlds with known answers). Exact definitions live in briefs/task-G1-*.txt (they quote this spec).
+J2 RESOLVED AMBIGUITIES (Claude 12/14, for the Qwen4 review to check):
+   a. M2 null = the EXPECTED value of the within-class label shuffle: each creature's square class c (bare/edge/forest)
+      contributes the mean ch2 over ALL labelled creatures in class c. Exact, no random shuffle. E_L = observed / expected.
+   b. "2x the within-run sd" for a difference of two runs = 2 x sqrt(sd1^2 + sd2^2); sd = moving-block bootstrap sd of
+      the run's mean over its snapshots (block 6 = 6 sim hours, 1000 resamples, rng seed 12345).
+   c. P2/P3/VOID are evaluated at k_mid only: it is the only k with a scrambled arm (V4). k_low / k_high = dose-response,
+      reported, not PASS.
+   d. B-only code check = 4 runs (k 0, k_low, k_mid, k_high; seed 1; 0.5 day each): V4's "3" had no k 0 to compare to.
+      Compared by an md5 fingerprint of the final creatures + field + genome buffers.
+   e. Calibration (step 0b) uses ONE time point (t = 0.5 day) and up to 4000 creature squares (creature-weighted sample,
+      rng seed 7), not ~20 time samples: calib_stats pools one field; one consistent CS/CF/k set beats medians of 20.
+      P uses tg16 32768 (the smell push at taxis 0.5) although the arms run smell OFF (P is the yardstick, V7 P1).
+   f. Snapshots every 179 steps, kept from t >= 1075 (0.25 day) while t + 43 <= the run's last step: 41 per 2-day run.
+   g. M3 null = labels permuted WITHIN each 5x5-square block among forest-square creatures (keeps block composition,
+      removes square-level sorting), 5 shuffles, rng seeds 1-5, mean.
+J3 RUN PLAN: batch g1-code (4 jobs, gated) -> 4 code reviews (one per change) -> fix round -> Claude review -> install in
+   gpu/ -> 0a cover trace (spin-up 0..80 days) -> Claude freezes SPIN, rewrites the WORLD line -> 0b calibration at SPIN ->
+   Claude writes CS, CF, k_low/mid/high, P here -> batch g1-runs: 30 arms x 2 days + 4 B-only x 0.5 day (one run per
+   line, GATE on each summary.json) -> gate1_report.py -> verdict to the Owner.
+
+=== SPEC briefs/task-G1-RUN.txt ===
+TASK (spec G1, job G1-RUN): CREATE the new file gate1_run.py in this folder: it runs the chemistry Gate 1 worlds on the
+GPU and writes the measures. It uses gate1_measures.py (already in this folder, made by job G1-MEAS: do not edit it) and
+the existing world code (do not edit any existing file). Run: python -B gate1_run.py --selftest (needs the GPU).
+
+EXISTING API YOU USE (all in this folder)
+  import globe_cpu as gc; import savegame; import chem_world as cw; import gate1_measures as gm
+  p = gc.GlobeParams(N=..., F=4, n0=..., capacity=..., seed=..., sun_total=..., taxis_gain=..., mut_sigma=0.0,
+      forests=1, forest_share=0.5, forest_spinup=DAYS, chem_k=K, chem_scale=CS, chem_floor=CF, chem_preset=PRESET,
+      chem_preset_gain=64, chem_scramble=SCR)          (every other field keeps its default; noise stays 0.1)
+  world = savegame.make('gpu', p)      fresh world; the forest spin-up already ran; world.t == 0
+  L = world.step()                     one step; L is a dict: L['births'], L['error'], L['overflow'] (bool), L['n_alive']
+  world.t                              steps done so far
+  world.get_parts() -> P uint32 (NROWS, capacity)   world.get_field() -> uint32 (4, S)   world.genes() -> int32 (cap, 4)
+  world.genome() -> uint32 (cap, words)             world.forest.cover_soil()[0] -> cover uint32 (S,), 0 = bare
+  world.geom['nbr'] -> (S, 4) neighbour table       world.p.split_q, world.p.N, world.p.S
+  cw.calib_stats(field, nbr, squares, tg16, G) -> dict with keys CF, CS, sat, P, mru, k_low, k_mid, k_high, n
+  gm: alive_squares, lineage, habitat, chem_push, exposure, segregation, dispersal, reuse_count, speed, crowding.
+
+THE GATE 1 WORLD (exact; N, capacity and sun_total MUST be passed, their GlobeParams defaults are wrong for this study):
+  N 128, n0 1000, capacity 450000, sun_total 6000.0, taxis_gain 0.0, mut_sigma 0.0, forests 1, forest_share 0.5,
+  chem_preset_gain 64. One function world_params(preset, k, scr, seed, spinup, scale, flr, N=128, n0=1000,
+  capacity=450000, sun=6000.0) returns the GlobeParams.
+
+COMMAND LINE (argparse; output folder --out, default ../runs/gate1 relative to this file; create folders as needed)
+A. --cover-trace [--seed 1]: for d in 0, 10, 20, ..., 80: world with preset 1, k 0, scr 0, spinup d, capacity 20000
+   (the forest ignores creatures; small capacity saves memory), cover share = mean(cover != 0). Print one line
+   "COVER d share" per d and write <out>/cover.csv with columns days,cover_share. Delete each world (del world) before
+   the next.
+B. --calibrate --spinup D [--seed 1]: preset 1, k 0, scr 0, scale 64, flr 1024. Step 2150 times (0.5 day). Every 179
+   steps record n_alive. At the end: P, field, nbr; alive creatures idx; rng = np.random.default_rng(7);
+   pick = rng.choice(idx, size=min(4000, len(idx)), replace=False); squares = their square ids (gm.alive_squares);
+   st = cw.calib_stats(field, nbr, squares, 32768, 64). Also: median of field[2] and of field[3] over forest squares
+   (cover != 0) and over bare squares. Write <out>/calib.json: every st value, spinup, seed, the 4 medians, the n_alive
+   list. Print every value on one line each, ending "CALIB DONE".
+C. --arm --preset P --k K --klabel L --scramble S --seed X --spinup D --scale CS --floor CF [--days 2.0]:
+   steps = round(days * 4300). name = 'p%d_%s_s%d' % (P, L, X) plus '_scr' when S == 1. Folder <out>/<name>/.
+   Snapshot times t_j = 179 * j for j = 1, 2, ... kept when t_j >= 1075 and t_j + 43 <= steps.
+   Loop until world.t == steps: L = world.step(); add L['births'] to a births counter; max_err = max(max_err,
+   abs(int(L['error']))); if L['overflow']: write summary.json with overflow true, print OVERFLOW, exit code 5.
+   When world.t equals a kept t_j (after the step): read P0, field, genes, cover once; compute the row below; keep P0.
+   When world.t equals t_j + 43: read P1 and finish that row's dispersal columns, then write the row.
+   Row columns (snap.csv, header first, floats with 6 decimals, nan written as nan):
+     t, n_alive, nA, nB, births (since the previous written row; the first row counts from step 0), push_med, pushA_med,
+     pushB_med, EA, EB, FA, FB, m3, m3_null, dispA, dispB, reuse, speedA, speedB, energyA, energyB, forestA, forestB,
+     crowd_max, crowd_p99
+   Using gm: idx, sq = alive_squares(P0, N); lin = lineage(genes, idx); cls = habitat(cover, nbr) (compute once per
+   row; cover changes slowly); cx, cy = chem_push(field, nbr, sq, genes[idx], K, CS, CF);
+   push_med = median of the 2n values |cx| and |cy| together; pushA_med / pushB_med = the same over A / B only;
+   EA, EB, FA, FB = exposure(field[2].astype(np.int64), sq, lin, cls); m3, m3_null = segregation(sq, lin, cover, nbr,
+   N) when P == 1, else nan, nan; dispersal(P0, P1, N) -> mask, dist: dispA / dispB = mean dist of slots whose
+   lineage at P0 is A / B; reuse = reuse_count(P0, P1, mask, world.p.split_q); speedA/B = mean speed by lineage;
+   energyA/B = mean of P0 row 4 by lineage; forestA/B = share of that lineage on squares with cover != 0;
+   crowd_max, crowd_p99 = crowding(sq, S). Any mean over zero creatures = nan.
+   At the end write <out>/<name>/summary.json: preset, klabel, k, scr, seed, spinup, scale, floor, days, steps, rows,
+   secs (wall time), max_err, overflow (false), births_total, fingerprint = md5 hex of
+   world.get_parts().tobytes() + world.get_field().tobytes() + world.genome().tobytes(). Print "ARM DONE <name>".
+D. --selftest: a tiny world: world_params(preset, k, scr, seed 1, spinup 2.0, scale 64, flr 1024, N=32, n0=400,
+   capacity=30000, sun=375.0), run through the SAME arm function with steps 600, snapshot every 100, keep from 200,
+   lag 43 (make these 4 numbers arguments of the arm function, defaults 179 / 1075 / 43 and steps from days), into a
+   temporary folder (tempfile.mkdtemp). Checks, one PASS/FAIL line each:
+   S1 preset 1, k 4096: snap.csv exists, header == the column list above, at least 3 rows, summary.json has every key.
+   S2 the same arm run twice gives the same fingerprint (the sim is exact).
+   S3 preset 3 (B only), k 4096 and k 0: the same fingerprint (nothing writes ch2, the push is 0).
+   S4 preset 1, k 4096 vs k 0: different fingerprints.
+   S5 world_params() with no N/capacity/sun arguments has N 128, capacity 450000, sun_total 6000.0, taxis_gain 0.0,
+      mut_sigma 0.0 (no GPU world needed: just the GlobeParams).
+   Only if all pass print the last line  G1 RUN SELFTEST OK ; else exit 1.
+Keep lines under 120 characters. Use print(..., flush=True). Do not import anything that opens a window.
+
+=== SPEC briefs/task-G1-REPORT.txt ===
+TASK (spec G1, job G1-REPORT): CREATE the new file gate1_report.py in this folder: it reads the finished Gate 1 runs and
+prints the results table and the PASS lines. CPU only, plain Python + numpy. It uses gate1_measures.py (already in this
+folder: do not edit it, do not edit any other file): gm.block_sd(x) and gm.decide(runs, P).
+Run: python -B gate1_report.py --selftest
+
+WHAT IS ON DISK (made by gate1_run.py; folder --dir, default ../runs/gate1 relative to this file)
+  <dir>/calib.json: a JSON object; the key 'P' (float) is the calibration smell push.
+  <dir>/<name>/summary.json for each run: keys preset, klabel, k, scr, seed, spinup, scale, floor, days, steps, rows,
+     secs, max_err, overflow, births_total, fingerprint.
+  <dir>/<name>/snap.csv for each run: header then one row per snapshot; columns
+     t, n_alive, nA, nB, births, push_med, pushA_med, pushB_med, EA, EB, FA, FB, m3, m3_null, dispA, dispB, reuse,
+     speedA, speedB, energyA, energyB, forestA, forestB, crowd_max, crowd_p99
+     (values may be the text nan; read with csv and float()).
+  Any sub-folder without both files is skipped with one WARN line naming it.
+
+FUNCTIONS
+1. load_run(folder) -> dict: everything in summary.json, plus, from snap.csv: for each column c except t, c + '_mean'
+   = np.nanmean of the column (nan if the column is all nan), and EB_sd = gm.block_sd(EB column as float array) (nan
+   if the EB column has any nan). Also EB_mean (= EB column mean), pop_mean (= n_alive_mean), crowd_max (= the max of
+   the crowd_max column, an int), push_med (= the median of the push_med column).
+2. load_all(dir) -> (runs list sorted by (preset, klabel order k0 klow kmid khigh, scr, seed), P from calib.json).
+3. table(runs) -> list of text lines: one line per (preset, klabel, scr) arm, values = mean over that arm's seeds, columns:
+   arm, seeds, k, EA, EB, FA, FB, m3, m3_null, dispA, dispB, speedA, speedB, pop, births/creature-day, crowd_max,
+   push_med. births/creature-day of one run = births_total / (pop_mean * days). Numbers with 3 decimals (EA..m3_null,
+   disp, speed), 0 decimals (pop, crowd), 4 decimals (births rate), 1 decimal (push_med). Arm name like 'p1 kmid scr'.
+   Then one line per run: name, max_err, overflow, rows, secs, first 8 characters of the fingerprint.
+4. main: print the table lines, then res = gm.decide(runs, P); print every line of res['lines'], then the last line
+   'GATE 1: ' + res['GATE']. If decide raises KeyError: print 'GATE 1: INCOMPLETE <the missing run>' and exit 2.
+   Also write the same text to <dir>/gate1_report.txt.
+
+SELF TEST (--selftest): build a temporary folder (tempfile.mkdtemp) with calib.json P 100.0 and fake runs written in
+the exact on-disk format above, enough for decide(): presets/klabels/scr (1,k0,0), (1,kmid,0), (1,kmid,1), (2,kmid,0),
+(2,kmid,1) for seeds 1-3, and (3,k0,0), (3,klow,0), (3,kmid,0), (3,khigh,0) for seed 1. Each snap.csv has 12 rows.
+For seed s let w = np.random.default_rng(s).normal(0, 0.005, 12) (the SAME 12 numbers for every arm of that seed).
+EB column: (1,kmid,0) = 0.80 + w; (1,k0,0) = 1.00 + w; (1,kmid,1) = 1.00 + w (the scrambled arm matches k 0, so VOID is
+False exactly); every other run 1.00 + w. push_med 100 in (1,kmid,0), 0 elsewhere; n_alive 1000 everywhere,
+crowd_max 10, max_err 0, overflow false, preset-3 fingerprints all equal. Checks, one PASS/FAIL line each:
+R1 load_all finds 19 runs and P 100.0; a folder with only summary.json gives one WARN and is skipped.
+R2 load_run of a (1,kmid,0) run: EB_mean within 0.01 of 0.80 and EB_sd > 0 and < 0.01.
+R3 main on the folder ends with the line 'GATE 1: PASS' and writes gate1_report.txt.
+R4 change one preset-3 fingerprint on disk: the last line becomes 'GATE 1: CODE-FAIL'.
+R5 remove the folder of (1,k0,0) seed 2: the last line starts with 'GATE 1: INCOMPLETE' and the exit code is 2.
+Put the work in a function report(dir) -> (lines, exit_code) that main prints and returns; the checks call report().
+Only if all pass print the last line  G1 REPORT SELFTEST OK ; else exit 1. Keep lines under 120 characters.
+
+=== CODE gpu/chem_world.py lines 100-157 (rel_sense, calib_stats) ===
+    parts[ROW_W + 2, cols[is_a]] = np.uint32(65536)
+    parts[ROW_W + 3, cols[~is_a]] = np.uint32(65536)
+
+
+# ---------------------------------------------------------------- section 3: slope sense
+
+def rel_sense(d, here, scale, flr):
+    """Sense of a slope: sign(d*scale) * (|d*scale| // (here + flr)) cut toward zero, clipped to -127..127."""
+    n = np.asarray(d, np.int64) * np.int64(int(scale))
+    den = np.maximum(np.asarray(here, np.int64) + np.int64(int(flr)), 1)
+    q = np.clip(np.sign(n) * (np.abs(n) // den), -127, 127)
+    if q.ndim == 0:
+        return int(q)
+    return q
+
+
+# ---------------------------------------------------------------- section 4: calibration
+
+def calib_stats(field, nbr, squares, tg16, G):
+    """Calibration constants for the chemistry slope sense: CF, CS, sat, P, mru, k_low, k_mid, k_high, n."""
+    f = np.asarray(field, np.int64)
+    nbr = np.asarray(nbr, np.int64)
+    HERE, D, H = [], [], []
+    for sq in squares:
+        sq = int(sq)
+        for c in (2, 3):
+            here = int(f[c, sq])
+            HERE.append(here)
+            du = int(f[c, int(nbr[sq, 0])]) - int(f[c, int(nbr[sq, 1])])
+            dv = int(f[c, int(nbr[sq, 2])]) - int(f[c, int(nbr[sq, 3])])
+            D.append(du)
+            H.append(here)
+            D.append(dv)
+            H.append(here)
+    n = len(D)
+    CF = max(1, int(np.percentile(np.asarray(HERE, np.int64), 5)))
+    dA = np.asarray(D, np.int64)
+    hA = np.asarray(H, np.int64)
+    nz = dA != 0
+    if not bool(np.any(nz)):
+        raise ValueError("calib_stats: every pooled slope sample is 0")
+    ratio = 32.0 * (hA[nz] + CF) / np.abs(dA[nz]).astype(np.float64)
+    CS = max(1, min(65535, int(np.round(float(np.median(ratio))))))
+    ru = rel_sense(dA, hA, CS, CF)
+    sat = float(np.count_nonzero(np.abs(ru) == 127)) / float(n)
+    mru = int(np.median(np.abs(ru)))
+    if mru == 0:
+        raise ValueError("calib_stats: median |rel_sense| is 0")
+    Ps = []
+    for sq in squares:
+        sq = int(sq)
+        d0 = int(f[0, int(nbr[sq, 0])]) - int(f[0, int(nbr[sq, 1])])
+        Ps.append(abs((d0 * int(int(tg16))) >> 21))
+    P = float(np.median(np.asarray(Ps, np.int64)))
+    k_mid = (int(P) * 65536) // (int(G) * mru)
+    return dict(CF=CF, CS=CS, sat=sat, P=P, mru=mru, k_low=k_mid // 4, k_mid=k_mid, k_high=4 * k_mid, n=n)
+
+
+
+=== CODE gpu/globe_cpu.py lines 20-130 (GlobeParams) + 136-152 (row constants) ===
+@dataclass
+class GlobeParams:
+    N: int = 320
+    F: int = 4
+    Q: int = 2 ** 20
+    D: float = 0.1
+    decay: float = 0.001
+    sun_total: float = 4000.0
+    sun_beam: int = 1
+    day_steps: int = 4300
+    tilt_deg: float = 0.0
+    year_days: int = 12
+    field_init: float = 0.01
+    seed: int = 1
+    n0: int = 300000
+    capacity: int = 400000
+    absorb_r: float = 0.5
+    write_frac: float = 0.01
+    c_basal: float = 0.01
+    c_move: float = 0.05
+    v_damp: float = 0.9
+    taxis_gain: float = 0.5
+    noise: float = 0.1
+    vmax: float = 1.0
+    split_at: float = 2.0
+    e_death: float = 1e-6
+    e_init: float = 1.0
+    mut_sigma: float = 0.05
+    split_sigma: float = 0.5
+    brains: int = 0           # spec v0.5: 1 = every creature has a brain (0 = the v0.4 sim, bit for bit)
+    brain_H: int = 64         # hidden neurons (= memory); 64 -> 8,776 numbers per brain
+    brain_rate16: int = 655   # chance per number to change at a birth, out of 65536 (~1%)
+    brain_size: int = 4       # largest change of one number at a birth
+    brain_push: float = 0.25  # strongest brain push (output 127), squares per step
+    brain_gain: int = 0       # spec v0.6 F1: size-fair wiring of NEW random brains (hundredths of loop gain); 0 = off
+    brain_senses: int = 0     # spec v0.6 C1: senses ladder stage: 0 = S0 (random number only), 1 = S1 (+ food slope)
+                              # spec LS1 B1: 2 = S1 with a random sign per creature, step and axis (scrambled control)
+    brain_noise: int = 127    # spec LS1 B2: size of the slot-0 random number, 0..127 (127 = today)
+    brain_round: int = 0      # spec LS1 B3: 0 = activations floor (today), 1 = round to nearest
+    brain_const: int = 0      # spec LS1 B4: constant input in slot 3, 0..127 (0 = today)
+    sense_shift: int = 10     # spec LS1 B5: slope sense = |d| >> sense_shift (10 = today)
+    brain_table: str = ""     # spec FP1 S1: sense rows (gpu/senses.py); "" = rows from the four knobs above (today)
+    energy_cap: float = 0.0   # spec FP1 E1 (D10): most energy a creature holds, x split_at (0 = no cap = today)
+    forests: int = 0           # spec FC: 1 = forests on (gpu/forest_world.py); 0 = today
+    forest_share: float = 0.5  # spec FC (D2): share of the sunlight a forest square banks in its tree store
+    forest_spinup: float = 0.0 # spec FC (F5): days of forest-only growth before step 0
+    forest_store_max: int = 1 << 30  # spec FC v2: a tree store is full at this (sunlight then stays on the ground)
+    chem_k: int = 0            # spec CH1: chemistry force strength (0 = off = today)
+    chem_scale: int = 64       # spec CH1: relative-slope scale (rel_sense)
+    chem_floor: int = 1024     # spec CH1: relative-slope floor (rel_sense)
+    chem_preset: int = 0       # spec CH1: 0 none, 1 A+B founders, 2 all A, 3 all B
+    chem_preset_gain: int = 64 # spec CH1: preset gain size G
+    chem_scramble: int = 0     # spec CH1b: 1 = chem push gets a random sign per creature, step and axis (control)
+
+    def __post_init__(self):
+        assert self.brain_senses in (0, 1, 2), "brain_senses must be 0, 1 or 2"
+        assert 0 <= self.brain_noise <= 127, "brain_noise must be 0..127"
+        assert self.brain_round in (0, 1), "brain_round must be 0 or 1"
+        assert 0 <= self.brain_const <= 127, "brain_const must be 0..127"
+        assert 0 <= self.sense_shift <= 30, "sense_shift must be 0..30"
+        wp = wc.WorldParams(G=self.N, F=self.F, Q=self.Q, n0=self.n0,
+                            capacity=self.capacity, absorb_r=self.absorb_r,
+                            write_frac=self.write_frac, c_basal=self.c_basal,
+                            c_move=self.c_move, v_damp=self.v_damp,
+                            taxis_gain=self.taxis_gain, noise=self.noise,
+                            vmax=self.vmax, split_at=self.split_at,
+                            e_death=self.e_death, e_init=self.e_init,
+                            mut_sigma=self.mut_sigma, split_sigma=self.split_sigma)
+        self.ar16 = wp.ar16
+        self.wf16 = wp.wf16
+        self.tg16 = wp.tg16
+        self.vd16 = wp.vd16
+        self.n16 = wp.n16
+        self.vmax16 = wp.vmax16
+        self.cm16 = wp.cm16
+        self.cb_q = wp.cb_q
+        self.death_q = wp.death_q
+        self.split_q = wp.split_q
+        self.e_init_q = wp.e_init_q
+        self.ms16 = wp.ms16
+        self.so16 = wp.so16
+        self.d16 = round(self.D * 65536)
+        assert 0 <= 4 * self.d16 <= 65536
+        self.dk = round(self.decay * 2 ** 32)
+        assert 0 <= self.dk < 2 ** 31
+        self.S = 6 * self.N * self.N
+        self.L = self.N * 65536
+        self.NROWS = 7 + 3 * self.F
+        assert self.Q == 2 ** 20
+        assert 2 <= self.N <= 2048
+        assert 2 <= self.F <= 64
+        assert 1 <= self.sun_beam <= 256
+        assert self.day_steps >= 1
+        assert self.year_days >= 1
+        assert 0.0 <= self.tilt_deg <= 45.0
+        assert self.sun_total >= 0.0
+        assert self.forests in (0, 1)
+        assert 0.0 <= self.forest_share <= 1.0
+        assert self.forest_spinup >= 0.0
+        assert 1 <= self.forest_store_max <= 2 ** 31
+        assert 0 <= self.chem_k <= 2 ** 24
+        assert 1 <= self.chem_scale <= 65535
+        assert 1 <= self.chem_floor <= 2 ** 31
+        assert self.chem_preset in (0, 1, 2, 3)
+        assert 1 <= self.chem_preset_gain <= 127
+        assert self.chem_scramble in (0, 1)
+        if self.chem_preset != 0:
+            assert self.F >= 4 and self.mut_sigma == 0.0, "chem_preset needs F >= 4 and mut_sigma 0"
+        assert 1 <= self.capacity <= 16000000
+        assert 0 <= self.n0 <= self.capacity
+        self.push_q = round(self.brain_push * 65536 / 127)
+ROW_PU = 0
+ROW_PV = 1
+ROW_VU = 2
+ROW_VV = 3
+ROW_E = 4
+ROW_ALIVE = 5
+ROW_FACE = 6
+ROW_A = 7
+
+
+def row_w(F):
+    return 7 + F
+
+
+def row_gr(F):
+    return 7 + 2 * F
+
+
+=== CODE gpu/globe_gpu.py lines 250-265, 326-335 (GpuGlobe init: geom, forest, chem_on) ===
+        self.p = p
+        self.t = 0
+        # cross() handles at most one cube edge per axis per round: keep moves and births under one face side
+        assert p.vmax16 <= 65536, "globe needs vmax <= 1.0 square per step"
+        assert (227077 * p.so16) >> 16 < p.L, "globe needs the largest birth offset below one face side"
+        self.geom = (gg.build_geom(p.N, d16=p.d16, init_amount=p.field_init * p.Q) if geom is None else geom)
+        self.K = gc.sun_K(p, self.geom)
+
+        # ONE device for everything (never request a second adapter or device).
+        self.fld = FieldRig(p, self.geom)
+        self.device = self.fld.device
+        self.queue = self.fld.queue
+        self.device_name = self.fld.device_name
+        self.forest = fw.ForestWorld(self.device, p, self.geom, self.fld) if p.forests else None   # spec FC
+        self.fld.forest = self.forest
+
+            self.brains = None
+            self.bbufs = tuple(d.create_buffer(size=16, usage=st) for _ in range(3))
+        self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
+        self.follow = 0    # spec CT1 experiment hook (NOT a world option, NOT saved): see set_follow()
+        # spec CH1: chemistry params (always) + genome buffer (real when chemistry is on, else a 16-byte stand-in)
+        self.chem_on = p.chem_k != 0 or p.chem_preset != 0
+        self.gwords = cw.genome_words(p.F) if self.chem_on else 0
+        self.ch_buf = d.create_buffer(size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self.queue.write_buffer(self.ch_buf, 0, np.array([p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, 0, 0, 0],
+                                                         dtype=np.uint32))
+
+=== CODE gpu/globe_gpu.py lines 454-548 (readbacks) + 605-630 (step return) ===
+    def set_parts(self, arr):
+        data = np.ascontiguousarray(np.asarray(arr), dtype=np.uint32)
+        self.queue.write_buffer(self.parts_buf, 0, data)
+        self._total = self._recompute_total()
+
+    def get_parts(self):
+        raw = self.device.queue.read_buffer(self.parts_buf)
+        return np.frombuffer(raw, dtype=np.uint32).reshape(
+            self.p.NROWS, self.p.capacity).copy()
+
+    def set_field(self, arr):
+        self.fld.set_field(arr)
+        self._total = self._recompute_total()
+
+    def get_field(self):
+        return self.fld.get_field()
+
+    def set_follow(self, tenths):
+        """Spec CT1 competition-test hook: 0 = everyone follows the food slope (today); 1..10 = only creatures whose
+        family ID % 10 < tenths follow it, the others wander (no pull). Experiment use only: not a world option and
+        not stored in saves (a loaded world follows everywhere again)."""
+        assert isinstance(tenths, (int, np.integer)) and 0 <= tenths <= 10, "follow tenths must be 0..10"
+        self.follow = int(tenths)
+        self._write_pparams()
+
+    def light(self):
+        """Spec FP1 S3: the sunlight each square got in the last step (after the weather multiplier), uint32 (S,)."""
+        return np.frombuffer(self.queue.read_buffer(self.fld.light_buf), np.uint32).copy()
+
+    def light_mult(self):
+        """Spec FP1 D9: the per-square sun multiplier, 16.16 fixed point (65536 = 1.0), uint32 (S,)."""
+        return np.frombuffer(self.queue.read_buffer(self.fld.mult_buf), np.uint32).copy()
+
+    def set_light_mult(self, arr):
+        """Spec FP1 D9 weather hook: sun on square k is multiplied by arr[k] / 65536 (0..16x). Experiment hook
+        until weather is a world option: NOT saved; a new or loaded world starts at all 65536 (today)."""
+        a = np.asarray(arr)
+        assert a.shape == (self.p.S,) and a.dtype.kind in "ui", "light multiplier: one whole number per square"
+        assert int(a.min()) >= 0 and int(a.max()) <= 16 * 65536, "light multiplier must be 0..16x (0..1048576)"
+        self.queue.write_buffer(self.fld.mult_buf, 0, np.ascontiguousarray(a, np.uint32))
+
+    def family(self):
+        """Spec LS1 F1: a copy of every slot's family ID (founder slot it descends from), uint32 (capacity,);
+        NO_FAMILY for slots that never held a creature since the reset."""
+        raw = self.device.queue.read_buffer(self.fam_buf)
+        return np.frombuffer(raw, dtype=np.uint32).copy()
+
+    def set_family(self, arr):
+        """Spec LS1 F1: overwrite every slot's family ID; arr must be (capacity,)."""
+        a = np.asarray(arr)
+        if a.shape != (self.p.capacity,):
+            raise ValueError(f"family IDs need shape ({self.p.capacity},), got {a.shape}")
+        self.queue.write_buffer(self.fam_buf, 0, np.ascontiguousarray(a, dtype=np.uint32))
+
+    def genome(self):
+        """Spec CH1: raw chemistry genome, uint32 (capacity, genome_words(F)); ValueError when chemistry is off."""
+        if not self.chem_on:
+            raise ValueError("chemistry is off in this world")
+        raw = self.device.queue.read_buffer(self.gene_buf)
+        return np.frombuffer(raw, dtype=np.uint32).reshape(self.p.capacity, self.gwords).copy()
+
+    def set_genome(self, arr):
+        """Spec CH1: overwrite every slot's raw genome; arr must be (capacity, genome_words(F))."""
+        if not self.chem_on:
+            raise ValueError("chemistry is off in this world")
+        a = np.ascontiguousarray(np.asarray(arr), dtype=np.uint32)
+        assert a.shape == (self.p.capacity, self.gwords)
+        self.queue.write_buffer(self.gene_buf, 0, a)
+
+    def genes(self):
+        """Spec CH1: gains, int32 (capacity, F); all zeros when chemistry is off."""
+        if not self.chem_on:
+            return np.zeros((self.p.capacity, self.p.F), dtype=np.int32)
+        return cw.unpack(self.genome()[:, :cw.words(self.p.F)], self.p.F)
+
+    def set_genes(self, g):
+        """Spec CH1: write ONLY the gains words of every slot (reserved words kept)."""
+        gm = self.genome()
+        gm[:, :cw.words(self.p.F)] = cw.pack(np.asarray(g))
+        self.set_genome(gm)
+
+    def total(self):
+        return self._total
+
+    def n_alive(self):
+        return int(np.count_nonzero(self.get_parts()[wc.ROW_ALIVE] == 1))
+
+    def last_outputs(self):
+        """Spec v0.5 V5D3: a copy of the LAST step's think outputs, shape (capacity, 8), int32.
+        None when brains are off."""
+        if self.brains is None:
+            return None
+        raw = self.device.queue.read_buffer(self.brains.OUT)
+        return np.frombuffer(raw, dtype=np.int32).reshape(self.p.capacity, 8).copy()
+
+            self.overflow_at = t
+        self.t = t + 1
+        self._total = total_after
+
+        return {
+            "t": t,
+            "total_before": total_before,
+            "sun_in": Lf["sunin"],
+            "decay_out": Lf["decay"],
+            "metabolism_out": metabolism,
+            "total_after": total_after,
+            "error": total_after - (total_before + Lf["sunin"] - Lf["decay"] - metabolism),
+            "overflow": overflow,
+            "absorbed": absorbed,
+            "written": written,
+            "detritus": detritus,
+            "births": births,
+            "deaths": deaths,
+            "n_alive": n_alive,
+            "n_split": _ns,   # spec LS1 F1: splitters this step; blocked births = max(0, n_split - n_free)
+            "n_free": _nf,
+            "forest": Fo,   # spec FC (None when forests are off)
+        }
+
+    # ---------------------------------------------------------------- extras
+
+
+=== CODE gpu/savegame.py lines 17-23 (make) ===
+def make(kind, p):
+    """A fresh world of the given kind ('gpu' or 'cpu')."""
+    if kind == "gpu":
+        import globe_gpu
+        return globe_gpu.GpuGlobe(p)
+    return gc.CpuGlobe(p)
+
+
+=== CODE gpu/forest_world.py lines 15-40 + 125-127 (spin-up, cover_soil) ===
+class ForestWorld:
+    def __init__(self, device, p, geom, fld):
+        S = int(p.S)
+        smax = getattr(p, "forest_store_max", 2 ** 30)
+        if not (0.0 <= float(p.forest_share) <= 1.0) or not (1 <= smax <= 2 ** 31):
+            raise ValueError("forest_share must be in [0, 1]")
+        if p.forest_spinup < 0:
+            raise ValueError("forest_spinup must be >= 0")
+        if p.F < 2:
+            raise ValueError("F must be >= 2")
+        if (S + 63) // 64 > 65535:
+            raise ValueError("too many workgroups for one dispatch")
+        self.device = device
+        self.queue = device.queue
+        self.p = p
+        self.S = S
+        self.share16 = round(p.forest_share * 65536)
+        self.dq32 = (2 ** 32) // (DQ_DEN * p.day_steps)
+        self.smax = int(smax)
+        self.n_spin = round(p.forest_spinup * 100)
+        self.rig = fg.ForestRig(device, np.asarray(geom["nbr"]).astype(np.int64).reshape(S, 4),
+                                fr.light16(geom["centre"]))
+        self.store = device.create_buffer(
+            size=4 * S, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
+            | wgpu.BufferUsage.COPY_DST)
+        self.params = device.create_buffer(
+    def cover_soil(self):
+        return self.rig.read()
+
+
+=== END ===

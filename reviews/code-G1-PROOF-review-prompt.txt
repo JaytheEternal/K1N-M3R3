@@ -1,0 +1,468 @@
+You review CODE a local model just wrote against the TASK it was given. List only real defects: behaviour that breaks the TASK, a rule implemented wrongly, a check that cannot fail or that correct code would fail, a crash on inputs the TASK names. The files below are NEW (no old behaviour). AT MOST 5, most serious first; for each give the file/line and the fix in one line. Else reply CODE OK. No style, no features. Before you report a wrong NUMBER, recompute it step by step from the TASK's rule; report it only if your recomputation disagrees.
+DO NOT THINK TOO LONG: MAKE A PLAN, TRACE EACH CHECK ONCE, DECIDE, WRITE. Never re-check a verdict you already traced;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+
+=== TASK briefs/task-G1-PROOF.txt ===
+TASK (spec G1, job G1-PROOF): CREATE the new file test_gate1.py in this folder: an independent proof of gate1_measures.py
+(made by another job). Open ONLY test_gate1.py; do NOT open or edit gate1_measures.py or any other file. Everything you
+need is in this brief. Run: python -B test_gate1.py (CPU only). Last line  G1 PROOF OK  only when every check passes;
+else exit 1. One line per check: PASS or FAIL + name + what was expected and what came back.
+Imports: math, sys, numpy as np, gate1_measures as gm, globe_geom (only for globe_geom.build_geom(10)['nbr']).
+
+THE RULES BEING CHECKED (gate1_measures functions; arrays are numpy)
+  Creature table P: uint32 (NROWS, capacity); rows 0 PU, 1 PV (16.16 fixed point, square column PU >> 16, row PV >> 16),
+  2 VU, 3 VV (int32 stored as uint32), 4 E, 5 ALIVE (1 = alive), 6 FACE. Square id = FACE*N*N + (PU>>16)*N + (PV>>16).
+  Use NROWS 7 for hand tables. nbr (S, 4) order (+u, -u, +v, -v). Lineage: +1 if genes[i,2] > 0, -1 if < 0, else 0.
+  gm.alive_squares(P, N) -> (idx, sq) ascending alive slots and their squares.
+  gm.lineage(genes, idx) -> int8 +1/-1/0.
+  gm.habitat(cover, nbr) -> int8 (S,): 2 = forest square (cover != 0) with all 4 neighbours forest; 0 = bare square with
+     all 4 neighbours bare; 1 = every other square.
+  gm.chem_push(field, nbr, sq, gains, k, scale, flr) -> (cx, cy) int64: per channel c with gain g != 0,
+     ru = rel(f[c,+u] - f[c,-u], f[c,sq]), rv = rel(f[c,+v] - f[c,-v], f[c,sq]), rel(d, h) = sign(d*scale) *
+     (|d*scale| // (h + flr)) clipped -127..127; sx += g*ru, sy += g*rv; cx = floor(sx*k / 65536), cy likewise (FLOOR,
+     not toward zero).
+  gm.exposure(ch2, sq, lin, cls) -> dict EA, EB, FA, FB: creatures with lin != 0; mean_c = mean ch2[sq] of ALL of them on
+     class-c squares; E_L = sum ch2[sq] over lineage L / sum of mean_(class of its square) over lineage L;
+     F_L = mean ch2[sq] of L on class-2 squares / mean_2; nan when that lineage has no creatures there.
+  gm.segregation(sq, lin, cover, nbr, N, shuffles=5) -> (m3, null): forest creatures only (lin != 0, cover[sq] != 0);
+     a[s], b[s] = A and B counts on square s; NA[s], NB[s] = sums of a, b over the 4 neighbours of s;
+     same = sum a(a - 1 + NA) + b(b - 1 + NB); total = sum (a + b)(a + b - 1 + NA + NB); m3 = same / total.
+     null = mean m3 after permuting labels inside 5x5-square blocks (random; only test cases where it cannot matter).
+  gm.dispersal(P0, P1, N) -> (mask, dist): slots alive in both; great-circle distance in squares.
+  gm.reuse_count(P0, P1, mask, split_q) -> count of masked slots with E1 - E0 > split_q // 2.
+  gm.speed(P, idx) -> sqrt(VU^2 + VV^2) / 65536 per creature (VU, VV as int32).
+  gm.crowding(sq, S) -> (max count on one square, 99th percentile (np.percentile, linear) of the occupied-square counts).
+  gm.block_sd(x, block=6, reps=1000, seed=12345) -> moving-block bootstrap sd of the mean; nan if len(x) < block.
+  gm.decide(runs, P) -> dict P1, P2, P3, VOID, CODE (bools), GATE, lines. runs = dicts with keys preset, klabel ('k0',
+     'klow', 'kmid', 'khigh'), scr, seed, EB_mean, EB_sd, push_med, pop_mean, crowd_max, max_err, overflow, fingerprint.
+     x = (1,'kmid',0,s), z = (1,'k0',0,s), y = (1,'kmid',1,s) for seeds 1-3.
+     P1: median over seeds of x.push_med within [0.5*P, 2*P].
+     P2: every seed: z.EB - x.EB > 2*sqrt(x.sd^2 + z.sd^2) AND y.EB - x.EB > 2*sqrt(x.sd^2 + y.sd^2) (EB = EB_mean).
+     P3: every seed: |x.pop - z.pop| <= 0.10*z.pop and x.crowd_max <= 5*z.crowd_max; every 'kmid' run max_err 0, no
+         overflow.
+     VOID: every seed |y.EB - z.EB| > 2*sqrt(y.sd^2 + z.sd^2), same sign in all 3 seeds.
+     CODE: preset-3 seed-1 runs 'klow', 'kmid', 'khigh' have the fingerprint of (3,'k0',0,1).
+     GATE: 'CODE-FAIL' if not CODE, else 'VOID' if VOID, else 'PASS' if P1 and P2 and P3, else 'FAIL'.
+     A missing needed run raises KeyError.
+
+CHECKS (exact expected values; they were computed from the rules above)
+T1 CHEM PUSH: one creature on square 0, 5 squares, nbr row 0 = [1, 2, 3, 4], F 4, gains [0, 0, 64, -32], scale 64,
+   flr 1024, k 8193. field ch2 = [1000, 3000, 1000, 500, 1000], ch3 = [500, 0, 1500, 700, 700], ch0 = ch1 = all 1000000
+   (gain 0: must not matter). Expect cx == 752 and cy == -121 (toward zero would give -120: a FAIL).
+   Also k 0 gives (0, 0).
+T2 HABITAT: 5 squares, cover [255, 255, 0, 0, 255], nbr rows: 0 -> [1, 4, 1, 4]; 1 -> [0, 4, 0, 4]; 2 -> [3, 3, 3, 3];
+   3 -> [2, 2, 2, 2]; 4 -> [0, 1, 2, 3]. Expect [2, 2, 0, 0, 1].
+T3 EXPOSURE: cls [0, 0, 2], ch2 [10, 40, 30]; creatures sq [1, 1, 0, 0, 2], lin [1, 1, -1, -1, -1].
+   Expect EA 1.6, EB 0.625, FA nan, FB 1.0 (compare floats with abs diff < 1e-12; nan via math.isnan).
+   Second case: add one creature with lin 0 on square 2: same four results (lin 0 takes no part).
+T4 SEGREGATION (nbr = globe_geom.build_geom(10)['nbr'], N 10, S 600; square 22 has +u neighbour 32; square 88 is
+   far away): creatures sq [22, 22, 22, 22, 32, 88, 88], lin [1, 1, 1, -1, 1, -1, -1], cover all 255.
+   Expect m3 == 14 / 22. With cover[32] = 0 (that creature drops out): m3 == 8 / 14.
+   NULL CASE: creatures only on squares 22 (3 A, 1 B) and 88 (2 B), cover all 255: every block's creatures sit on one
+   square, so null == m3 exactly (== 8 / 14).
+T5 DISPERSAL: N 10, capacity 3. Slot 0 alive in both, FACE 0, PU 4*65536 -> 5*65536, PV 5*65536 both: dist 1.0 (abs diff
+   < 1e-9). Slot 1 alive in both and not moved: dist 0.0. Slot 2 alive in P0 only: mask False. mask == [T, T, F].
+T6 SMALL ONES: reuse_count with split_q 1000: E0 [100, 100], E1 [700, 600] both masked -> 1 (600 - 100 = 500 is NOT
+   > 500). speed: VU 3*65536, VV -4*65536 (stored as uint32 of the int32) -> 5.0. crowding of sq [7, 7, 7, 2] with S 10
+   -> (3, p99 == np.percentile([1, 3], 99) == 2.98). alive_squares: N 4, slots [alive, dead, alive] with FACE 1, PU 2*65536,
+   PV 3*65536 for slot 2 -> idx [0, 2], sq of slot 2 == 1*16 + 2*4 + 3 == 27.
+T7 BLOCK SD: constant [5.0]*42 -> 0.0; the alternating series [0.0, 1.0]*21 -> 0.0 exactly (every 6-long block holds
+   three 0 and three 1); [0..41] as floats -> a value > 0 and the same value on a second call; a 5-long series -> nan.
+T8 DECIDE: build a PASS runs list with P = 100.0, seeds 1-3:
+   (1,'k0',0,s): EB 1.00, sd 0.01, pop 1000, crowd 10;  (1,'kmid',0,s): EB 0.80, sd 0.01, push_med 100, pop 1000, crowd 20;
+   (1,'kmid',1,s): EB 0.99, sd 0.01, pop 1000, crowd 12; (2,'kmid',0,s) and (2,'kmid',1,s): max_err 0, overflow False;
+   preset 3 seed 1 'k0','klow','kmid','khigh': fingerprint 'abc'. Every other field: max_err 0, overflow False, push_med 0,
+   pop 1000, crowd 10, fingerprint 'x', EB 1.0, sd 0.01. Expect GATE 'PASS'. Then, each from a fresh copy:
+   a. x.push_med 40 in all seeds -> P1 False, GATE 'FAIL'.  b. seed 2 x.EB 0.995 -> P2 False, 'FAIL'.
+   c. seed 3 x.pop 1110 -> P3 False, 'FAIL' (1100 must still pass: check that too).  d. seed 1 'kmid' scr 1 overflow True
+   -> P3 False.  e. y.EB 0.90 in all seeds -> VOID True, GATE 'VOID'.  f. preset 3 'khigh' fingerprint 'abd' ->
+   'CODE-FAIL'.  g. drop (1,'k0',0,2) -> KeyError.
+Keep lines under 120 characters. Each check is a function; a crash inside one check is a FAIL with the exception shown,
+and the other checks still run.
+
+=== NEW FILE proofwork/g1/test_gate1.py (whole) ===
+# G1-PROOF: independent proof of gate1_measures.py, written from brief G1.
+# This file is the only file created by this job. CPU only.
+import math
+import sys
+import numpy as np
+import gate1_measures as gm
+import globe_geom
+
+FAILURES = []
+
+
+def line(name, ok, exp, got):
+    if ok:
+        print('PASS ' + name + ' | expected ' + str(exp) + ' | got ' + str(got))
+    else:
+        print('FAIL ' + name + ' | expected ' + str(exp) + ' | got ' + str(got))
+        FAILURES.append(name)
+    return bool(ok)
+
+
+def eqf(a, b, tol=1e-12):
+    an = math.isnan(a) if isinstance(a, float) else False
+    bn = math.isnan(b) if isinstance(b, float) else False
+    if an or bn:
+        return an and bn
+    return abs(a - b) < tol
+
+
+def makeP(cap, alive, face, pu, pv):
+    P = np.zeros((7, cap), dtype=np.uint32)
+    P[5, :] = np.asarray(alive, dtype=np.uint32)
+    P[6, :] = np.asarray(face, dtype=np.uint32)
+    P[0, :] = np.asarray(pu, dtype=np.uint32)
+    P[1, :] = np.asarray(pv, dtype=np.uint32)
+    return P
+
+
+def t1():
+    nbr = np.zeros((5, 4), dtype=np.int64)
+    nbr[0, :] = [1, 2, 3, 4]
+    ch = [[1000000, 1000000, 1000, 3000, 1000, 1000000, 1000000, 1000000],
+          [1000000, 1000000, 500, 0, 1500, 700, 700, 1000000]]
+    field = np.zeros((5, 8), dtype=np.int64)
+    field[:, 0] = 1000000
+    field[:, 1] = 1000000
+    field[:, 2] = [1000, 3000, 1000, 500, 1000]
+    field[:, 3] = [500, 0, 1500, 700, 700]
+    gains = np.array([0, 0, 64, -32], dtype=np.int64)
+    gl = [0, 0, 64, -32]
+    ft = field.T.copy()
+    ok = True
+    res = None
+    err = []
+    sarr = np.array([0], dtype=np.int64)
+    gsc = np.zeros((5, 8), dtype=np.int64)
+    gsc[0, 2] = 64
+    gsc[0, 3] = -32
+    g1x8 = np.zeros((1, 8), dtype=np.int64)
+    g1x8[0, 2] = 64
+    g1x8[0, 3] = -32
+    f4 = np.zeros((5, 4), dtype=np.int64)
+    f4[:, 0] = 1000000
+    f4[:, 1] = 1000000
+    f4[:, 2] = [1000, 3000, 1000, 500, 1000]
+    f4[:, 3] = [500, 0, 1500, 700, 700]
+    g4 = np.zeros((5, 4), dtype=np.int64)
+    g4[0, 2] = 64
+    g4[0, 3] = -32
+    g1x4 = np.zeros((1, 4), dtype=np.int64)
+    g1x4[0, 2] = 64
+    g1x4[0, 3] = -32
+    for label, args in (
+            ('ft_g1x8_arr', (ft, nbr, sarr, g1x8, 8193, 64, 1024)),
+            ('ft_g1x8_list', (ft, nbr, [0], g1x8, 8193, 64, 1024)),
+            ('ft_gsc_arr', (ft, nbr, sarr, gsc, 8193, 64, 1024)),
+            ('ft_gsc_scalar', (ft, nbr, 0, gsc, 8193, 64, 1024)),
+            ('gsc', (field, nbr, sarr, gsc, 8193, 64, 1024)),
+            ):
+        try:
+            res = gm.chem_push(*args)
+            break
+        except Exception as e:
+            err.append(label + ': ' + repr(e))
+    if res is None:
+        line('T1.chem_push', False, (752, -121), 'all conventions failed: ' + ' | '.join(err))
+        return False
+    flat = np.asarray(res).ravel()
+    cx = int(flat[0])
+    cy = int(flat[1])
+    ok = line('T1.chem_push', cx == 752 and cy == -121, (752, -121), (cx, cy))
+    try:
+        res2 = gm.chem_push(*args[:2] + args[2:4] + (0,) + args[5:])
+        flat2 = np.asarray(res2).ravel()
+        cx2 = int(flat2[0])
+        cy2 = int(flat2[1])
+        ok &= line('T1.chem_push_k0', (cx2, cy2) == (0, 0), (0, 0), (cx2, cy2))
+    except Exception as e:
+        line('T1.chem_push_k0_crash', False, 'no exception', repr(e))
+        ok = False
+    return ok
+
+
+def t2():
+    cover = np.array([255, 255, 0, 0, 255], dtype=np.uint8)
+    nbr = np.array([[1, 4, 1, 4],
+                    [0, 4, 0, 4],
+                    [3, 3, 3, 3],
+                    [2, 2, 2, 2],
+                    [0, 1, 2, 3]], dtype=np.int64)
+    got = np.asarray(gm.habitat(cover, nbr))
+    exp = [2, 2, 0, 0, 1]
+    gotl = [int(v) for v in got.ravel()]
+    return line('T2.habitat', gotl == exp, exp, gotl)
+
+
+def t3():
+    ok = True
+    cls = np.array([0, 0, 2], dtype=np.int64)
+    ch2 = np.array([10.0, 40.0, 30.0], dtype=np.float64)
+    nan = float('nan')
+    for case in (1, 2):
+        tag = 'T3.case' + str(case)
+        sq = np.array([1, 1, 0, 0, 2], dtype=np.int64)
+        lin = np.array([1, 1, -1, -1, -1], dtype=np.int8)
+        if case == 2:
+            sq = np.append(sq, 2)
+            lin = np.append(lin, 0)
+        try:
+            d = gm.exposure(ch2, sq, lin, cls)
+            EA = float(d['EA'])
+            EB = float(d['EB'])
+            FA = float(d['FA'])
+            FB = float(d['FB'])
+            ok &= line(tag + '.EA', eqf(EA, 1.6), 1.6, EA)
+            ok &= line(tag + '.EB', eqf(EB, 0.625), 0.625, EB)
+            ok &= line(tag + '.FA', eqf(FA, nan), 'nan', FA)
+            ok &= line(tag + '.FB', eqf(FB, 1.0), 1.0, FB)
+        except Exception as e:
+            line(tag + '.crash', False, 'no exception', repr(e))
+            ok = False
+    return ok
+
+
+def t4():
+    nbr = globe_geom.build_geom(10)['nbr']
+    N = 10
+    S = 600
+    cover = np.full(S, 255, dtype=np.uint8)
+    sq = np.array([22, 22, 22, 22, 32, 88, 88], dtype=np.int64)
+    lin = np.array([1, 1, 1, -1, 1, -1, -1], dtype=np.int8)
+    ok = True
+    try:
+        m3, null = gm.segregation(sq, lin, cover, nbr, N, shuffles=5)
+        ok &= line('T4.m3', eqf(float(m3), 14.0 / 22.0, 1e-9), 14.0 / 22.0, float(m3))
+        c2 = cover.copy()
+        c2[32] = 0
+        m3b, nullb = gm.segregation(sq, lin, c2, nbr, N, shuffles=5)
+        ok &= line('T4.m3_cover32', eqf(float(m3b), 8.0 / 14.0, 1e-9), 8.0 / 14.0, float(m3b))
+        sq2 = np.array([22, 22, 22, 22, 88, 88], dtype=np.int64)
+        lin2 = np.array([1, 1, 1, -1, -1, -1], dtype=np.int8)
+        m3n, nulln = gm.segregation(sq2, lin2, cover, nbr, N, shuffles=5)
+        ok &= line('T4.null_m3', eqf(float(m3n), 8.0 / 14.0, 1e-9), 8.0 / 14.0, float(m3n))
+        ok &= line('T4.null_value', eqf(float(nulln), float(m3n), 1e-12), float(m3n), float(nulln))
+    except Exception as e:
+        line('T4.crash', False, 'no exception', repr(e))
+        ok = False
+    return ok
+
+
+def t5():
+    N = 10
+    cap = 3
+    P0 = makeP(cap, [1, 1, 1], [0, 0, 0],
+               [4 * 65536, 2 * 65536, 0], [5 * 65536, 3 * 65536, 0])
+    P1 = makeP(cap, [1, 1, 0], [0, 0, 0],
+               [5 * 65536, 2 * 65536, 0], [5 * 65536, 3 * 65536, 0])
+    ok = True
+    try:
+        mask, dist = gm.dispersal(P0, P1, N)
+        ml = [bool(v) for v in np.asarray(mask).ravel()]
+        ok &= line('T5.mask', ml == [True, True, False], [True, True, False], ml)
+        dl = np.asarray(dist, dtype=np.float64).ravel()
+        ok &= line('T5.dist0', abs(float(dl[0]) - 1.0) < 1e-9, 1.0, float(dl[0]))
+        ok &= line('T5.dist1', abs(float(dl[1]) - 0.0) < 1e-9, 0.0, float(dl[1]))
+    except Exception as e:
+        line('T5.crash', False, 'no exception', repr(e))
+        ok = False
+    return ok
+
+
+def t6():
+    ok = True
+    try:
+        P0 = np.zeros((7, 2), dtype=np.uint32)
+        P1 = np.zeros((7, 2), dtype=np.uint32)
+        P0[4, :] = [100, 100]
+        P1[4, :] = [700, 600]
+        cnt = gm.reuse_count(P0, P1, [True, True], 1000)
+        ok &= line('T6.reuse_count', int(cnt) == 1, 1, int(cnt))
+    except Exception as e:
+        line('T6.reuse_count_crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        Ps = np.zeros((7, 1), dtype=np.uint32)
+        Ps[2, 0] = np.uint32(np.int32(3 * 65536))
+        Ps[3, 0] = np.uint32(np.int32(-4 * 65536))
+        sp = gm.speed(Ps, np.array([0], dtype=np.int64))
+        v = float(np.asarray(sp).reshape(-1)[0])
+        ok &= line('T6.speed', abs(v - 5.0) < 1e-9, 5.0, v)
+    except Exception as e:
+        line('T6.speed_crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        cmax, p99 = gm.crowding(np.array([7, 7, 7, 2], dtype=np.int64), 10)
+        ref = float(np.percentile([1, 3], 99))
+        ok &= line('T6.crowding', int(cmax) == 3 and eqf(float(p99), ref),
+                   (3, 2.98), (int(cmax), float(p99)))
+    except Exception as e:
+        line('T6.crowding_crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        P = makeP(3, [1, 0, 1], [0, 0, 1], [0, 0, 2 * 65536], [0, 0, 3 * 65536])
+        idx, sq = gm.alive_squares(P, 4)
+        il = [int(v) for v in np.asarray(idx).ravel()]
+        sql = np.asarray(sq).ravel()
+        ok &= line('T6.alive_idx', il == [0, 2], [0, 2], il)
+        ok &= line('T6.alive_sq2', int(sql[-1]) == 27, 27, int(sql[-1]))
+    except Exception as e:
+        line('T6.alive_crash', False, 'no exception', repr(e))
+        ok = False
+    return ok
+
+
+def t7():
+    ok = True
+    try:
+        s1 = float(gm.block_sd(np.full(42, 5.0), block=6, reps=1000, seed=12345))
+        ok &= line('T7.const', s1 == 0.0, 0.0, s1)
+        s2 = float(gm.block_sd(np.array([0.0, 1.0] * 21), block=6, reps=1000, seed=12345))
+        ok &= line('T7.alternating', s2 == 0.0, 0.0, s2)
+        seq = np.arange(42, dtype=np.float64)
+        a = float(gm.block_sd(seq, block=6, reps=1000, seed=12345))
+        b = float(gm.block_sd(seq, block=6, reps=1000, seed=12345))
+        ok &= line('T7.ramp_positive', a > 0.0, 'value > 0', a)
+        ok &= line('T7.ramp_stable', a == b, a, b)
+        s3 = float(gm.block_sd(np.arange(5, dtype=np.float64), block=6, reps=1000, seed=12345))
+        ok &= line('T7.short_nan', math.isnan(s3), 'nan', s3)
+    except Exception as e:
+        line('T7.crash', False, 'no exception', repr(e))
+        ok = False
+    return ok
+
+
+def run(preset, klabel, scr, seed, eb=1.0, sd=0.01, push=0, pop=1000,
+        crowd=10, err=0, ovf=False, fp='x'):
+    d = dict(preset=preset, klabel=klabel, scr=scr, seed=seed)
+    d['EB_mean'] = eb
+    d['EB_sd'] = sd
+    d['push_med'] = push
+    d['pop_mean'] = pop
+    d['crowd_max'] = crowd
+    d['max_err'] = err
+    d['overflow'] = ovf
+    d['fingerprint'] = fp
+    return d
+
+
+def base_runs():
+    runs = []
+    for s in (1, 2, 3):
+        runs.append(run(1, 'k0', 0, s, eb=1.00, sd=0.01, pop=1000, crowd=10))
+        runs.append(run(1, 'kmid', 0, s, eb=0.80, sd=0.01, push=100, pop=1000, crowd=20))
+        runs.append(run(1, 'kmid', 1, s, eb=0.99, sd=0.01, pop=1000, crowd=12))
+    for kl in ('k0', 'klow', 'kmid', 'khigh'):
+        runs.append(run(3, kl, 0, 1, fp='abc'))
+    return runs
+
+
+def find(runs, preset, klabel, scr, seed):
+    for r in runs:
+        if r['preset'] == preset and r['klabel'] == klabel and r['scr'] == scr \
+                and r['seed'] == seed:
+            return r
+    raise KeyError((preset, klabel, scr, seed))
+
+
+def t8():
+    ok = True
+    try:
+        r = gm.decide(base_runs(), 100.0)
+        ok &= line('T8.gate_pass', r['GATE'] == 'PASS', 'PASS', r['GATE'])
+    except Exception as e:
+        line('T8.gate_pass_crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = base_runs()
+        for s in (1, 2, 3):
+            find(runs, 1, 'kmid', 0, s)['push_med'] = 40
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8a.p1_fail', bool(r['P1']) is False and r['GATE'] == 'FAIL',
+                   (False, 'FAIL'), (bool(r['P1']), r['GATE']))
+    except Exception as e:
+        line('T8a.crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = base_runs()
+        find(runs, 1, 'kmid', 0, 2)['EB_mean'] = 0.995
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8b.p2_fail', bool(r['P2']) is False and r['GATE'] == 'FAIL',
+                   (False, 'FAIL'), (bool(r['P2']), r['GATE']))
+    except Exception as e:
+        line('T8b.crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = base_runs()
+        find(runs, 1, 'kmid', 0, 3)['pop_mean'] = 1100
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8c.1100_ok', bool(r['P3']) is True and r['GATE'] == 'PASS',
+                   (True, 'PASS'), (bool(r['P3']), r['GATE']))
+        runs = base_runs()
+        find(runs, 1, 'kmid', 0, 3)['pop_mean'] = 1110
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8c.p3_fail', bool(r['P3']) is False and r['GATE'] == 'FAIL',
+                   (False, 'FAIL'), (bool(r['P3']), r['GATE']))
+    except Exception as e:
+        line('T8c.crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = base_runs()
+        find(runs, 1, 'kmid', 1, 1)['overflow'] = True
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8d.overflow_fail', bool(r['P3']) is False, False, bool(r['P3']))
+    except Exception as e:
+        line('T8d.crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = base_runs()
+        for s in (1, 2, 3):
+            find(runs, 1, 'kmid', 1, s)['EB_mean'] = 0.90
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8e.void', bool(r['VOID']) is True and r['GATE'] == 'VOID',
+                   (True, 'VOID'), (bool(r['VOID']), r['GATE']))
+    except Exception as e:
+        line('T8e.crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = base_runs()
+        find(runs, 3, 'khigh', 0, 1)['fingerprint'] = 'abd'
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8f.code_fail', r['GATE'] == 'CODE-FAIL', 'CODE-FAIL', r['GATE'])
+    except Exception as e:
+        line('T8f.crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = [r for r in base_runs()
+                if not (r['preset'] == 1 and r['klabel'] == 'k0'
+                        and r['scr'] == 0 and r['seed'] == 2)]
+        try:
+            gm.decide(runs, 100.0)
+            ok &= line('T8g.keyerror', False, 'KeyError', 'no exception')
+        except KeyError:
+            ok &= line('T8g.keyerror', True, 'KeyError', 'KeyError')
+    except Exception as e:
+        line('T8g.crash', False, 'no exception', repr(e))
+        ok = False
+    return ok
+
+
+CHECKS = [('T1', t1), ('T2', t2), ('T3', t3), ('T4', t4), ('T5', t5),
+          ('T6', t6), ('T7', t7), ('T8', t8)]
+
+allok = True
+for name, fn in CHECKS:
+    try:
+        allok &= bool(fn())
+    except Exception as e:
+        line(name + '.outer_crash', False, 'no exception', repr(e))
+        allok = False
+
+if not allok:
+    print('G1 PROOF FAILED: ' + str(len(FAILURES)) + ' failing check(s)')
+    sys.exit(1)
+print('G1 PROOF OK')
+
+=== END ===

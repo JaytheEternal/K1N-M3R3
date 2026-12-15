@@ -1,0 +1,1 @@
+1. FIX 1: OLD is not present; the code line is `                 if bank_col else np.zeros((0, 13), dtype=np.int16))`, so replace it with `                 if lens else np.zeros((0, 13), dtype=np.int16))`.

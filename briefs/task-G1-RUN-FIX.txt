@@ -1,0 +1,8 @@
+TASK (spec G1, fix job G1-RUN-FIX): gate1_run.py reads the packed genome words where it needs the gains. Fix ONLY this line
+with the Edit tool; change nothing else. world.genome() returns the raw packed words (3 per creature here);
+world.genes() returns the gains, int32 (capacity, 4), which lineage() and chem_push() need.
+Replace the line
+                genes = world.genome()
+with
+                genes = world.genes()
+(The fingerprint at the end of the arm keeps using world.genome(): do not touch it.)

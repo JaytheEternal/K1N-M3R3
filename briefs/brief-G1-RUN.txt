@@ -1,0 +1,82 @@
+SIM code job G1-RUN. Edit ONLY these files in this folder: gate1_run.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec G1, job G1-RUN): CREATE the new file gate1_run.py in this folder: it runs the chemistry Gate 1 worlds on the
+gate1_run.py holds ONE placeholder line today: replace it with the Edit tool, then add the rest with more Edit calls
+(at most 150 lines per edit).
+GPU and writes the measures. It uses gate1_measures.py (already in this folder, made by job G1-MEAS: do not edit it) and
+the existing world code (do not edit any existing file). Run: python -B gate1_run.py --selftest (needs the GPU).
+
+EXISTING API YOU USE (all in this folder)
+  import globe_cpu as gc; import savegame; import chem_world as cw; import gate1_measures as gm
+  p = gc.GlobeParams(N=..., F=4, n0=..., capacity=..., seed=..., sun_total=..., taxis_gain=..., mut_sigma=0.0,
+      forests=1, forest_share=0.5, forest_spinup=DAYS, chem_k=K, chem_scale=CS, chem_floor=CF, chem_preset=PRESET,
+      chem_preset_gain=64, chem_scramble=SCR)          (every other field keeps its default; noise stays 0.1)
+  world = savegame.make('gpu', p)      fresh world; the forest spin-up already ran; world.t == 0
+  L = world.step()                     one step; L is a dict: L['births'], L['error'], L['overflow'] (bool), L['n_alive']
+  world.t                              steps done so far
+  world.get_parts() -> P uint32 (NROWS, capacity)   world.get_field() -> uint32 (4, S)   world.genes() -> int32 (cap, 4)
+  world.genome() -> uint32 (cap, words)             world.forest.cover_soil()[0] -> cover uint32 (S,), 0 = bare
+  world.geom['nbr'] -> (S, 4) neighbour table       world.p.split_q, world.p.N, world.p.S
+  cw.calib_stats(field, nbr, squares, tg16, G) -> dict with keys CF, CS, sat, P, mru, k_low, k_mid, k_high, n
+  gm: alive_squares, lineage, habitat, chem_push, exposure, segregation, dispersal, reuse_count, speed, crowding.
+
+THE GATE 1 WORLD (exact; N, capacity and sun_total MUST be passed, their GlobeParams defaults are wrong for this study):
+  N 128, n0 1000, capacity 450000, sun_total 6000.0, taxis_gain 0.0, mut_sigma 0.0, forests 1, forest_share 0.5,
+  chem_preset_gain 64. One function world_params(preset, k, scr, seed, spinup, scale, flr, N=128, n0=1000,
+  capacity=450000, sun=6000.0) returns the GlobeParams.
+
+COMMAND LINE (argparse; output folder --out, default ../runs/gate1 relative to this file; create folders as needed)
+A. --cover-trace [--seed 1]: for d in 0, 10, 20, ..., 80: world with preset 1, k 0, scr 0, spinup d, capacity 20000
+   (the forest ignores creatures; small capacity saves memory), cover share = mean(cover != 0). Print one line
+   "COVER d share" per d and write <out>/cover.csv with columns days,cover_share. Delete each world (del world) before
+   the next.
+B. --calibrate --spinup D [--seed 1]: preset 1, k 0, scr 0, scale 64, flr 1024. Step 2150 times (0.5 day). Every 179
+   steps record n_alive. At the end: P, field, nbr; alive creatures idx; rng = np.random.default_rng(7);
+   pick = rng.choice(idx, size=min(4000, len(idx)), replace=False); squares = their square ids (gm.alive_squares);
+   st = cw.calib_stats(field, nbr, squares, 32768, 64). Also: median of field[2] and of field[3] over forest squares
+   (cover != 0) and over bare squares. Write <out>/calib.json: every st value, spinup, seed, the 4 medians, the n_alive
+   list. Print every value on one line each, ending "CALIB DONE".
+C. --arm --preset P --k K --klabel L --scramble S --seed X --spinup D --scale CS --floor CF [--days 2.0]:
+   steps = round(days * 4300). name = 'p%d_%s_s%d' % (P, L, X) plus '_scr' when S == 1. Folder <out>/<name>/.
+   Snapshot times t_j = 179 * j for j = 1, 2, ... kept when t_j >= 1075 and t_j + 43 <= steps.
+   Loop until world.t == steps: L = world.step(); add L['births'] to a births counter; max_err = max(max_err,
+   abs(int(L['error']))); if L['overflow']: write summary.json with overflow true, print OVERFLOW, exit code 5.
+   When world.t equals a kept t_j (after the step): read P0, field, genes, cover once; compute the row below; keep P0.
+   When world.t equals t_j + 43: read P1 and finish that row's dispersal columns, then write the row.
+   Row columns (snap.csv, header first, floats with 6 decimals, nan written as nan):
+     t, n_alive, nA, nB, births (sum of L['births'] over the steps after the previous kept t_j up to and including this
+     t_j; the first row counts from step 0), push_med, pushA_med,
+     pushB_med, EA, EB, FA, FB, m3, m3_null, dispA, dispB, reuse, speedA, speedB, energyA, energyB, forestA, forestB,
+     crowd_max, crowd_p99
+   Using gm: idx, sq = alive_squares(P0, N); lin = lineage(genes, idx); cls = habitat(cover, nbr) (compute once per
+   row; cover changes slowly); cx, cy = chem_push(field, nbr, sq, genes[idx], K, CS, CF);
+   push_med = median of the 2n values |cx| and |cy| together; pushA_med / pushB_med = the same over A / B only;
+   EA, EB, FA, FB = exposure(field[2].astype(np.int64), sq, lin, cls) (EA/EB = the class-stratified exposure ratio of
+   A/B over bare, edge and forest squares; FA/FB = forest squares only; P2 reads EB); m3, m3_null = segregation(sq, lin, cover, nbr,
+   N) when P == 1, else nan, nan; dispersal(P0, P1, N) -> mask, dist: dispA / dispB = mean dist of slots whose
+   lineage at P0 is A / B; reuse = reuse_count(P0, P1, mask, world.p.split_q); speedA/B = mean speed by lineage;
+   energyA/B = mean of P0 row 4 by lineage; forestA/B = share of that lineage on squares with cover != 0;
+   crowd_max, crowd_p99 = crowding(sq, S). Any mean over zero creatures = nan.
+   At the end write <out>/<name>/summary.json: preset, klabel, k, scr, seed, spinup, scale, floor, days, steps, rows,
+   secs (wall time), max_err, overflow (false), births_total, fingerprint = md5 hex of
+   world.get_parts().tobytes() + world.get_field().tobytes() + world.genome().tobytes(). Print "ARM DONE <name>".
+D. --selftest: a tiny world: world_params(preset, k, scr, seed 1, spinup 2.0, scale 64, flr 1024, N=32, n0=400,
+   capacity=30000, sun=375.0), run through the SAME arm function with steps 600, snapshot every 100, keep from 200,
+   lag 43 (make these 4 numbers arguments of the arm function, defaults 179 / 1075 / 43 and steps from days), into a
+   temporary folder (tempfile.mkdtemp). Checks, one PASS/FAIL line each:
+   S1 preset 1, k 4096: snap.csv exists, header == the column list above, at least 3 rows, summary.json has every key.
+   S2 the same arm run twice gives the same fingerprint (the sim is exact).
+   S3 preset 3 (B only), k 4096 and k 0: the same fingerprint (nothing writes ch2, the push is 0).
+   S4 preset 1, k 4096 vs k 0: different fingerprints.
+   S5 world_params() with no N/capacity/sun arguments has N 128, capacity 450000, sun_total 6000.0, taxis_gain 0.0,
+      mut_sigma 0.0 (no GPU world needed: just the GlobeParams).
+   Only if all pass print the last line  G1 RUN SELFTEST OK ; else exit 1.
+Keep lines under 120 characters. Use print(..., flush=True). Do not import anything that opens a window.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B gate1_run.py --selftest
+Done = it prints G1 RUN SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints G1 RUN SELFTEST OK: one line.

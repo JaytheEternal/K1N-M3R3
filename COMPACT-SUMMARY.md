@@ -17,10 +17,9 @@ Rewritten 12/14 2:52 PM before the window's FIRST MANUAL COMPACTION. BURN MODE u
   claude/kinmere-memory-scripts-a21d8f; e13eb4 retired 12/14). Owner commits HERE; then Claude in the main checkout
   <KINMERE>: git merge --ff-only claude/kinmere-memory-scripts-a21d8f -> git push origin main ->
   curl https://github.com/JaytheEternal/K1N-M3R3 = 404 -> hash here.
-- REPO: main/pushed = 22c8535. 70079b8 (Owner's window-handoff commit, made in e13eb4) is on this branch, NOT pushed yet. UNCOMMITTED
-  (~63 files, commit command given 12/14 12:47 PM, both trailers): guard tools (tools/run_batch.py v2 + test, world_check.py,
-  preflight.py, run-batch.ps1, run-review.ps1), PREFLIGHT.md + TRACKS.md + PARTNERS.md, CH1b installed in gpu/ (6 files), briefs/reviews,
-  scorecard/NK-NOTES/TOOLS/HANDOFF-DEEP/docket edits, .gitignore (reviews/*.log). Next push carries 70079b8 + that commit.
+- REPO: main/pushed = 6921bc0 (12/14 3:3x PM: guard tools + CH1b + PREFLIGHT/TRACKS/PARTNERS), on top of 70079b8. Branch
+  claude/kinmere-memory-scripts-a21d8f = main. Working tree clean at push. Commit recipe = the -m lines below, NOT a here-string
+  after -F - (12/14 slip: PowerShell passes it as a pathspec, the commit fails after add -A staged everything).
 - SHARED FILES CHANGED 12/14 (outside the repo; Owner told): runbook (sec 1A + model lineup + retired rules; backup
   ENVIRONMENT-RUNBOOK-V2.md.bak-2026-12-14); <CODER-BENCH>/tools/brief_make.py (proof guard; backup brief_make.py.bak-2026-12-14).
 - TRACK A CHEMISTRY: CH1b DONE + installed (chem_scramble control; planted 8/8; suite 34/35 + flaky headless_gpu). NEXT: Gate 1 JOB

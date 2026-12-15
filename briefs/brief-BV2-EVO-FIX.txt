@@ -1,0 +1,62 @@
+SIM code job BV2-EVO-FIX. Edit ONLY these files in this folder: bv2_evo.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec BV2, fix job BV2-EVO-FIX): the measure code in bv2_evo.py is right; its SELFTEST has 4 bugs plus leftover
+debug prints. Fix ONLY these blocks with the Edit tool, each OLD block replaced by its NEW block exactly; change
+nothing else. Claude applied the same six edits to a copy: then all 9 checks pass and it prints BV2 EVO OK.
+
+FIX 1 - selftest synthetic traces: the TASK means sense COLUMN 0 and 3 (last axis), not track step 0 and 3.
+OLD:
+    traces[:, 0] = 0
+    traces[:, 3] = 64
+NEW:
+    traces[:, :, 0] = 0
+    traces[:, :, 3] = 64
+
+FIX 2 - remove the debug print (NEW = nothing: delete the line).
+OLD:
+    print('DBG setup', traces.dtype, traces[37, 51], traces[:, 0].sum(), traces[:, 3].sum())
+NEW:
+(nothing)
+
+FIX 3 - check 2 NULL TWIN: zero sense COLUMNS 1 and 2 (last axis).
+OLD:
+    t2[:, 1] = 0
+    t2[:, 2] = 0
+NEW:
+    t2[:, :, 1] = 0
+    t2[:, :, 2] = 0
+
+FIX 4 - remove the debug lines of check 1 (NEW = nothing: delete these lines).
+OLD:
+    print('DBG', X0.shape, np.all(X0[:, 3] == 64), np.all(X0[:, 13:] == 0),
+          0 not in st.complete, 1 not in st.complete,
+          np.array_equal(X0[:, 0:13], traces[st.complete[st.pick], st.start]),
+          np.array_equal(X1[:, 0:13], traces[st.complete[st.pick], st.start + 1]))
+    d0 = X0[:, 0:13].astype(np.int64) - traces[st.complete[st.pick], st.start].astype(np.int64)
+    print('DBG maxdiff', int(np.abs(d0).max()), 'colmax', np.abs(d0).max(0))
+    print('DBG X0[0,:13]', X0[0, :13])
+    print('DBG row0', traces[st.complete[st.pick][0], st.start[0]])
+    print('DBG pick0 start0', st.complete[st.pick][0], st.start[0], st.k)
+NEW:
+(nothing)
+
+FIX 5 - check 8 PICK: rows2 still holds the flagged 'H32 L0 R4 J0', so exactly ONE flag is right there.
+OLD:
+    good8 = good8 and nm2 == 'H16 L0 R1 J0' and fl2 == []
+NEW:
+    good8 = good8 and nm2 == 'H16 L0 R1 J0' and len(fl2) == 1
+
+FIX 6 - check 9 TINY RUN: main() returns the exit code 0, not the last line; take the last line from the report.
+OLD:
+        body = [ln for ln in lines if ln.strip()]
+NEW:
+        body = [ln for ln in lines if ln.strip()]
+        last = body[-1] if body else ''
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B bv2_evo.py --selftest
+Done = it prints BV2 EVO OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BV2 EVO OK: one line.

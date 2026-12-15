@@ -1,0 +1,7 @@
+**1. briefs/task-G1-PROOF.txt — CHECKS T5 (DISPERSAL): the expected `dist == 1.0` cannot come out of the stated `pos_to_dir` rule.**
+
+With `Lr = N*65536 = 655360`, `angles(4*65536) = -4.5°` and `angles(5*65536) = +4.5°`, PV fixed at +4.5°, so
+p ∝ (1, −t, +t), q ∝ (1, +t, +t) with t = tan 4.5° = 0.078701; p·q = 1 and |p||q| = 1 + 2t² = 1.0123877, hence
+cos θ = 0.9877626 → θ = 0.15660 rad → dist = θ·N/(π/2) = **0.9969**, not 1.0 (one square step is only exactly (π/2)/N at the face centre; the tan/gnomonic map makes it ≈0.997 here). A correct `gm.dispersal` therefore FAILS T5's `abs diff < 1e-9`.
+
+**Fix:** have the test compute the expected value by calling `globe_geom.pos_to_dir`/`_gc_angle` (or expect ≈0.9969 with a 1e-2 tolerance) instead of hard-coding 1.0.
