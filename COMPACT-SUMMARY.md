@@ -8,15 +8,14 @@ TIMESTAMPS: never typed by hand -- use <CODER-BENCH>/prompts/stamp.py INSIDE the
 the placeholder NOW in double curly braces + stamp.py --fill <file>; never write that placeholder literally in rule text).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Rewritten 12/16 4:37 AM (Owner off to sleep; previous NOW: archive/COMPACT-SUMMARY.before-NOW-1216.md). LEAN until the Sun 12/20
+Rewritten 12/16 4:37 AM, refreshed 12/16 3:14 PM before a compact (previous NOW: archive/COMPACT-SUMMARY.before-NOW-1216.md). LEAN until the Sun 12/20
 11 PM weekly reset (Owner screenshot 12/16 4:34 AM: 5-hour <n>%, weekly <n>%).
 - OWNER DIRECTION (in force): ONE TRACK = world groundwork (chemistry -> poison -> Study A -> BP-1); brain v2 PARKED. Owner
   watches live, plain English before/after, decision tables with my pick first, he decides. Local team writes all code;
   one review per change; DETECT FIRST; CS reviews every spec BEFORE work. Design value: EVOLUTIONARY FREEDOM.
 - START: PREFLIGHT.md + TRACKS.md. WHERE: MAIN checkout <KINMERE>, branch main; ALL
   worktrees removed 12/16 (only main). GPU: Kinmere has priority; FINETUNE's work moved to Kaggle (Owner 12/16).
-- REPO: main = 9c6064b (pushed). 12/16 work UNCOMMITTED (Owner commits; commands in chat 12/16 ~4:45 AM; then Claude
-  pushes + anonymous 404 check).
+- REPO: main = f959984 pushed 12/16 3:14 PM, anonymous web + API 404 (private). Working tree clean after that commit.
 - DONE 12/16: sa_run/sa_report code review CODE OK; installed in gpu/ (+ sa_main_chart); report.json reproduced
   byte-identical (from gpu/ pass --out ../proofwork/runs/sa). coder-bench booking gap FIXED (Owner C): run-job-priority.ps1
   (book + release) and after-run.ps1 keep '*-batch' lines; backups *.bak-20261216; RUN-JOB OK + BOOKING TESTS OK + direct
@@ -27,9 +26,10 @@ Rewritten 12/16 4:37 AM (Owner off to sleep; previous NOW: archive/COMPACT-SUMMA
 - OWNER A (12/16): branch start via a REAL SAVE, not replay -> build forest saves (F-e) FIRST. savegame refuses forest
   worlds today. BP-CODE batch WAITS for F-e. spec-FE.txt is a SKETCH (12/13; anchors pending): update it for BP needs
   (save forest store/cover/tick state; bp/sun-split worlds must save; load + set_bp_dials at day 0) -> CS review -> task.
-- NEXT (in order): (1) Owner commit -> push + 404 check. (2) spec-FE update (forest saves part only) + CS review.
+- NEXT (in order): (1) [done] commit + push. (2) spec-FE update (forest saves part only) + CS review.
   (3) FE task + review + batch (local team). (4) BP-CODE1+2 batch (workdir proofwork/bp; Claude then runs forest_world
   --selftest + sa_smoke). (5) BP-PROOF (incl. save -> load -> same run) -> BP-RUN detect-first.
+- HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES (55.7), DOCKET (42.5), SCORECARD (42.9) -> archive old parts.
 - PARKED brain v2 (spec-BV2). OPEN for the Owner: track proofwork specs in git? (proofwork/ is ignored today)
 
 ## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)

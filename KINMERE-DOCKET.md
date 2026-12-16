@@ -23,7 +23,11 @@ DONE: CF1 (colour-by-family + overflow guard); FP1 S (sense table + sunlight lay
    Day-8 FULL check DONE 12/15 3:35 PM: every world fixed (FULL 0.5/3.6/5.6 d, 1/16 3.5/4.1/5.8 d), no stalled front; daily tide =
    recolonisation ratchet (CS 28). Owner: fixed-family results are BASELINES, not verdicts.
 4. STUDY A = proofwork/spec-SA.txt v2 (Owner + CS 28, 12/15): random founders, TOXIN channel ch3 (maker pays, contact harm
-   12/15 11:21 PM RESULT (spec-SA STEP 2): toxin-making gave makers no detectable advantage (paired with CTRL) and fell to the mutation floor in all arms; EXTEND voided as a stated deviation (Owner). Next: BP-1 (spec-BP1 v0, CS 31).
+   12/15 11:21 PM RESULT (spec-SA STEP 2): toxin-making gave makers no detectable advantage (paired with CTRL) and fell to the mutation floor in all arms; EXTEND voided as a stated deviation (Owner). Next: BP-1.
+   BP-1 = proofwork/spec-BP1.txt v1.1 (OWNER OK 12/15; CS 31+32): versions A food chain / B two webs (sun_split16), detect-first
+   invasion picks. 12/16 3:14 PM: BP-CODE1 (options + sun split incl. forest capture + fruit, Owner B) + BP-CODE2 (diet-linked waste,
+   harm/immunity in the fair-share demand, set_bp_dials, bp_world.branch) tasks + briefs, TASKS OK. OWNER A: arms branch from
+   a REAL SAVE -> F-e forest saves FIRST (savegame refuses forest worlds), then the BP-CODE batch, BP-PROOF, BP-RUN.
    used up as it hurts, tolerance costs running energy), genes mutate, BOTH speeds, 4 arms (OFF/ON/SCR/CTRL), RPS registered.
    12/15 6:32 PM: SA-CODE + SA-PROOF built and proven (proof fix 1 for 4 planted survivors). OWNER + CS 29: run Study A AS CODED
    (+ report-only association D / corr(w3,tau) / X load) as the UNLINKED baseline; then STUDY BP-1 = Owner's diet BY-PRODUCT
@@ -36,7 +40,7 @@ DONE: CF1 (colour-by-family + overflow guard); FP1 S (sense table + sunlight lay
    write-corrected); a kin null never stops chemistry (council 02, all four seats).
 5. BRAIN V2 (own track, in parallel): sense table rows for chemistry slopes; outputs 4-7 modulate field writes.
 6. BONDS B1-B7 -> EATING B8 -> STEALING B9 (section 3; bonds = the kin / body route, NOT Neural Kimchi's sticking).
-SIDE WORK: F-d viewer forest tint; F-e forest saves + logging; run_batch fixes (spec-BT2 incl. X9 unload before the suite).
+SIDE WORK: F-d viewer forest tint; F-e forest logging ('trees' sense) (F-e SAVES moved onto track A 12/16, before BP-CODE); run_batch fixes (spec-BT2 incl. X9 unload before the suite).
 OPEN (Owner): does brain-gated writing (v2 outputs 4-7) REPLACE the mandatory write tax or sit ON TOP of it? (Claude
   Science reads 'on top'; Gemini read 'replace'.) How do chemistry forces act on bonded bodies (per cell or per body)?
 Council copy of this docket: python -B tools/council_docket.py <out> (drops account/repo lines only).
