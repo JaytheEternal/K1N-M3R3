@@ -1,0 +1,19 @@
+﻿PASS A1 off = today  CH/G1/PZ proofs ran
+PASS A2 ledger  steps=300 harm=8994705707 toxused=8994705707 made=10242093078 tolcost=5000509435
+PASS A3 exact harm n=50  alive=9382 g>0:9379 loss<g:0 tot15=14482304/14482304 tot16=14482304/14482304 fieldok=True
+PASS A3 exact harm n=150  alive=15017 g>0:15017 loss<g:0 tot15=39050751/39050751 tot16=39050751/39050751 fieldok=True
+PASS A3 exact harm n=300  alive=16497 g>0:16497 loss<g:0 tot15=34650239/34650239 tot16=34650239/34650239 fieldok=True
+PASS A3 some g>0  at least one n had g>0 creatures
+PASS A3b harm cap  alive=15017 loss<g:15017 tot15=15017/15017 tot16=39050751/39050751 fieldok=True
+PASS A4 used up / tolerant  tot15=0 tot16=0 F0sum=4939076876 alive=15017
+PASS A5 make cost mk=65536  alive=15017 tot17=40271532/40271532 tot1=218490381/218490381
+PASS A5 make cost mk=0  alive=16166 tot17=0/0 tot1=239412172/239412172
+PASS A6 tolerance cost  checked 20 steps, cb_q=10486, last normal tolcost=17778853, tau=0 step tolcost=0
+PASS A6b tolerance paid  identical=True compared=12972 differ=0 TC=2621
+PASS A7a mutate step  children=188 steps=14 seen=[-4, -3, -2, -1, 0, 1, 2, 3, 4] taus=[60, 61, 62, 63, 64, 65, 66, 67, 68]
+PASS A7b no mutation  children=61 steps=11 genome==base for all
+PASS A7c jump  children=69 steps=11 distinct gains values=174 distinct taus=51
+PASS A7d partial chance  children=200 bytes=1000 changed=85 share=0.085
+PASS A8 nobody makes toxin  bad steps=0/300 (made_out==0 and error==0 every step)
+PASS A9 harmless toxin  bad=0/300 made=11207932489 tolcost=5018667748
+SA PROOF OK

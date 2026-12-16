@@ -1,0 +1,531 @@
+You review CODE a local model just wrote against the TASKS it was given: briefs/task-PZ-FRONT.txt (front measures: mixed/border counts per frame, space.csv, front_verdict, --front runner) and its fix round briefs/task-PZ-FRONT-FIX1.txt (front_predictions + stronger selftest). List only real defects: behaviour that breaks a TASK, a rule implemented wrongly, a check that cannot fail or that correct code would fail, a crash on inputs the TASK names, or a change to the existing runs (without --front) beyond what a TASK names. AT MOST 5, most serious first; for each give the file/line and the fix in one line. Else reply CODE OK. No style, no features. Before you report a wrong NUMBER, recompute it step by step from the TASK's rule; report it only if your recomputation disagrees.
+DO NOT THINK TOO LONG: MAKE A PLAN, TRACE EACH CHECK ONCE, DECIDE, WRITE. Never re-check a verdict you already traced;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+Facts measured by Claude: selftest prints PZ RUN SELFTEST OK; 10 of 10 planted bugs fail it (proofwork/mutants-PZFRONT.txt). Known and accepted: no check proves front_run calls front_predictions (two lines of glue; a wrong count would show in the printed report) - do not report it.
+
+=== TASK briefs/task-PZ-FRONT.txt ===
+TASK (spec PZ STEP 3, job PZ-FRONT): add the day-8 FULL "stalled front" check to pz_run.py. Edit ONLY pz_run.py. Every
+function, file and output that exists today stays exactly as it is unless a change below names it (the titration, the grid,
+snap.csv, load, gaps, fixation_day and all existing selftest checks S1-S5 are untouched). No new imports.
+
+CHANGES
+1. NEW front_counts(sq, lin, nbr, S) -> (nA, nB, mixed, border, occ). sq int array (n,) = square of each living creature,
+   lin int array (n,) = +1 family A / -1 family B / 0 neither, nbr int array (S, 4) = the 4 neighbour squares of each square,
+   S = number of squares. Cast sq and nbr with np.asarray(..., np.int64).
+     nA = np.bincount(sq[lin == 1], minlength=S); nB = np.bincount(sq[lin == -1], minlength=S); tot = nA + nB.
+     mixed = (sum of tot over squares with tot > 0 and 10 * minimum(nA, nB) >= tot) / (sum of tot); 0.0 when sum of tot is 0.
+     hasA = (nA + nA[nbr].sum(axis=1)) > 0  (the square itself OR any of its 4 neighbours); hasB the same with nB.
+     occ = number of squares with tot > 0; border = number of squares with tot > 0 AND hasA AND hasB.
+     Return nA, nB, float mixed, int border, int occ.
+   WORKED EXAMPLE (exact): S = 5 (a ring), nbr = [[1,4,1,4],[0,2,0,2],[1,3,1,3],[2,4,2,4],[3,0,3,0]],
+     sq = [0,1,2,2,2,4,4], lin = [1,1,-1,-1,1,1,1] -> nA = [1,1,1,0,2], nB = [0,0,2,0,0], tot = [1,1,3,0,2];
+     mixed: only square 2 (10*1 = 10 >= 3) -> 3 / 7 = 0.428571428571...;
+     border: square 0 (itself + 1 + 4: no B) no; square 1 (itself A, neighbour 2 has B) YES; square 2 (both itself) YES;
+     square 3 empty -> never counted (it WOULD see A and B, so counting empty squares gives 3: wrong); square 4 (itself + 3 + 0:
+     no B) no. -> border = 2, occ = 4. (Leaving the square itself out of hasA/hasB gives border 1: wrong.)
+2. NEW gaps_t(rows, every) -> list of (t, gap): exactly the rule of gaps() (same skips: previous row nA == nB, or nA or nB 0;
+   gap = majority-minus-minority per-capita birth rate using the previous row's counts), but each entry is the tuple
+   (cur['t'], gap) of the row it is computed for. gaps() itself stays unchanged.
+3. NEW front_verdict(rows, srows, every) -> dict. rows = load(...) rows, srows = load_space(...) rows. DAY = 4300.
+   Windows (half-open, by t): EARLY = 1.5*DAY < t <= 2.5*DAY; LATE = 7.0*DAY < t <= 8.0*DAY. Mean over no values = nan.
+   B(d) = nB / (nA + nB) of the LAST row with t <= d*DAY (nan when that row has nA + nB == 0).
+     fixation_day = fixation_day(rows); b4 = B(4); b8 = B(8)
+     verdict = 'FIXED' if fixation_day is not None, else 'STALLED' if abs(b8 - b4) < 0.05, else 'DRIFTING'
+     mixed_early / mixed_late = mean of srow['mixed'] over srows in the window
+     bfrac_early / bfrac_late = mean of srow['border'] / srow['occ'] over srows in the window with occ > 0
+     minority = 'A' if rows[-1]['nA'] <= rows[-1]['nB'] else 'B'
+     for_early / for_late = mean of the minority's other/food (otherA/foodA for 'A', otherB/foodB for 'B') over rows in the
+       window, skipping rows whose food value is 0
+     gap_early / gap_late = mean of the gap values of gaps_t(rows, every) whose t is in the window
+     stall_holds = verdict == 'STALLED' and mixed_late <= mixed_early and bfrac_late <= bfrac_early and
+       for_late <= for_early and abs(gap_late) <= abs(gap_early)   (False when any of these values is nan)
+   Return a dict with exactly these keys: fixation_day, b4, b8, verdict, mixed_early, mixed_late, bfrac_early, bfrac_late,
+   minority, for_early, for_late, gap_early, gap_late, stall_holds.
+   WORKED EXAMPLE (exact; every = 4300, one row per day d = 1..8, t = d*4300, n_alive 1000):
+     B share per day  = [0.48, 0.45, 0.35, 0.30, 0.31, 0.30, 0.29, 0.28]; nB = round(share * 1000), nA = 1000 - nB
+     births (a, b)    = [(100,100), (120,80), (110,90), (105,95), (102,98), (101,99), (100,100), (100,100)]
+     foodA = foodB = 100.0; otherA = 10.0; otherB = [40, 30, 20, 15, 10, 8, 6, 5]; poison 0
+     srows (t, mixed, border, occ): mixed = [.9,.5,.4,.35,.3,.3,.3,.25], border = [50,30,25,20,18,15,12,10], occ = 100
+   -> fixation_day None, b4 0.30, b8 0.28, verdict 'STALLED', mixed_early 0.5, mixed_late 0.25 (a closed window that
+      takes day 7 too would give 0.275: wrong), bfrac_early 0.3, bfrac_late 0.1, minority 'B', for_early 0.3, for_late 0.05,
+      gap_early = 120/(520*4300) - 80/(480*4300) = 1.4907573e-05, gap_late = 100/(710*4300) - 100/(290*4300) negative,
+      abs = 4.7437794e-05 > abs(gap_early) -> stall_holds False.
+   SECOND EXAMPLE: the same with day-8 births (100, 41) -> gap_late = 100/(710*4300) - 41/(290*4300), abs about 1.24e-07
+      <= 1.49e-05 -> stall_holds True (all other values unchanged).
+4. arm gains a keyword argument space=False, placed before **kw: arm(f16, k, seed, days, out, every=179, spinup=30.0,
+   space=False, **kw). When space is True: open folder/space.csv beside snap.csv with header line exactly 't,mixed,border,occ';
+   at every snap row (the same moment snap.csv gets its row) call front_counts(_sq, lin, world.geom['nbr'], 6 * N * N) with the
+   _sq and lin that row already computes, and write '%d,%.6f,%d,%d' % (t, mixed, border, occ). Close it like snap.csv. With
+   space False nothing changes at all. space never changes the world (read-only).
+5. NEW load_space(folder) -> list of dicts from folder/space.csv: t int, mixed float, border int, occ int.
+6. run_arms gains space=False (run_arms(out, arms, days, space=False)) and passes it to arm. Nothing else changes.
+7. NEW front_run(run): out = os.path.join(run, 'front'); arms = [(65536, 0, s) for s in (2, 3, 4)] + [(4096, 0, s) for s in
+   (2, 3, 4)]; grid = run_arms(out, arms, 8.0, space=True). For each arm: v = front_verdict(rows, load_space(folder), 179);
+   print one line 'f%d k%d s%d verdict %s fix %s b4 %s b8 %s mixed %s->%s border %s->%s foreign(%s) %s->%s gap %s->%s stall %s'
+   (values through fmt_val; stall as True/False); report['f%d_k%d_s%d' % key] = v. Then
+   report['predictions'] = dict(STALL_count = number of the 3 FULL arms with stall_holds True,
+     PRED_STALL_holds = STALL_count >= 2, CS1_8_count = number of the 3 MID arms with fixation_day not None,
+     PRED_CS1_8_holds = CS1_8_count >= 2). Write out/report.json (json.dump, indent 1) and print 'FRONT DONE'.
+8. main: add --front to the mutually exclusive group (calls front_run(run)).
+
+SELFTEST: keep S1-S5 exactly. Add, before the final OK line:
+  F1 front_counts on the change-1 worked example: nA, nB equal the listed arrays, abs(mixed - 3/7) < 1e-12, border 2, occ 4.
+  F2 gaps_t on S1's rows with every 1: [(2, 0.02), (3, -0.1)] (values within 1e-9; row t 4 is skipped because row t 3 has
+     nA == nB) - the same gap numbers gaps() gives S1, now with the t of the row each is computed for.
+  F3 front_verdict on the change-3 worked example: every value as listed (floats within 1e-9; verdict, minority, None
+     exact) and stall_holds False; then the second example: stall_holds True.
+  F4 one tiny GPU arm WITH space: arm(65536, 0, 1, 358.0 / 4300.0, tmpF, every=179, spinup=1.0, space=True, N=32, n0=400,
+     capacity=30000, sun=375.0) with tmpF = os.path.join(run, 'selftest_front'): space.csv has 3 lines, line 1
+     't,mixed,border,occ', t values [179, 358], each row 0 <= mixed <= 1 and 0 <= border <= occ and occ > 0; and its
+     summary['fingerprint'] equals S5's summary['fingerprint'] (S5's arm is the same world; space logging is read-only).
+     Keep S5's summary in a variable that F4 can read (e.g. summary5).
+  The last line stays PZ RUN SELFTEST OK (all checks pass), else exit 1.
+=== TASK briefs/task-PZ-FRONT-FIX1.txt ===
+TASK (spec PZ STEP 3, job PZ-FRONT-FIX1): three planted bugs passed the selftest of pz_run.py. Edit ONLY pz_run.py: one
+small refactor (change 1) and three new selftest checks. Nothing else changes (no output, file or number of front_run changes).
+
+PLANTED BUGS THAT PASSED (each must now make the selftest FAIL):
+  (a) front_counts' mixed test uses 10 * minimum(nA, nB) > tot instead of >=.
+  (b) front_verdict's STALLED test uses abs(b8 - b4) < 0.1 instead of < 0.05.
+  (c) the STALL / CS1-8 counting swaps the two f16 values (STALL among 4096, CS1-8 among 65536). After change 1 this
+      counting lives ONLY in front_predictions, so F5 (which calls front_predictions) is where (c) must fail.
+
+CHANGES
+1. NEW front_predictions(vmap) -> dict. vmap = {(f16, k, seed): verdict dict from front_verdict}. Returns
+     dict(STALL_count = number of keys with f16 == 65536 whose stall_holds is True,
+          PRED_STALL_holds = STALL_count >= 2,
+          CS1_8_count = number of keys with f16 == 4096 whose fixation_day is not None,
+          PRED_CS1_8_holds = CS1_8_count >= 2).
+   front_run builds vmap from the verdicts it already computes and sets report['predictions'] = front_predictions(vmap),
+   replacing its own counting (delete stall_count / cs1_count there). Its printed lines and report.json stay the same.
+2. SELFTEST, add before the final OK line:
+  F1b front_counts([0]*10, [1]*9 + [-1], [[0, 0, 0, 0]], 1) (one square holding 9 A + 1 B: exactly on the 10 % line,
+      10 * 1 >= 10) -> nA [9], nB [1], mixed == 1.0, border 1, occ 1. Bug (a) gives mixed 0.0.
+  F3c front_verdict on F3's first example with ONLY the day-8 B share changed to 0.24 (nB = 240, nA = 760; everything
+      else the same): b8 0.24 (within 1e-9), verdict 'DRIFTING' (abs(0.24 - 0.30) = 0.06 >= 0.05), minority 'B',
+      stall_holds False. Bug (b) gives 'STALLED'.
+  F5 front_predictions on this vmap (k 0 everywhere; only the keys named below matter):
+      (65536, 0, 2): stall_holds True,  fixation_day None
+      (65536, 0, 3): stall_holds True,  fixation_day None
+      (65536, 0, 4): stall_holds False, fixation_day None
+      (4096, 0, 2):  stall_holds True,  fixation_day 5.0
+      (4096, 0, 3):  stall_holds True,  fixation_day None
+      (4096, 0, 4):  stall_holds True,  fixation_day 3.54
+    -> STALL_count 2, PRED_STALL_holds True, CS1_8_count 2, PRED_CS1_8_holds True. Bug (c) gives STALL_count 3 and
+       CS1_8_count 0.
+  The last line stays PZ RUN SELFTEST OK (all checks pass), else exit 1.
+=== DIFF gpu/pz_run.py (installed, before) -> proofwork/pz/pz_run.py (after both jobs) ===
+--- gpu/pz_run.py	2026-12-15 09:22:58.688621200 -0500
++++ proofwork/pz/pz_run.py	2026-12-15 13:36:09.854280600 -0500
+@@ -48,13 +48,39 @@
+     return float(np.mean(np.asarray(P)[chan, sub]))
+ 
+ 
++def front_counts(sq, lin, nbr, S):
++    """Spec PZ STEP 3: per-square family counts + mixed share + border/occ.
++
++    sq: int array (n,) square of each living creature; lin: +1 A / -1 B / 0;
++    nbr: int array (S, 4) the 4 neighbour squares of each square; S = squares.
++    -> (nA, nB, mixed, border, occ).
++    """
++    sq = np.asarray(sq, np.int64)
++    nbr = np.asarray(nbr, np.int64)
++    nA = np.bincount(sq[lin == 1], minlength=S)
++    nB = np.bincount(sq[lin == -1], minlength=S)
++    tot = nA + nB
++    sum_tot = int(tot.sum())
++    if sum_tot == 0:
++        mixed = 0.0
++    else:
++        occ = tot > 0
++        mixed = float(tot[occ & (10 * np.minimum(nA, nB) >= tot)].sum()) / sum_tot
++    hasA = (nA + nA[nbr].sum(axis=1)) > 0
++    hasB = (nB + nB[nbr].sum(axis=1)) > 0
++    border = int(((tot > 0) & hasA & hasB).sum())
++    occ_n = int((tot > 0).sum())
++    return nA, nB, float(mixed), border, occ_n
++
++
+ def write_summary(folder, summary):
+     with open(os.path.join(folder, 'summary.json'), 'w') as fh:
+         json.dump(summary, fh, indent=1)
+ 
+ 
+-def arm(f16, k, seed, days, out, every=179, spinup=30.0, **kw):
+-    """Spec A2: one arm; snap.csv rows every `every` steps + summary.json."""
++def arm(f16, k, seed, days, out, every=179, spinup=30.0, space=False, **kw):
++    """Spec A2: one arm; snap.csv rows every `every` steps + summary.json.
++    space=True also writes space.csv beside snap.csv (read-only on the world)."""
+     folder = os.path.join(out, 'f%d_k%d_s%d' % (f16, k, seed))
+     os.makedirs(folder, exist_ok=True)
+     t0 = time.perf_counter()
+@@ -64,6 +90,10 @@
+     N = p.N
+     fh = open(os.path.join(folder, 'snap.csv'), 'w')
+     fh.write(','.join(COLS) + '\n')
++    sfh = None
++    if space:
++        sfh = open(os.path.join(folder, 'space.csv'), 'w')
++        sfh.write('t,mixed,border,occ\n')
+     rows = 0
+     max_err = 0
+     ba_since = 0
+@@ -113,10 +143,17 @@
+                 row['otherB'] = family_mean(P, 17, idx, sel_b)
+                 fh.write(row_line(row))
+                 rows += 1
++                if space:
++                    nA_s, nB_s, mixed_s, border_s, occ_s = front_counts(
++                        _sq, lin, world.geom['nbr'], 6 * N * N)
++                    sfh.write('%d,%.6f,%d,%d\n' % (int(world.t), mixed_s,
++                                                   border_s, occ_s))
+         done = True
+     finally:
+         if not done:
+             fh.close()
++            if space:
++                sfh.close()
+     secs = time.perf_counter() - t0
+     fp = hashlib.md5()
+     fp.update(world.get_parts().tobytes())
+@@ -145,6 +182,19 @@
+     return rows
+ 
+ 
++def load_space(folder):
++    """space.csv -> list of dicts (t int, mixed float, border int, occ int)."""
++    path = os.path.join(folder, 'space.csv')
++    with open(path) as fh:
++        lines = fh.read().strip().split('\n')
++    rows = []
++    for line in lines[1:]:
++        v = line.split(',')
++        rows.append(dict(t=int(v[0]), mixed=float(v[1]), border=int(v[2]),
++                         occ=int(v[3])))
++    return rows
++
++
+ def gaps(rows, every):
+     """Spec B1: (gaps, mean_rates), one entry per row r >= 1 with nA != nB at r-1."""
+     G = []
+@@ -169,6 +219,27 @@
+     return G, MR
+ 
+ 
++def gaps_t(rows, every):
++    """Like gaps() but each entry is (t, gap) of the row it is computed for."""
++    out = []
++    for r in range(1, len(rows)):
++        prev = rows[r - 1]
++        cur = rows[r]
++        na0 = prev['nA']
++        nb0 = prev['nB']
++        if na0 == nb0:
++            continue
++        if na0 == 0 or nb0 == 0:
++            continue
++        rate_a = cur['births_a'] / (na0 * every)
++        rate_b = cur['births_b'] / (nb0 * every)
++        if na0 >= nb0:
++            out.append((cur['t'], rate_a - rate_b))
++        else:
++            out.append((cur['t'], rate_b - rate_a))
++    return out
++
++
+ def decide(stats, S0):
+     """Spec B2 helper: T1..T4 on stats = {f: dict(G, R, minN, alive)} -> (f_mid, per_f)."""
+     g0 = stats[0]
+@@ -221,6 +292,89 @@
+     return None
+ 
+ 
++def _mean(vals):
++    return float(np.mean(vals)) if vals else float('nan')
++
++
++def _b_at(rows, d):
++    """B share of the LAST row with t <= d*DAY, nan when it has nA + nB == 0."""
++    cut = d * DAY
++    last = None
++    for r in rows:
++        if r['t'] <= cut:
++            last = r
++    if last is None:
++        return float('nan')
++    n = last['nA'] + last['nB']
++    if n == 0:
++        return float('nan')
++    return last['nB'] / n
++
++
++def front_verdict(rows, srows, every):
++    """Spec PZ STEP 3: day-8 stalled-front verdict from snap + space rows."""
++    lo_e, hi_e = 1.5 * DAY, 2.5 * DAY
++    lo_l, hi_l = 7.0 * DAY, 8.0 * DAY
++    late = [r for r in rows if lo_l < r['t'] <= hi_l]
++    searly = [r for r in srows if lo_e < r['t'] <= hi_e]
++    b4 = _b_at(rows, 4)
++    b8 = _b_at(rows, 8)
++    fday = fixation_day(rows)
++    if fday is not None:
++        verdict = 'FIXED'
++    elif not (math.isnan(b4) or math.isnan(b8)) and abs(b8 - b4) < 0.05:
++        verdict = 'STALLED'
++    else:
++        verdict = 'DRIFTING'
++    mixed_early = _mean([r['mixed'] for r in searly])
++    slate = [r for r in srows if lo_l < r['t'] <= hi_l]
++    mixed_late = _mean([r['mixed'] for r in slate])
++    bfrac_early = _mean([r['border'] / r['occ'] for r in searly
++                         if r['occ'] > 0])
++    bfrac_late = _mean([r['border'] / r['occ'] for r in slate
++                        if r['occ'] > 0])
++    minority = 'A' if rows[-1]['nA'] <= rows[-1]['nB'] else 'B'
++    if minority == 'A':
++        okey, fkey = 'otherA', 'foodA'
++    else:
++        okey, fkey = 'otherB', 'foodB'
++    for_early = _mean([r[okey] / r[fkey] for r in rows
++                       if lo_e < r['t'] <= hi_e and r[fkey] != 0])
++    for_late = _mean([r[okey] / r[fkey] for r in late
++                      if r[fkey] != 0])
++    gaps = gaps_t(rows, every)
++    gap_early = _mean([g for (t, g) in gaps if lo_e < t <= hi_e])
++    gap_late = _mean([g for (t, g) in gaps if lo_l < t <= hi_l])
++    vals = [mixed_early, mixed_late, bfrac_early, bfrac_late,
++            for_early, for_late, gap_early, gap_late]
++    stall_holds = False
++    if not any(math.isnan(v) for v in vals):
++        stall_holds = (verdict == 'STALLED' and mixed_late <= mixed_early
++                       and bfrac_late <= bfrac_early and for_late <= for_early
++                       and abs(gap_late) <= abs(gap_early))
++    return dict(fixation_day=fday, b4=b4, b8=b8, verdict=verdict,
++                mixed_early=mixed_early, mixed_late=mixed_late,
++                bfrac_early=bfrac_early, bfrac_late=bfrac_late,
++                minority=minority, for_early=for_early, for_late=for_late,
++                gap_early=gap_early, gap_late=gap_late,
++                stall_holds=stall_holds)
++
++
++def front_predictions(vmap):
++    """Spec PZ STEP 3: STALL / CS1-8 counts from the verdict map.
++
++    vmap: {(f16, k, seed): verdict dict from front_verdict}.
++    """
++    stall_count = sum(1 for (f16, _k, _s), v in vmap.items()
++                      if f16 == 65536 and v['stall_holds'])
++    cs1_count = sum(1 for (f16, _k, _s), v in vmap.items()
++                    if f16 == 4096 and v['fixation_day'] is not None)
++    return dict(STALL_count=stall_count,
++                PRED_STALL_holds=stall_count >= 2,
++                CS1_8_count=cs1_count,
++                PRED_CS1_8_holds=cs1_count >= 2)
++
++
+ def eff_families(rows, days, day=DAY):
+     """Mean of 1/(sA^2 + sB^2) over rows with t > (days - 1) * day."""
+     cut = (days - 1) * day
+@@ -302,10 +456,10 @@
+     return rows[hi], rows[lo]
+ 
+ 
+-def run_arms(out, arms, days):
++def run_arms(out, arms, days, space=False):
+     grid = {}
+     for (f16, k, seed) in arms:
+-        summary = arm(f16, k, seed, days, out)
++        summary = arm(f16, k, seed, days, out, space=space)
+         grid[(f16, k, seed)] = load(os.path.join(out, 'f%d_k%d_s%d' % (f16, k, seed)))
+         print('ARM DONE f%d k%d s%d rows %d' % (f16, k, seed, summary['rows']),
+               flush=True)
+@@ -415,6 +569,37 @@
+     print('GRID DONE', flush=True)
+ 
+ 
++def front_run(run):
++    """Spec PZ STEP 3 --front: 3 FULL + 3 MID arms, space logging, verdicts."""
++    out = os.path.join(run, 'front')
++    os.makedirs(out, exist_ok=True)
++    arms = [(65536, 0, s) for s in (2, 3, 4)]
++    arms += [(4096, 0, s) for s in (2, 3, 4)]
++    grid = run_arms(out, arms, 8.0, space=True)
++    report = {}
++    vmap = {}
++    for key in arms:
++        f16, k, s = key
++        rows = grid[key]
++        folder = os.path.join(out, 'f%d_k%d_s%d' % key)
++        v = front_verdict(rows, load_space(folder), 179)
++        report['f%d_k%d_s%d' % key] = v
++        vmap[key] = v
++        print('f%d k%d s%d verdict %s fix %s b4 %s b8 %s mixed %s->%s border %s->%s '
++              'foreign(%s) %s->%s gap %s->%s stall %s'
++              % (f16, k, s, v['verdict'], fmt_val(v['fixation_day']),
++                 fmt_val(v['b4']), fmt_val(v['b8']),
++                 fmt_val(v['mixed_early']), fmt_val(v['mixed_late']),
++                 fmt_val(v['bfrac_early']), fmt_val(v['bfrac_late']),
++                 v['minority'], fmt_val(v['for_early']), fmt_val(v['for_late']),
++                 fmt_val(v['gap_early']), fmt_val(v['gap_late']),
++                 'True' if v['stall_holds'] else 'False'), flush=True)
++    report['predictions'] = front_predictions(vmap)
++    with open(os.path.join(out, 'report.json'), 'w') as fh:
++        json.dump(report, fh, indent=1)
++    print('FRONT DONE', flush=True)
++
++
+ def selftest():
+     """Spec: selftest; prints PASS/FAIL per check; last line PZ RUN SELFTEST OK."""
+     ok = True
+@@ -436,6 +621,73 @@
+     check('S1 gaps', len(g) == 2 and close(g[0], 0.02) and close(g[1], -0.1)
+           and len(mr) == 2 and close(mr[0], 5.0 / 150.0) and close(mr[1], 19.0 / 150.0))
+ 
++    # F1: front_counts on the STEP 3 worked example (ring of 5 squares)
++    nbrF = np.array([[1, 4, 1, 4], [0, 2, 0, 2], [1, 3, 1, 3],
++                     [2, 4, 2, 4], [3, 0, 3, 0]], np.int64)
++    sqF = np.array([0, 1, 2, 2, 2, 4, 4], np.int64)
++    linF = np.array([1, 1, -1, -1, 1, 1, 1])
++    nAf, nBf, mixedf, borderf, occf = front_counts(sqF, linF, nbrF, 5)
++    check('F1 front_counts',
++          list(nAf) == [1, 1, 1, 0, 2] and list(nBf) == [0, 0, 2, 0, 0]
++          and abs(mixedf - 3.0 / 7.0) < 1e-12 and borderf == 2 and occf == 4)
++
++    # F1b: one square holding 9 A + 1 B -- exactly on the 10 % mixed line
++    nAf1b, nBf1b, mixedf1b, borderf1b, occf1b = front_counts(
++        [0] * 10, np.array([1] * 9 + [-1]), [[0, 0, 0, 0]], 1)
++    check('F1b front_counts',
++          list(nAf1b) == [9] and list(nBf1b) == [1] and mixedf1b == 1.0
++          and borderf1b == 1 and occf1b == 1)
++
++    # F2: gaps_t on S1's rows: the same gaps gaps() gives, each with its t
++    gt = gaps_t(rows, 1)
++    check('F2 gaps_t', len(gt) == 2 and gt[0][0] == 2 and close(gt[0][1], 0.02)
++          and gt[1][0] == 3 and close(gt[1][1], -0.1))
++
++    # F3: front_verdict on the STEP 3 worked example (8 days, every = DAY)
++    sharesF = [0.48, 0.45, 0.35, 0.30, 0.31, 0.30, 0.29, 0.28]
++    birthsF = [(100, 100), (120, 80), (110, 90), (105, 95),
++               (102, 98), (101, 99), (100, 100), (100, 100)]
++    otherBf = [40.0, 30.0, 20.0, 15.0, 10.0, 8.0, 6.0, 5.0]
++    mixedFs = [0.9, 0.5, 0.4, 0.35, 0.3, 0.3, 0.3, 0.25]
++    borderFs = [50, 30, 25, 20, 18, 15, 12, 10]
++    rowsF = []
++    srowsF = []
++    for dd in range(1, 9):
++        nb = int(round(sharesF[dd - 1] * 1000))
++        rowsF.append(dict(t=dd * DAY, n_alive=1000, nA=1000 - nb, nB=nb,
++                          births_a=birthsF[dd - 1][0],
++                          births_b=birthsF[dd - 1][1], poison=0,
++                          foodA=100.0, foodB=100.0, otherA=10.0,
++                          otherB=otherBf[dd - 1]))
++        srowsF.append(dict(t=dd * DAY, mixed=mixedFs[dd - 1],
++                           border=borderFs[dd - 1], occ=100))
++    vf = front_verdict(rowsF, srowsF, DAY)
++    check('F3 front_verdict',
++          vf['fixation_day'] is None and vf['verdict'] == 'STALLED'
++          and vf['minority'] == 'B' and vf['stall_holds'] is False
++          and close(vf['b4'], 0.30) and close(vf['b8'], 0.28)
++          and close(vf['mixed_early'], 0.5) and close(vf['mixed_late'], 0.25)
++          and close(vf['bfrac_early'], 0.3) and close(vf['bfrac_late'], 0.1)
++          and close(vf['for_early'], 0.3) and close(vf['for_late'], 0.05)
++          and close(vf['gap_early'], 120.0 / (520 * DAY) - 80.0 / (480 * DAY)))
++    # F3b: the second example (day-8 births (100, 41)) -> stall_holds True
++    rowsF2 = [dict(r) for r in rowsF]
++    rowsF2[-1]['births_b'] = 41
++    vf2 = front_verdict(rowsF2, srowsF, DAY)
++    check('F3b front_verdict',
++          vf2['stall_holds'] is True
++          and close(vf2['gap_late'], 100.0 / (710 * DAY) - 41.0 / (290 * DAY))
++          and vf2['verdict'] == vf['verdict'] and vf2['b8'] == vf['b8']
++          and vf2['minority'] == vf['minority'])
++    # F3c: only the day-8 B share changed to 0.24 -> |b8 - b4| = 0.06 >= 0.05
++    rowsF3c = [dict(r) for r in rowsF]
++    rowsF3c[-1]['nA'] = 760
++    rowsF3c[-1]['nB'] = 240
++    vf3c = front_verdict(rowsF3c, srowsF, DAY)
++    check('F3c front_verdict',
++          close(vf3c['b8'], 0.24) and vf3c['verdict'] == 'DRIFTING'
++          and vf3c['minority'] == 'B' and vf3c['stall_holds'] is False)
++
+     # S1b: mean_rates must use the PREVIOUS row's n_alive (population changes)
+     rows1b = [dict(t=1, n_alive=100, nA=60, nB=40, births_a=0, births_b=0),
+               dict(t=2, n_alive=200, nA=70, nB=30, births_a=6, births_b=2)]
+@@ -514,8 +766,8 @@
+     run = os.path.normpath(os.path.join(here, os.pardir, 'runs', 'pz'))
+     tmp = os.path.join(run, 'selftest')
+     os.makedirs(tmp, exist_ok=True)
+-    summary = arm(65536, 0, 1, 358.0 / 4300.0, tmp, every=179, spinup=1.0,
+-                  N=32, n0=400, capacity=30000, sun=375.0)
++    summary5 = arm(65536, 0, 1, 358.0 / 4300.0, tmp, every=179, spinup=1.0,
++                   N=32, n0=400, capacity=30000, sun=375.0)
+     with open(os.path.join(tmp, 'f65536_k0_s1', 'snap.csv')) as fh:
+         lines = fh.read().strip().split('\n')
+     good = len(lines) == 3 and lines[0] == ','.join(COLS)
+@@ -524,14 +776,46 @@
+         fields = [ln.split(',') for ln in lines[1:]]
+         good = [int(f[0]) for f in fields] == [179, 358]
+         good = good and all(len(f) == 11 for f in fields)
+-    good = good and summary['max_err'] == 0 and summary['poison_total'] > 0
++    good = good and summary5['max_err'] == 0 and summary5['poison_total'] > 0
+     if good:
+         tot = 0
+         for f in fields:
+             tot += int(f[4]) + int(f[5])
+-        good = summary['births_total'] == tot
++        good = summary5['births_total'] == tot
+     check('S5 tiny arm', good)
+ 
++    # F4: the same tiny arm WITH space logging (read-only on the world)
++    tmpF = os.path.join(run, 'selftest_front')
++    summaryF = arm(65536, 0, 1, 358.0 / 4300.0, tmpF, every=179, spinup=1.0,
++                   space=True, N=32, n0=400, capacity=30000, sun=375.0)
++    with open(os.path.join(tmpF, 'f65536_k0_s1', 'space.csv')) as fh:
++        linesF = fh.read().strip().split('\n')
++    good = len(linesF) == 3 and linesF[0] == 't,mixed,border,occ'
++    if good:
++        fieldsF = [ln.split(',') for ln in linesF[1:]]
++        good = [int(f[0]) for f in fieldsF] == [179, 358]
++        for f in fieldsF:
++            m = float(f[1])
++            b = int(f[2])
++            o = int(f[3])
++            good = good and 0.0 <= m <= 1.0 and 0 <= b <= o and o > 0
++    good = good and summaryF['fingerprint'] == summary5['fingerprint']
++    check('F4 tiny arm space', good)
++
++    # F5: front_predictions on a verdict map (STALL among f16 65536,
++    #     CS1-8 among f16 4096)
++    vmapF = {(65536, 0, 2): dict(stall_holds=True, fixation_day=None),
++             (65536, 0, 3): dict(stall_holds=True, fixation_day=None),
++             (65536, 0, 4): dict(stall_holds=False, fixation_day=None),
++             (4096, 0, 2): dict(stall_holds=True, fixation_day=5.0),
++             (4096, 0, 3): dict(stall_holds=True, fixation_day=None),
++             (4096, 0, 4): dict(stall_holds=True, fixation_day=3.54)}
++    predsF5 = front_predictions(vmapF)
++    check('F5 front_predictions',
++          predsF5['STALL_count'] == 2 and predsF5['PRED_STALL_holds'] is True
++          and predsF5['CS1_8_count'] == 2 and predsF5['PRED_CS1_8_holds']
++          is True)
++
+     if ok:
+         print('PZ RUN SELFTEST OK', flush=True)
+         return 0
+@@ -543,6 +827,7 @@
+     mode = ap.add_mutually_exclusive_group(required=True)
+     mode.add_argument('--titrate', action='store_true')
+     mode.add_argument('--grid', action='store_true')
++    mode.add_argument('--front', action='store_true')
+     mode.add_argument('--selftest', action='store_true')
+     ap.add_argument('--fmid', type=int, default=4096)
+     ap.add_argument('--out', default=None)
+@@ -555,6 +840,8 @@
+         titrate(run)
+     elif args.grid:
+         grid_run(run, args.fmid)
++    elif args.front:
++        front_run(run)
+     else:
+         return selftest()
+     return 0
+=== END ===

@@ -1,0 +1,18 @@
+﻿REFERENCE PASS | SA RUN SELFTEST OK
+CAUGHT classify maker needs more than 16384 | CHECK R7 PASS rows=11 births=22524 harm=13127471521 max_err=0 overflow=False
+CAUGHT classify tolerant needs more than 64 | CHECK R7 PASS rows=11 births=22524 harm=13127471521 max_err=0 overflow=False
+CAUGHT assoc counts maker OR tolerant as M | CHECK R7 PASS rows=11 births=22524 harm=13127471521 max_err=0 overflow=False
+CAUGHT terms takes tau below 16 only | CHECK R7 PASS rows=11 births=22524 harm=13127471521 max_err=0 overflow=False
+CAUGHT terms harm shift 15 | CHECK R7 PASS rows=11 births=22524 harm=13127471521 max_err=0 overflow=False
+CAUGHT costs truncates tc16 instead of rounding | CHECK R7 PASS rows=11 births=22524 harm=13127471521 max_err=0 overflow=False
+CAUGHT costs clips mk16 at 131072 | CHECK R7 PASS rows=11 births=22524 harm=13127471521 max_err=0 overflow=False
+CAUGHT pick T2 strict | CHECK R7 PASS rows=11 births=22524 harm=13127471521 max_err=0 overflow=False
+MISSED pick T1 margin 9 | SA RUN SELFTEST OK
+CAUGHT pick keeps the LARGEST passing hz | CHECK R7 PASS rows=11 births=22524 harm=13127471521 max_err=0 overflow=False
+CAUGHT CTRL keeps its harm | CHECK R7 PASS rows=11 births=22524 harm=13127471521 max_err=0 overflow=False
+CAUGHT no founders row | CHECK R7 FAIL rows=10 births=22524 harm=13127471521 max_err=0 overflow=False
+CAUGHT since-sums not reset after a row | CHECK R7 FAIL rows=11 births=22524 harm=65485704208 max_err=0 overflow=False
+CAUGHT habitat counts use bare for every habitat | CHECK R7 FAIL rows=11 births=22524 harm=13127471521 max_err=0 overflow=False
+CAUGHT births_total misses births | CHECK R7 FAIL rows=11 births=0 harm=13127471521 max_err=0 overflow=False
+MISSED row tau from byte 2 (row values unchecked by hand) | SA RUN SELFTEST OK
+MUTANTS 14/16 CAUGHT

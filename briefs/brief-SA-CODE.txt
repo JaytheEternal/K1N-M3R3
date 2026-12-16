@@ -1,0 +1,230 @@
+SIM code job SA-CODE. Edit ONLY these files in this folder: globe_cpu.py, chem_world.py, particles_globe.wgsl, globe_gpu.py, savegame.py, sa_smoke.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec SA v2, job SA-CODE): add the Study A TOXIN rules and chemistry-gene MUTATION to the Kinmere GPU sim, then write
+a small smoke test. With every new option 0 (the default) nothing changes at all. With tox_on 1, channel 3 becomes a
+TOXIN: it is not food; creatures standing on it lose energy (less if they are tolerant) and the toxin that hurt them is used
+up; writing toxin costs the writer extra energy; tolerance costs running energy every step. Separately, chem_mut16 /
+chem_jump16 make the chemistry genes (steering gains + tolerance) change a little at each birth. New totals keep the
+energy ledger exact. Edit ONLY the lines named below in globe_cpu.py, chem_world.py, particles_globe.wgsl, globe_gpu.py and
+savegame.py, and write the new file sa_smoke.py; every other line stays exactly as it is. Do NOT edit any test_*.py file
+or world_gpu.py / particles.wgsl (the flat world). Use the Edit tool for every change (find the exact anchor line first
+with grep -n in Bash). Words used below: tau = TOLERANCE = sens(i, 3u) (byte 3 of the first poison word, already in the
+shader); wr3 = the toxin a creature writes this step.
+
+EDIT 1 - globe_cpu.py (the CPU sim is FROZEN: only these lines).
+  a. class GlobeParams: right after the line that starts with  poison_f16: int = 0  add these 7 lines:
+    tox_on: int = 0            # spec SA: 1 = channel 3 is TOXIN (M1-M5); 0 = today
+    tox_hz16: int = 0          # spec SA M2: toxin harm strength /65536 (0 with tox_on 1 = harmless toxin)
+    tox_mk16: int = 0          # spec SA M4: extra energy per toxin quantum written /65536 (65536 = 1 extra per 1)
+    tox_tc16: int = 0          # spec SA M5: running cost of FULL tolerance as a share of the basal cost /65536
+    chem_mut16: int = 0        # spec SA M6: chance per chemistry gene byte to change at a birth /65536 (0 = today)
+    chem_size: int = 0         # spec SA M6: largest step of a changed byte
+    chem_jump16: int = 0       # spec SA M6: chance per byte to be redrawn at a birth /65536
+  b. In __post_init__, right after the line  assert 0 <= self.poison_f16 <= 65536  add:
+        assert self.tox_on in (0, 1)
+        assert 0 <= self.tox_hz16 <= 65536 and 0 <= self.tox_mk16 <= 262144 and 0 <= self.tox_tc16 <= 65536
+        assert 0 <= self.chem_mut16 <= 65536 and 0 <= self.chem_size <= 127 and 0 <= self.chem_jump16 <= 65536
+        if self.tox_on:
+            assert self.F == 4 and self.poison_f16 == 0, "tox_on needs F == 4 and poison_f16 0"
+  c. CpuGlobe.__init__ guard: the condition ends  or p.poison_f16 != 0):  - make it
+     or p.poison_f16 != 0 or p.tox_on != 0 or p.chem_mut16 != 0 or p.chem_jump16 != 0):
+     (the rest of that line and the message stay as they are).
+
+EDIT 2 - chem_world.py.
+  a. function founder_genome(p) only: right before its final  return out  add:
+        if getattr(p, "tox_on", 0):   # spec SA M7: random founder tolerance 0..127 (byte 3 of the first poison word)
+            kinit = fc.step_key(int(p.seed), 2 ** 32 - 1)
+            s = np.zeros((n0, F), np.int64)
+            s[:, 3] = (wc.hash3(np.arange(n0), kinit, 1400) % 128).astype(np.int64)
+            out[:, words(F):2 * words(F)] = pack(s)
+     and add to its docstring: "with tox_on, the poison block holds random founder tolerance in byte 3 instead".
+  b. ONE selftest check at the end of _selftest (before the final  if all(res): ), named "founder_tolerance", using
+     types.SimpleNamespace(n0=50, F=4, seed=3, chem_preset=0, chem_preset_gain=64, poison_f16=0, tox_on=1):
+     t = unpack(founder_genome(p)[:, 1:2], 4); PASS when t[:, 0:3] is all 0, every t[:, 3] is in 0..127, and t[:, 3]
+     has more than 10 distinct values; the same p with tox_on=0 gives an all-zero column 1.
+
+EDIT 3 - particles_globe.wgsl.
+  a. struct CHParams: replace the two lines  pad1: u32,  and  pad2: u32,  with these 10 lines (16 u32 = 64 bytes):
+    tox: u32,     // spec SA: 1 = channel 3 is toxin
+    hz16: u32,    // spec SA M2: harm strength /65536
+    mk16: u32,    // spec SA M4: make cost /65536
+    tc16: u32,    // spec SA M5: tolerance cost /65536 of cb_q
+    cmut16: u32,  // spec SA M6: chance per gene byte /65536
+    csize: u32,   // spec SA M6: largest step
+    cjump16: u32, // spec SA M6: chance of a redraw /65536
+    pad1: u32,
+    pad2: u32,
+    pad3: u32,
+  b. struct PTot: right after the line  births_b: atomic<u64>,   // spec PZ P6: children with gain g2 < 0  add:
+    harm: atomic<u64>,       // spec SA M2: energy creatures LOST to toxin (destroyed)
+    toxused: atomic<u64>,    // spec SA M2: toxin taken out of the field as it hurt (destroyed)
+    made: atomic<u64>,       // spec SA M4: extra energy paid for writing toxin (destroyed)
+    tolcost: atomic<u64>,    // spec SA M5: tolerance running cost (REPORT ONLY: already inside metabolism)
+  c. NEW function, placed right after the function sens(i, c):
+       // spec SA M2: what creature i asks from channel c on a square holding fv. Channel 3 with toxin on: the harm
+       // request (tolerance tau lowers it); every other case: today's absorb-recipe request, unchanged.
+       fn req_of(i: u32, c: u32, fv: u64) -> u64 {
+           if (CH.tox != 0u && c == 3u) {
+               let tau = sens(i, 3u);
+               return (((((fv * u64(PP.ar16)) >> 16u) * u64(CH.hz16)) >> 16u) * (127lu - tau)) / 127lu;
+           }
+           return (fv * (u64(parts[ix(ROW_A + c, i)]) * u64(PP.ar16))) >> 32u;
+       }
+  d. The line  let req = (fv * (u64(parts[ix(ROW_A + c, i)]) * u64(PP.ar16))) >> 32u;  occurs TWICE (p_demand and
+     p_grant). Replace BOTH with:   let req = req_of(i, c, fv);
+  e. In p_grant:
+     - right after the line  var pz: u64 = 0lu;  add:   var hl: u64 = 0lu;   and   var tu: u64 = 0lu;   (two lines)
+     - the line  if (PP.ecap_q != 0u) {   // spec FP1 E1: trim to the room ... (keep its comment)  becomes
+            if (PP.ecap_q != 0u && !(CH.tox != 0u && c == 3u)) {   // spec FP1 E1 (never for toxin, spec SA M2): <old comment>
+     - right after the line  parts[ix(rgr + c, i)] = u32(gr);   // the FULL grant: p_apply still takes all of it out of the field
+       add:
+            if (CH.tox != 0u && c == 3u) {   // spec SA M2: toxin is used up and HURTS; ch3 is the last channel
+                var loss = gr;
+                if (loss > e0 + tot) {
+                    loss = e0 + tot;
+                }
+                hl = loss;
+                tu = gr;
+                continue;
+            }
+     - the line  let en = u64(parts[ix(ROW_E, i)]) + tot;  becomes  let en = u64(parts[ix(ROW_E, i)]) + tot - hl;
+     - right after the existing block that ends  atomicAdd(&T.poisoned, sp);  }  (the PZ P5 block at the end of p_grant) add:
+        let sh = reduce_add(li, hl);   // spec SA M8 (uniform control flow, like the calls above)
+        if (li == 0u && sh != 0lu) {
+            atomicAdd(&T.harm, sh);
+        }
+        let su = reduce_add(li, tu);
+        if (li == 0u && su != 0lu) {
+            atomicAdd(&T.toxused, su);
+        }
+  f. In p_write (the function that contains  parts[ix(ROW_E, i)] = u32(e - tot); ):
+     - right after its first line  var tot: u64 = 0lu;  add:   var mk: u64 = 0lu;
+     - the line  parts[ix(ROW_E, i)] = u32(e - tot);  becomes these lines:
+        var left = e - tot;
+        if (CH.tox != 0u) {   // spec SA M4: the make cost of this step's toxin, destroyed, never below 0
+            let wr3 = (amount * u64(parts[ix(rw + 3u, i)])) >> 16u;
+            var x = (wr3 * u64(CH.mk16)) >> 16u;
+            if (x > left) {
+                x = left;
+            }
+            left = left - x;
+            mk = x;
+        }
+        parts[ix(ROW_E, i)] = u32(left);
+     - right after the block  if (li == 0u) { atomicAdd(&T.written, s); }  at the end of p_write add:
+        let sm = reduce_add(li, mk);   // spec SA M8
+        if (li == 0u && sm != 0lu) {
+            atomicAdd(&T.made, sm);
+        }
+  g. In p_move_death:
+     - right after the line  var paid: u64 = 0lu;  add:   var tcs: u64 = 0lu;
+     - the line  let cost = u64(PP.cb_q) + ((s2c * u64(PP.cm16)) >> 28u);  becomes:
+        var tc: u64 = 0lu;
+        if (CH.tox != 0u) {   // spec SA M5: running cost of tolerance, paid like the basal cost
+            tc = (((u64(PP.cb_q) * u64(CH.tc16)) >> 16u) * sens(i, 3u)) / 127lu;
+        }
+        tcs = tc;
+        let cost = u64(PP.cb_q) + ((s2c * u64(PP.cm16)) >> 28u) + tc;
+     - right after the line  let s_dead = reduce_add(li, dead);  add:
+        let s_tc = reduce_add(li, tcs);   // spec SA M5 (report only)
+        if (li == 0u && s_tc != 0lu) {
+            atomicAdd(&T.tolcost, s_tc);
+        }
+  h. NEW function, placed right after req_of:
+       // spec SA M6: mutate the chemistry genes of child j in place: gains bytes 0..F-1 (words 0..) and the tolerance
+       // byte (byte 3 of the first poison word). Each byte: chance cjump16 to be redrawn; else chance cmut16 to step by a
+       // uniform -csize..+csize (as brain.wgsl copy_mutate: a drawn 0 leaves it as it is); clip -127..127 (tolerance 0..127).
+       fn mutate_genes(j: u32) {
+           let nw = (CH.words - 1u) / 2u;
+           let span = 2u * CH.csize + 1u;
+           for (var c = 0u; c <= PP.f; c += 1u) {
+               var w = c / 4u;
+               var sh = 8u * (c % 4u);
+               var lo: i32 = -127;
+               if (c == PP.f) {
+                   w = nw;
+                   sh = 24u;
+                   lo = 0;
+               }
+               let wi = j * CH.words + w;
+               var b = bitcast<i32>(gene[wi] << (24u - sh)) >> 24u;
+               let hj = h3(j, 0x5A5A0000u + 2u * c);
+               let hm = h3(j, 0x5A5A0001u + 2u * c);
+               if ((hj & 0xffffu) < CH.cjump16) {
+                   if (c == PP.f) {
+                       b = i32((hj >> 16u) % 128u);
+                   } else {
+                       b = i32((hj >> 16u) % 255u) - 127;
+                   }
+               } else if ((hm & 0xffffu) < CH.cmut16) {
+                   b = b + i32((hm >> 16u) % span) - i32(CH.csize);
+               }
+               b = clamp(b, lo, 127);
+               gene[wi] = (gene[wi] & ~(0xffu << sh)) | ((bitcast<u32>(b) & 0xffu) << sh);
+           }
+       }
+  i. In s_birth: right BEFORE the line  if (CH.words != 0u && PP.f > 2u) {   // spec PZ P6: births per family ...  add:
+                if (CH.words != 0u && (CH.cmut16 != 0u || CH.cjump16 != 0u)) {   // spec SA M6
+                    mutate_genes(j);
+                }
+
+EDIT 4 - globe_gpu.py.
+  a. self.ptot_size = 120   # spec PZ P5 ...  becomes  self.ptot_size = 152   # spec PZ P5 + spec SA M8: + harm, toxused, made, tolcost
+  b. self.chem_on = p.chem_k != 0 or p.chem_preset != 0  becomes
+     self.chem_on = p.chem_k != 0 or p.chem_preset != 0 or p.tox_on != 0   # spec SA: toxin worlds need the genome
+  c. The ch_buf line  self.ch_buf = d.create_buffer(size=32, ...  : size=32 becomes size=64. In the write_buffer list
+     [p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, p.poison_f16, 0, 0]  replace the two final 0 with
+     p.tox_on, p.tox_hz16, p.tox_mk16, p.tox_tc16, p.chem_mut16, p.chem_size, p.chem_jump16, 0, 0, 0   (16 numbers in all).
+     Keep the list's lines under 120 characters (break it after a comma if needed).
+  d. In step(): the two-line unpack statement ends  n_alive, ov, _ns, _nf, poisoned, births_a, births_b = [int(x) for x in pt]
+     ; its second line becomes
+            n_alive, ov, _ns, _nf, poisoned, births_a, births_b, harm, toxused, made, tolcost = [int(x) for x in pt]
+     (8 + 11 = 19 names = the 19 u64 of the 152-byte totals buffer).
+  e. In the returned dict: the "error" line becomes
+            "error": total_after - (total_before + Lf["sunin"] - Lf["decay"] - metabolism - poisoned
+                                    - harm - toxused - made),   # spec PZ P5, spec SA M8
+     and right after the line  "births_b": births_b, ...  add:
+            "harm_out": harm,         # spec SA M8: energy creatures lost to toxin (in the ledger)
+            "toxused_out": toxused,   # spec SA M8: toxin used up as it hurt (in the ledger)
+            "made_out": made,         # spec SA M8: extra energy paid for writing toxin (in the ledger)
+            "tolcost": tolcost,       # spec SA M5: tolerance running cost (report only: inside metabolism_out)
+
+EDIT 5 - savegame.py: in the line that starts  if getattr(world.p, "chem_k", 0) or  , add
+     or getattr(world.p, "tox_on", 0)   right before the final colon, and add ", SA" inside its trailing comment.
+
+SMOKE TEST - write the new file sa_smoke.py (in this folder). It imports hashlib, numpy as np, globe_cpu as gc, chem_world and
+globe_gpu as gg. Every world is gg.GpuGlobe(gc.GlobeParams(N=16, F=4, n0=200, capacity=800, seed=3, ...)). Checks:
+  1. off = today's sim. Fingerprint = hashlib.md5 of get_field() bytes + get_parts() bytes (each
+     np.ascontiguousarray(...).tobytes()), then, when w.chem_on, .update() with np.ascontiguousarray(w.genome()).tobytes();
+     after 100 x w.step():
+       plain world (no extra settings)                         -> 13dad52322219492c9e0f2dfd0aa0584
+       chem_preset=1, mut_sigma=0.0, chem_k=4096               -> d3c583ffbf790dfc0b414ba1c539501f
+       chem_k=1024                                             -> ebcb316daeca9807d79d1088c4ce62df
+       chem_k=1024 with tox_on=0, tox_hz16=0, tox_mk16=0, tox_tc16=0, chem_mut16=0, chem_size=0, chem_jump16=0 given
+       explicitly                                               -> ebcb316daeca9807d79d1088c4ce62df
+     (fingerprints of the code BEFORE this job, Claude 12/15).
+  2. toxin on: tox_on=1, chem_k=0, tox_hz16=2048, tox_mk16=65536, tox_tc16=16384, chem_mut16=6554, chem_size=8,
+     chem_jump16=66, 300 steps: every step() result has error == 0 and overflow False; summed over the 300 steps
+     harm_out > 0, toxused_out > 0, made_out > 0 and tolcost > 0.
+  3. harmless: the same world with tox_hz16=0, 300 steps: error == 0 every step; harm_out == 0 and toxused_out == 0 every
+     step; summed made_out > 0 and tolcost > 0.
+  4. mutation: tox_on=1, tox_hz16=0, chem_mut16=65536, chem_size=4, chem_jump16=0. Before any step, keep
+     founders = chem_world.unpack(w.genome()[alive, 0:1], 4) (alive = w.get_parts()[gc.ROW_ALIVE] == 1). Run 300 steps.
+     PASS when births summed over the run > 0 AND at least one alive creature at the end has a gains row
+     (chem_world.unpack(w.genome()[alive, 0:1], 4)) equal to NO row of founders. Also: the same world with chem_mut16=0
+     and chem_jump16=0 -> every alive gains row at the end equals some founder row (genes copied whole).
+  5. guards: gc.GlobeParams(tox_on=2) raises; gc.GlobeParams(tox_on=1, poison_f16=4096) raises;
+     gc.GlobeParams(tox_mk16=262145) raises; gc.CpuGlobe(gc.GlobeParams(N=16, F=4, n0=10, capacity=40, tox_on=1))
+     raises ValueError.
+  Print one line per check (PASS/FAIL with the numbers) and, only if all pass, the last line  SA SMOKE OK ; else exit 1.
+
+Keep lines under 120 characters where you write new lines. When done, run: python -B sa_smoke.py  and
+python -B chem_world.py --selftest  (both must pass: SA SMOKE OK and CH SELFTEST OK).
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B sa_smoke.py
+Done = it prints SA SMOKE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints SA SMOKE OK: one line.

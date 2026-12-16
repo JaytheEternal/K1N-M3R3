@@ -1,0 +1,18 @@
+﻿ROOT <DEV-ROOT>\Documents\deepseek-harness\Kinmere\.claude\worktrees\kinmere-phase-c2-analysis-277842
+ROOT <DEV-ROOT>\Documents\deepseek-harness\Kinmere\.claude\worktrees\kinmere-phase-c2-analysis-277842
+LINT WARN size: 2521 words is near the limit for qwen4-128k (warn above 2400)
+LINT BRIEF LINT OK (1 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/15 3:25 PM | ~4:45 PM | kinmere-sa-code-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-sa-code-qwen4
+Local agent 'kinmere-sa-code-qwen4' finished: exit 1, watcher ok, 675 s, turns 51, tool errors 4. Result: <DEV-ROOT>\Documents\DSH Outputs\local-agent\kinmere-sa-code-qwen4.json
+RUN exit 1
+CHECK none
+RUN   kinmere-sa-code-qwen4 (qwen4-128k): exit 1, watcher ok, 675 s, 51 turns, 4 tool errors, error_max_turns
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kinmere-sa-code-qwen4 DONE exit 1
+BATCH STOP at step 1: exit 1
+RUN_BATCH exit 3

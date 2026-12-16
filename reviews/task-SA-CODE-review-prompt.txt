@@ -1,0 +1,903 @@
+You review a job TASK text before a local model codes it: briefs/task-SA-CODE.txt (spec proofwork/spec-SA.txt Part 1). Report ONLY: an anchor line the task quotes that does not exist EXACTLY in the CODE below; an edit that would not compile (WGSL) or would break the energy ledger; a smoke check that cannot fail or that correct code would fail; a rule a coder would have to guess. AT MOST 5, most serious first; for each: task line, what breaks, the fix in one line. Else reply exactly TASKS OK. No style, no new features, no design opinions (the design is decided).
+DO NOT THINK TOO LONG: MAKE A PLAN, TRACE EACH CHECK ONCE, DECIDE, WRITE. Never re-check a verdict you already traced;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+Facts: the fingerprints in smoke check 1 were recorded by Claude on the unchanged code 12/15 with exactly the hashing rule the task states; WGSL here supports atomic<u64>, u64/i64, &&, continue in for loops, clamp on i32, extractBits; F = 4; genome_words(4) = 3 (word 0 gains, word 1 poison bytes, word 2 glue); channel 3 is the LAST channel of p_grant's loop; the kernel order is p_demand, p_grant, p_apply, p_write, p_move_death, ..., s_birth.
+
+=== TASK briefs/task-SA-CODE.txt ===
+TASK (spec SA v2, job SA-CODE): add the Study A TOXIN rules and chemistry-gene MUTATION to the Kinmere GPU sim, then write
+a small smoke test. With every new option 0 (the default) nothing changes at all. With tox_on 1, channel 3 becomes a
+TOXIN: it is not food; creatures standing on it lose energy (less if they are tolerant) and the toxin that hurt them is used
+up; writing toxin costs the writer extra energy; tolerance costs running energy every step. Separately, chem_mut16 /
+chem_jump16 make the chemistry genes (steering gains + tolerance) change a little at each birth. New totals keep the
+energy ledger exact. Edit ONLY the lines named below in globe_cpu.py, chem_world.py, particles_globe.wgsl, globe_gpu.py and
+savegame.py, and write the new file sa_smoke.py; every other line stays exactly as it is. Do NOT edit any test_*.py file
+or world_gpu.py / particles.wgsl (the flat world). Use the Edit tool for every change (find the exact anchor line first
+with grep -n in Bash). Words used below: tau = TOLERANCE = sens(i, 3u) (byte 3 of the first poison word, already in the
+shader); wr3 = the toxin a creature writes this step.
+
+EDIT 1 - globe_cpu.py (the CPU sim is FROZEN: only these lines).
+  a. class GlobeParams: right after the line that starts with  poison_f16: int = 0  add these 7 lines:
+    tox_on: int = 0            # spec SA: 1 = channel 3 is TOXIN (M1-M5); 0 = today
+    tox_hz16: int = 0          # spec SA M2: toxin harm strength /65536 (0 with tox_on 1 = harmless toxin)
+    tox_mk16: int = 0          # spec SA M4: extra energy per toxin quantum written /65536 (65536 = 1 extra per 1)
+    tox_tc16: int = 0          # spec SA M5: running cost of FULL tolerance as a share of the basal cost /65536
+    chem_mut16: int = 0        # spec SA M6: chance per chemistry gene byte to change at a birth /65536 (0 = today)
+    chem_size: int = 0         # spec SA M6: largest step of a changed byte
+    chem_jump16: int = 0       # spec SA M6: chance per byte to be redrawn at a birth /65536
+  b. In __post_init__, right after the line  assert 0 <= self.poison_f16 <= 65536  add:
+        assert self.tox_on in (0, 1)
+        assert 0 <= self.tox_hz16 <= 65536 and 0 <= self.tox_mk16 <= 262144 and 0 <= self.tox_tc16 <= 65536
+        assert 0 <= self.chem_mut16 <= 65536 and 0 <= self.chem_size <= 127 and 0 <= self.chem_jump16 <= 65536
+        if self.tox_on:
+            assert self.F == 4 and self.poison_f16 == 0, "tox_on needs F == 4 and poison_f16 0"
+  c. CpuGlobe.__init__ guard: the condition ends  or p.poison_f16 != 0):  - make it
+     or p.poison_f16 != 0 or p.tox_on != 0 or p.chem_mut16 != 0 or p.chem_jump16 != 0):
+     (the rest of that line and the message stay as they are).
+
+EDIT 2 - chem_world.py.
+  a. function founder_genome(p) only: right before its final  return out  add:
+        if getattr(p, "tox_on", 0):   # spec SA M7: random founder tolerance 0..127 (byte 3 of the first poison word)
+            kinit = fc.step_key(int(p.seed), 2 ** 32 - 1)
+            s = np.zeros((n0, F), np.int64)
+            s[:, 3] = (wc.hash3(np.arange(n0), kinit, 1400) % 128).astype(np.int64)
+            out[:, words(F):2 * words(F)] = pack(s)
+     and add to its docstring: "with tox_on, the poison block holds random founder tolerance in byte 3 instead".
+  b. ONE selftest check at the end of _selftest (before the final  if all(res): ), named "founder_tolerance", using
+     types.SimpleNamespace(n0=50, F=4, seed=3, chem_preset=0, chem_preset_gain=64, poison_f16=0, tox_on=1):
+     t = unpack(founder_genome(p)[:, 1:2], 4); PASS when t[:, 0:3] is all 0, every t[:, 3] is in 0..127, and t[:, 3]
+     has more than 10 distinct values; the same p with tox_on=0 gives an all-zero column 1.
+
+EDIT 3 - particles_globe.wgsl.
+  a. struct CHParams: replace the two lines  pad1: u32,  and  pad2: u32,  with these 10 lines (16 u32 = 64 bytes):
+    tox: u32,     // spec SA: 1 = channel 3 is toxin
+    hz16: u32,    // spec SA M2: harm strength /65536
+    mk16: u32,    // spec SA M4: make cost /65536
+    tc16: u32,    // spec SA M5: tolerance cost /65536 of cb_q
+    cmut16: u32,  // spec SA M6: chance per gene byte /65536
+    csize: u32,   // spec SA M6: largest step
+    cjump16: u32, // spec SA M6: chance of a redraw /65536
+    pad1: u32,
+    pad2: u32,
+    pad3: u32,
+  b. struct PTot: right after the line  births_b: atomic<u64>,   // spec PZ P6: children with gain g2 < 0  add:
+    harm: atomic<u64>,       // spec SA M2: energy creatures LOST to toxin (destroyed)
+    toxused: atomic<u64>,    // spec SA M2: toxin taken out of the field as it hurt (destroyed)
+    made: atomic<u64>,       // spec SA M4: extra energy paid for writing toxin (destroyed)
+    tolcost: atomic<u64>,    // spec SA M5: tolerance running cost (REPORT ONLY: already inside metabolism)
+  c. NEW function, placed right after the function sens(i, c):
+       // spec SA M2: what creature i asks from channel c on a square holding fv. Channel 3 with toxin on: the harm
+       // request (tolerance tau lowers it); every other case: today's absorb-recipe request, unchanged.
+       fn req_of(i: u32, c: u32, fv: u64) -> u64 {
+           if (CH.tox != 0u && c == 3u) {
+               let tau = sens(i, 3u);
+               return (((((fv * u64(PP.ar16)) >> 16u) * u64(CH.hz16)) >> 16u) * (127lu - tau)) / 127lu;
+           }
+           return (fv * (u64(parts[ix(ROW_A + c, i)]) * u64(PP.ar16))) >> 32u;
+       }
+  d. The line  let req = (fv * (u64(parts[ix(ROW_A + c, i)]) * u64(PP.ar16))) >> 32u;  occurs TWICE (p_demand and
+     p_grant). Replace BOTH with:   let req = req_of(i, c, fv);
+  e. In p_grant:
+     - right after the line  var pz: u64 = 0lu;  add:   var hl: u64 = 0lu;   and   var tu: u64 = 0lu;   (two lines)
+     - the line  if (PP.ecap_q != 0u) {   // spec FP1 E1: trim to the room ... (keep its comment)  becomes
+            if (PP.ecap_q != 0u && !(CH.tox != 0u && c == 3u)) {   // spec FP1 E1 (never for toxin, spec SA M2): <old comment>
+     - right after the line  parts[ix(rgr + c, i)] = u32(gr);   // the FULL grant: p_apply still takes all of it out of the field
+       add:
+            if (CH.tox != 0u && c == 3u) {   // spec SA M2: toxin is used up and HURTS; ch3 is the last channel
+                var loss = gr;
+                if (loss > e0 + tot) {
+                    loss = e0 + tot;
+                }
+                hl = loss;
+                tu = gr;
+                continue;
+            }
+     - the line  let en = u64(parts[ix(ROW_E, i)]) + tot;  becomes  let en = u64(parts[ix(ROW_E, i)]) + tot - hl;
+     - right after the existing block that ends  atomicAdd(&T.poisoned, sp);  }  (the PZ P5 block at the end of p_grant) add:
+        let sh = reduce_add(li, hl);   // spec SA M8 (uniform control flow, like the calls above)
+        if (li == 0u && sh != 0lu) {
+            atomicAdd(&T.harm, sh);
+        }
+        let su = reduce_add(li, tu);
+        if (li == 0u && su != 0lu) {
+            atomicAdd(&T.toxused, su);
+        }
+  f. In p_write (the function that contains  parts[ix(ROW_E, i)] = u32(e - tot); ):
+     - right after its first line  var tot: u64 = 0lu;  add:   var mk: u64 = 0lu;
+     - the line  parts[ix(ROW_E, i)] = u32(e - tot);  becomes these lines:
+        var left = e - tot;
+        if (CH.tox != 0u) {   // spec SA M4: the make cost of this step's toxin, destroyed, never below 0
+            let wr3 = (amount * u64(parts[ix(rw + 3u, i)])) >> 16u;
+            var x = (wr3 * u64(CH.mk16)) >> 16u;
+            if (x > left) {
+                x = left;
+            }
+            left = left - x;
+            mk = x;
+        }
+        parts[ix(ROW_E, i)] = u32(left);
+     - right after the block  if (li == 0u) { atomicAdd(&T.written, s); }  at the end of p_write add:
+        let sm = reduce_add(li, mk);   // spec SA M8
+        if (li == 0u && sm != 0lu) {
+            atomicAdd(&T.made, sm);
+        }
+  g. In p_move_death:
+     - right after the line  var paid: u64 = 0lu;  add:   var tcs: u64 = 0lu;
+     - the line  let cost = u64(PP.cb_q) + ((s2c * u64(PP.cm16)) >> 28u);  becomes:
+        var tc: u64 = 0lu;
+        if (CH.tox != 0u) {   // spec SA M5: running cost of tolerance, paid like the basal cost
+            tc = (((u64(PP.cb_q) * u64(CH.tc16)) >> 16u) * sens(i, 3u)) / 127lu;
+        }
+        tcs = tc;
+        let cost = u64(PP.cb_q) + ((s2c * u64(PP.cm16)) >> 28u) + tc;
+     - right after the line  let s_dead = reduce_add(li, dead);  add:
+        let s_tc = reduce_add(li, tcs);   // spec SA M5 (report only)
+        if (li == 0u && s_tc != 0lu) {
+            atomicAdd(&T.tolcost, s_tc);
+        }
+  h. NEW function, placed right after req_of:
+       // spec SA M6: mutate the chemistry genes of child j in place: gains bytes 0..F-1 (words 0..) and the tolerance
+       // byte (byte 3 of the first poison word). Each byte: chance cjump16 to be redrawn; else chance cmut16 to step by a
+       // uniform -csize..+csize (as brain.wgsl copy_mutate: a drawn 0 leaves it as it is); clip -127..127 (tolerance 0..127).
+       fn mutate_genes(j: u32) {
+           let nw = (CH.words - 1u) / 2u;
+           let span = 2u * CH.csize + 1u;
+           for (var c = 0u; c <= PP.f; c += 1u) {
+               var w = c / 4u;
+               var sh = 8u * (c % 4u);
+               var lo: i32 = -127;
+               if (c == PP.f) {
+                   w = nw;
+                   sh = 24u;
+                   lo = 0;
+               }
+               let wi = j * CH.words + w;
+               var b = bitcast<i32>(gene[wi] << (24u - sh)) >> 24u;
+               let hj = h3(j, 0x5A5A0000u + 2u * c);
+               let hm = h3(j, 0x5A5A0001u + 2u * c);
+               if ((hj & 0xffffu) < CH.cjump16) {
+                   if (c == PP.f) {
+                       b = i32((hj >> 16u) % 128u);
+                   } else {
+                       b = i32((hj >> 16u) % 255u) - 127;
+                   }
+               } else if ((hm & 0xffffu) < CH.cmut16) {
+                   b = b + i32((hm >> 16u) % span) - i32(CH.csize);
+               }
+               b = clamp(b, lo, 127);
+               gene[wi] = (gene[wi] & ~(0xffu << sh)) | ((bitcast<u32>(b) & 0xffu) << sh);
+           }
+       }
+  i. In s_birth: right BEFORE the line  if (CH.words != 0u && PP.f > 2u) {   // spec PZ P6: births per family ...  add:
+                if (CH.words != 0u && (CH.cmut16 != 0u || CH.cjump16 != 0u)) {   // spec SA M6
+                    mutate_genes(j);
+                }
+
+EDIT 4 - globe_gpu.py.
+  a. self.ptot_size = 120   # spec PZ P5 ...  becomes  self.ptot_size = 152   # spec PZ P5 + spec SA M8: + harm, toxused, made, tolcost
+  b. self.chem_on = p.chem_k != 0 or p.chem_preset != 0  becomes
+     self.chem_on = p.chem_k != 0 or p.chem_preset != 0 or p.tox_on != 0   # spec SA: toxin worlds need the genome
+  c. The ch_buf line  self.ch_buf = d.create_buffer(size=32, ...  : size=32 becomes size=64. In the write_buffer list
+     [p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, p.poison_f16, 0, 0]  replace the two final 0 with
+     p.tox_on, p.tox_hz16, p.tox_mk16, p.tox_tc16, p.chem_mut16, p.chem_size, p.chem_jump16, 0, 0, 0   (16 numbers in all).
+     Keep the list's lines under 120 characters (break it after a comma if needed).
+  d. In step(): the two-line unpack statement ends  n_alive, ov, _ns, _nf, poisoned, births_a, births_b = [int(x) for x in pt]
+     ; its second line becomes
+            n_alive, ov, _ns, _nf, poisoned, births_a, births_b, harm, toxused, made, tolcost = [int(x) for x in pt]
+     (8 + 11 = 19 names = the 19 u64 of the 152-byte totals buffer).
+  e. In the returned dict: the "error" line becomes
+            "error": total_after - (total_before + Lf["sunin"] - Lf["decay"] - metabolism - poisoned
+                                    - harm - toxused - made),   # spec PZ P5, spec SA M8
+     and right after the line  "births_b": births_b, ...  add:
+            "harm_out": harm,         # spec SA M8: energy creatures lost to toxin (in the ledger)
+            "toxused_out": toxused,   # spec SA M8: toxin used up as it hurt (in the ledger)
+            "made_out": made,         # spec SA M8: extra energy paid for writing toxin (in the ledger)
+            "tolcost": tolcost,       # spec SA M5: tolerance running cost (report only: inside metabolism_out)
+
+EDIT 5 - savegame.py: in the line that starts  if getattr(world.p, "chem_k", 0) or  , add
+     or getattr(world.p, "tox_on", 0)   right before the final colon, and add ", SA" inside its trailing comment.
+
+SMOKE TEST - write the new file sa_smoke.py (in this folder). It imports hashlib, numpy as np, globe_cpu as gc and
+globe_gpu as gg. Every world is gg.GpuGlobe(gc.GlobeParams(N=16, F=4, n0=200, capacity=800, seed=3, ...)). Checks:
+  1. off = today's sim. Fingerprint = hashlib.md5 of get_field() bytes + get_parts() bytes (each
+     np.ascontiguousarray(...).tobytes()), then, when w.chem_on, .update() with np.ascontiguousarray(w.genome()).tobytes();
+     after 100 x w.step():
+       plain world (no extra settings)                         -> 13dad52322219492c9e0f2dfd0aa0584
+       chem_preset=1, mut_sigma=0.0, chem_k=4096               -> d3c583ffbf790dfc0b414ba1c539501f
+       chem_k=1024                                             -> ebcb316daeca9807d79d1088c4ce62df
+       chem_k=1024 with tox_on=0, tox_hz16=0, tox_mk16=0, tox_tc16=0, chem_mut16=0, chem_size=0, chem_jump16=0 given
+       explicitly                                               -> ebcb316daeca9807d79d1088c4ce62df
+     (fingerprints of the code BEFORE this job, Claude 12/15).
+  2. toxin on: tox_on=1, chem_k=0, tox_hz16=2048, tox_mk16=65536, tox_tc16=16384, chem_mut16=6554, chem_size=8,
+     chem_jump16=66, 300 steps: every step() result has error == 0 and overflow False; summed over the 300 steps
+     harm_out > 0, toxused_out > 0, made_out > 0 and tolcost > 0.
+  3. harmless: the same world with tox_hz16=0, 300 steps: error == 0 every step; harm_out == 0 and toxused_out == 0 every
+     step; summed made_out > 0 and tolcost > 0.
+  4. mutation: tox_on=1, tox_hz16=0, chem_mut16=65536, chem_size=4, chem_jump16=0. Before any step, keep
+     founders = chem_world.unpack(w.genome()[alive, 0:1], 4) (alive = w.get_parts()[gc.ROW_ALIVE] == 1). Run 300 steps.
+     PASS when births summed over the run > 0 AND at least one alive creature at the end has a gains row
+     (chem_world.unpack(w.genome()[alive, 0:1], 4)) equal to NO row of founders. Also: the same world with chem_mut16=0
+     and chem_jump16=0 -> every alive gains row at the end equals some founder row (genes copied whole).
+  5. guards: gc.GlobeParams(tox_on=2) raises; gc.GlobeParams(tox_on=1, poison_f16=4096) raises;
+     gc.GlobeParams(tox_mk16=262145) raises; gc.CpuGlobe(gc.GlobeParams(N=16, F=4, n0=10, capacity=40, tox_on=1))
+     raises ValueError.
+  Print one line per check (PASS/FAIL with the numbers) and, only if all pass, the last line  SA SMOKE OK ; else exit 1.
+
+Keep lines under 120 characters where you write new lines. When done, run: python -B sa_smoke.py  and
+python -B chem_world.py --selftest  (both must pass: SA SMOKE OK and CH SELFTEST OK).
+=== SPEC proofwork/spec-SA.txt (Part 1 only) ===
+------------------------------------------------------------------ PART 1: THE MECHANIC (job SA-CORE, GPU)   [v2]
+New GlobeParams fields, all 0 = off = today bit for bit (every pinned fingerprint unchanged):
+  tox_on     int 0/1       1 = the toxin rules M1-M5 are on (channel 3 is toxin). 0 = today.
+  tox_hz16   int 0..65536  HARM strength (contact), see M2. 0 with tox_on 1 = HARMLESS toxin, costs still apply (CTRL).
+  tox_mk16   int 0..262144 MAKE cost: extra energy per toxin quantum written, /65536 (65536 = 1 extra per 1 written).
+  tox_tc16   int 0..65536  DEFEND cost: running cost of FULL tolerance, as a share of the basal cost cb_q, /65536.
+  chem_mut16 int 0..65536  chance per chemistry gene byte to change at a birth, /65536 (0 = copied whole = today).
+  chem_size  int 0..127    largest step of a changed byte (uniform in -size..+size, as the brain copy).
+  chem_jump16 int 0..65536 chance per byte of a JUMP at a birth: the byte is redrawn uniformly (-127..127; tolerance 0..127).
+  Assert: tox_on 1 requires F == 4, the chem genome on (CH.words != 0) and poison_f16 == 0 (PZ poison and toxin never mix).
+M1. TOLERANCE GENE: byte 3 of the poison block (the PZ sensitivity byte for channel 3, same packing) is TOLERANCE tau in
+    0..127 when tox_on 1 (negative values act as 0). The other poison bytes stay 0 and unused.
+M2. TOXIN IS HARM, NOT FOOD, AND IS USED UP AS IT HARMS (Owner 12/15). When tox_on 1, channel 3 does not use the absorb
+    recipe. In p_demand its request is
+      r = ((((tox * ar16) >> 16) * hz16) >> 16) * (127 - tau) / 127      (u64, integer division; tox = field ch3 here)
+    and it goes through the SAME demand / fair-share rule as food (square over-asked: g = r * tox / D). In p_grant the grant g
+    is written to the ch3 grant row (so p_apply takes it OUT of the field: the toxin is used up) and the creature LOSES
+    energy instead of gaining it. ORDER: channel 3 is the LAST channel of p_grant's loop; channels 0-2 are credited into tot
+    exactly as today (incl. the energy-cap trim); then loss = min(g, e0 + tot) and ROW_E = e0 + tot - loss. ch3 adds
+    nothing to tot (T.absorbed unchanged in meaning) and the energy cap never applies to ch3.
+    T.harm += loss, T.toxused += g. A fully tolerant creature (tau 127) asks 0: it is neither hurt nor uses toxin up.
+    Absorb-recipe weight on ch3 is simply wasted (selection can move it; recipes mutate).
+    Anchor: PZ's 1/16 destroyed 1/16 of a foreign-trail grant at absorb weight 1/32 = tox * ar / 512 -> hz16 = 128 is the
+    "1/16-equivalent" at today's trail density; the titration (STEP 1) sets the real value.
+M3. (v1 contact-harm rule: merged into M2 in v2.)
+M4. MAKE COST: in p_write, for channel 3 only, extra = (wr3 * mk16) >> 16 is taken from the creature after its writing,
+    clamped so energy never goes below 0, and destroyed; T.made += the amount actually taken.
+M5. DEFEND COST: pay gains (((cb_q * tc16) >> 16) * tau) / 127 every step (inside today's pay, so death rules are unchanged);
+    T.tolcost += that unclamped amount (REPORT-ONLY: it is already inside metabolism_out).
+M6. GENE MUTATION at birth (s_birth, after the whole-genome copy): every GAINS byte and the TOLERANCE byte (not the glue word,
+    not the unused poison bytes) independently: with chance jump16 redraw; else with chance mut16 add a uniform step in
+    -size..+size (exactly brain.wgsl's copy step: a drawn 0 leaves the byte as it is), clip to -127..127 (tolerance 0..127). Random numbers keyed by the CHILD slot and the step (as the
+    brain copy). Speeds are set per run (STEP 2 SPEEDS).
+M7. FOUNDERS (chem_preset 0 + tox_on 1): gains already random (-127..127 on ch2, ch3); tolerance random 0..127 from its own
+    hash key; recipes random as today. Founder slot k = family k (lineage measure, unchanged).
+M8. LEDGER: PTot gains u64 counters harm, toxused, made, tolcost at the END. step() returns harm_out, toxused_out, made_out,
+    tolcost; the energy error = total_after - (total_before + sun_in - decay_out - metabolism_out - poison_out - harm_out
+    - toxused_out - made_out) must stay 0.
+PROOF (test_sa.py, tiny world like PZ, prints PASS/FAIL, last line SA PROOF OK):
+  A1 off = today: test_ch, test_gate1, test_pz pass with tox_on 0 and chem_mut16 = chem_jump16 = 0; child genome == parent.
+  A2 ledger: tox_on 1, hz 2048, 300 steps: error 0 every step; harm, toxused, made, tolcost all > 0 over the run.
+  A3 exact harm: 50 steps, recompute M2 (requests, the square's demand, fair share, loss clamp) for every alive creature
+     from read-back field + genome + energy: sums == harm and toxused exactly.
+  A4 used up: one step on a world where every creature has energy >= its ch3 grant: toxused == harm; all tau 127 ->
+     harm == toxused == 0 while toxin is present.
+  A5 make cost: known energy and write recipe: extra == (wr3 * mk16) >> 16 exactly; mk16 0 -> made 0.
+  A6 tolerance cost: tau 0 -> tolcost 0; tau 127 -> tolcost == (cb_q * tc16) >> 16 per creature-step.
+  A7 mutation: 2000 births with mut16 65536, jump16 0, size 4, parents with every gains byte 0 and tau 64 (far from the
+     clip edges): every gains/tolerance byte of every child moved by at most 4, all in range, and over all children every
+     step value -4..4 occurs;
+     mut16 0 and jump16 0 -> no byte changes; glue word and unused poison bytes never change.
+  A8 negative control: tox_on 1, nobody writes ch3 (write weight forced 0, field ch3 starts 0) -> harm 0 every step.
+  A9 harmless: tox_on 1, hz 0 -> harm == toxused == 0 every step, while made > 0 and tolcost > 0.
+  Planted bugs: at least 10, every one caught.
+
+=== CODE gpu/globe_cpu.py lines 64-80 (GlobeParams chem fields) ===
+    forest_share: float = 0.5  # spec FC (D2): share of the sunlight a forest square banks in its tree store
+    forest_spinup: float = 0.0 # spec FC (F5): days of forest-only growth before step 0
+    forest_store_max: int = 1 << 30  # spec FC v2: a tree store is full at this (sunlight then stays on the ground)
+    chem_k: int = 0            # spec CH1: chemistry force strength (0 = off = today)
+    chem_scale: int = 64       # spec CH1: relative-slope scale (rel_sense)
+    chem_floor: int = 1024     # spec CH1: relative-slope floor (rel_sense)
+    chem_preset: int = 0       # spec CH1: 0 none, 1 A+B founders, 2 all A, 3 all B
+    chem_preset_gain: int = 64 # spec CH1: preset gain size G
+    chem_scramble: int = 0     # spec CH1b: 1 = chem push gets a random sign per creature, step and axis (control)
+    poison_f16: int = 0        # spec PZ: share of an absorbed poisonous quantum destroyed, /65536 (0 = off = today)
+
+    def __post_init__(self):
+        assert self.brain_senses in (0, 1, 2), "brain_senses must be 0, 1 or 2"
+        assert 0 <= self.brain_noise <= 127, "brain_noise must be 0..127"
+        assert self.brain_round in (0, 1), "brain_round must be 0 or 1"
+        assert 0 <= self.brain_const <= 127, "brain_const must be 0..127"
+        assert 0 <= self.sense_shift <= 30, "sense_shift must be 0..30"
+=== CODE gpu/globe_cpu.py lines 118-132 (__post_init__ asserts) ===
+        assert 0.0 <= self.forest_share <= 1.0
+        assert self.forest_spinup >= 0.0
+        assert 1 <= self.forest_store_max <= 2 ** 31
+        assert 0 <= self.chem_k <= 2 ** 24
+        assert 1 <= self.chem_scale <= 65535
+        assert 1 <= self.chem_floor <= 2 ** 31
+        assert self.chem_preset in (0, 1, 2, 3)
+        assert 1 <= self.chem_preset_gain <= 127
+        assert self.chem_scramble in (0, 1)
+        assert 0 <= self.poison_f16 <= 65536
+        if self.chem_preset != 0:
+            assert self.F >= 4 and self.mut_sigma == 0.0, "chem_preset needs F >= 4 and mut_sigma 0"
+        assert 1 <= self.capacity <= 16000000
+        assert 0 <= self.n0 <= self.capacity
+        self.push_q = round(self.brain_push * 65536 / 127)
+=== CODE gpu/globe_cpu.py lines 252-258 (CpuGlobe guard) ===
+class CpuGlobe:
+    def __init__(self, p, geom=None):
+        if (p.brain_senses != 0 or p.brain_noise != 127 or p.brain_round != 0 or p.brain_const != 0
+                or p.sense_shift != 10 or p.brain_table != ""
+                or p.energy_cap != 0.0 or p.forests != 0 or p.chem_k != 0 or p.chem_preset != 0 or p.chem_scramble != 0 or p.poison_f16 != 0):   # spec LS1 P1; spec FP1 S1, E1
+            raise ValueError("brain settings (senses S1/S2, noise, rounding, constant input, sense shift, sense "
+                             "table, energy cap, forests, chemistry) are "
+=== CODE gpu/chem_world.py lines 1-20 (imports, words, genome_words) ===
+# chem_world.py -- CH1 chemistry forces: gene packing, founder gains, preset columns, slope calibration.
+# Plain Python + numpy, CPU only. Nothing prints unless --selftest is given.
+import sys
+import numpy as np
+import field_cpu as fc
+import world_cpu as wc
+
+
+# ---------------------------------------------------------------- section 1: gene words
+
+def words(F):
+    """Number of 32-bit gene words per creature: (F + 3) // 4."""
+    return (F + 3) // 4
+
+
+def genome_words(F):
+    """Chemistry genome words per creature: gains, then poison signs (reserved), then one glue word (reserved)."""
+    return 2 * words(F) + 1
+
+
+=== CODE gpu/chem_world.py lines 47-88 (founders) ===
+# ---------------------------------------------------------------- section 2: founders
+
+def founder_is_a(p):
+    """Boolean array (p.n0,): True where the founder is type A."""
+    preset = int(p.chem_preset)
+    if preset == 2:
+        return np.ones(int(p.n0), dtype=bool)
+    if preset == 3:
+        return np.zeros(int(p.n0), dtype=bool)
+    return (np.arange(int(p.n0)) % 2) == 0
+
+
+def founder_gains(p):
+    """Founder gene gains, np.int32 (p.n0, p.F), from the chem preset held in p."""
+    F = int(p.F)
+    n0 = int(p.n0)
+    g = np.zeros((n0, F), np.int64)
+    if int(p.chem_preset) == 0:
+        s = np.arange(n0)
+        kinit = fc.step_key(int(p.seed), 2 ** 32 - 1)
+        for c in range(2, F):
+            g[:, c] = (wc.hash3(s, kinit, 1300 + c) % 255).astype(np.int64) - 127
+    elif int(p.chem_preset) in (1, 2, 3):
+        gain = np.int64(int(p.chem_preset_gain))
+        g[:, 2] = np.where(founder_is_a(p), gain, -gain)
+    return g.astype(np.int32)
+
+
+def founder_genome(p):
+    """Founder genome words, np.uint32 (p.n0, genome_words(p.F)); the reserved poison block is filled
+    only when poison_f16 > 0 and chem_preset is 1, 2 or 3, otherwise it stays 0 (exactly as today)."""
+    out = np.zeros((int(p.n0), genome_words(int(p.F))), np.uint32)
+    out[:, :words(int(p.F))] = pack(founder_gains(p))
+    F, n0 = int(p.F), int(p.n0)
+    if getattr(p, "poison_f16", 0) > 0 and int(p.chem_preset) in (1, 2, 3):
+        s = np.zeros((n0, F), np.int64)
+        is_a = founder_is_a(p)
+        s[is_a, 3] = 127   # type A is sensitive to channel 3
+        s[~is_a, 2] = 127  # type B is sensitive to channel 2
+        out[:, words(F):2 * words(F)] = pack(s)
+    return out
+
+=== CODE gpu/chem_world.py lines 290-330 (selftest end) ===
+    # k. chem_preset 3: every founder B, gain[2] = -64, every write [0, 0, 0, 65536]
+    p3 = types.SimpleNamespace(n0=50, F=4, seed=3, chem_preset=3, chem_preset_gain=64)
+    g3 = founder_gains(p3)
+    parts3 = before.copy()
+    apply_preset(parts3, p3)
+    ok = (bool(np.all(g3[:, 2] == -64)) and not bool(np.any(g3[:, [0, 1, 3]]))
+          and all(parts3[11:15, s].tolist() == [0, 0, 0, 65536] for s in range(50)))
+    for pp in (p1, p2, p3):
+        pc = gc.make_initial_parts(gp).copy()
+        apply_preset(pc, pp)
+        if pc[7:11, 0].tolist() != [61440, 0, 2048, 2048]:
+            ok = False
+    res.append(rep("preset3", ok, "g3[:3] %s" % g3[:3].tolist()))
+
+    # l. founder_is_a: preset 1 alternates, preset 2 all True, preset 3 all False
+    a1, a2, a3 = founder_is_a(p1), founder_is_a(p2), founder_is_a(p3)
+    ok = (a1[:4].tolist() == [True, False, True, False]
+          and bool(np.all(a1 == (np.arange(50) % 2 == 0)))
+          and bool(np.all(a2)) and bool(np.all(~a3)))
+    res.append(rep("founder_is_a", ok,
+                   "p1 %s p2 %s p3 %s" % (a1[:4].tolist(), bool(np.all(a2)), bool(np.all(a3)))))
+
+    # m. founder_genome poison block: only with poison_f16 > 0 and a preset; A sensitive to ch3, B to ch2
+    pz = types.SimpleNamespace(n0=50, F=4, seed=3, chem_preset=1, chem_preset_gain=64, poison_f16=4096)
+    col = unpack(founder_genome(pz)[:, 1:2], 4)
+    ok = (all(col[s].tolist() == [0, 0, 0, 127] for s in range(0, 50, 2))
+          and all(col[s].tolist() == [0, 0, 127, 0] for s in range(1, 50, 2)))
+    detail = "" if ok else "first four %s" % col[:4].tolist()
+    res.append(rep("founder_poison", ok, detail))
+    pz.poison_f16 = 0
+    ok0 = not bool(np.any(founder_genome(pz)[:, 1:2]))
+    res.append(rep("founder_poison_off", ok0, "poison_f16 0 left a nonzero poison column"))
+
+    if all(res):
+        print("CH SELFTEST OK")
+    return all(res)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
+        sys.exit(0 if _selftest() else 1)
+=== CODE gpu/particles_globe.wgsl lines 46-90 (PStep, PTot, CHParams) ===
+
+struct PStep {
+    key: u32,       // fc.step_key(seed, t)
+    t: u32,
+    pad0: u32,
+    pad1: u32,
+}
+
+struct PTot {
+    absorbed: atomic<u64>,
+    written: atomic<u64>,
+    metabolism: atomic<u64>,
+    detritus: atomic<u64>,
+    deaths: atomic<u64>,
+    births: atomic<u64>,
+    field_sum: atomic<u64>,
+    parts_sum: atomic<u64>,
+    n_alive: atomic<u64>,
+    overflow: atomic<u64>,
+    n_split: atomic<u64>,
+    n_free: atomic<u64>,
+    poisoned: atomic<u64>,   // spec PZ P5: energy destroyed by poison this step
+    births_a: atomic<u64>,   // spec PZ P6: children with gain g2 > 0
+    births_b: atomic<u64>,   // spec PZ P6: children with gain g2 < 0
+}
+
+@group(0) @binding(11) var<storage, read_write> bx: array<u32>;     // brain senses (cap, 64) i32 (spec v0.5)
+@group(0) @binding(12) var<storage, read_write> bout: array<u32>;   // brain outputs (cap, 8) i32
+@group(0) @binding(13) var<storage, read_write> blist: array<u32>;  // births this step: (child, parent) pairs
+@group(0) @binding(14) var<storage, read_write> fam: array<u32>;    // spec LS1 F1: family ID (founder slot) per slot
+@group(0) @binding(15) var<storage, read> lt: array<u32>;   // spec FP1 S3: this step's sunlight per square
+struct CHParams {
+    k: u32,       // spec CH1: chemistry force strength (0 = off)
+    scale: u32,   // rel_sense scale
+    flr: u32,     // rel_sense floor
+    words: u32,   // GENOME words per creature (2*ceil(F/4)+1); 0 when chemistry is off
+    scr: u32,     // spec CH1b: 1 = scrambled sign (control)
+    pf16: u32,    // spec PZ: poison share destroyed /65536 (0 = off)
+    pad1: u32,
+    pad2: u32,
+}
+@group(0) @binding(16) var<uniform> CH: CHParams;
+@group(0) @binding(17) var<storage, read_write> gene: array<u32>;   // genome word w of slot i at i * CH.words + w
+@group(0) @binding(0) var<uniform> PP: PParams;
+@group(0) @binding(1) var<uniform> PS: PStep;
+=== CODE gpu/particles_globe.wgsl lines 116-140 (pcg, h3, gauss) ===
+
+// ------------------------------------------------------------------ helpers
+
+// PCG hash, same as field.wgsl and fc.pcg, bit for bit.
+fn pcg(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+
+// wc.hash3(slot, key, stream) with key = this step's key.
+fn h3(slot: u32, stream: u32) -> u32 {
+    return pcg(slot ^ pcg(PS.key ^ stream));
+}
+
+// wc.gauss: sum of four 16-bit pieces, centred and scaled; sigma ~ 65536, range -227069..227068.
+fn gauss(slot: u32, stream: u32) -> i64 {
+    let a = h3(slot, stream);
+    let b = h3(slot, stream + 1u);
+    let s = i32((a & 65535u) + (a >> 16u) + (b & 65535u) + (b >> 16u));
+    return i64(((s - 131070) * 1774) >> 10u);
+}
+
+fn ix(r: u32, i: u32) -> u32 {
+    return r * PP.cap + i;
+=== CODE gpu/particles_globe.wgsl lines 296-330 (reduce_add) ===
+    }
+    return q;
+}
+
+// Workgroup sum of v (all 256 invocations must call it, in uniform control flow).
+fn reduce_add(li: u32, v: u64) -> u64 {
+    wa[li] = v;
+    workgroupBarrier();
+    for (var s = 128u; s > 0u; s = s >> 1u) {
+        if (li < s) {
+            wa[li] = wa[li] + wa[li + s];
+        }
+        workgroupBarrier();
+    }
+    let r = wa[0];
+    workgroupBarrier();
+    return r;
+}
+
+// Inclusive workgroup prefix sum of v (Hillis-Steele; uniform control flow only).
+fn scan256(li: u32, v: vec2<u32>) -> vec2<u32> {
+    wv[li] = v;
+    workgroupBarrier();
+    for (var off = 1u; off < 256u; off = off << 1u) {
+        var t = wv[li];
+        if (li >= off) {
+            t = t + wv[li - off];
+        }
+        workgroupBarrier();
+        wv[li] = t;
+        workgroupBarrier();
+    }
+    let r = wv[li];
+    workgroupBarrier();
+    return r;
+=== CODE gpu/particles_globe.wgsl lines 369-490 (p_demand, p_grant, p_apply, p_write) ===
+// ------------------------------------------------------------------ 4. ABSORB
+
+// 4a. Every alive particle adds its request to demand[c, cell].
+@compute @workgroup_size(256)
+fn p_demand(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (!is_alive(i)) {
+        return;
+    }
+    let cell = cell_of(i);
+    for (var c = 0u; c < PP.f; c += 1u) {
+        let k = c * PP.gg + cell;
+        let fv = u64(atomicLoad(&fld[k]));
+        let req = (fv * (u64(parts[ix(ROW_A + c, i)]) * u64(PP.ar16))) >> 32u;
+        if (req != 0lu) {
+            atomicAdd(&demand[k], req);
+        }
+    }
+}
+
+// 4b. Grant = request, or the fair share req*fv//D when the cell is over-asked. Energy goes up.
+@compute @workgroup_size(256)
+fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
+           @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var tot: u64 = 0lu;
+    var pz: u64 = 0lu;
+    if (is_alive(i)) {
+        let cell = cell_of(i);
+        let rgr = ROW_A + 2u * PP.f;
+        let e0 = u64(parts[ix(ROW_E, i)]);
+        var room: u64 = 0lu;
+        if (u64(PP.ecap_q) > e0) {
+            room = u64(PP.ecap_q) - e0;
+        }
+        for (var c = 0u; c < PP.f; c += 1u) {
+            let k = c * PP.gg + cell;
+            let fv = u64(atomicLoad(&fld[k]));
+            let req = (fv * (u64(parts[ix(ROW_A + c, i)]) * u64(PP.ar16))) >> 32u;
+            let d = atomicLoad(&demand[k]);
+            var gr = req;
+            if (d > fv) {
+                gr = (req * fv) / d;
+            }
+            if (PP.ecap_q != 0u) {   // spec FP1 E1: trim to the room under the cap, channel 0 first; the rest stays put
+                if (gr > room) {
+                    gr = room;
+                }
+                room = room - gr;
+            }
+            parts[ix(rgr + c, i)] = u32(gr);   // the FULL grant: p_apply still takes all of it out of the field
+            var dz: u64 = 0lu;
+            if (CH.pf16 != 0u && CH.words != 0u) {   // spec PZ P4: d = (((gr * pf16) >> 16) * s) / 127
+                dz = (((gr * u64(CH.pf16)) >> 16u) * sens(i, c)) / 127lu;
+            }
+            tot = tot + gr - dz;
+            pz = pz + dz;
+        }
+        let en = u64(parts[ix(ROW_E, i)]) + tot;
+        if (en > M64) {
+            atomicOr(&T.overflow, 1lu);
+        }
+        parts[ix(ROW_E, i)] = u32(en & M64);
+    }
+    let s = reduce_add(li, tot);
+    if (li == 0u) {
+        atomicAdd(&T.absorbed, s);
+    }
+    let sp = reduce_add(li, pz);   // spec PZ P5 (uniform control flow, like the call above)
+    if (li == 0u && sp != 0lu) {
+        atomicAdd(&T.poisoned, sp);
+    }
+}
+
+// 4c. Take the grants out of the field; reset demand to zero for the next step.
+@compute @workgroup_size(256)
+fn p_apply(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (!is_alive(i)) {
+        return;
+    }
+    let cell = cell_of(i);
+    let rgr = ROW_A + 2u * PP.f;
+    for (var c = 0u; c < PP.f; c += 1u) {
+        let k = c * PP.gg + cell;
+        let gr = parts[ix(rgr + c, i)];
+        if (gr != 0u) {
+            atomicSub(&fld[k], gr);
+        }
+        atomicStore(&demand[k], 0lu);
+    }
+}
+
+// ------------------------------------------------------------------ 5. WRITE
+
+@compute @workgroup_size(256)
+fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
+           @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var tot: u64 = 0lu;
+    if (is_alive(i)) {
+        let cell = cell_of(i);
+        let rw = ROW_A + PP.f;
+        let e = u64(parts[ix(ROW_E, i)]);
+        let amount = (e * u64(PP.wf16)) >> 16u;
+        for (var c = 0u; c < PP.f; c += 1u) {
+            let wr = (amount * u64(parts[ix(rw + c, i)])) >> 16u;
+            if (wr != 0lu) {
+                let old = atomicAdd(&fld[c * PP.gg + cell], u32(wr));
+                if (u64(old) + wr > M64) {
+                    atomicOr(&T.overflow, 1lu);
+                }
+            }
+            tot = tot + wr;
+        }
+        parts[ix(ROW_E, i)] = u32(e - tot);
+    }
+    let s = reduce_add(li, tot);
+    if (li == 0u) {
+        atomicAdd(&T.written, s);
+    }
+}
+=== CODE gpu/particles_globe.wgsl lines 514-535 (gain(), sens()) ===
+    return i32(m);
+}
+
+// spec CH1: gain of channel c = signed byte (c % 4) of genome word c / 4 (gains come first in the genome)
+fn gain(i: u32, c: u32) -> i64 {
+    let w = gene[i * CH.words + c / 4u];
+    return i64(bitcast<i32>(w << (24u - 8u * (c % 4u))) >> 24u);
+}
+
+// spec PZ P2: poison sensitivity of channel c = max(signed byte c % 4 of genome word words(F) + c / 4, 0);
+// words(F) = (CH.words - 1) / 2 because the genome is gains words, then poison words, then one glue word.
+fn sens(i: u32, c: u32) -> u64 {
+    let w = gene[i * CH.words + (CH.words - 1u) / 2u + c / 4u];
+    let b = bitcast<i32>(w << (24u - 8u * (c % 4u))) >> 24u;
+    return u64(max(b, 0));
+}
+
+// spec LS1 B1 scrambled control, per row: size kept, sign random per creature, step and salt
+fn scramble(v: i32, flags: u32, salt: u32, i: u32) -> i32 {
+    if ((flags & 2u) == 0u) {
+        return v;
+    }
+=== CODE gpu/particles_globe.wgsl lines 588-600 (p_move_death start) ===
+
+@compute @workgroup_size(256)
+fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
+                @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var paid: u64 = 0lu;
+    var det: u64 = 0lu;
+    var dead: u64 = 0lu;
+    if (is_alive(i)) {
+        let g = PP.g;
+        let px = parts[ix(ROW_PX, i)];
+        let py = parts[ix(ROW_PY, i)];
+        let sq = cell_of(i);
+=== CODE gpu/particles_globe.wgsl lines 674-712 (pay + death + totals) ===
+        parts[ix(ROW_PY, i)] = npy;
+        parts[ix(ROW_VX, i)] = vbits(vx);
+        parts[ix(ROW_VY, i)] = vbits(vy);
+        // pay: basal + move cost on the FINAL velocity
+        let s2c = u64(vx * vx + vy * vy);
+        let cost = u64(PP.cb_q) + ((s2c * u64(PP.cm16)) >> 28u);
+        var e = u64(parts[ix(ROW_E, i)]);
+        var pay = cost;
+        if (e < pay) {
+            pay = e;
+        }
+        e = e - pay;
+        paid = pay;
+        if (e < u64(PP.death_q)) {
+            // leftover energy -> detritus channel 1 at the NEW cell
+            if (e != 0lu) {
+                let nc = nf * g * g + (npx >> 16u) * g + (npy >> 16u);
+                let old = atomicAdd(&fld[PP.gg + nc], u32(e));
+                if (u64(old) + e > M64) {
+                    atomicOr(&T.overflow, 1lu);
+                }
+            }
+            det = e;
+            dead = 1lu;
+            e = 0lu;
+            parts[ix(ROW_ALIVE, i)] = 0u;
+        }
+        parts[ix(ROW_E, i)] = u32(e);
+    }
+    let s_paid = reduce_add(li, paid);
+    let s_det = reduce_add(li, det);
+    let s_dead = reduce_add(li, dead);
+    if (li == 0u) {
+        atomicAdd(&T.metabolism, s_paid);
+        atomicAdd(&T.detritus, s_det);
+        atomicAdd(&T.deaths, s_dead);
+    }
+}
+
+=== CODE gpu/particles_globe.wgsl lines 780-832 (s_birth) ===
+// 9. The k-th splitter (slot order) fills free_list[k] if k < n_free. Uses ONLY the scan flags (never another
+// slot's live alive/e), and a child slot is never a parent, so no two threads touch the same slot.
+@compute @workgroup_size(256)
+fn s_birth(@builtin(global_invocation_id) gid: vec3<u32>,
+           @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var born: u64 = 0lu;
+    if (i < PP.cap) {
+        let sc = scan[i].x;
+        if ((sc & FLAG) != 0u) {
+            let k = (sc & LOW31) + blocks[i >> 8u].x;
+            if (k < blocks[PP.n_blocks].y) {
+                let j = free_list[k];
+                let e = parts[ix(ROW_E, i)];
+                let ce = e >> 1u;
+                parts[ix(ROW_E, i)] = e - ce;
+                parts[ix(ROW_E, j)] = ce;
+                parts[ix(ROW_ALIVE, j)] = 1u;
+                fam[j] = fam[i];   // spec LS1 F1: the child joins its parent's family (always)
+                parts[ix(ROW_VX, j)] = 0u;
+                parts[ix(ROW_VY, j)] = 0u;
+                let so = u2i(PP.so16);
+                let cr = cross(parts[ix(ROW_FACE, i)], u2i(parts[ix(ROW_PX, i)]) + ((gauss(i, 5u) * so) >> 16u),
+                               u2i(parts[ix(ROW_PY, i)]) + ((gauss(i, 7u) * so) >> 16u), 0li, 0li);
+                parts[ix(ROW_FACE, j)] = cr.f;
+                parts[ix(ROW_PX, j)] = u32(cr.a);
+                parts[ix(ROW_PY, j)] = u32(cr.b);
+                mutate_into(i, j, ROW_A, 16u);
+                mutate_into(i, j, ROW_A + PP.f, 144u);
+                for (var w = 0u; w < CH.words; w++) {   // spec CH1: the child copies the WHOLE chemistry genome
+                    gene[j * CH.words + w] = gene[i * CH.words + w];
+                }
+                if (CH.words != 0u && PP.f > 2u) {   // spec PZ P6: births per family, by the child's gain g2
+                    let g2 = gain(j, 2u);
+                    if (g2 > 0li) {
+                        atomicAdd(&T.births_a, 1lu);
+                    } else if (g2 < 0li) {
+                        atomicAdd(&T.births_b, 1lu);
+                    }
+                }
+                born = 1lu;
+                if (PP.brains != 0u) {   // spec v0.5 D6: the brain copy happens after the step
+                    blist[2u * k] = j;
+                    blist[2u * k + 1u] = i;
+                }
+            }
+        }
+    }
+    let s = reduce_add(li, born);
+    if (li == 0u) {
+        atomicAdd(&T.births, s);
+    }
+}
+=== CODE gpu/globe_gpu.py lines 300-340 (ptot, ch_buf) ===
+        self.demand_buf = d.create_buffer(size=self.demand_size, usage=st)
+
+        self.ptot_size = 120   # spec PZ P5: + poisoned, births_a, births_b
+        self.ptot_buf = d.create_buffer(size=self.ptot_size, usage=st)
+
+        self.scan_size = 8 * cap
+        self.scan_buf = d.create_buffer(size=self.scan_size, usage=st)
+
+        self.blocks_size = 8 * (self.n_blocks + 1)
+        self.blocks_buf = d.create_buffer(size=self.blocks_size, usage=st)
+
+        self.free_list_size = 4 * cap
+        self.free_list_buf = d.create_buffer(size=self.free_list_size, usage=st)
+
+        self.fam_size = 4 * cap   # spec LS1 F1: family ID per slot (always on; observation only)
+        self.fam_buf = d.create_buffer(size=self.fam_size, usage=st)
+
+        self.em_data = np.ascontiguousarray(self.geom["EM"], dtype=np.int32).ravel()   # 6*4*7 = 168 int32
+        self.em_size = 4 * self.em_data.size
+        self.em_buf = d.create_buffer_with_data(data=self.em_data, usage=wgpu.BufferUsage.STORAGE)
+        # brains (spec v0.5): one i8 brain per slot on THIS device; small stand-in buffers when brains are off
+        if p.brains:
+            self.brains = brain.GpuBrains(p.brain_H, cap, p.seed, device=d, gain100=p.brain_gain,
+                                          rnd=p.brain_round)   # spec LS1 B3
+            self.bbufs = (self.brains.X, self.brains.OUT, self.brains.LIST)
+        else:
+            self.brains = None
+            self.bbufs = tuple(d.create_buffer(size=16, usage=st) for _ in range(3))
+        self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
+        self.follow = 0    # spec CT1 experiment hook (NOT a world option, NOT saved): see set_follow()
+        # spec CH1: chemistry params (always) + genome buffer (real when chemistry is on, else a 16-byte stand-in)
+        self.chem_on = p.chem_k != 0 or p.chem_preset != 0
+        self.gwords = cw.genome_words(p.F) if self.chem_on else 0
+        self.ch_buf = d.create_buffer(size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self.queue.write_buffer(self.ch_buf, 0, np.array([p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, p.poison_f16, 0, 0],
+                                                         dtype=np.uint32))
+        self.gene_size = 4 * self.gwords * cap if self.chem_on else 16
+        self.gene_buf = d.create_buffer(size=self.gene_size, usage=st)
+        self._write_pparams()
+
+        # Pipelines + explicit layout -------------------------------------
+=== CODE gpu/globe_gpu.py lines 505-515 (genome()) ===
+            raise ValueError(f"family IDs need shape ({self.p.capacity},), got {a.shape}")
+        self.queue.write_buffer(self.fam_buf, 0, np.ascontiguousarray(a, dtype=np.uint32))
+
+    def genome(self):
+        """Spec CH1: raw chemistry genome, uint32 (capacity, genome_words(F)); ValueError when chemistry is off."""
+        if not self.chem_on:
+            raise ValueError("chemistry is off in this world")
+        raw = self.device.queue.read_buffer(self.gene_buf)
+        return np.frombuffer(raw, dtype=np.uint32).reshape(self.p.capacity, self.gwords).copy()
+
+    def set_genome(self, arr):
+=== CODE gpu/globe_gpu.py lines 588-632 (step totals + dict) ===
+        cp.dispatch_workgroups(self.cgx, self.cgy, 1)
+
+        cp.end()
+        self.device.queue.submit([enc.finish()])
+
+        pt = np.frombuffer(self.device.queue.read_buffer(self.ptot_buf), dtype=np.uint64)
+        absorbed, written, metabolism, detritus, deaths, births, field_sum, parts_sum, \
+            n_alive, ov, _ns, _nf, poisoned, births_a, births_b = [int(x) for x in pt]
+
+        if self.brains is not None and births > 0:   # spec v0.5 D6: children get their parent's brain, mutated
+            if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite
+                slots = self.brains.listed_children(births)
+                self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
+            self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size)
+        total_after = field_sum + parts_sum + (Fo["store"] if Fo is not None else 0)   # spec FC
+        overflow = bool(Lf["overflow"]) or bool(ov != 0) or (Fo is not None and Fo["overflow"])   # spec FC
+        if overflow and self.overflow_at is None:   # spec CF1 G1: latch the first one; rewind keeps it
+            self.overflow_at = t
+        self.t = t + 1
+        self._total = total_after
+
+        return {
+            "t": t,
+            "total_before": total_before,
+            "sun_in": Lf["sunin"],
+            "decay_out": Lf["decay"],
+            "metabolism_out": metabolism,
+            "total_after": total_after,
+            "error": total_after - (total_before + Lf["sunin"] - Lf["decay"] - metabolism - poisoned),   # spec PZ P5
+            "overflow": overflow,
+            "absorbed": absorbed,
+            "written": written,
+            "detritus": detritus,
+            "births": births,
+            "deaths": deaths,
+            "n_alive": n_alive,
+            "n_split": _ns,   # spec LS1 F1: splitters this step; blocked births = max(0, n_split - n_free)
+            "n_free": _nf,
+            "poison_out": poisoned,   # spec PZ P5: energy destroyed by poison this step (in the ledger)
+            "births_a": births_a,     # spec PZ P6: children with gain g2 > 0 (0 when chemistry is off)
+            "births_b": births_b,     # spec PZ P6: children with gain g2 < 0
+            "forest": Fo,   # spec FC (None when forests are off)
+        }
+
+    # ---------------------------------------------------------------- extras
+=== CODE gpu/savegame.py lines 24-32 (save refusals) ===
+
+def save(world, path, history=()):
+    """Write world (+ the viewer's graph history rows) to path."""
+    if getattr(world.p, "forests", 0):   # spec FC: forest state is not saved until F-e
+        raise ValueError("saving a forests world is not supported yet (spec FC)")
+    if getattr(world.p, "chem_k", 0) or getattr(world.p, "chem_preset", 0) or getattr(world.p, "chem_scramble", 0) or getattr(world.p, "poison_f16", 0):   # spec CH1, CH1b, PZ
+        raise ValueError("saving a chemistry world is not supported yet (spec CH1)")
+    p = world.p
+    settings = {f.name: getattr(p, f.name) for f in dataclasses.fields(p) if f.init}
+=== END ===

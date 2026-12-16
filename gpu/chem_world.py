@@ -73,9 +73,23 @@ def founder_gains(p):
 
 
 def founder_genome(p):
-    """Founder genome words, np.uint32 (p.n0, genome_words(p.F)); reserved columns stay 0."""
+    """Founder genome words, np.uint32 (p.n0, genome_words(p.F)); the reserved poison block is filled
+    only when poison_f16 > 0 and chem_preset is 1, 2 or 3, otherwise it stays 0 (exactly as today);
+    with tox_on, the poison block holds random founder tolerance in byte 3 instead."""
     out = np.zeros((int(p.n0), genome_words(int(p.F))), np.uint32)
     out[:, :words(int(p.F))] = pack(founder_gains(p))
+    F, n0 = int(p.F), int(p.n0)
+    if getattr(p, "poison_f16", 0) > 0 and int(p.chem_preset) in (1, 2, 3):
+        s = np.zeros((n0, F), np.int64)
+        is_a = founder_is_a(p)
+        s[is_a, 3] = 127   # type A is sensitive to channel 3
+        s[~is_a, 2] = 127  # type B is sensitive to channel 2
+        out[:, words(F):2 * words(F)] = pack(s)
+    if getattr(p, "tox_on", 0):   # spec SA M7: random founder tolerance 0..127 (byte 3 of the first poison word)
+        kinit = fc.step_key(int(p.seed), 2 ** 32 - 1)
+        s = np.zeros((n0, F), np.int64)
+        s[:, 3] = (wc.hash3(np.arange(n0), kinit, 1400) % 128).astype(np.int64)
+        out[:, words(F):2 * words(F)] = pack(s)
     return out
 
 
@@ -300,6 +314,28 @@ def _selftest():
           and bool(np.all(a2)) and bool(np.all(~a3)))
     res.append(rep("founder_is_a", ok,
                    "p1 %s p2 %s p3 %s" % (a1[:4].tolist(), bool(np.all(a2)), bool(np.all(a3)))))
+
+    # m. founder_genome poison block: only with poison_f16 > 0 and a preset; A sensitive to ch3, B to ch2
+    pz = types.SimpleNamespace(n0=50, F=4, seed=3, chem_preset=1, chem_preset_gain=64, poison_f16=4096)
+    col = unpack(founder_genome(pz)[:, 1:2], 4)
+    ok = (all(col[s].tolist() == [0, 0, 0, 127] for s in range(0, 50, 2))
+          and all(col[s].tolist() == [0, 0, 127, 0] for s in range(1, 50, 2)))
+    detail = "" if ok else "first four %s" % col[:4].tolist()
+    res.append(rep("founder_poison", ok, detail))
+    pz.poison_f16 = 0
+    ok0 = not bool(np.any(founder_genome(pz)[:, 1:2]))
+    res.append(rep("founder_poison_off", ok0, "poison_f16 0 left a nonzero poison column"))
+
+    # n. founder_genome with tox_on: poison block holds random founder tolerance in byte 3
+    pt = types.SimpleNamespace(n0=50, F=4, seed=3, chem_preset=0, chem_preset_gain=64,
+                               poison_f16=0, tox_on=1)
+    colt = unpack(founder_genome(pt)[:, 1:2], 4)
+    okt = (bool(np.all(colt[:, 0:3] == 0)) and bool(np.all(colt[:, 3] >= 0) and np.all(colt[:, 3] <= 127))
+           and len(np.unique(colt[:, 3])) > 10)
+    pt.tox_on = 0
+    okt = okt and not bool(np.any(founder_genome(pt)[:, 1:2]))
+    res.append(rep("founder_tolerance", okt, "first four %s, distinct %d" % (colt[:4].tolist(),
+                   len(np.unique(colt[:, 3])))))
 
     if all(res):
         print("CH SELFTEST OK")

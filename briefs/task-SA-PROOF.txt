@@ -1,0 +1,103 @@
+TASK (spec SA v2, job SA-PROOF): write ONE NEW file test_sa.py in this folder: the proof of the Study A toxin options.
+Do NOT edit any other file. Open ONLY test_sa.py for writing (the proof stays independent of the code it checks);
+everything you need about the rules is in this brief. Run it with: python -B test_sa.py (needs the GPU). Print one line
+per check (PASS/FAIL with the numbers that decided it); the last line is "SA PROOF OK" only when every check passes, else
+exit code 1.
+
+THE RULES BEING CHECKED (spec SA v2). All integers; "//" is floor division; F = 4 channels.
+  Creature columns of w.get_parts() (uint32, shape (rows, capacity)): row 0 px, 1 py, 4 energy E, 5 alive (1 = alive),
+  6 face, 7..10 absorb recipe, 11..14 write recipe (row 14 = write weight w3 of channel 3), 15..18 grants (row 18 = ch3).
+  The square of creature i: cell = face * N * N + (px >> 16) * N + (py >> 16) (N = the world's N). w.get_field() is uint32
+  shape (4, 6 * N * N): field[c, cell]. w.genome() is uint32 shape (capacity, 3): word 0 = steering gains (byte c =
+  (w >> (8 * c)) & 0xFF read as signed: >= 128 means value - 256), word 1 = poison bytes, word 2 = glue. TOLERANCE tau =
+  max(signed byte 3 of word 1, 0). Parameters: p = w.p; ar16 = p.ar16, wf16 = p.wf16, cb_q = p.cb_q, and the new fields
+  tox_on, tox_hz16 (hz), tox_mk16 (mk), tox_tc16 (tc), chem_mut16, chem_size, chem_jump16.
+  With tox_on 1, each step, for every creature i alive at the step's start, on the field AFTER the field step (F0):
+    HARM  X = (F0[3, cell] * ar16) >> 16;  r = ((X * hz) >> 16) * (127 - tau) // 127;  D[cell] = sum of r of the creatures
+          on that cell;  g = r when D <= F0[3, cell], else r * F0[3, cell] // D.  g is the ch3 grant (row 18): it leaves
+          the field.  loss = min(g, E0 + gr0 + gr1 + gr2) (E0 = energy at the step's start, grN = grant rows 15..17), and
+          the creature's energy after eating is E0 + gr0 + gr1 + gr2 - loss (energy cap 0, poison 0 in these worlds).
+          Totals: harm = sum of loss, toxused = sum of g.
+    MAKE  (write stage, E = energy after eating) amount = (E * wf16) >> 16; wr_c = (amount * write_c) >> 16 for c 0..3;
+          left = E - sum(wr_c); extra = min((wr_3 * mk) >> 16, left); energy after writing = left - extra; made = sum extra.
+    DEFEND every creature alive at the step's start pays ((cb_q * tc) >> 16) * tau // 127 more; tolcost = the sum.
+    MUTATE at each birth every gains byte 0..3 of word 0 and the tolerance byte (byte 3 of word 1): chance chem_jump16 /
+          65536 redrawn (gains -127..127, tolerance 0..127); else chance chem_mut16 / 65536 a uniform step in
+          -chem_size..+chem_size (0 possible), clipped (gains -127..127, tolerance 0..127). Bytes 0..2 of word 1 and word 2
+          are never changed.
+  w.step() returns a dict with "error" (energy ledger, must be 0), "overflow", "births", "n_alive", and the new keys
+  "harm_out", "toxused_out", "made_out", "tolcost". The totals buffer, read with
+  np.frombuffer(w.device.queue.read_buffer(w.ptot_buf), dtype=np.uint64), holds 19 numbers: index 1 written, 15 harm,
+  16 toxused, 17 made, 18 tolcost.
+
+HOW TO BUILD A TEST WORLD (copy exactly)
+  import dataclasses, gate1_run as gr, savegame, field_cpu as fc, numpy as np
+  TINY = dict(N=32, n0=400, capacity=30000, sun=375.0)
+  TOX = dict(tox_on=1, tox_hz16=2048, tox_mk16=65536, tox_tc16=16384)
+  def world(seed=1, k=0, forests=True, **sa):
+      p = gr.world_params(0, k, 0, seed, 1.0, 415, 75368, **TINY)   # random founders, mut_sigma 0, forests on
+      if not forests:
+          p = dataclasses.replace(p, forests=0, forest_spinup=0.0)
+      return savegame.make('gpu', dataclasses.replace(p, **sa))
+  PARTIAL STEPS (for exact checks; a world used this way is thrown away afterwards, never stepped again):
+  def stage(w, names, field_step=True):
+      """Optionally the field step + this step's key; then ONLY the named kernels. Returns (F0, tot): the field right
+      after the field step (None when field_step is False) and the totals of these kernels."""
+      F0 = None
+      if field_step:
+          t = w.t
+          w.fld.step(t, w.K)
+          F0 = w.get_field()
+          w._write_pstep(fc.step_key(w.p.seed, t), t)
+      enc = w.device.create_command_encoder()
+      enc.clear_buffer(w.ptot_buf)
+      cp = enc.begin_compute_pass()
+      for name in names:
+          cp.set_pipeline(w.pipe[name])
+          cp.set_bind_group(0, w.bg[w.fld.cur])
+          cp.dispatch_workgroups(w.pgx, w.pgy, 1)
+      cp.end()
+      w.device.queue.submit([enc.finish()])
+      return F0, np.frombuffer(w.device.queue.read_buffer(w.ptot_buf), dtype=np.uint64).copy()
+  Exact checks use forests=False (the partial step skips the forest stage). Use Python ints or np.int64/uint64 (field and
+  energy values < 2**32, so every product above fits in 64 bits).
+
+CHECKS (each must be able to fail; A1-A9 as in the spec)
+  A1 off = today: run  python -B test_ch.py,  python -B test_gate1.py  and  python -B test_pz.py  as subprocesses
+     (sys.executable, cwd = this folder): their last output lines are "CH PROOF OK", "G1 PROOF OK" and "PZ PROOF OK".
+  A2 ledger: world(**TOX), 300 full steps: every step error == 0 and overflow False; harm_out, toxused_out, made_out and
+     tolcost each summed over the 300 steps > 0.
+  A3 exact harm: for n in (50, 150, 300): a fresh world(forests=False, **TOX), n full steps, then P0 = get_parts(),
+     G0 = genome(), F0, tot = stage(w, ["p_demand", "p_grant", "p_apply"]), P1 = get_parts(), F1 = get_field().
+     For every creature alive in P0 compute g and loss by HARM above and check: g == P1[18] for each; P1[4] ==
+     E0 + gr0 + gr1 + gr2 - loss for each (grN from P1 rows 15..17); tot[15] == sum loss; tot[16] == sum g; and
+     F1[3] == F0[3] - (per-cell sum of g) for every cell. Also require sum g > 0 for at least one n. Print the counts of
+     creatures with g > 0 and with loss < g.
+  A4 used up / fully tolerant: a fresh world(forests=False, **TOX), 150 full steps; G = genome(); set byte 3 of word 1 to
+     127 for every slot (keep the other bytes), set_genome(G); stage(w, ["p_demand", "p_grant", "p_apply"]): tot[15] == 0
+     and tot[16] == 0, while F0[3] summed over the cells of alive creatures is > 0.
+  A5 make cost: a fresh world(forests=False, **TOX), 150 full steps; stage(w, ["p_demand", "p_grant", "p_apply"]);
+     P1 = get_parts(); then _, tot2 = stage(w, ["p_write"], field_step=False); P2 = get_parts(). For every creature alive
+     in P1 compute MAKE from E = P1[4] and write rows 11..14 of P1: P2[4] == left - extra for each; tot2[17] == sum extra;
+     tot2[1] == sum of all wr_c. Repeat ALL of A5 (the same three equalities per creature) in a world with tox_mk16=0:
+     there extra is 0 for every creature, so P2[4] == left and tot2[17] == 0.
+  A6 tolerance cost: world(**TOX), 100 full steps; then for 20 more steps: before each, P0 = get_parts(), G0 = genome();
+     step; the step's "tolcost" == sum over creatures alive in P0 of ((cb_q * 16384) >> 16) * tau // 127 (tau from G0).
+     Then set every tolerance byte to 0 (set_genome) and step once: tolcost == 0.
+  A7 mutation: base genome for every slot: word 0 = 0 (gains 0), word 1 = 0x40332211 (bytes 0x11, 0x22, 0x33, tau 64),
+     word 2 = 0x12345678. world(tox_on=1, tox_hz16=0, tox_mk16=0, tox_tc16=0, chem_mut16=65536, chem_size=4,
+     chem_jump16=0). Loop up to 800 steps: set_genome(base for every slot); P0 = get_parts(); step; P1 = get_parts();
+     children = slots alive in P1 and not alive in P0. For every child: gains bytes 0..3 each in -4..4; bytes 0..2 of
+     word 1 == 0x11, 0x22, 0x33; tau in 60..68; word 2 == 0x12345678. Stop when 150 children are collected; PASS needs
+     >= 150 children, every rule above, and every step value -4..4 seen among the gains bytes. Then the same with
+     chem_mut16=0 (and jump 0): every child genome == base exactly (>= 50 children). Then chem_mut16=0, chem_jump16=65536:
+     every child's gains bytes in -127..127 with > 40 distinct values over all children, tau in 0..127, bytes 0..2 of
+     word 1 and word 2 unchanged (>= 50 children).
+  A8 nobody makes toxin: world(**TOX) before any step: P = get_parts(); for every slot add row 14 to row 11 and set row
+     14 to 0 (write recipes still sum to 65536); set_parts(P). 300 full steps (mut_sigma is 0, so recipes stay): made_out
+     == 0 every step and error == 0 every step.
+  A9 harmless toxin: world(tox_on=1, tox_hz16=0, tox_mk16=65536, tox_tc16=16384), 300 full steps: harm_out == 0 and
+     toxused_out == 0 every step, error == 0 every step; made_out and tolcost summed > 0.
+
+Keep lines under 120 characters. The planted-bug test (mutate.py) runs after you finish: every check must be able to
+catch a wrong rule, so compute expected values from THE RULES above, never by reading the code under test.

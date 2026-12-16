@@ -3,6 +3,11 @@ import os, sys, subprocess, tempfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(HERE, 'run_batch.py')
 T = tempfile.mkdtemp()
+# never touch the real booking file: run_batch/book.py read GPU_BOOKING_FILE
+BOOKING = os.path.join(T, 'GPU-BOOKING.md')
+with open(BOOKING, 'wb') as _f:
+    _f.write(bytes([0xef,0xbb,0xbf]) + b'# header | test' + bytes([13,10]))
+os.environ['GPU_BOOKING_FILE'] = BOOKING
 
 def write(name, text):
     p = os.path.join(T, name)

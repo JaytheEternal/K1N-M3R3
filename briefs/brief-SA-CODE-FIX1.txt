@@ -1,0 +1,60 @@
+SIM code job SA-CODE-FIX1. Edit ONLY these files in this folder: chem_world.py, sa_smoke.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec SA v2, job SA-CODE-FIX1): the job SA-CODE ran out of turns. Its five code edits (globe_cpu.py,
+chem_world.py, particles_globe.wgsl, globe_gpu.py, savegame.py) are DONE and Claude checked them line by line: do NOT
+change any of them. Only two things are left: one wrong line in chem_world.py's selftest, and the new file sa_smoke.py
+(it does not exist yet). Edit ONLY chem_world.py (the one line in FIX 1) and write sa_smoke.py. Do NOT edit any other
+file. Use the Edit tool for FIX 1 and cat > in Bash for sa_smoke.py.
+
+FIX 1 - chem_world.py, in _selftest, check "founder_tolerance": the line
+    okt = (all(np.all(colt[:, 0:3] == 0)) and bool(np.all(colt[:, 3] >= 0) and np.all(colt[:, 3] <= 127))
+crashes (TypeError: 'numpy.bool' object is not iterable: Python's all() is given one numpy bool). It becomes
+    okt = (bool(np.all(colt[:, 0:3] == 0)) and bool(np.all(colt[:, 3] >= 0) and np.all(colt[:, 3] <= 127))
+(only "all(" -> "bool(" at the start; the next line  and len(np.unique(colt[:, 3])) > 10)  stays). Then
+python -B chem_world.py --selftest  must end with  CH SELFTEST OK .
+
+FIX 2 - SMOKE TEST: write the new file sa_smoke.py (in this folder). It imports hashlib, numpy as np, globe_cpu as gc, chem_world and
+globe_gpu as gg. Every world is gg.GpuGlobe(gc.GlobeParams(N=16, F=4, n0=200, capacity=800, seed=3, ...)). Checks:
+  1. off = today's sim. Fingerprint = hashlib.md5 of get_field() bytes + get_parts() bytes (each
+     np.ascontiguousarray(...).tobytes()), then, when w.chem_on, .update() with np.ascontiguousarray(w.genome()).tobytes();
+     after 100 x w.step():
+       plain world (no extra settings)                         -> 13dad52322219492c9e0f2dfd0aa0584
+       chem_preset=1, mut_sigma=0.0, chem_k=4096               -> d3c583ffbf790dfc0b414ba1c539501f
+       chem_k=1024                                             -> ebcb316daeca9807d79d1088c4ce62df
+       chem_k=1024 with tox_on=0, tox_hz16=0, tox_mk16=0, tox_tc16=0, chem_mut16=0, chem_size=0, chem_jump16=0 given
+       explicitly                                               -> ebcb316daeca9807d79d1088c4ce62df
+     (fingerprints of the code BEFORE this job, Claude 12/15).
+  2. toxin on: tox_on=1, chem_k=0, tox_hz16=2048, tox_mk16=65536, tox_tc16=16384, chem_mut16=6554, chem_size=8,
+     chem_jump16=66, 300 steps: every step() result has error == 0 and overflow False; summed over the 300 steps
+     harm_out > 0, toxused_out > 0, made_out > 0 and tolcost > 0.
+  3. harmless: the same world with tox_hz16=0, 300 steps: error == 0 every step; harm_out == 0 and toxused_out == 0 every
+     step; summed made_out > 0 and tolcost > 0.
+  4. mutation: tox_on=1, tox_hz16=0, chem_mut16=65536, chem_size=4, chem_jump16=0. Before any step, keep
+     founders = chem_world.unpack(w.genome()[alive, 0:1], 4) (alive = w.get_parts()[gc.ROW_ALIVE] == 1). Run 300 steps.
+     PASS when births summed over the run > 0 AND at least one alive creature at the end has a gains row
+     (chem_world.unpack(w.genome()[alive, 0:1], 4)) equal to NO row of founders. Also: the same world with chem_mut16=0
+     and chem_jump16=0 -> every alive gains row at the end equals some founder row (genes copied whole).
+  5. guards: gc.GlobeParams(tox_on=2) raises; gc.GlobeParams(tox_on=1, poison_f16=4096) raises;
+     gc.GlobeParams(tox_mk16=262145) raises; gc.CpuGlobe(gc.GlobeParams(N=16, F=4, n0=10, capacity=40, tox_on=1))
+     raises ValueError.
+  Print one line per check (PASS/FAIL with the numbers) and, only if all pass, the last line  SA SMOKE OK ; else exit 1.
+
+NOTES for sa_smoke.py: in check 1 each row lists the ONLY settings added to the base GlobeParams(N=16, F=4, n0=200,
+capacity=800, seed=3); nothing else (no chem_preset unless the row names it). w.chem_on is True when chem_k != 0 or
+chem_preset != 0 or tox_on != 0 (so every tox_on world has a genome, even with chem_k=0). The fingerprints are the
+truth: if one differs, print the actual md5 and FAIL that check; never change an expected md5 and never edit the five
+code files to make a check pass. get_parts() returns the parts array with one ROW per field (use gc.ROW_ALIVE as the row index);
+step() returns a dict with the keys error, overflow, births, harm_out, toxused_out, made_out, tolcost (see the end of
+GpuGlobe.step in globe_gpu.py). Read GpuGlobe.__init__, genome() and the step() return dict first (grep -n). Build
+each world in a small helper function so the five checks stay short. Use a try/except per guard in check 5.
+
+Keep lines under 120 characters. When done, run: python -B sa_smoke.py  and  python -B chem_world.py --selftest
+(both must pass: SA SMOKE OK and CH SELFTEST OK).
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B sa_smoke.py
+Done = it prints SA SMOKE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints SA SMOKE OK: one line.

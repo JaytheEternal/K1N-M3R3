@@ -1,0 +1,120 @@
+TASK (spec PZ v1, job PZ-CODE): add ONE world option, poison_f16, to the Kinmere GPU sim, then write a small smoke test.
+poison_f16 0 (the default) changes nothing at all. poison_f16 > 0: when a creature absorbs a channel it is SENSITIVE to, the
+share poison_f16 / 65536 of that grant is DESTROYED instead of credited to the creature (the field still loses the whole
+grant). Sensitivity is an inherited byte per channel in the reserved poison block of the chemistry genome. Destroyed energy is
+counted in a new total so the energy ledger stays exact. Also count births per family (by the sign of the child's gain g2).
+Edit ONLY the lines named below in globe_cpu.py, chem_world.py, particles_globe.wgsl, globe_gpu.py and savegame.py; every
+other line stays exactly as it is. Do NOT edit any test_*.py file or world_gpu.py / particles.wgsl (the flat world). Use the
+Edit tool for every change (find the exact anchor line first with Grep).
+
+EDIT 1 - globe_cpu.py (the CPU sim is FROZEN: only these lines).
+  a. class GlobeParams: right after the line that starts with  chem_scramble: int = 0  add:
+    poison_f16: int = 0        # spec PZ: share of an absorbed poisonous quantum destroyed, /65536 (0 = off = today)
+  b. In __post_init__, right after the line  assert self.chem_scramble in (0, 1)  add:
+        assert 0 <= self.poison_f16 <= 65536
+  c. CpuGlobe.__init__ guard: the condition ends  or p.chem_scramble != 0):  - make it
+     or p.chem_scramble != 0 or p.poison_f16 != 0):   (the rest of the line and the message stay as they are).
+
+EDIT 2 - chem_world.py, function founder_genome(p) only. After the line that fills the gains columns
+  (out[:, :words(int(p.F))] = pack(founder_gains(p)))  and before  return out , add: when
+  getattr(p, "poison_f16", 0) > 0 and int(p.chem_preset) in (1, 2, 3): s = np.zeros((n0, F), np.int64); A founders
+  (founder_is_a(p)) get s[:, 3] = 127, B founders get s[:, 2] = 127; out[:, words(F):2 * words(F)] = pack(s).
+  Otherwise the poison columns stay 0 (exactly as today). Update its docstring to say the poison block is set only then.
+  Also add ONE selftest check m at the end of _selftest (before the final  if all(res): ), using
+  types.SimpleNamespace(n0=50, F=4, seed=3, chem_preset=1, chem_preset_gain=64, poison_f16=4096):
+    unpack(founder_genome(p)[:, 1:2], 4) is [0, 0, 0, 127] for even founders and [0, 0, 127, 0] for odd founders; the
+    same p with poison_f16=0 gives an all-zero column 1. Name it "founder_poison".
+
+EDIT 3 - particles_globe.wgsl.
+  a. struct CHParams: rename the field  pad0: u32,  to
+           pf16: u32,    // spec PZ: poison share destroyed /65536 (0 = off)
+  b. struct PTot: right after the line  n_free: atomic<u64>,  add 3 lines:
+           poisoned: atomic<u64>,   // spec PZ P5: energy destroyed by poison this step
+           births_a: atomic<u64>,   // spec PZ P6: children with gain g2 > 0
+           births_b: atomic<u64>,   // spec PZ P6: children with gain g2 < 0
+  c. Right after the function gain(i, c) add a new function:
+       // spec PZ P2: poison sensitivity of channel c = max(signed byte c % 4 of genome word words(F) + c / 4, 0);
+       // words(F) = (CH.words - 1) / 2 because the genome is gains words, then poison words, then one glue word.
+       fn sens(i: u32, c: u32) -> u64 {
+           let w = gene[i * CH.words + (CH.words - 1u) / 2u + c / 4u];
+           let b = bitcast<i32>(w << (24u - 8u * (c % 4u))) >> 24u;
+           return u64(max(b, 0));
+       }
+     (gain() is defined below the absorb functions; WGSL allows calling a function defined later, so sens() may sit
+     next to gain().)
+  d. In p_grant: right after the line  var tot: u64 = 0lu;  add  var pz: u64 = 0lu;   Then replace EXACTLY the two lines
+            parts[ix(rgr + c, i)] = u32(gr);
+            tot = tot + gr;
+     with:
+            parts[ix(rgr + c, i)] = u32(gr);   // the FULL grant: p_apply still takes all of it out of the field
+            var dz: u64 = 0lu;
+            if (CH.pf16 != 0u && CH.words != 0u) {   // spec PZ P4: d = (((gr * pf16) >> 16) * s) / 127
+                dz = (((gr * u64(CH.pf16)) >> 16u) * sens(i, c)) / 127lu;
+            }
+            tot = tot + gr - dz;
+            pz = pz + dz;
+     and right after the existing block
+        let s = reduce_add(li, tot);
+        if (li == 0u) {
+            atomicAdd(&T.absorbed, s);
+        }
+     (the one at the end of p_grant) add:
+        let sp = reduce_add(li, pz);   // spec PZ P5 (uniform control flow, like the call above)
+        if (li == 0u && sp != 0lu) {
+            atomicAdd(&T.poisoned, sp);
+        }
+     NOTE T.absorbed now counts what creatures were CREDITED (gr - d); the field side is unchanged.
+  e. In the birth code, right after the 3-line loop that copies the genome
+                for (var w = 0u; w < CH.words; w++) {   // spec CH1: the child copies the WHOLE chemistry genome
+                    gene[j * CH.words + w] = gene[i * CH.words + w];
+                }
+     add:
+                if (CH.words != 0u && PP.f > 2u) {   // spec PZ P6: births per family, by the child's gain g2
+                    let g2 = gain(j, 2u);
+                    if (g2 > 0li) {
+                        atomicAdd(&T.births_a, 1lu);
+                    } else if (g2 < 0li) {
+                        atomicAdd(&T.births_b, 1lu);
+                    }
+                }
+
+EDIT 4 - globe_gpu.py.
+  a. self.ptot_size = 96  becomes  self.ptot_size = 120   # spec PZ P5: + poisoned, births_a, births_b
+  b. In the ch_buf write_buffer list  [p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, 0, 0, 0]
+     the first 0 after p.chem_scramble becomes p.poison_f16:
+     [p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, p.poison_f16, 0, 0]
+  c. In step(): the TWO-line unpack statement
+        absorbed, written, metabolism, detritus, deaths, births, field_sum, parts_sum,             n_alive, ov, _ns, _nf = [int(x) for x in pt]
+     keeps its first line; its second line becomes
+            n_alive, ov, _ns, _nf, poisoned, births_a, births_b = [int(x) for x in pt]
+     (8 + 7 = 15 names = the 15 u64 of the 120-byte totals buffer).
+  d. In the returned dict: the "error" line becomes
+            "error": total_after - (total_before + Lf["sunin"] - Lf["decay"] - metabolism - poisoned),   # spec PZ P5
+     and right after the line  "n_free": _nf,  add:
+            "poison_out": poisoned,   # spec PZ P5: energy destroyed by poison this step (in the ledger)
+            "births_a": births_a,     # spec PZ P6: children with gain g2 > 0 (0 when chemistry is off)
+            "births_b": births_b,     # spec PZ P6: children with gain g2 < 0
+  If any other line in globe_gpu.py reads the totals buffer as exactly 12 numbers, report it in your final answer
+  instead of guessing (Grep for ptot_buf first).
+
+EDIT 5 - savegame.py: the line
+    if getattr(world.p, "chem_k", 0) or getattr(world.p, "chem_preset", 0) or getattr(world.p, "chem_scramble", 0):   # spec CH1, CH1b
+  becomes
+    if getattr(world.p, "chem_k", 0) or getattr(world.p, "chem_preset", 0) or getattr(world.p, "chem_scramble", 0) or getattr(world.p, "poison_f16", 0):   # spec CH1, CH1b, PZ
+
+SMOKE TEST - write the new file pz_smoke.py (in this folder). It imports hashlib, numpy as np, globe_cpu as gc and
+globe_gpu as gg. Every world is gg.GpuGlobe(gc.GlobeParams(N=16, F=4, n0=200, capacity=800, seed=3, ...)). Checks:
+  1. off = today's sim. Fingerprint = hashlib.md5 of get_field() bytes + get_parts() bytes (each
+     np.ascontiguousarray(...).tobytes()), then, when w.chem_on, .update() with np.ascontiguousarray(w.genome()).tobytes();
+     after 100 x w.step():
+       plain world (no extra settings)                         -> 13dad52322219492c9e0f2dfd0aa0584
+       chem_preset=1, mut_sigma=0.0, chem_k=4096               -> d3c583ffbf790dfc0b414ba1c539501f
+     (fingerprints of the code BEFORE this job, Claude 12/15). Also the chem world with poison_f16=0 given explicitly.
+  2. on: chem_preset=1, mut_sigma=0.0, chem_k=0, poison_f16=65536, 100 steps: every step() result has error == 0 and
+     overflow False; the sum of "poison_out" over the 100 steps is > 0; every step births_a + births_b == births.
+  3. guards: gc.GlobeParams(poison_f16=65537) raises; gc.GlobeParams(poison_f16=-1) raises;
+     gc.CpuGlobe(gc.GlobeParams(N=16, F=4, n0=10, capacity=40, poison_f16=1)) raises ValueError.
+  Print one line per check (PASS/FAIL with the numbers) and, only if all pass, the last line  PZ SMOKE OK ; else exit 1.
+
+Keep lines under 120 characters where you write new lines. When done, run: python -B pz_smoke.py  and
+python -B chem_world.py --selftest  (both must pass: PZ SMOKE OK and CH SELFTEST OK).

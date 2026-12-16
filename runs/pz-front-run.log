@@ -1,0 +1,13 @@
+﻿ARM DONE f65536 k0 s2 rows 192
+ARM DONE f65536 k0 s3 rows 192
+ARM DONE f65536 k0 s4 rows 192
+ARM DONE f4096 k0 s2 rows 192
+ARM DONE f4096 k0 s3 rows 192
+ARM DONE f4096 k0 s4 rows 192
+f65536 k0 s2 verdict FIXED fix 5.619767 b4 0.939305 b8 0.000000 mixed 0.204801->0.000000 border 0.365705->0.000000 foreign(B) 0.061488->nan gap -0.001207->nan stall False
+f65536 k0 s3 verdict FIXED fix 3.580000 b4 0.999416 b8 1.000000 mixed 0.257531->0.000000 border 0.383809->0.000000 foreign(A) 0.154476->nan gap 0.000055->nan stall False
+f65536 k0 s4 verdict FIXED fix 0.499535 b4 1.000000 b8 1.000000 mixed 0.000000->0.000000 border 0.000000->0.000000 foreign(A) nan->nan gap nan->nan stall False
+f4096 k0 s2 verdict FIXED fix 4.121163 b4 0.013419 b8 0.000000 mixed 0.749405->0.000000 border 0.886615->0.000003 foreign(B) 0.617672->0.243272 gap 0.000143->0.000730 stall False
+f4096 k0 s3 verdict FIXED fix 5.786279 b4 0.852678 b8 1.000000 mixed 0.887287->0.000154 border 0.927625->0.001627 foreign(A) 0.521682->0.720772 gap 0.000101->0.000710 stall False
+f4096 k0 s4 verdict FIXED fix 3.538372 b4 0.997409 b8 1.000000 mixed 0.473724->0.000000 border 0.838662->0.000000 foreign(A) 0.710530->nan gap 0.000184->nan stall False
+FRONT DONE

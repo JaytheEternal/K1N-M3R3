@@ -1,0 +1,86 @@
+SIM code job PZ-FRONT. Edit ONLY these files in this folder: pz_run.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec PZ STEP 3, job PZ-FRONT): add the day-8 FULL "stalled front" check to pz_run.py. Edit ONLY pz_run.py. Every
+function, file and output that exists today stays exactly as it is unless a change below names it (the titration, the grid,
+snap.csv, load, gaps, fixation_day and all existing selftest checks S1-S5 are untouched). No new imports.
+
+CHANGES
+1. NEW front_counts(sq, lin, nbr, S) -> (nA, nB, mixed, border, occ). sq int array (n,) = square of each living creature,
+   lin int array (n,) = +1 family A / -1 family B / 0 neither, nbr int array (S, 4) = the 4 neighbour squares of each square,
+   S = number of squares. Cast sq and nbr with np.asarray(..., np.int64).
+     nA = np.bincount(sq[lin == 1], minlength=S); nB = np.bincount(sq[lin == -1], minlength=S); tot = nA + nB.
+     mixed = (sum of tot over squares with tot > 0 and 10 * minimum(nA, nB) >= tot) / (sum of tot); 0.0 when sum of tot is 0.
+     hasA = (nA + nA[nbr].sum(axis=1)) > 0  (the square itself OR any of its 4 neighbours); hasB the same with nB.
+     occ = number of squares with tot > 0; border = number of squares with tot > 0 AND hasA AND hasB.
+     Return nA, nB, float mixed, int border, int occ.
+   WORKED EXAMPLE (exact): S = 5 (a ring), nbr = [[1,4,1,4],[0,2,0,2],[1,3,1,3],[2,4,2,4],[3,0,3,0]],
+     sq = [0,1,2,2,2,4,4], lin = [1,1,-1,-1,1,1,1] -> nA = [1,1,1,0,2], nB = [0,0,2,0,0], tot = [1,1,3,0,2];
+     mixed: only square 2 (10*1 = 10 >= 3) -> 3 / 7 = 0.428571428571...;
+     border: square 0 (itself + 1 + 4: no B) no; square 1 (itself A, neighbour 2 has B) YES; square 2 (both itself) YES;
+     square 3 empty -> never counted (it WOULD see A and B, so counting empty squares gives 3: wrong); square 4 (itself + 3 + 0:
+     no B) no. -> border = 2, occ = 4. (Leaving the square itself out of hasA/hasB gives border 1: wrong.)
+2. NEW gaps_t(rows, every) -> list of (t, gap): exactly the rule of gaps() (same skips: previous row nA == nB, or nA or nB 0;
+   gap = majority-minus-minority per-capita birth rate using the previous row's counts), but each entry is the tuple
+   (cur['t'], gap) of the row it is computed for. gaps() itself stays unchanged.
+3. NEW front_verdict(rows, srows, every) -> dict. rows = load(...) rows, srows = load_space(...) rows. DAY = 4300.
+   Windows (half-open, by t): EARLY = 1.5*DAY < t <= 2.5*DAY; LATE = 7.0*DAY < t <= 8.0*DAY. Mean over no values = nan.
+   B(d) = nB / (nA + nB) of the LAST row with t <= d*DAY (nan when that row has nA + nB == 0).
+     fixation_day = fixation_day(rows); b4 = B(4); b8 = B(8)
+     verdict = 'FIXED' if fixation_day is not None, else 'STALLED' if abs(b8 - b4) < 0.05, else 'DRIFTING'
+     mixed_early / mixed_late = mean of srow['mixed'] over srows in the window
+     bfrac_early / bfrac_late = mean of srow['border'] / srow['occ'] over srows in the window with occ > 0
+     minority = 'A' if rows[-1]['nA'] <= rows[-1]['nB'] else 'B'
+     for_early / for_late = mean of the minority's other/food (otherA/foodA for 'A', otherB/foodB for 'B') over rows in the
+       window, skipping rows whose food value is 0
+     gap_early / gap_late = mean of the gap values of gaps_t(rows, every) whose t is in the window
+     stall_holds = verdict == 'STALLED' and mixed_late <= mixed_early and bfrac_late <= bfrac_early and
+       for_late <= for_early and abs(gap_late) <= abs(gap_early)   (False when any of these values is nan)
+   Return a dict with exactly these keys: fixation_day, b4, b8, verdict, mixed_early, mixed_late, bfrac_early, bfrac_late,
+   minority, for_early, for_late, gap_early, gap_late, stall_holds.
+   WORKED EXAMPLE (exact; every = 4300, one row per day d = 1..8, t = d*4300, n_alive 1000):
+     B share per day  = [0.48, 0.45, 0.35, 0.30, 0.31, 0.30, 0.29, 0.28]; nB = round(share * 1000), nA = 1000 - nB
+     births (a, b)    = [(100,100), (120,80), (110,90), (105,95), (102,98), (101,99), (100,100), (100,100)]
+     foodA = foodB = 100.0; otherA = 10.0; otherB = [40, 30, 20, 15, 10, 8, 6, 5]; poison 0
+     srows (t, mixed, border, occ): mixed = [.9,.5,.4,.35,.3,.3,.3,.25], border = [50,30,25,20,18,15,12,10], occ = 100
+   -> fixation_day None, b4 0.30, b8 0.28, verdict 'STALLED', mixed_early 0.5, mixed_late 0.25 (a closed window that
+      takes day 7 too would give 0.275: wrong), bfrac_early 0.3, bfrac_late 0.1, minority 'B', for_early 0.3, for_late 0.05,
+      gap_early = 120/(520*4300) - 80/(480*4300) = 1.4907573e-05, gap_late = 100/(710*4300) - 100/(290*4300) negative,
+      abs = 4.7437794e-05 > abs(gap_early) -> stall_holds False.
+   SECOND EXAMPLE: the same with day-8 births (100, 41) -> gap_late = 100/(710*4300) - 41/(290*4300), abs about 1.24e-07
+      <= 1.49e-05 -> stall_holds True (all other values unchanged).
+4. arm gains a keyword argument space=False, placed before **kw: arm(f16, k, seed, days, out, every=179, spinup=30.0,
+   space=False, **kw). When space is True: open folder/space.csv beside snap.csv with header line exactly 't,mixed,border,occ';
+   at every snap row (the same moment snap.csv gets its row) call front_counts(_sq, lin, world.geom['nbr'], 6 * N * N) with the
+   _sq and lin that row already computes, and write '%d,%.6f,%d,%d' % (t, mixed, border, occ). Close it like snap.csv. With
+   space False nothing changes at all. space never changes the world (read-only).
+5. NEW load_space(folder) -> list of dicts from folder/space.csv: t int, mixed float, border int, occ int.
+6. run_arms gains space=False (run_arms(out, arms, days, space=False)) and passes it to arm. Nothing else changes.
+7. NEW front_run(run): out = os.path.join(run, 'front'); arms = [(65536, 0, s) for s in (2, 3, 4)] + [(4096, 0, s) for s in
+   (2, 3, 4)]; grid = run_arms(out, arms, 8.0, space=True). For each arm: v = front_verdict(rows, load_space(folder), 179);
+   print one line 'f%d k%d s%d verdict %s fix %s b4 %s b8 %s mixed %s->%s border %s->%s foreign(%s) %s->%s gap %s->%s stall %s'
+   (values through fmt_val; stall as True/False); report['f%d_k%d_s%d' % key] = v. Then
+   report['predictions'] = dict(STALL_count = number of the 3 FULL arms with stall_holds True,
+     PRED_STALL_holds = STALL_count >= 2, CS1_8_count = number of the 3 MID arms with fixation_day not None,
+     PRED_CS1_8_holds = CS1_8_count >= 2). Write out/report.json (json.dump, indent 1) and print 'FRONT DONE'.
+8. main: add --front to the mutually exclusive group (calls front_run(run)).
+
+SELFTEST: keep S1-S5 exactly. Add, before the final OK line:
+  F1 front_counts on the change-1 worked example: nA, nB equal the listed arrays, abs(mixed - 3/7) < 1e-12, border 2, occ 4.
+  F2 gaps_t on S1's rows with every 1: [(2, 0.02), (3, -0.1)] (values within 1e-9; row t 4 is skipped because row t 3 has
+     nA == nB) - the same gap numbers gaps() gives S1, now with the t of the row each is computed for.
+  F3 front_verdict on the change-3 worked example: every value as listed (floats within 1e-9; verdict, minority, None
+     exact) and stall_holds False; then the second example: stall_holds True.
+  F4 one tiny GPU arm WITH space: arm(65536, 0, 1, 358.0 / 4300.0, tmpF, every=179, spinup=1.0, space=True, N=32, n0=400,
+     capacity=30000, sun=375.0) with tmpF = os.path.join(run, 'selftest_front'): space.csv has 3 lines, line 1
+     't,mixed,border,occ', t values [179, 358], each row 0 <= mixed <= 1 and 0 <= border <= occ and occ > 0; and its
+     summary['fingerprint'] equals S5's summary['fingerprint'] (S5's arm is the same world; space logging is read-only).
+     Keep S5's summary in a variable that F4 can read (e.g. summary5).
+  The last line stays PZ RUN SELFTEST OK (all checks pass), else exit 1.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B pz_run.py --selftest
+Done = it prints PZ RUN SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints PZ RUN SELFTEST OK: one line.

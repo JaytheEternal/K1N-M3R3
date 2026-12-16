@@ -1,0 +1,24 @@
+SIM code job PZ-RUN-FIX1. Edit ONLY these files in this folder: pz_run.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec PZ v1, job PZ-RUN-FIX1, fix round 1 of PZ-RUN): pz_run.py in this folder works (PZ RUN SELFTEST OK). The
+planted-bug test found 3 wrong rules its selftest cannot see. Add THREE checks to selftest() only; do NOT change any other
+function or any other file. Each new check must FAIL on the wrong rule named and PASS on the current code.
+  S1b gaps with a CHANGING population (catches mean_rate using the current row's n_alive instead of the previous row's):
+      rows (t, n_alive, nA, nB, births_a, births_b) = (1, 100, 60, 40, 0, 0), (2, 200, 70, 30, 6, 2), every 1
+      -> gaps [0.05], mean_rates [0.08]   (the wrong rule gives 0.04). Compare with 1e-9 tolerance.
+  S2b decide() picks the SMALLEST passing f (catches "the largest passing f"): stats {0: G 0.0, R 1.0, minN 10, alive 100},
+      {1024: G 0.015, R 1.0, minN 10, alive 100}, {4096: G 0.03, R 1.0, minN 5, alive 90},
+      {16384: G 0.05, R 1.0, minN 5, alive 90}, S0 0.01 -> 4096 AND 16384 both pass; f_mid must be 4096.
+  S4b predictions() with EQUAL fixation days (catches "k 1024 counts as later when equal"): a grid like S4's but where on
+      seed 2 both (F, 0, 2) and (F, 1024, 2) fixate at day 2 (rows built the same way as in S4) -> CS2_per_seed[2] is
+      False.
+Print each as its own PASS/FAIL line like the existing checks; 'PZ RUN SELFTEST OK' stays the last line only when ALL
+checks pass. Keep lines under 120 characters. When done run: python -B pz_run.py --selftest
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B pz_run.py --selftest
+Done = it prints PZ RUN SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints PZ RUN SELFTEST OK: one line.

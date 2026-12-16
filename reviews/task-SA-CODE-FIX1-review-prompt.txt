@@ -1,0 +1,261 @@
+You review ONE task text before a local model implements it: briefs/task-SA-CODE-FIX1.txt (one selftest line in chem_world.py + the new smoke test sa_smoke.py). Check ONLY: is FIX 1's new line correct Python that keeps the check's meaning; do the names the smoke test uses exist in the CODE below (GpuGlobe, GlobeParams fields, get_field, get_parts, genome, chem_on, step() keys, gc.ROW_ALIVE, chem_world.unpack); can each of checks 2-5 pass on correct code (check 4: with chem_mut16 65536 and chem_size 4, a byte stays the same only when the drawn step is 0, 1 in 9); is anything in the task impossible or ambiguous for a model that cannot see the spec. AT MOST 4 findings, numbered, each with the fix in one line. Else reply exactly TASKS OK.
+DO NOT THINK TOO LONG: MAKE A PLAN, CHECK EACH ITEM ONCE, DECIDE, WRITE. Never re-check a verdict you already reached;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+
+=== TASK briefs/task-SA-CODE-FIX1.txt ===
+TASK (spec SA v2, job SA-CODE-FIX1): the job SA-CODE ran out of turns. Its five code edits (globe_cpu.py,
+chem_world.py, particles_globe.wgsl, globe_gpu.py, savegame.py) are DONE and Claude checked them line by line: do NOT
+change any of them. Only two things are left: one wrong line in chem_world.py's selftest, and the new file sa_smoke.py
+(it does not exist yet). Edit ONLY chem_world.py (the one line in FIX 1) and write sa_smoke.py. Do NOT edit any other
+file. Use the Edit tool for FIX 1 and the Write tool for sa_smoke.py.
+
+FIX 1 - chem_world.py, in _selftest, check "founder_tolerance": the line
+    okt = (all(np.all(colt[:, 0:3] == 0)) and bool(np.all(colt[:, 3] >= 0) and np.all(colt[:, 3] <= 127))
+crashes (TypeError: 'numpy.bool' object is not iterable: Python's all() is given one numpy bool). It becomes
+    okt = (bool(np.all(colt[:, 0:3] == 0)) and bool(np.all(colt[:, 3] >= 0) and np.all(colt[:, 3] <= 127))
+(only "all(" -> "bool(" at the start; the next line  and len(np.unique(colt[:, 3])) > 10)  stays). Then
+python -B chem_world.py --selftest  must end with  CH SELFTEST OK .
+
+FIX 2 - SMOKE TEST: write the new file sa_smoke.py (in this folder). It imports hashlib, numpy as np, globe_cpu as gc, chem_world and
+globe_gpu as gg. Every world is gg.GpuGlobe(gc.GlobeParams(N=16, F=4, n0=200, capacity=800, seed=3, ...)). Checks:
+  1. off = today's sim. Fingerprint = hashlib.md5 of get_field() bytes + get_parts() bytes (each
+     np.ascontiguousarray(...).tobytes()), then, when w.chem_on, .update() with np.ascontiguousarray(w.genome()).tobytes();
+     after 100 x w.step():
+       plain world (no extra settings)                         -> 13dad52322219492c9e0f2dfd0aa0584
+       chem_preset=1, mut_sigma=0.0, chem_k=4096               -> d3c583ffbf790dfc0b414ba1c539501f
+       chem_k=1024                                             -> ebcb316daeca9807d79d1088c4ce62df
+       chem_k=1024 with tox_on=0, tox_hz16=0, tox_mk16=0, tox_tc16=0, chem_mut16=0, chem_size=0, chem_jump16=0 given
+       explicitly                                               -> ebcb316daeca9807d79d1088c4ce62df
+     (fingerprints of the code BEFORE this job, Claude 12/15).
+  2. toxin on: tox_on=1, chem_k=0, tox_hz16=2048, tox_mk16=65536, tox_tc16=16384, chem_mut16=6554, chem_size=8,
+     chem_jump16=66, 300 steps: every step() result has error == 0 and overflow False; summed over the 300 steps
+     harm_out > 0, toxused_out > 0, made_out > 0 and tolcost > 0.
+  3. harmless: the same world with tox_hz16=0, 300 steps: error == 0 every step; harm_out == 0 and toxused_out == 0 every
+     step; summed made_out > 0 and tolcost > 0.
+  4. mutation: tox_on=1, tox_hz16=0, chem_mut16=65536, chem_size=4, chem_jump16=0. Before any step, keep
+     founders = chem_world.unpack(w.genome()[alive, 0:1], 4) (alive = w.get_parts()[gc.ROW_ALIVE] == 1). Run 300 steps.
+     PASS when births summed over the run > 0 AND at least one alive creature at the end has a gains row
+     (chem_world.unpack(w.genome()[alive, 0:1], 4)) equal to NO row of founders. Also: the same world with chem_mut16=0
+     and chem_jump16=0 -> every alive gains row at the end equals some founder row (genes copied whole).
+  5. guards: gc.GlobeParams(tox_on=2) raises; gc.GlobeParams(tox_on=1, poison_f16=4096) raises;
+     gc.GlobeParams(tox_mk16=262145) raises; gc.CpuGlobe(gc.GlobeParams(N=16, F=4, n0=10, capacity=40, tox_on=1))
+     raises ValueError.
+  Print one line per check (PASS/FAIL with the numbers) and, only if all pass, the last line  SA SMOKE OK ; else exit 1.
+
+NOTES for sa_smoke.py: get_parts() returns the parts array with one ROW per field (use gc.ROW_ALIVE as the row index);
+step() returns a dict with the keys error, overflow, births, harm_out, toxused_out, made_out, tolcost (see the end of
+GpuGlobe.step in globe_gpu.py). Read GpuGlobe.__init__, genome() and the step() return dict first (grep -n). Build
+each world in a small helper function so the five checks stay short. Use a try/except per guard in check 5.
+
+Keep lines under 120 characters. When done, run: python -B sa_smoke.py  and  python -B chem_world.py --selftest
+(both must pass: SA SMOKE OK and CH SELFTEST OK).
+
+=== END ===
+
+=== CODE chem_world.py founder_genome + unpack ===
+def founder_genome(p):
+    """Founder genome words, np.uint32 (p.n0, genome_words(p.F)); the reserved poison block is filled
+    only when poison_f16 > 0 and chem_preset is 1, 2 or 3, otherwise it stays 0 (exactly as today);
+    with tox_on, the poison block holds random founder tolerance in byte 3 instead."""
+    out = np.zeros((int(p.n0), genome_words(int(p.F))), np.uint32)
+    out[:, :words(int(p.F))] = pack(founder_gains(p))
+    F, n0 = int(p.F), int(p.n0)
+    if getattr(p, "poison_f16", 0) > 0 and int(p.chem_preset) in (1, 2, 3):
+        s = np.zeros((n0, F), np.int64)
+        is_a = founder_is_a(p)
+        s[is_a, 3] = 127   # type A is sensitive to channel 3
+        s[~is_a, 2] = 127  # type B is sensitive to channel 2
+        out[:, words(F):2 * words(F)] = pack(s)
+    if getattr(p, "tox_on", 0):   # spec SA M7: random founder tolerance 0..127 (byte 3 of the first poison word)
+        kinit = fc.step_key(int(p.seed), 2 ** 32 - 1)
+        s = np.zeros((n0, F), np.int64)
+        s[:, 3] = (wc.hash3(np.arange(n0), kinit, 1400) % 128).astype(np.int64)
+        out[:, words(F):2 * words(F)] = pack(s)
+    return out
+
+
+def apply_preset(parts, p):
+    """Write the preset founder absorb/write columns of parts in place; no-op unless chem_preset in 1, 2, 3."""
+    if int(p.chem_preset) not in (1, 2, 3):
+        return
+    F = int(p.F)
+    n0 = int(p.n0)
+    if n0 <= 0:
+        return
+    ROW_W = 7 + F
+    cols = np.arange(n0)
+    is_a = founder_is_a(p)
+    # absorb rows 7..7+F-1: all 0, then ch0 = 65536 - 2*2048, ch2 (row 9) and ch3 (row 10) = 2048
+    parts[7:7 + F, :n0] = np.uint32(0)
+    parts[7, :n0] = np.uint32(65536 - 2 * 2048)
+    parts[7 + 2, :n0] = np.uint32(2048)
+    parts[7 + 3, :n0] = np.uint32(2048)
+    # write rows 7+F..7+2F-1: all 0, then A founders ch2, B founders ch3
+    parts[ROW_W:ROW_W + F, :n0] = np.uint32(0)
+    parts[ROW_W + 2, cols[is_a]] = np.uint32(65536)
+    parts[ROW_W + 3, cols[~is_a]] = np.uint32(65536)
+...
+def unpack(w, F):
+    """Exact inverse of pack: np.uint32 words (n, words(F)) -> signed np.int32 gains (n, F)."""
+    w = np.asarray(w)
+    n = w.shape[0]
+    out = np.zeros((n, F), np.int32)
+    for c in range(F):
+        word, sh = c // 4, 8 * (c % 4)
+        b = ((w[:, word] >> np.uint32(sh)) & np.uint32(0xFF)).astype(np.int64)
+        out[:, c] = np.where(b >= 128, b - 256, b).astype(np.int32)
+    return out
+
+
+# ---------------------------------------------------------------- section 2: founders
+=== chem_world.py selftest check n ===
+
+    # n. founder_genome with tox_on: poison block holds random founder tolerance in byte 3
+    pt = types.SimpleNamespace(n0=50, F=4, seed=3, chem_preset=0, chem_preset_gain=64,
+                               poison_f16=0, tox_on=1)
+    colt = unpack(founder_genome(pt)[:, 1:2], 4)
+    okt = (all(np.all(colt[:, 0:3] == 0)) and bool(np.all(colt[:, 3] >= 0) and np.all(colt[:, 3] <= 127))
+           and len(np.unique(colt[:, 3])) > 10)
+    pt.tox_on = 0
+    okt = okt and not bool(np.any(founder_genome(pt)[:, 1:2]))
+    res.append(rep("founder_tolerance", okt, "first four %s, distinct %d" % (colt[:4].tolist(),
+                   len(np.unique(colt[:, 3])))))
+
+    if all(res):
+=== globe_cpu.py ROW_ALIVE + CpuGlobe guard ===
+ROW_VU = 2
+ROW_VV = 3
+ROW_E = 4
+ROW_ALIVE = 5
+ROW_FACE = 6
+ROW_A = 7
+
+class CpuGlobe:
+    def __init__(self, p, geom=None):
+        if (p.brain_senses != 0 or p.brain_noise != 127 or p.brain_round != 0 or p.brain_const != 0
+                or p.sense_shift != 10 or p.brain_table != ""
+                or p.energy_cap != 0.0 or p.forests != 0 or p.chem_k != 0 or p.chem_preset != 0 or p.chem_scramble != 0 or p.poison_f16 != 0 or p.tox_on != 0 or p.chem_mut16 != 0 or p.chem_jump16 != 0):   # spec LS1 P1; spec FP1 S1, E1
+            raise ValueError("brain settings (senses S1/S2, noise, rounding, constant input, sense shift, sense "
+                             "table, energy cap, forests, chemistry) are "
+                             "GPU-only: the CPU world thinks with S0 senses")
+        self.p = p
+        self.t = 0
+        self.geom = (gg.build_geom(p.N, d16=p.d16, init_amount=p.field_init * p.Q)
+                     if geom is None else geom)
+        self.K = sun_K(p, self.geom)
+        self.field = np.zeros((p.F, p.S), dtype=np.uint32)
+        self._total = 0
+        self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
+        self.last_out = None   # spec v0.5 V5D3: outputs of the most recent think, (capacity, 8) int32
+        self.reset()
+
+    def reset(self, keep_brains=False):
+        # spec v0.5 V5D2c3: keep_brains=True keeps the SAME brain object, weights and memories untouched
+        self.field = np.zeros((self.p.F, self.p.S), dtype=np.uint32)
+        self.field[0] = self.geom["init_q"].astype(np.uint32)
+        self.parts = make_initial_parts(self.p)
+        if not keep_brains:
+            self.brains = None
+            if self.p.brains:   # spec v0.5 D5: the first creatures get random brains
+                self.brains = brain.CpuBrains(self.p.brain_H, self.p.capacity, self.p.seed, gain100=self.p.brain_gain)
+                self.brains.randomize(np.arange(self.p.n0), key=BRAIN_KEY)
+        self.t = 0
+        self._total = self._kept_total()
+=== globe_gpu.py GpuGlobe.__init__ (start) ===
+    def __init__(self, p, geom):
+        self.p = p
+        self.geom = geom
+
+        adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance")
+        self.device_name = adapter.info["device"]
+        device = adapter.request_device_sync(
+            required_features=["shader-int64", "shader-int64-atomic-all-ops"],
+            required_limits={
+                "max-buffer-size": adapter.limits["max-buffer-size"],
+                "max-storage-buffer-binding-size": adapter.limits["max-storage-buffer-binding-size"],
+                "max-storage-buffers-per-shader-stage": adapter.limits["max-storage-buffers-per-shader-stage"],
+            },
+        )
+        self.device = device
+        self.queue = device.queue
+
+        S = p.S
+        self.n_vals = p.F * S
+        ng = (self.n_vals + 255) // 256
+        self.groups_x = min(ng, 65535)
+        self.groups_y = (ng + self.groups_x - 1) // self.groups_x
+        sg = (S + 255) // 256
+        self.sgx = min(sg, 65535)
+        self.sgy = (sg + self.sgx - 1) // self.sgx
+        self.cur = 0  # index of the "current" field buffer
+
+        # Buffers ---------------------------------------------------------
+        self.params_size = 32
+        self.step_size = 32
+        self.totals_size = 32
+        field_size = 4 * self.n_vals
+        nbr_size = 16 * S   # (S, 4) uint32 = 16*S bytes
+        nq_size = 12 * S   # (S, 3) int32
+        aq_size = 4 * S
+
+        self.params_buf = device.create_buffer(
+            size=self.params_size,
+            usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST,
+        )
+        params = np.array(
+=== globe_gpu.py get_parts / genome ===
+    def get_parts(self):
+        raw = self.device.queue.read_buffer(self.parts_buf)
+        return np.frombuffer(raw, dtype=np.uint32).reshape(
+            self.p.NROWS, self.p.capacity).copy()
+
+    def set_field(self, arr):
+        self.fld.set_field(arr)
+        self._total = self._recompute_total()
+
+    def get_field(self):
+        return self.fld.get_field()
+
+    def set_follow(self, tenths):
+    def genome(self):
+        """Spec CH1: raw chemistry genome, uint32 (capacity, genome_words(F)); ValueError when chemistry is off."""
+        if not self.chem_on:
+            raise ValueError("chemistry is off in this world")
+        raw = self.device.queue.read_buffer(self.gene_buf)
+        return np.frombuffer(raw, dtype=np.uint32).reshape(self.p.capacity, self.gwords).copy()
+
+    def set_genome(self, arr):
+        """Spec CH1: overwrite every slot's raw genome; arr must be (capacity, genome_words(F))."""
+        if not self.chem_on:
+            raise ValueError("chemistry is off in this world")
+        a = np.ascontiguousarray(np.asarray(arr), dtype=np.uint32)
+        assert a.shape == (self.p.capacity, self.gwords)
+=== globe_gpu.py step() return dict ===
+        return {
+            "t": t,
+            "total_before": total_before,
+            "sun_in": Lf["sunin"],
+            "decay_out": Lf["decay"],
+            "metabolism_out": metabolism,
+            "total_after": total_after,
+            "error": total_after - (total_before + Lf["sunin"] - Lf["decay"] - metabolism - poisoned
+                                    - harm - toxused - made),   # spec PZ P5, spec SA M8
+            "overflow": overflow,
+            "absorbed": absorbed,
+            "written": written,
+            "detritus": detritus,
+            "births": births,
+            "deaths": deaths,
+            "n_alive": n_alive,
+            "n_split": _ns,   # spec LS1 F1: splitters this step; blocked births = max(0, n_split - n_free)
+            "n_free": _nf,
+            "poison_out": poisoned,   # spec PZ P5: energy destroyed by poison this step (in the ledger)
+            "births_a": births_a,     # spec PZ P6: children with gain g2 > 0 (0 when chemistry is off)
+            "births_b": births_b,     # spec PZ P6: children with gain g2 < 0
+            "harm_out": harm,         # spec SA M8: energy creatures lost to toxin (in the ledger)
+            "toxused_out": toxused,   # spec SA M8: toxin used up as it hurt (in the ledger)
+            "made_out": made,         # spec SA M8: extra energy paid for writing toxin (in the ledger)
+            "tolcost": tolcost,       # spec SA M5: tolerance running cost (report only: inside metabolism_out)
+            "forest": Fo,   # spec FC (None when forests are off)
+        }
+=== END ===

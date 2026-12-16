@@ -1,0 +1,1106 @@
+You review CODE a local model just wrote against the TASKS it was given: briefs/task-SA-RUN.txt (Study A runner: arms, daily rows, titration, pick, break-even) and briefs/task-SA-REPORT.txt (Study A report: winding, null95, reading rules, verdicts). List only real defects: behaviour that breaks a TASK, a rule implemented wrongly, a check that cannot fail or that correct code would fail, a crash on inputs the TASK names. AT MOST 5, most serious first; for each give the file/line and the fix in one line. Else reply CODE OK. No style, no features. Before you report a wrong NUMBER, recompute it step by step from the TASK's rule; report it only if your recomputation disagrees.
+DO NOT THINK TOO LONG: MAKE A PLAN, TRACE EACH CHECK ONCE, DECIDE, WRITE. Never re-check a verdict you already traced;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+Facts measured by Claude: sa_run.py --selftest passes; 16 of 16 planted bugs fail it (proofwork/mutants-SARUN.txt). sa_report.py --selftest prints SA REPORT SELFTEST OK; 17 of 17 planted bugs fail it (proofwork/mutants-SAREPORT.txt; checks P7a-f were added by Claude for 6 gaps the planted bugs exposed). The 24 main runs and the titration ran through sa_run.py (all exit 0, max_err 0) and sa_report.py --report read them. KNOWN AND ACCEPTED, do not report: (1) TASK SA-REPORT check P3b was wrong in the TASK (null95 of a clean 12-point loop is ~2.25 turns, not < 11/12); Claude corrected the check to null95 > 11/12 and in (1.5, 3); (2) Claude's two edits in sa_run.py selftest R3 (tau4 39.0) and R7 (mean_tau range 50..77) are spec-gap fixes; (3) steps of exactly pi wrap to +pi by design (TASK).
+
+=== TASK briefs/task-SA-RUN.txt ===
+TASK (spec SA v2 Part 2, job SA-RUN): write ONE NEW file sa_run.py in this folder: the Study A ARM RUNNER (rows every
+179 steps), the TITRATION with its pick rule and break-even costs, and a selftest. Reading the 24 main runs (verdicts) is a
+LATER job; this file only runs arms and the titration. Do NOT edit any other file. Imports: stdlib + numpy +
+gate1_run as gr, gate1_measures as gm, savegame, chem_world as cw. FIRST read pz_run.py's arm() (grep -n "def arm") and
+mirror its structure (folder, snap.csv, summary.json, overflow handling, fingerprint), and read gate1_run.py lines that use
+world.forest.cover_soil() and gm.habitat. Run it with: python -B sa_run.py --selftest  (last line SA RUN SELFTEST OK).
+
+CONSTANTS (module level)
+  DAY = 4300; EVERY = 179; HZ_LADDER = (0, 32, 128, 512, 2048); CLASSES = ('M', 'X', 'R', 'S'); HABS = ('bare', 'edge', 'forest')
+  SPEEDS = {'SLOW': dict(mut_sigma=0.005, chem_mut16=6554, chem_size=8, chem_jump16=66),
+            'FAST': dict(mut_sigma=0.05, chem_mut16=65536, chem_size=10, chem_jump16=66)}
+  ARMS = {'OFF': (0, 0, False), 'ON': (1024, 0, False), 'SCR': (1024, 1, False), 'CTRL': (0, 0, True)}
+         # (chem_k, chem_scramble, harmless); harmless = toxin does no harm (tox_hz16 0) but both costs apply
+
+FUNCTIONS
+1. params(arm, speed, seed, hz16, mk16, tc16, spinup=30.0, **kw) -> GlobeParams:
+     k, scr, harmless = ARMS[arm]; p = gr.world_params(0, k, scr, seed, spinup, 415, 75368, **kw)  (preset 0 = random founders)
+     return dataclasses.replace(p, tox_on=1, tox_hz16=0 if harmless else hz16, tox_mk16=mk16, tox_tc16=tc16, **SPEEDS[speed])
+2. classify(w3, tau) -> np.int8 array, 0 = M, 1 = X, 2 = R, 3 = S. maker = w3 >= 16384; tolerant = tau >= 64.
+     M = maker and tolerant; X = maker, not tolerant; R = tolerant, not maker; S = neither.
+3. assoc(w3, tau) -> (D, corr). D = P(M) - P(maker) * P(tolerant) over the given creatures (nan when there are none).
+     corr = Pearson correlation of w3 and tau as float64; nan when fewer than 2 creatures or either has zero variance.
+4. terms(tox, tau, w3, e, ar16, hz16, wf16) -> (H_sum, H_n, Wm_sum, Wm_n), all int64 arrays of the alive creatures
+     (tox = channel-3 field amount on each creature's square). For creatures with tau <= 16:
+     r = (((tox * ar16) >> 16) * hz16) >> 16 (the harm request at tau 0, no fair share); H_sum = sum r, H_n = their count.
+     For makers (w3 >= 16384): wr3 = ((((e * wf16) >> 16) * w3) >> 16); Wm_sum = sum wr3, Wm_n = their count.
+5. costs(H, Wm, cb_q) -> (tc16, mk16, tc_clipped, mk_clipped): tc16 = round(H * 65536 / cb_q) clipped to 0..65536;
+     mk16 = round(H * 65536 / Wm) clipped to 0..262144 (mk16 = 0 when Wm is 0 or nan); *_clipped True when the clip changed it.
+6. pick_hz(stats) -> (hz_mid or None, flags). stats = {hz: dict(tau4=, nmean=, M4=, R4=, S4=)} for every hz of HZ_LADDER.
+     For each hz > 0: T1 = tau4 >= stats[0]['tau4'] + 10; T2 = nmean >= 0.70 * stats[0]['nmean']; T3 = M4 > 0 and R4 > 0
+     and S4 > 0. hz_mid = the SMALLEST hz > 0 with T1, T2 and T3; None if no hz passes. flags = {hz: (T1, T2, T3)}.
+7. arm_run(arm, speed, seed, hz16, mk16, tc16, days, out, every=EVERY, spinup=30.0, **kw) -> summary dict.
+     Folder os.path.join(out, '%s_%s_s%d_hz%d' % (arm, speed, seed, hz16)). world = savegame.make('gpu', params(...)).
+     Writes snap.csv: header = ','.join(COLS); ONE ROW AT t = 0 BEFORE the first step (founders; the since-columns 0), then
+     a row whenever world.t % every == 0 after a step. Since-last-row sums of the step() keys births, harm_out,
+     toxused_out, made_out, tolcost. Track max |error| and stop on overflow exactly like pz_run.arm. summary.json: arm,
+     speed, seed, hz16, mk16, tc16, days, steps, every, rows, secs, max_err, overflow, births_total, cb_q (= world.p.cb_q),
+     fingerprint
+     (md5 of get_parts, get_field, genome bytes, as pz_run.arm).
+   ROW COLUMNS (COLS, in this order). Read P = get_parts(), F = get_field(), G = genome(), idx, sq = gm.alive_squares(P, N),
+   cover = world.forest.cover_soil()[0], hab = gm.habitat(cover, world.geom['nbr']) (0 bare, 1 edge, 2 forest per square).
+   For the alive creatures: w3 = P[14, idx] (int64), tau = (G[idx, 1] >> 24) & 0xFF, gains = cw.unpack(G[idx, 0:1], 4),
+   e = P[4, idx], tox = F[3, sq], cls = classify(w3, tau), h = hab[sq].
+     t, n_alive, births, harm, toxused, made, tolcost (the since-sums), tox_total (F[3].sum()), mean_tau, mean_w3
+     (mean of w3 / 65536), mean_gain3 (gains[:, 3]), mean_gain2 (gains[:, 2]), nM, nX, nR, nS, g3_M, g3_X, g3_R, g3_S (mean
+     gain3 per class, nan when the class is empty), then the 12 counts M_bare, M_edge, M_forest, X_bare, ..., S_forest
+     (class x habitat of the creature's square), tox_bare, tox_edge, tox_forest (sum of F[3] over the squares of each
+     habitat), D, corr (assoc(w3, tau)), H_sum, H_n, Wm_sum, Wm_n (terms(tox, tau, w3, e, p.ar16, p.tox_hz16, p.wf16),
+     with p = world.p). Means are nan when nobody is alive. Floats written with 6 decimals, nan as 'nan' (like pz_run.fmt6).
+8. load(folder) -> list of row dicts (floats; t and counts as int) from snap.csv.
+9. titrate(out): for hz in HZ_LADDER: arm_run('OFF', 'SLOW', 1, hz, 65536, 16384, 4.0, os.path.join(out, 'titration')).
+     stats from each run's rows: tau4 = mean of mean_tau over rows with 3*DAY < t <= 4*DAY; nmean = mean n_alive over rows
+     with t > 0; M4 / R4 / S4 = mean of nM / nR / nS over the day-4 rows. hz_mid, flags = pick_hz(stats). If hz_mid is not
+     None: from ITS rows with 2*DAY < t <= 4*DAY: H = sum(H_sum) / sum(H_n), Wm = sum(Wm_sum) / sum(Wm_n) (nan when a count
+     is 0); tc16, mk16, clips = costs(H, Wm, cb_q) with cb_q from that run's summary. Print one line per hz (tau4, nmean, M4, R4, S4, T1, T2, T3) and the
+     result; write titration.json with hz_mid (null for NO PICK), flags, stats, H, Wm, tc16, mk16, tc_clipped, mk_clipped.
+10. main(argv): argparse: --selftest | --titrate | --arm ARM (with --speed, --seed, --hz, --mk, --tc, --days); --out
+     (default os.path.join(here, '..', 'runs', 'sa'), here = this file's folder). --selftest returns the selftest result.
+
+NAMES THAT EXIST (do not search for them): GlobeParams fields tox_on, tox_hz16, tox_mk16, tox_tc16, chem_mut16, chem_size,
+chem_jump16, mut_sigma (globe_cpu.py); world.p.ar16, world.p.wf16, world.p.cb_q (the existing proof test_sa.py uses w.p.cb_q).
+
+SELFTEST (print "CHECK <name> PASS/FAIL <numbers>" per check; last line SA RUN SELFTEST OK only when all pass, else exit 1)
+  R1 classify(np.array([16384, 16383, 0, 65536]), np.array([64, 64, 63, 0])) == [0, 2, 3, 1].
+  R2 assoc([20000, 20000, 0, 0], [100, 100, 0, 0]) -> D 0.25, corr 1.0; assoc([20000, 0, 20000, 0], [100, 100, 0, 0]) ->
+     D 0.0, corr 0.0; assoc([5], [5]) (one S creature: D = 0 - 0 * 0) -> D 0.0, corr nan; assoc([], []) -> D nan,
+     corr nan. (all within 1e-12)
+  R3 pick_hz with stats 0: tau4 30, nmean 1000, M4 R4 S4 5; 32: tau4 35, nmean 990, counts 5; 128: tau4 41, nmean 700,
+     counts 1; 512: tau4 50, nmean 800, counts 2; 2048: tau4 60, nmean 300, counts 3 -> hz_mid 128 (T2 exactly at 700
+     passes), flags[32] == (False, True, True), flags[2048] == (True, False, True). Same with 128's nmean 699 -> hz_mid 512.
+     Same with every hz > 0 at nmean 100 -> None.
+  R4 costs(1000, 500, 10486) -> (6250, 131072, False, False); costs(1000, 100, 10486) -> (6250, 262144, False, True);
+     costs(20000, 500, 10486) -> (65536, 262144, True, True); costs(1000, 0, 10486)[1] == 0.
+  R5 terms(tox=[65536, 65536, 1000], tau=[0, 16, 17], w3=[16384, 0, 65536], e=[65536, 65536, 65536], ar16=32768,
+     hz16=2048, wf16=655) -> H_sum 2048, H_n 2, Wm_sum 818, Wm_n 2 (Claude computed: r = 1024 each for the two tau <= 16;
+     wr3 = 163 and 655 for the two makers).
+  R6 params('CTRL', 'FAST', 3, 2048, 100, 200): tox_on 1, tox_hz16 0, tox_mk16 100, tox_tc16 200, chem_k 0, chem_scramble 0,
+     chem_preset 0, mut_sigma 0.05, chem_mut16 65536, chem_size 10, chem_jump16 66, N 128, n0 1000, seed 3.
+     params('SCR', 'SLOW', 2, 32, 1, 2): chem_k 1024, chem_scramble 1, tox_hz16 32, mut_sigma 0.005, chem_mut16 6554, chem_size 8.
+  R7 GPU arm: arm_run('OFF', 'SLOW', 1, 2048, 65536, 16384, 0.1, tmp, every=43, spinup=1.0, N=32, n0=400, capacity=30000,
+     sun=375.0) (tmp = tempfile.mkdtemp()). PASS when: summary overflow False and max_err 0; snap.csv header == COLS; 11 rows
+     (t = 0, 43, ..., 430); every row nM + nX + nR + nS == n_alive and the 12 class x habitat counts sum to n_alive; the
+     births column summed == summary births_total; the t = 0 row has births 0; harm summed > 0.
+
+Keep lines under 120 characters. When done, run: python -B sa_run.py --selftest  (last line SA RUN SELFTEST OK).
+
+=== TASK briefs/task-SA-REPORT.txt ===
+TASK (spec SA v2 Part 2, job SA-REPORT): write ONE NEW file sa_report.py in this folder: run the 24 main Study A runs and
+READ them by the pre-registered rules below. Do NOT edit any other file. Imports: stdlib + numpy + sa_run (DAY, EVERY,
+CLASSES, HABS, ARMS, SPEEDS, arm_run, load). Read sa_run.py first (grep -n "^def \|^[A-Z]") for the row columns (COLS).
+Run it with: python -B sa_report.py --selftest  (last line SA REPORT SELFTEST OK).
+
+WORDS: a run = one (arm, speed, seed); its rows = sa_run.load(folder). "Day d" (d >= 1) = the rows with (d-1)*DAY < t <=
+d*DAY; "day 0" = the row with t == 0 (the founders). dmean(rows, d, col) = mean of col over day d's rows (nan if none).
+Class SHARE on day d: share_c = dmean(rows, d, 'n' + c) / dmean(rows, d, 'n_alive') for c in M, X, R, S (nan if 0 alive).
+SEEDS = (2, 3, 4); SPEED_NAMES = ('SLOW', 'FAST'); ARM_NAMES = ('OFF', 'ON', 'SCR', 'CTRL').
+
+FUNCTIONS
+1. tri_point(m, r, s) -> (x, y): renormalise so m + r + s = 1 (X is left out), then
+     x = m + r * cos(120 deg) + s * cos(240 deg); y = r * sin(120 deg) + s * sin(240 deg).
+2. winding(pts) -> W: pts = list of (x, y); c = their mean; theta_i = atan2(y_i - c_y, x_i - c_x); each step
+     d_i = theta_{i+1} - theta_i wrapped into (-pi, pi]; W = sum(d_i) / (2 pi). Fewer than 2 points -> 0.0.
+3. null95(pts, n=200, seed=28) -> the 95th percentile (np.percentile(..., 95)) of winding over n random orders of pts:
+     rng = np.random.default_rng(seed); for each of n: order = rng.permutation(len(pts)); W of pts in that order.
+4. summarize(rows) -> dict: tau0, w3_0 (day 0 mean_tau, mean_w3); tau16, w3_16 (day 16 dmean); share16 = {c: share_c on
+     day 16}; g3M16, g3S16 (dmean of g3_M / g3_S on day 16; nan ignored by np.nanmean over the day's rows); pts = the 13
+     tri_points of the daily shares of M, R, S for days 4..16; W = winding(pts); W95 = null95(pts); D_by_day and
+     corr_by_day = dmean of D / corr for days 0..16 (report only); X16 = share16['X'].
+5. Verdicts. S = {(arm, speed, seed): summarize(rows)}. For one speed:
+     CONTROL_ok = for all 3 seeds: CTRL tau16 < CTRL tau0 AND CTRL w3_16 < CTRL w3_0.
+     PERSIST(arm, seed) = S[arm].w3_16 >= 2 * S[CTRL].w3_16 (same speed and seed).
+     COEXIST(arm, seed) = for each of M, R, S: share16 >= 0.05 AND share16 >= 2 * CTRL's share16 (same speed and seed).
+     ONE_WINS(arm, seed) = some class (of M, X, R, S) has share16 >= 0.95.
+     CYCLE(arm, seed) = W >= 1 AND W > W95 AND W > CTRL's W (same speed and seed).
+     EXTEND(arm, seed) = 0.5 <= W < 1 (listed; run once more to 24 days only by --extend).
+     PRED_RPS(arm) = COEXIST and CYCLE together on >= 2 of 3 seeds. Arm-level PERSIST / ONE_WINS = on >= 2 of 3 seeds.
+     AVOID = on >= 2 of 3 seeds: (ON g3M16 - ON g3S16) > 0 AND > (SCR g3M16 - SCR g3S16).
+     SPEED_MATTERS = the arms whose PRED_RPS, arm-level PERSIST or arm-level ONE_WINS differ between SLOW and FAST.
+   verdicts(S) -> dict per speed with all of the above (per seed lists and arm-level booleans) + SPEED_MATTERS.
+   Any comparison with a nan is False.
+6. habitat_shares(rows, d) -> {c: {h: dmean(rows, d, c + '_' + h) / dmean(rows, d, 'n_alive')}} for days 8, 12, 16.
+   tod_shares(rows) -> 24 bins: rows with 7*DAY < t <= 16*DAY go to bin int((t % DAY) * 24 / DAY); per bin the class
+   shares (mean count / mean n_alive). tox_habitat(rows, d) -> dmean of tox_bare, tox_edge, tox_forest. (report only)
+7. grid(out, hz, mk, tc): for speed in SPEED_NAMES, arm in ARM_NAMES, seed in SEEDS: if the folder's summary.json
+   exists, skip (resume); else arm_run(arm, speed, seed, hz, mk, tc, 16.0, os.path.join(out, 'main')).
+8. report(out): load every main run, S = summaries, V = verdicts(S); write report.json (V, every summary without pts,
+   habitat_shares, tod_shares, tox_habitat per run) and print one line per arm x speed (PERSIST, COEXIST, ONE_WINS, CYCLE
+   counts of 3, W per seed, PRED_RPS) + CONTROL_ok, AVOID, SPEED_MATTERS, EXTEND list.
+9. main(argv): --selftest | --grid --hz H --mk M --tc T | --report | --extend (runs every EXTEND run to 24 days in
+   os.path.join(out, 'extend') and prints its W); --out default os.path.join(here, '..', 'runs', 'sa').
+   The HONESTY check of the spec is already proven (sa_smoke.py check 1, tox knobs 0 = byte-identical); not repeated here.
+
+SELFTEST (print "CHECK <name> PASS/FAIL <numbers>"; last line SA REPORT SELFTEST OK only when all pass, else exit 1)
+  P1 tri_point(1, 0, 0) == (1, 0); tri_point(0, 2, 0) == (-0.5, 0.866025...); tri_point(1, 1, 1) == (0, 0) (1e-9).
+  P2 winding of 12 points at angles 0, 30, ..., 330 deg on the unit circle == 330/360 = 0.916667 (1e-9); the same points
+     in reverse order -> -0.916667; the three points (cos 170, sin 170), (cos -170, sin -170), (1, 0) (degrees) ->
+     0.540851 (1e-6): the first step crosses the +-180 deg line and must be taken the SHORT way (+29.4 deg); without the
+     wrap it would be -0.459149 (Claude computed both).
+  P3 null95 is deterministic (two calls equal) and, for the 12-point circle, null95 < 0.916667.
+  P4 verdicts on hand-made summaries (one speed, three seeds, all four arms; Claude built the numbers): build S with
+     CTRL: tau0 50, w3_0 0.30, tau16 40, w3_16 0.10, share16 M 0.02 X 0.10 R 0.03 S 0.85, W 0.1, W95 0.8;
+     OFF: w3_16 0.25, share16 M 0.30 X 0.05 R 0.25 S 0.40, W 1.2, W95 0.9 on seeds 2 and 3; seed 4: W 0.7, W95 0.9;
+     ON: w3_16 0.15, share16 M 0.20 X 0.00 R 0.05 S 0.75, W 0.2, W95 0.9, g3M16 10, g3S16 -5;
+     SCR: w3_16 0.12, share16 M 0.10 X 0.0 R 0.04 S 0.86, W 0.1, W95 0.9, g3M16 2, g3S16 1 (all seeds alike unless named).
+     Keys a rule does not use may be nan. Expected: CONTROL_ok True (40 < 50, 0.10 < 0.30); PERSIST OFF 3/3
+     (0.25 >= 0.20), ON 0/3 (0.15 < 0.20); COEXIST OFF 0/3 (M .30 and R .25 pass, but S .40 < 2 x .85), ON 0/3; CYCLE OFF
+     on seeds 2 and 3 only; EXTEND = [(OFF, seed 4)]; PRED_RPS OFF False; ONE_WINS none; AVOID True (ON 15 > 0 and > SCR 1
+     on 3/3). Then set CTRL share16 S to 0.15 (M .02 X .10 R .03 S .15, not renormalised): COEXIST OFF 3/3, PRED_RPS OFF
+     True (seeds 2, 3); COEXIST ON still 0/3 (R .05 >= .05 but < 2 x .03 = .06).
+  P5 summarize on synthetic rows: 17 days x 2 rows per day (t = d*DAY - 2000 and d*DAY for d = 1..16, plus t = 0) with
+     n_alive 100, nM 40, nX 0, nR 30, nS 30 every row, mean_tau 50 at t = 0 and 20 later, mean_w3 0.5 then 0.25:
+     tau0 50, tau16 20, w3_0 0.5, w3_16 0.25, share16 M 0.4, R 0.3, S 0.3, X 0.0; the 13 points are all equal, so W 0.0.
+     (fill every other COLS column with 0.)
+  P6 tod bins: t = 8*DAY + 538 -> bin 3; t = 8*DAY + 537 -> bin 2; t = 9*DAY -> bin 0; t = 7*DAY -> no bin (day 7).
+
+Keep lines under 120 characters. When done, run: python -B sa_report.py --selftest  (last line SA REPORT SELFTEST OK).
+
+=== NEW FILE proofwork/sa/sa_run.py ===
+# sa_run.py -- Study A ARM RUNNER (spec SA v2 Part 2, job SA-RUN): rows every 179 steps,
+# the titration with its pick rule and break-even costs, and a selftest.
+# Imports: stdlib + numpy + gate1_run as gr, gate1_measures as gm, savegame, chem_world as cw.
+import argparse
+import dataclasses
+import hashlib
+import json
+import math
+import os
+import sys
+import tempfile
+import time
+
+import numpy as np
+
+import gate1_run as gr
+import gate1_measures as gm
+import savegame
+import chem_world as cw
+
+DAY = 4300      # one sim day = 4300 steps
+EVERY = 179     # snap.csv rows every 179 steps
+HZ_LADDER = (0, 32, 128, 512, 2048)      # titration harm ladder
+CLASSES = ('M', 'X', 'R', 'S')           # M maker+tolerant, X maker, R tolerant, S neither
+HABS = ('bare', 'edge', 'forest')        # habitat codes 0 bare, 1 edge, 2 forest
+# mutation speeds: (mut_sigma, chem_mut16, chem_size, chem_jump16)
+SPEEDS = dict(SLOW=dict(mut_sigma=0.005, chem_mut16=6554, chem_size=8, chem_jump16=66),
+              FAST=dict(mut_sigma=0.05, chem_mut16=65536, chem_size=10, chem_jump16=66))
+# (chem_k, chem_scramble, harmless); harmless: toxin does no harm (tox_hz16 0) but
+# both costs apply.
+ARMS = dict(OFF=(0, 0, False), ON=(1024, 0, False), SCR=(1024, 1, False),
+            CTRL=(0, 0, True))
+
+COLS = (['t', 'n_alive', 'births', 'harm', 'toxused', 'made', 'tolcost', 'tox_total',
+         'mean_tau', 'mean_w3', 'mean_gain3', 'mean_gain2',
+         'nM', 'nX', 'nR', 'nS', 'g3_M', 'g3_X', 'g3_R', 'g3_S']
+        + ['%s_%s' % (c, h) for c in CLASSES for h in HABS]
+        + ['tox_bare', 'tox_edge', 'tox_forest', 'D', 'corr',
+           'H_sum', 'H_n', 'Wm_sum', 'Wm_n'])
+
+INT_COLS = frozenset(['t', 'n_alive', 'births', 'harm', 'toxused', 'made', 'tolcost',
+                      'tox_total', 'nM', 'nX', 'nR', 'nS', 'H_sum', 'H_n', 'Wm_sum',
+                      'Wm_n'] + ['%s_%s' % (c, h) for c in CLASSES for h in HABS])
+
+
+def fmt6(x):
+    """One CSV cell: ints as ints, floats with 6 decimals, nan for nan."""
+    if isinstance(x, (int, np.integer)):
+        return str(int(x))
+    x = float(x)
+    if math.isnan(x):
+        return 'nan'
+    return '%.6f' % x
+
+
+def params(arm, speed, seed, hz16, mk16, tc16, spinup=30.0, **kw):
+    """The Gate 1 preset-0 (random founders) world with this arm's toxin knobs."""
+    k, scr, harmless = ARMS[arm]
+    p = gr.world_params(0, k, scr, seed, spinup, 415, 75368, **kw)
+    return dataclasses.replace(p, tox_on=1,
+                               tox_hz16=0 if harmless else hz16,
+                               tox_mk16=mk16, tox_tc16=tc16,
+                               **SPEEDS[speed])
+
+
+def classify(w3, tau):
+    """Spec SA M3: int8 class per creature: 0 M, 1 X, 2 R, 3 S."""
+    w3 = np.asarray(w3)
+    tau = np.asarray(tau)
+    maker = w3 >= 16384
+    tolerant = tau >= 64
+    cls = np.zeros(w3.size, np.int8)     # 0 = M
+    cls[maker & ~tolerant] = 1           # X
+    cls[~maker & tolerant] = 2           # R
+    cls[~maker & ~tolerant] = 3          # S
+    return cls
+
+
+def assoc(w3, tau):
+    """(D, corr): D = P(M) - P(maker) * P(tolerant), nan when no creatures are given."""
+    w3 = np.asarray(w3)
+    tau = np.asarray(tau)
+    if w3.size == 0:
+        return float('nan'), float('nan')
+    maker = w3 >= 16384
+    tolerant = tau >= 64
+    D = float(np.mean(maker & tolerant)) - float(np.mean(maker)) * float(np.mean(tolerant))
+    corr = float('nan')
+    w64 = w3.astype(np.float64)
+    t64 = tau.astype(np.float64)
+    if w3.size >= 2 and w64.std() > 0 and t64.std() > 0:
+        corr = float(np.corrcoef(w64, t64)[0, 1])
+    return D, corr
+
+
+def terms(tox, tau, w3, e, ar16, hz16, wf16):
+    """(H_sum, H_n, Wm_sum, Wm_n): harm request at tau 0 / maker write energy."""
+    tox = np.asarray(tox, np.int64)
+    tau = np.asarray(tau, np.int64)
+    w3 = np.asarray(w3, np.int64)
+    e = np.asarray(e, np.int64)
+    low = tau <= 16
+    X = (tox * np.int64(ar16)) >> 16
+    r = (X * np.int64(hz16)) >> 16
+    H_sum = int(r[low].sum())
+    H_n = int(np.count_nonzero(low))
+    maker = w3 >= 16384
+    wr3 = ((((e * np.int64(wf16)) >> 16) * w3) >> 16)
+    Wm_sum = int(wr3[maker].sum())
+    Wm_n = int(np.count_nonzero(maker))
+    return H_sum, H_n, Wm_sum, Wm_n
+
+
+def costs(H, Wm, cb_q):
+    """Break-even costs: tc16 clipped 0..65536, mk16 clipped 0..262144, clip flags."""
+    if H is None or math.isnan(float(H)):
+        return 0, 0, False, False
+    H = float(H)
+    tc16 = int(round(H * 65536 / float(cb_q)))
+    tc_clip = tc16 != min(max(tc16, 0), 65536)
+    tc16 = min(max(tc16, 0), 65536)
+    if Wm is None or math.isnan(float(Wm)) or float(Wm) == 0:
+        mk16 = 0
+        mk_clip = False
+    else:
+        mk16 = int(round(H * 65536 / float(Wm)))
+        mk_clip = mk16 != min(max(mk16, 0), 262144)
+        mk16 = min(max(mk16, 0), 262144)
+    return tc16, mk16, tc_clip, mk_clip
+
+
+def pick_hz(stats):
+    """The pick rule: (hz_mid or None, flags per hz > 0 of HZ_LADDER)."""
+    base = stats[0]
+    flags = dict()
+    hz_mid = None
+    for hz in HZ_LADDER:
+        if hz == 0:
+            continue
+        s = stats[hz]
+        T1 = s['tau4'] >= base['tau4'] + 10
+        T2 = s['nmean'] >= 0.70 * base['nmean']
+        T3 = s['M4'] > 0 and s['R4'] > 0 and s['S4'] > 0
+        flags[hz] = (T1, T2, T3)
+        if hz_mid is None and T1 and T2 and T3:
+            hz_mid = hz
+    return hz_mid, flags
+
+
+def write_summary(folder, summary):
+    with open(os.path.join(folder, 'summary.json'), 'w') as fh:
+        json.dump(summary, fh, indent=1)
+
+
+def arm_run(arm, speed, seed, hz16, mk16, tc16, days, out, every=EVERY,
+            spinup=30.0, **kw):
+    """One arm; snap.csv rows every `every` steps + summary.json (like pz_run.arm)."""
+    folder = os.path.join(out, '%s_%s_s%d_hz%d' % (arm, speed, seed, hz16))
+    os.makedirs(folder, exist_ok=True)
+    t0 = time.perf_counter()
+    p = params(arm, speed, seed, hz16, mk16, tc16, spinup, **kw)
+    world = savegame.make('gpu', p)
+    steps = int(round(days * DAY))
+    N = p.N
+    fh = open(os.path.join(folder, 'snap.csv'), 'w')
+    fh.write(','.join(COLS) + '\n')
+
+    def snapshot(t, since):
+        """One row at step t; `since` = the since-last-row sums (ints)."""
+        P = np.asarray(world.get_parts())
+        F = world.get_field()
+        G = world.genome()
+        idx, sq = gm.alive_squares(P, N)
+        cover = world.forest.cover_soil()[0]
+        hab = gm.habitat(cover, world.geom['nbr'])
+        n = int(idx.size)
+        row = dict(t=int(t), n_alive=n)
+        for key in ('births', 'harm', 'toxused', 'made', 'tolcost'):
+            row[key] = int(since[key])
+        F3 = F[3].astype(np.int64)
+        row['tox_total'] = int(F3.sum())
+        w3 = P[14, idx].astype(np.int64)
+        tau = ((G[idx, 1] >> 24) & 0xFF).astype(np.int64)
+        gains = cw.unpack(G[idx, 0:1], 4)
+        e = P[4, idx].astype(np.int64)
+        tox = F3[sq]
+        cls = classify(w3, tau)
+        h = hab[sq]
+        row['mean_tau'] = float(np.mean(tau)) if n else float('nan')
+        row['mean_w3'] = (float(np.mean(w3.astype(np.float64) / 65536.0))
+                          if n else float('nan'))
+        row['mean_gain3'] = float(np.mean(gains[:, 3])) if n else float('nan')
+        row['mean_gain2'] = float(np.mean(gains[:, 2])) if n else float('nan')
+        for ci, cname in enumerate(CLASSES):
+            sel = cls == ci
+            row['n' + cname] = int(np.count_nonzero(sel))
+            row['g3_' + cname] = (float(np.mean(gains[sel, 3]))
+                                  if bool(np.any(sel)) else float('nan'))
+            for hi, hname in enumerate(HABS):
+                row['%s_%s' % (cname, hname)] = int(np.count_nonzero(sel & (h == hi)))
+        for hi, hname in enumerate(HABS):
+            usq = np.unique(sq[h == hi])
+            row['tox_' + hname] = int(F3[usq].sum()) if usq.size else 0
+        D, corr = assoc(w3, tau)
+        row['D'] = D
+        row['corr'] = corr
+        H_sum, H_n, Wm_sum, Wm_n = terms(tox, tau, w3, e, p.ar16, p.tox_hz16, p.wf16)
+        row['H_sum'] = H_sum
+        row['H_n'] = H_n
+        row['Wm_sum'] = Wm_sum
+        row['Wm_n'] = Wm_n
+        fh.write(','.join(fmt6(row[c]) for c in COLS) + '\n')
+
+    rows = 0
+    max_err = 0
+    births_total = 0
+    since = dict(births=0, harm=0, toxused=0, made=0, tolcost=0)
+    try:
+        snapshot(0, since)          # the founders row, before the first step
+        rows = 1
+        while world.t < steps:
+            L = world.step()
+            since['births'] += int(L['births'])
+            since['harm'] += int(L['harm_out'])
+            since['toxused'] += int(L['toxused_out'])
+            since['made'] += int(L['made_out'])
+            since['tolcost'] += int(L['tolcost'])
+            births_total += int(L['births'])
+            max_err = max(max_err, abs(int(L['error'])))
+            if L['overflow']:
+                summary = dict(arm=arm, speed=speed, seed=seed, hz16=hz16, mk16=mk16,
+                               tc16=tc16, days=days, steps=steps, every=every,
+                               rows=rows, secs=time.perf_counter() - t0,
+                               max_err=max_err, overflow=True,
+                               births_total=births_total, cb_q=int(p.cb_q),
+                               fingerprint='')
+                write_summary(folder, summary)
+                print('OVERFLOW %s_%s_s%d_hz%d' % (arm, speed, seed, hz16), flush=True)
+                raise RuntimeError('overflow at t %d' % world.t)
+            if world.t % every == 0:
+                snapshot(world.t, since)
+                rows += 1
+                since = dict(births=0, harm=0, toxused=0, made=0, tolcost=0)
+    finally:
+        fh.close()
+    secs = time.perf_counter() - t0
+    fp = hashlib.md5()
+    fp.update(world.get_parts().tobytes())
+    fp.update(world.get_field().tobytes())
+    fp.update(world.genome().tobytes())
+    summary = dict(arm=arm, speed=speed, seed=seed, hz16=hz16, mk16=mk16, tc16=tc16,
+                   days=days, steps=steps, every=every, rows=rows, secs=secs,
+                   max_err=max_err, overflow=False, births_total=births_total,
+                   cb_q=int(p.cb_q), fingerprint=fp.hexdigest())
+    write_summary(folder, summary)
+    return summary
+
+
+def load(folder):
+    """snap.csv -> list of row dicts (t and counts as int, the rest as float)."""
+    path = os.path.join(folder, 'snap.csv')
+    with open(path) as fh:
+        lines = fh.read().strip().split('\n')
+    rows = []
+    for line in lines[1:]:
+        v = line.split(',')
+        rows.append(dict((name, int(x) if name in INT_COLS else float(x))
+                         for name, x in zip(COLS, v)))
+    return rows
+
+
+def titrate(out):
+    """The OFF-arm titration over HZ_LADDER: pick rule + break-even costs."""
+    tdir = os.path.join(out, 'titration')
+    os.makedirs(tdir, exist_ok=True)
+    stats = dict()
+    summaries = dict()
+    rowsets = dict()
+    for hz in HZ_LADDER:
+        summary = arm_run('OFF', 'SLOW', 1, hz, 65536, 16384, 4.0, tdir)
+        rows = load(os.path.join(tdir, 'OFF_SLOW_s1_hz%d' % hz))
+        summaries[hz] = summary
+        rowsets[hz] = rows
+        d4 = [r for r in rows if 3 * DAY < r['t'] <= 4 * DAY]
+        pos = [r for r in rows if r['t'] > 0]
+
+        def win_mean(key, w):
+            return float(np.mean([r[key] for r in w])) if w else float('nan')
+
+        stats[hz] = dict(tau4=win_mean('mean_tau', d4), nmean=win_mean('n_alive', pos),
+                         M4=win_mean('nM', d4), R4=win_mean('nR', d4),
+                         S4=win_mean('nS', d4))
+        print('TITRATE hz%d rows %d' % (hz, summary['rows']), flush=True)
+    hz_mid, flags = pick_hz(stats)
+    res = dict(hz_mid=hz_mid, flags=flags, stats=stats, H=None, Wm=None, tc16=None,
+               mk16=None, tc_clipped=None, mk_clipped=None)
+    if hz_mid is not None:
+        d24 = [r for r in rowsets[hz_mid] if 2 * DAY < r['t'] <= 4 * DAY]
+        Hn = sum(r['H_n'] for r in d24)
+        Wn = sum(r['Wm_n'] for r in d24)
+        H = float(sum(r['H_sum'] for r in d24)) / Hn if Hn else float('nan')
+        Wm = float(sum(r['Wm_sum'] for r in d24)) / Wn if Wn else float('nan')
+        tc16, mk16, tc_clip, mk_clip = costs(H, Wm, summaries[hz_mid]['cb_q'])
+        res.update(H=H, Wm=Wm, tc16=tc16, mk16=mk16, tc_clipped=tc_clip,
+                   mk_clipped=mk_clip)
+    for hz in HZ_LADDER:
+        fl = flags.get(hz)
+        t1, t2, t3 = fl if fl else (None, None, None)
+        print('HZ %d tau4=%.6f nmean=%.6f M4=%.6f R4=%.6f S4=%.6f T1=%s T2=%s T3=%s'
+              % (hz, stats[hz]['tau4'], stats[hz]['nmean'], stats[hz]['M4'],
+                 stats[hz]['R4'], stats[hz]['S4'], t1, t2, t3), flush=True)
+    if hz_mid is None:
+        print('NO PICK', flush=True)
+    else:
+        print('HZ_MID %d H=%.6f Wm=%.6f tc16=%d mk16=%d tc_clipped=%s mk_clipped=%s'
+              % (hz_mid, res['H'], res['Wm'], res['tc16'], res['mk16'],
+                 res['tc_clipped'], res['mk_clipped']), flush=True)
+    with open(os.path.join(tdir, 'titration.json'), 'w') as fh:
+        json.dump(res, fh, indent=1)
+
+
+def selftest():
+    """Spec SA-RUN: one CHECK line per check; last line SA RUN SELFTEST OK or exit 1."""
+    ok = True
+
+    def check(name, cond, detail=''):
+        nonlocal ok
+        good = bool(cond)
+        ok = ok and good
+        print('CHECK %s %s %s' % (name, 'PASS' if good else 'FAIL', detail), flush=True)
+
+    def same(a, b, tol=1e-12):
+        """Within tol; both-nan counts as equal."""
+        an = math.isnan(a)
+        bn = math.isnan(b)
+        return an == bn if (an or bn) else abs(a - b) <= tol
+
+    # R1: classify
+    cls = classify(np.array([16384, 16383, 0, 65536]), np.array([64, 64, 63, 0]))
+    check('R1', list(cls) == [0, 2, 3, 1], 'got %s' % list(cls))
+
+    # R2: assoc
+    Da, ca = assoc([20000, 20000, 0, 0], [100, 100, 0, 0])
+    Db, cb = assoc([20000, 0, 20000, 0], [100, 100, 0, 0])
+    Dc, cc = assoc([5], [5])
+    Dd, cd = assoc([], [])
+    good = (same(Da, 0.25) and same(ca, 1.0) and same(Db, 0.0) and same(cb, 0.0)
+            and same(Dc, 0.0) and math.isnan(cc) and math.isnan(Dd) and math.isnan(cd))
+    check('R2', good, 'D=%.12g/%.12g/%.12g/%.12g corr=%.12g/%.12g/%s/%s'
+          % (Da, Db, Dc, Dd, ca, cb, cc, cd))
+
+    # R3: pick_hz on the three worked stat sets
+    def mkstats(n128):
+        s = dict()
+        s[0] = dict(tau4=30.0, nmean=1000.0, M4=5.0, R4=5.0, S4=5.0)
+        s[32] = dict(tau4=39.0, nmean=990.0, M4=5.0, R4=5.0, S4=5.0)   # +9: T1 must fail (Claude, planted-bug gap)
+        s[128] = dict(tau4=41.0, nmean=n128, M4=1.0, R4=1.0, S4=1.0)
+        s[512] = dict(tau4=50.0, nmean=800.0, M4=2.0, R4=2.0, S4=2.0)
+        s[2048] = dict(tau4=60.0, nmean=300.0, M4=3.0, R4=3.0, S4=3.0)
+        return s
+    hz_mid, flags = pick_hz(mkstats(700.0))
+    good = (hz_mid == 128 and flags[32] == (False, True, True)
+            and flags[2048] == (True, False, True))
+    hz_mid2, _ = pick_hz(mkstats(699.0))
+    good = good and hz_mid2 == 512
+    st3 = mkstats(700.0)
+    for hz in HZ_LADDER:
+        if hz > 0:
+            st3[hz]['nmean'] = 100.0
+    hz_mid3, _ = pick_hz(st3)
+    good = good and hz_mid3 is None
+    check('R3', good, 'hz_mid=%s/%s/%s flags32=%s flags2048=%s'
+          % (hz_mid, hz_mid2, hz_mid3, flags[32], flags[2048]))
+
+    # R4: costs
+    c1 = costs(1000, 500, 10486)
+    c2 = costs(1000, 100, 10486)
+    c3 = costs(20000, 500, 10486)
+    c4 = costs(1000, 0, 10486)
+    good = (c1 == (6250, 131072, False, False) and c2 == (6250, 262144, False, True)
+            and c3 == (65536, 262144, True, True) and c4[1] == 0)
+    check('R4', good, 'got %s %s %s mk4=%d' % (c1, c2, c3, c4[1]))
+
+    # R5: terms
+    H_sum, H_n, Wm_sum, Wm_n = terms([65536, 65536, 1000], [0, 16, 17],
+                                     [16384, 0, 65536], [65536, 65536, 65536],
+                                     32768, 2048, 655)
+    check('R5', H_sum == 2048 and H_n == 2 and Wm_sum == 818 and Wm_n == 2,
+          'got H_sum=%d H_n=%d Wm_sum=%d Wm_n=%d' % (H_sum, H_n, Wm_sum, Wm_n))
+
+    # R6: params
+    p = params('CTRL', 'FAST', 3, 2048, 100, 200)
+    good = (p.tox_on == 1 and p.tox_hz16 == 0 and p.tox_mk16 == 100 and p.tox_tc16 == 200
+            and p.chem_k == 0 and p.chem_scramble == 0 and p.chem_preset == 0
+            and p.mut_sigma == 0.05 and p.chem_mut16 == 65536 and p.chem_size == 10
+            and p.chem_jump16 == 66 and p.N == 128 and p.n0 == 1000 and p.seed == 3)
+    q = params('SCR', 'SLOW', 2, 32, 1, 2)
+    good = good and (q.chem_k == 1024 and q.chem_scramble == 1 and q.tox_hz16 == 32
+                     and q.mut_sigma == 0.005 and q.chem_mut16 == 6554 and q.chem_size == 8)
+    check('R6', good, 'CTRL tox_hz16=%d mut_sigma=%s; SCR k=%d scr=%d hz=%d'
+          % (p.tox_hz16, p.mut_sigma, q.chem_k, q.chem_scramble, q.tox_hz16))
+
+    # R7: one tiny GPU arm
+    tmp = tempfile.mkdtemp()
+    summary = arm_run('OFF', 'SLOW', 1, 2048, 65536, 16384, 0.1, tmp, every=43,
+                      spinup=1.0, N=32, n0=400, capacity=30000, sun=375.0)
+    folder = os.path.join(tmp, 'OFF_SLOW_s1_hz2048')
+    with open(os.path.join(folder, 'snap.csv')) as fh:
+        lines = fh.read().strip().split('\n')
+    rows = load(folder)
+    good = summary['overflow'] is False and summary['max_err'] == 0
+    good = good and lines[0] == ','.join(COLS)
+    good = good and len(rows) == 11
+    good = good and [r['t'] for r in rows] == [i * 43 for i in range(11)]
+    good = good and all(r['nM'] + r['nX'] + r['nR'] + r['nS'] == r['n_alive']
+                        for r in rows)
+    good = good and all(sum(r['%s_%s' % (c, h)] for c in CLASSES for h in HABS)
+                        == r['n_alive'] for r in rows)
+    good = good and sum(r['births'] for r in rows) == summary['births_total']
+    good = good and rows[0]['births'] == 0
+    good = good and 50.0 <= rows[0]['mean_tau'] <= 77.0   # founders' tau uniform 0..127 (Claude, planted-bug gap)
+    good = good and sum(r['harm'] for r in rows) > 0
+    check('R7', good, 'rows=%d births=%d harm=%d max_err=%d overflow=%s'
+          % (len(rows), summary['births_total'], sum(r['harm'] for r in rows),
+             summary['max_err'], summary['overflow']))
+
+    if ok:
+        print('SA RUN SELFTEST OK', flush=True)
+        return 0
+    return 1
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description='Toxin study runner (spec SA v2 Part 2)')
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--selftest', action='store_true')
+    mode.add_argument('--titrate', action='store_true')
+    mode.add_argument('--arm', type=str, default=None, help='OFF / ON / SCR / CTRL')
+    ap.add_argument('--speed', default='SLOW', choices=sorted(SPEEDS))
+    ap.add_argument('--seed', type=int, default=1)
+    ap.add_argument('--hz', type=int, default=2048)
+    ap.add_argument('--mk', type=int, default=65536)
+    ap.add_argument('--tc', type=int, default=16384)
+    ap.add_argument('--days', type=float, default=2.0)
+    ap.add_argument('--out', default=None)
+    args = ap.parse_args(argv)
+    if args.out:
+        run = args.out
+    else:
+        here = os.path.dirname(os.path.abspath(__file__))
+        run = os.path.normpath(os.path.join(here, os.pardir, 'runs', 'sa'))
+    if args.selftest:
+        return selftest()
+    if args.titrate:
+        titrate(run)
+        return 0
+    if args.arm not in ARMS:
+        ap.error('unknown arm %r' % args.arm)
+    arm_run(args.arm, args.speed, args.seed, args.hz, args.mk, args.tc,
+            args.days, run)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
+
+=== NEW FILE proofwork/sa/sa_report.py ===
+# sa_report.py -- Study A REPORT (spec SA v2 Part 2, job SA-REPORT): run the 24 main
+# Study A runs and read them by the pre-registered rules; grid, report, extend, selftest.
+# Imports: stdlib + numpy + sa_run (DAY, EVERY, CLASSES, HABS, ARMS, SPEEDS, arm_run, load).
+import argparse
+import json
+import math
+import os
+import sys
+
+import numpy as np
+
+from sa_run import (DAY, EVERY, CLASSES, HABS, ARMS, SPEEDS, arm_run, load, COLS)
+
+SEEDS = (2, 3, 4)
+SPEED_NAMES = ('SLOW', 'FAST')
+ARM_NAMES = ('OFF', 'ON', 'SCR', 'CTRL')
+COS120 = math.cos(math.radians(120))
+SIN120 = math.sin(math.radians(120))
+COS240 = math.cos(math.radians(240))
+SIN240 = math.sin(math.radians(240))
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def tri_point(m, r, s):
+    """(x, y) of (m, r, s) renormalised so m + r + s = 1 (X left out)."""
+    tot = m + r + s
+    if tot == 0:
+        return (float('nan'), float('nan'))
+    m, r, s = m / tot, r / tot, s / tot
+    x = m + r * COS120 + s * COS240
+    y = r * SIN120 + s * SIN240
+    return (x, y)
+
+
+def winding(pts):
+    """Signed winding of pts about their mean in turns; steps wrapped into (-pi, pi]."""
+    if len(pts) < 2:
+        return 0.0
+    n = len(pts)
+    cx = sum(p[0] for p in pts) / n
+    cy = sum(p[1] for p in pts) / n
+    th = [math.atan2(p[1] - cy, p[0] - cx) for p in pts]
+    tot = 0.0
+    for i in range(n - 1):
+        d = (th[i + 1] - th[i]) % (2 * math.pi)
+        if d > math.pi:
+            d -= 2 * math.pi
+        tot += d
+    return tot / (2 * math.pi)
+
+
+def null95(pts, n=200, seed=28):
+    """95th percentile of winding over n random orders of pts."""
+    rng = np.random.default_rng(seed)
+    ws = []
+    for _ in range(n):
+        order = rng.permutation(len(pts))
+        ws.append(winding([pts[i] for i in order]))
+    return float(np.percentile(ws, 95))
+
+
+def day_rows(rows, d):
+    """Day 0 = the t == 0 rows; day d >= 1 = rows with (d-1)*DAY < t <= d*DAY."""
+    if d == 0:
+        return [r for r in rows if r['t'] == 0]
+    lo = (d - 1) * DAY
+    hi = d * DAY
+    return [r for r in rows if lo < r['t'] <= hi]
+
+
+def dmean(rows, d, col):
+    """Mean of col over day d's rows; nan if there are none."""
+    vals = [r[col] for r in day_rows(rows, d)]
+    vals = [v for v in vals if v is not None and not math.isnan(v)]
+    if not vals:
+        return float('nan')
+    return float(np.mean(vals))
+
+
+def share_c(rows, d, c):
+    """Class SHARE on day d: dmean(n+c) / dmean(n_alive); nan if 0 alive."""
+    alive = dmean(rows, d, 'n_alive')
+    if math.isnan(alive) or alive == 0:
+        return float('nan')
+    return dmean(rows, d, 'n' + c) / alive
+
+
+def summarize(rows):
+    """One run's summary: day-0 / day-16 stats, day-16 shares and gains, cycle geometry."""
+    s = {}
+    s['tau0'] = dmean(rows, 0, 'mean_tau')
+    s['w3_0'] = dmean(rows, 0, 'mean_w3')
+    s['tau16'] = dmean(rows, 16, 'mean_tau')
+    s['w3_16'] = dmean(rows, 16, 'mean_w3')
+    s['share16'] = dict((c, share_c(rows, 16, c)) for c in CLASSES)
+    s['g3M16'] = dmean(rows, 16, 'g3_M')
+    s['g3S16'] = dmean(rows, 16, 'g3_S')
+    pts = [tri_point(share_c(rows, d, 'M'), share_c(rows, d, 'R'), share_c(rows, d, 'S'))
+           for d in range(4, 17)]
+    s['pts'] = pts
+    s['W'] = winding(pts)
+    s['W95'] = null95(pts)
+    s['D_by_day'] = dict((d, dmean(rows, d, 'D')) for d in range(0, 17))
+    s['corr_by_day'] = dict((d, dmean(rows, d, 'corr')) for d in range(0, 17))
+    s['X16'] = s['share16']['X']
+    return s
+
+
+def _gt(a, b):
+    """Strict > with any nan -> False."""
+    if a is None or b is None or math.isnan(a) or math.isnan(b):
+        return False
+    return a > b
+
+
+def _ge(a, b):
+    """>= with any nan -> False."""
+    if a is None or b is None or math.isnan(a) or math.isnan(b):
+        return False
+    return a >= b
+
+
+def verdicts(S):
+    """The pre-registered readings over S = {(arm, speed, seed): summarize(rows)}."""
+    V = {}
+    for speed in SPEED_NAMES:
+        armsd = {}
+        ctrl_ok = True
+        for seed in SEEDS:
+            c = S[('CTRL', speed, seed)]
+            if not (_gt(c['tau0'], c['tau16']) and _gt(c['w3_0'], c['w3_16'])):
+                ctrl_ok = False
+        ext = []
+        for arm in ARM_NAMES:
+            per_seed = {}
+            for seed in SEEDS:
+                a = S[(arm, speed, seed)]
+                c = S[('CTRL', speed, seed)]
+                ps = _ge(a['w3_16'], 2 * c['w3_16'])
+                co = all(_ge(a['share16'][x], 0.05) and _ge(a['share16'][x], 2 * c['share16'][x])
+                         for x in ('M', 'R', 'S'))
+                ow = any(_ge(a['share16'][x], 0.95) for x in CLASSES)
+                cy = _ge(a['W'], 1.0) and _gt(a['W'], a['W95']) and _gt(a['W'], c['W'])
+                ex = (not math.isnan(a['W'])) and 0.5 <= a['W'] < 1
+                per_seed[str(seed)] = dict(PERSIST=ps, COEXIST=co, ONE_WINS=ow,
+                                           CYCLE=cy, EXTEND=ex)
+                if ex:
+                    ext.append([arm, seed])
+            cnt = lambda k: sum(1 for v in per_seed.values() if v[k])
+            armsd[arm] = dict(per_seed=per_seed, PERSIST=cnt('PERSIST') >= 2,
+                              ONE_WINS=cnt('ONE_WINS') >= 2,
+                              PRED_RPS=sum(1 for v in per_seed.values()
+                                           if v['COEXIST'] and v['CYCLE']) >= 2)
+        avoid = 0
+        for seed in SEEDS:
+            o = S[('ON', speed, seed)]
+            sc = S[('SCR', speed, seed)]
+            do = o['g3M16'] - o['g3S16']
+            ds = sc['g3M16'] - sc['g3S16']
+            if _gt(do, 0.0) and _gt(do, ds):
+                avoid += 1
+        V[speed] = dict(CONTROL_ok=ctrl_ok, arms=armsd, AVOID=avoid >= 2, EXTEND=ext)
+    matter = []
+    for arm in ARM_NAMES:
+        if any(V['SLOW']['arms'][arm][k] != V['FAST']['arms'][arm][k]
+               for k in ('PERSIST', 'ONE_WINS', 'PRED_RPS')):
+            matter.append(arm)
+    V['SPEED_MATTERS'] = matter
+    return V
+
+
+def habitat_shares(rows, d):
+    """{class: {habitat: dmean(class_h) / dmean(n_alive)}} on day d."""
+    alive = dmean(rows, d, 'n_alive')
+    out = {}
+    for c in CLASSES:
+        hs = {}
+        for h in HABS:
+            v = dmean(rows, d, '%s_%s' % (c, h))
+            hs[h] = (v / alive) if (alive and not math.isnan(alive) and alive != 0) else float('nan')
+        out[c] = hs
+    return out
+
+
+def tod_shares(rows):
+    """24 bins of the rows with 7*DAY < t <= 16*DAY; bin = int((t % DAY) * 24 / DAY)."""
+    bins = [[] for _ in range(24)]
+    for r in rows:
+        if 7 * DAY < r['t'] <= 16 * DAY:
+            bins[int((r['t'] % DAY) * 24 / DAY)].append(r)
+    out = []
+    for b in bins:
+        if not b:
+            out.append(dict((c, float('nan')) for c in CLASSES))
+            continue
+        alive = float(np.mean([r['n_alive'] for r in b]))
+        sh = {}
+        for c in CLASSES:
+            sh[c] = float(np.mean([r['n' + c] for r in b])) / alive if alive else float('nan')
+        out.append(sh)
+    return out
+
+
+def tox_habitat(rows, d):
+    """Day d means of tox_bare, tox_edge, tox_forest (report only)."""
+    return dict((k, dmean(rows, d, k)) for k in ('tox_bare', 'tox_edge', 'tox_forest'))
+
+
+def run_name(arm, speed, seed, hz):
+    """Folder name arm_run uses inside its out dir."""
+    return '%s_%s_s%d_hz%d' % (arm, speed, seed, hz)
+
+
+def grid(out, hz, mk, tc):
+    """The 24 main runs at 16 days; skip a run whose folder already has summary.json."""
+    main_dir = os.path.join(out, 'main')
+    with open(os.path.join(out, 'grid.json'), 'w') as fh:
+        json.dump(dict(hz=hz, mk=mk, tc=tc), fh)
+    done = 0
+    for speed in SPEED_NAMES:
+        for arm in ARM_NAMES:
+            for seed in SEEDS:
+                folder = os.path.join(main_dir, run_name(arm, speed, seed, hz))
+                if os.path.exists(os.path.join(folder, 'summary.json')):
+                    continue
+                arm_run(arm, speed, seed, hz, mk, tc, 16.0, main_dir)
+                done += 1
+                print('grid done %s %s s%d' % (arm, speed, seed))
+    print('grid: %d run(s) executed, 24 total' % done)
+
+
+def _load_main(out):
+    """{run folder name: rows} for every main run folder with a snap.csv."""
+    main_dir = os.path.join(out, 'main')
+    rows_by_run = {}
+    if os.path.isdir(main_dir):
+        for name in sorted(os.listdir(main_dir)):
+            folder = os.path.join(main_dir, name)
+            if os.path.isdir(folder) and os.path.exists(os.path.join(folder, 'snap.csv')):
+                rows_by_run[name] = load(folder)
+    return rows_by_run
+
+
+def _key(name):
+    """Folder name -> (arm, speed, seed)."""
+    parts = name.split('_')
+    return (parts[0], parts[1], int(parts[2][1:]))
+
+
+def report(out):
+    """Load every main run, apply the rules, write report.json, print the readings."""
+    rows_by_run = _load_main(out)
+    S = {}
+    summaries = {}
+    habitat = {}
+    tod = {}
+    tox = {}
+    for name, rows in rows_by_run.items():
+        s = summarize(rows)
+        S[_key(name)] = s
+        summaries[name] = dict((k, v) for k, v in s.items() if k != 'pts')
+        habitat[name] = dict((str(d), habitat_shares(rows, d)) for d in (8, 12, 16))
+        tod[name] = tod_shares(rows)
+        tox[name] = dict((str(d), tox_habitat(rows, d)) for d in (8, 12, 16))
+    V = verdicts(S)
+    with open(os.path.join(out, 'report.json'), 'w') as fh:
+        json.dump(dict(verdicts=V, summaries=summaries, habitat=habitat,
+                       tod=tod, tox=tox), fh, indent=1)
+    for speed in SPEED_NAMES:
+        v = V[speed]
+        for arm in ARM_NAMES:
+            a = v['arms'][arm]
+            cnt = lambda k: sum(1 for ps in a['per_seed'].values() if ps[k])
+            ws = [S[(arm, speed, sd)]['W'] for sd in SEEDS]
+            print('%s %s PERSIST %d/3 COEXIST %d/3 ONE_WINS %d/3 CYCLE %d/3 W [%s] PRED_RPS %s'
+                  % (speed, arm, cnt('PERSIST'), cnt('COEXIST'), cnt('ONE_WINS'), cnt('CYCLE'),
+                     ', '.join('%.4f' % w for w in ws), a['PRED_RPS']))
+        print('%s CONTROL_ok %s AVOID %s EXTEND %s' % (speed, v['CONTROL_ok'], v['AVOID'], v['EXTEND']))
+    print('SPEED_MATTERS %s' % V['SPEED_MATTERS'])
+
+
+def extend(out):
+    """Re-run every EXTEND run to 24 days in out/extend and print its W."""
+    gp = os.path.join(out, 'grid.json')
+    if not os.path.exists(gp):
+        print('extend: no grid.json in %s; run --grid first' % out)
+        return 1
+    with open(gp) as fh:
+        gpj = json.load(fh)
+    hz, mk, tc = gpj['hz'], gpj['mk'], gpj['tc']
+    rows_by_run = _load_main(out)
+    S = {}
+    for name, rows in rows_by_run.items():
+        S[_key(name)] = summarize(rows)
+    V = verdicts(S)
+    ext_dir = os.path.join(out, 'extend')
+    for speed in SPEED_NAMES:
+        for arm, seed in V[speed]['EXTEND']:
+            folder = os.path.join(ext_dir, run_name(arm, speed, seed, hz))
+            if not os.path.exists(os.path.join(folder, 'snap.csv')):
+                arm_run(arm, speed, seed, hz, mk, tc, 24.0, ext_dir)
+            rows = load(folder)
+            pts = [tri_point(share_c(rows, d, 'M'), share_c(rows, d, 'R'), share_c(rows, d, 'S'))
+                   for d in range(4, 25)]
+            print('extend %s %s s%d W %.6f' % (arm, speed, seed, winding(pts)))
+    return 0
+
+
+def check(name, ok, msg):
+    print('CHECK %s %s %s' % (name, 'PASS' if ok else 'FAIL', msg))
+    return ok
+
+
+def selftest():
+    ok = True
+    # P1 tri_point.
+    p = tri_point(1, 0, 0)
+    ok &= check('P1a', abs(p[0] - 1) < 1e-9 and abs(p[1]) < 1e-9, str(p))
+    p = tri_point(0, 2, 0)
+    ok &= check('P1b', abs(p[0] + 0.5) < 1e-9 and abs(p[1] - 0.866025403784) < 1e-9, str(p))
+    p = tri_point(1, 1, 1)
+    ok &= check('P1c', abs(p[0]) < 1e-9 and abs(p[1]) < 1e-9, str(p))
+    # P2 winding.
+    pts12 = [(math.cos(math.radians(30 * i)), math.sin(math.radians(30 * i))) for i in range(12)]
+    w = winding(pts12)
+    ok &= check('P2a', abs(w - 11.0 / 12.0) < 1e-9, 'W=%.9f want 0.916666667' % w)
+    w = winding(pts12[::-1])
+    ok &= check('P2b', abs(w + 11.0 / 12.0) < 1e-9, 'W=%.9f want -0.916666667' % w)
+    pts3 = [(math.cos(math.radians(170)), math.sin(math.radians(170))),
+            (math.cos(math.radians(-170)), math.sin(math.radians(-170))), (1.0, 0.0)]
+    w = winding(pts3)
+    ok &= check('P2c', abs(w - 0.540851) < 1e-6, 'W=%.9f want 0.540851 not -0.459149' % w)
+    # P3 null95.
+    a = null95(pts12)
+    b = null95(pts12)
+    ok &= check('P3a', a == b, 'null95 %.9f == %.9f' % (a, b))
+    rng = np.random.default_rng(28)
+    ws = [winding([pts12[i] for i in rng.permutation(len(pts12))]) for _ in range(200)]
+    nhi = sum(1 for v in ws if v > 11.0 / 12.0)
+    # Spec fix (Claude, 12/15): P3b was backwards; one clean loop does NOT beat the shuffle null (indep. 2.34).
+    ok &= check('P3b', 11.0 / 12.0 < a and 1.5 < a < 3.0, 'null95 %.9f > 0.916666667, in (1.5,3) (%d/200 random orders > 11/12, max %.3f)'
+                % (a, nhi, max(ws)))
+    # P4 verdicts on hand-made summaries.
+    def mk(**kw):
+        d = dict(tau0=float('nan'), w3_0=float('nan'), tau16=float('nan'), w3_16=float('nan'),
+                 share16=dict((c, float('nan')) for c in CLASSES), g3M16=float('nan'),
+                 g3S16=float('nan'), W=float('nan'), W95=float('nan'), X16=float('nan'))
+        d.update(kw)
+        return d
+
+    def build(ctrlS):
+        S = {}
+        for speed in SPEED_NAMES:
+            for seed in SEEDS:
+                S[('CTRL', speed, seed)] = mk(
+                    tau0=50, w3_0=0.30, tau16=40, w3_16=0.10,
+                    share16=dict(M=0.02, X=0.10, R=0.03, S=ctrlS), W=0.1, W95=0.8)
+                S[('OFF', speed, seed)] = mk(
+                    w3_16=0.25, share16=dict(M=0.30, X=0.05, R=0.25, S=0.40),
+                    W=1.2 if seed in (2, 3) else 0.7, W95=0.9)
+                S[('ON', speed, seed)] = mk(
+                    w3_16=0.15, share16=dict(M=0.20, X=0.00, R=0.05, S=0.75),
+                    W=0.2, W95=0.9, g3M16=10, g3S16=-5)
+                S[('SCR', speed, seed)] = mk(
+                    w3_16=0.12, share16=dict(M=0.10, X=0.00, R=0.04, S=0.86),
+                    W=0.1, W95=0.9, g3M16=2, g3S16=1)
+        return S
+    VF = verdicts(build(0.85))
+    V = VF['SLOW']
+    cnt = lambda arm, k: sum(1 for ps in V['arms'][arm]['per_seed'].values() if ps[k])
+    ok &= check('P4ctl', V['CONTROL_ok'], 'CONTROL_ok True (40<50, 0.10<0.30)')
+    ok &= check('P4persist', cnt('OFF', 'PERSIST') == 3 and cnt('ON', 'PERSIST') == 0,
+                'PERSIST OFF %d/3, ON %d/3 (0.25>=0.20, 0.15<0.20)'
+                % (cnt('OFF', 'PERSIST'), cnt('ON', 'PERSIST')))
+    ok &= check('P4coexist', cnt('OFF', 'COEXIST') == 0 and cnt('ON', 'COEXIST') == 0,
+                'COEXIST OFF %d/3 (S .40<2x.85), ON %d/3'
+                % (cnt('OFF', 'COEXIST'), cnt('ON', 'COEXIST')))
+    cy = V['arms']['OFF']['per_seed']
+    ok &= check('P4cycle', cy['2']['CYCLE'] and cy['3']['CYCLE'] and not cy['4']['CYCLE'],
+                'CYCLE OFF seeds 2,3 only')
+    ok &= check('P4extend', V['EXTEND'] == [['OFF', 4]], 'EXTEND %s' % V['EXTEND'])
+    ok &= check('P4prps', not V['arms']['OFF']['PRED_RPS'], 'PRED_RPS OFF False')
+    ok &= check('P4onewins', not any(cnt(a, 'ONE_WINS') for a in ARM_NAMES), 'ONE_WINS none')
+    ok &= check('P4avoid', V['AVOID'], 'AVOID True (ON 15 > 0 and > SCR 1, 3/3)')
+    ok &= check('P4speed', VF['SPEED_MATTERS'] == [], 'SPEED_MATTERS %s (hand-made alike)'
+                % VF['SPEED_MATTERS'])
+    V2 = verdicts(build(0.15))['SLOW']
+    c2 = lambda arm, k: sum(1 for ps in V2['arms'][arm]['per_seed'].values() if ps[k])
+    ok &= check('P4v2', c2('OFF', 'COEXIST') == 3 and V2['arms']['OFF']['PRED_RPS']
+                and c2('ON', 'COEXIST') == 0,
+                'COEXIST OFF %d/3, PRED_RPS OFF %s, COEXIST ON %d/3 (R .05 < 2x.03)'
+                % (c2('OFF', 'COEXIST'), V2['arms']['OFF']['PRED_RPS'], c2('ON', 'COEXIST')))
+    # P5 summarize on synthetic rows.
+    def row(t, **kw):
+        r = dict((c, 0.0) for c in COLS)
+        r['t'] = t
+        r.update(kw)
+        return r
+    rows = [row(0, n_alive=100, mean_tau=50, mean_w3=0.5)]
+    for d in range(1, 17):
+        for t in (d * DAY - 2000, d * DAY):
+            rows.append(row(t, n_alive=100, nM=40, nX=0, nR=30, nS=30,
+                            mean_tau=20, mean_w3=0.25))
+    s = summarize(rows)
+    close = lambda a, b: abs(a - b) < 1e-9
+    ok &= check('P5', close(s['tau0'], 50) and close(s['tau16'], 20) and close(s['w3_0'], 0.5)
+                and close(s['w3_16'], 0.25) and close(s['share16']['M'], 0.4)
+                and close(s['share16']['X'], 0.0) and close(s['share16']['R'], 0.3)
+                and close(s['share16']['S'], 0.3) and close(s['W'], 0.0),
+                'tau0 %s tau16 %s w3_0 %s w3_16 %s W %s shares %s'
+                % (s['tau0'], s['tau16'], s['w3_0'], s['w3_16'], s['W'], s['share16']))
+    # P6 tod bins.
+    rows6 = [row(8 * DAY + 538, n_alive=100, nM=1), row(8 * DAY + 537, n_alive=100, nM=2),
+             row(9 * DAY, n_alive=100, nM=3), row(7 * DAY, n_alive=100, nM=4)]
+    bins = tod_shares(rows6)
+    m = [bins[i]['M'] for i in range(24)]
+    ok &= check('P6', close(bins[3]['M'], 0.01) and close(bins[2]['M'], 0.02)
+                and close(bins[0]['M'], 0.03) and not any(close(x, 0.04) for x in m),
+                'bin3 %.4f bin2 %.4f bin0 %.4f, day-7 row nowhere'
+                % (bins[3]['M'], bins[2]['M'], bins[0]['M']))
+    # P7 spec-gap checks (Claude, 12/15, from planted bugs mutants-SAREPORT.txt).
+    w = winding([(1.0, 0.0), (-1.0, 0.0)])
+    ok &= check('P7a', close(w, 0.5), 'exact pi step -> +0.5 turn, got %s' % w)
+    r7 = [row(DAY, mean_tau=1.0), row(2 * DAY, mean_tau=2.0)]
+    ok &= check('P7b', close(dmean(r7, 1, 'mean_tau'), 1.0) and close(dmean(r7, 2, 'mean_tau'), 2.0),
+                't = d*DAY belongs to day d')
+    S7 = build(0.85)
+    for sp in SPEED_NAMES:
+        for sd in SEEDS:
+            S7[('CTRL', sp, sd)]['W'] = 1.5
+    S7[('OFF', 'SLOW', 4)]['W'] = 0.5
+    S7[('SCR', 'SLOW', 2)]['g3M16'] = 30
+    S7[('SCR', 'SLOW', 3)]['g3M16'] = 30
+    V7 = verdicts(S7)['SLOW']
+    ok &= check('P7c', not any(v['CYCLE'] for v in V7['arms']['OFF']['per_seed'].values()),
+                'CYCLE needs W > CTRL W (1.5)')
+    ok &= check('P7d', ['OFF', 4] in V7['EXTEND'], 'EXTEND includes W = 0.5: %s' % V7['EXTEND'])
+    ok &= check('P7e', not V7['AVOID'], 'AVOID False when SCR gap (29) > ON gap (15) on 2/3')
+    ok &= check('P7f', len(s['pts']) == 13, 'cycle points = days 4..16 = 13, got %d' % len(s['pts']))
+    print('SA REPORT SELFTEST OK' if ok else 'SA REPORT SELFTEST FAIL')
+    return 0 if ok else 1
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description='Study A report (spec SA v2 Part 2, SA-REPORT)')
+    ap.add_argument('--selftest', action='store_true')
+    ap.add_argument('--grid', action='store_true')
+    ap.add_argument('--hz', type=int)
+    ap.add_argument('--mk', type=int)
+    ap.add_argument('--tc', type=int)
+    ap.add_argument('--report', action='store_true')
+    ap.add_argument('--extend', action='store_true')
+    ap.add_argument('--out', default=os.path.join(HERE, '..', 'runs', 'sa'))
+    args = ap.parse_args(argv)
+    if args.selftest:
+        return selftest()
+    if args.grid:
+        if args.hz is None or args.mk is None or args.tc is None:
+            print('grid needs --hz H --mk M --tc T')
+            return 1
+        grid(args.out, args.hz, args.mk, args.tc)
+        return 0
+    if args.report:
+        report(args.out)
+        return 0
+    if args.extend:
+        return extend(args.out)
+    ap.print_help()
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
+
+=== END ===

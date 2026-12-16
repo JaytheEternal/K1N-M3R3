@@ -257,6 +257,7 @@ def run(preset, klabel, scr, seed, eb=1.0, sd=0.01, push=0, pop=1000,
     d['EB_mean'] = eb
     d['EB_sd'] = sd
     d['push_med'] = push
+    d['push_med_early'] = push
     d['pop_mean'] = pop
     d['crowd_max'] = crowd
     d['max_err'] = err
@@ -295,7 +296,7 @@ def t8():
     try:
         runs = base_runs()
         for s in (1, 2, 3):
-            find(runs, 1, 'kmid', 0, s)['push_med'] = 40
+            find(runs, 1, 'kmid', 0, s)['push_med_early'] = 40
         r = gm.decide(runs, 100.0)
         ok &= line('T8a.p1_fail', bool(r['P1']) is False and r['GATE'] == 'FAIL',
                    (False, 'FAIL'), (bool(r['P1']), r['GATE']))
@@ -352,6 +353,26 @@ def t8():
                    (False, 'PASS'), (bool(r['VOID']), r['GATE']))
     except Exception as e:
         line('T8h.crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = base_runs()
+        for r in runs:
+            if r['preset'] == 1:
+                r['seed'] = r['seed'] + 1
+        r = gm.decide(runs, 100.0, seeds=(2, 3, 4))
+        ok &= line('T8i.seeds_234', r['GATE'] == 'PASS', 'PASS', r['GATE'])
+    except Exception as e:
+        line('T8i.crash', False, 'no exception', repr(e))
+        ok = False
+    try:
+        runs = base_runs()
+        for s in (1, 2, 3):
+            find(runs, 1, 'kmid', 0, s)['push_med'] = 500
+        r = gm.decide(runs, 100.0)
+        ok &= line('T8j.p1_early', r['P1'] is True and r['GATE'] == 'PASS',
+                   (True, 'PASS'), (r['P1'] is True, r['GATE']))
+    except Exception as e:
+        line('T8j.crash', False, 'no exception', repr(e))
         ok = False
     try:
         runs = base_runs()

@@ -1,0 +1,69 @@
+TASK (spec SA v2 Part 2, job SA-REPORT): write ONE NEW file sa_report.py in this folder: run the 24 main Study A runs and
+READ them by the pre-registered rules below. Do NOT edit any other file. Imports: stdlib + numpy + sa_run (DAY, EVERY,
+CLASSES, HABS, ARMS, SPEEDS, arm_run, load). Read sa_run.py first (grep -n "^def \|^[A-Z]") for the row columns (COLS).
+Run it with: python -B sa_report.py --selftest  (last line SA REPORT SELFTEST OK).
+
+WORDS: a run = one (arm, speed, seed); its rows = sa_run.load(folder). "Day d" (d >= 1) = the rows with (d-1)*DAY < t <=
+d*DAY; "day 0" = the row with t == 0 (the founders). dmean(rows, d, col) = mean of col over day d's rows (nan if none).
+Class SHARE on day d: share_c = dmean(rows, d, 'n' + c) / dmean(rows, d, 'n_alive') for c in M, X, R, S (nan if 0 alive).
+SEEDS = (2, 3, 4); SPEED_NAMES = ('SLOW', 'FAST'); ARM_NAMES = ('OFF', 'ON', 'SCR', 'CTRL').
+
+FUNCTIONS
+1. tri_point(m, r, s) -> (x, y): renormalise so m + r + s = 1 (X is left out), then
+     x = m + r * cos(120 deg) + s * cos(240 deg); y = r * sin(120 deg) + s * sin(240 deg).
+2. winding(pts) -> W: pts = list of (x, y); c = their mean; theta_i = atan2(y_i - c_y, x_i - c_x); each step
+     d_i = theta_{i+1} - theta_i wrapped into (-pi, pi]; W = sum(d_i) / (2 pi). Fewer than 2 points -> 0.0.
+3. null95(pts, n=200, seed=28) -> the 95th percentile (np.percentile(..., 95)) of winding over n random orders of pts:
+     rng = np.random.default_rng(seed); for each of n: order = rng.permutation(len(pts)); W of pts in that order.
+4. summarize(rows) -> dict: tau0, w3_0 (day 0 mean_tau, mean_w3); tau16, w3_16 (day 16 dmean); share16 = {c: share_c on
+     day 16}; g3M16, g3S16 (dmean of g3_M / g3_S on day 16; nan ignored by np.nanmean over the day's rows); pts = the 13
+     tri_points of the daily shares of M, R, S for days 4..16; W = winding(pts); W95 = null95(pts); D_by_day and
+     corr_by_day = dmean of D / corr for days 0..16 (report only); X16 = share16['X'].
+5. Verdicts. S = {(arm, speed, seed): summarize(rows)}. For one speed:
+     CONTROL_ok = for all 3 seeds: CTRL tau16 < CTRL tau0 AND CTRL w3_16 < CTRL w3_0.
+     PERSIST(arm, seed) = S[arm].w3_16 >= 2 * S[CTRL].w3_16 (same speed and seed).
+     COEXIST(arm, seed) = for each of M, R, S: share16 >= 0.05 AND share16 >= 2 * CTRL's share16 (same speed and seed).
+     ONE_WINS(arm, seed) = some class (of M, X, R, S) has share16 >= 0.95.
+     CYCLE(arm, seed) = W >= 1 AND W > W95 AND W > CTRL's W (same speed and seed).
+     EXTEND(arm, seed) = 0.5 <= W < 1 (listed; run once more to 24 days only by --extend).
+     PRED_RPS(arm) = COEXIST and CYCLE together on >= 2 of 3 seeds. Arm-level PERSIST / ONE_WINS = on >= 2 of 3 seeds.
+     AVOID = on >= 2 of 3 seeds: (ON g3M16 - ON g3S16) > 0 AND > (SCR g3M16 - SCR g3S16).
+     SPEED_MATTERS = the arms whose PRED_RPS, arm-level PERSIST or arm-level ONE_WINS differ between SLOW and FAST.
+   verdicts(S) -> dict per speed with all of the above (per seed lists and arm-level booleans) + SPEED_MATTERS.
+   Any comparison with a nan is False.
+6. habitat_shares(rows, d) -> {c: {h: dmean(rows, d, c + '_' + h) / dmean(rows, d, 'n_alive')}} for days 8, 12, 16.
+   tod_shares(rows) -> 24 bins: rows with 7*DAY < t <= 16*DAY go to bin int((t % DAY) * 24 / DAY); per bin the class
+   shares (mean count / mean n_alive). tox_habitat(rows, d) -> dmean of tox_bare, tox_edge, tox_forest. (report only)
+7. grid(out, hz, mk, tc): for speed in SPEED_NAMES, arm in ARM_NAMES, seed in SEEDS: if the folder's summary.json
+   exists, skip (resume); else arm_run(arm, speed, seed, hz, mk, tc, 16.0, os.path.join(out, 'main')).
+8. report(out): load every main run, S = summaries, V = verdicts(S); write report.json (V, every summary without pts,
+   habitat_shares, tod_shares, tox_habitat per run) and print one line per arm x speed (PERSIST, COEXIST, ONE_WINS, CYCLE
+   counts of 3, W per seed, PRED_RPS) + CONTROL_ok, AVOID, SPEED_MATTERS, EXTEND list.
+9. main(argv): --selftest | --grid --hz H --mk M --tc T | --report | --extend (runs every EXTEND run to 24 days in
+   os.path.join(out, 'extend') and prints its W); --out default os.path.join(here, '..', 'runs', 'sa').
+   The HONESTY check of the spec is already proven (sa_smoke.py check 1, tox knobs 0 = byte-identical); not repeated here.
+
+SELFTEST (print "CHECK <name> PASS/FAIL <numbers>"; last line SA REPORT SELFTEST OK only when all pass, else exit 1)
+  P1 tri_point(1, 0, 0) == (1, 0); tri_point(0, 2, 0) == (-0.5, 0.866025...); tri_point(1, 1, 1) == (0, 0) (1e-9).
+  P2 winding of 12 points at angles 0, 30, ..., 330 deg on the unit circle == 330/360 = 0.916667 (1e-9); the same points
+     in reverse order -> -0.916667; the three points (cos 170, sin 170), (cos -170, sin -170), (1, 0) (degrees) ->
+     0.540851 (1e-6): the first step crosses the +-180 deg line and must be taken the SHORT way (+29.4 deg); without the
+     wrap it would be -0.459149 (Claude computed both).
+  P3 null95 is deterministic (two calls equal) and, for the 12-point circle, null95 < 0.916667.
+  P4 verdicts on hand-made summaries (one speed, three seeds, all four arms; Claude built the numbers): build S with
+     CTRL: tau0 50, w3_0 0.30, tau16 40, w3_16 0.10, share16 M 0.02 X 0.10 R 0.03 S 0.85, W 0.1, W95 0.8;
+     OFF: w3_16 0.25, share16 M 0.30 X 0.05 R 0.25 S 0.40, W 1.2, W95 0.9 on seeds 2 and 3; seed 4: W 0.7, W95 0.9;
+     ON: w3_16 0.15, share16 M 0.20 X 0.00 R 0.05 S 0.75, W 0.2, W95 0.9, g3M16 10, g3S16 -5;
+     SCR: w3_16 0.12, share16 M 0.10 X 0.0 R 0.04 S 0.86, W 0.1, W95 0.9, g3M16 2, g3S16 1 (all seeds alike unless named).
+     Keys a rule does not use may be nan. Expected: CONTROL_ok True (40 < 50, 0.10 < 0.30); PERSIST OFF 3/3
+     (0.25 >= 0.20), ON 0/3 (0.15 < 0.20); COEXIST OFF 0/3 (M .30 and R .25 pass, but S .40 < 2 x .85), ON 0/3; CYCLE OFF
+     on seeds 2 and 3 only; EXTEND = [(OFF, seed 4)]; PRED_RPS OFF False; ONE_WINS none; AVOID True (ON 15 > 0 and > SCR 1
+     on 3/3). Then set CTRL share16 S to 0.15 (M .02 X .10 R .03 S .15, not renormalised): COEXIST OFF 3/3, PRED_RPS OFF
+     True (seeds 2, 3); COEXIST ON still 0/3 (R .05 >= .05 but < 2 x .03 = .06).
+  P5 summarize on synthetic rows: 17 days x 2 rows per day (t = d*DAY - 2000 and d*DAY for d = 1..16, plus t = 0) with
+     n_alive 100, nM 40, nX 0, nR 30, nS 30 every row, mean_tau 50 at t = 0 and 20 later, mean_w3 0.5 then 0.25:
+     tau0 50, tau16 20, w3_0 0.5, w3_16 0.25, share16 M 0.4, R 0.3, S 0.3, X 0.0; the 13 points are all equal, so W 0.0.
+     (fill every other COLS column with 0.)
+  P6 tod bins: t = 8*DAY + 538 -> bin 3; t = 8*DAY + 537 -> bin 2; t = 9*DAY -> bin 0; t = 7*DAY -> no bin (day 7).
+
+Keep lines under 120 characters. When done, run: python -B sa_report.py --selftest  (last line SA REPORT SELFTEST OK).

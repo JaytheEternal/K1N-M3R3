@@ -259,7 +259,7 @@ def part_T10a_field():
     for t in range(100):
         Lc = cpu.step()
         Lg = gpu.step()
-        Lg = {k: v for k, v in Lg.items() if k not in ('n_split', 'n_free', 'forest')}   # spec LS1: GPU-only counters; spec FC: forest totals
+        Lg = {k: v for k, v in Lg.items() if k not in ('n_split', 'n_free', 'forest', 'poison_out', 'births_a', 'births_b', 'harm_out', 'toxused_out', 'made_out', 'tolcost')}   # spec LS1: GPU-only counters; spec FC: forest totals; spec PZ: poison + per-family births (GPU-only); spec SA: toxin totals (GPU-only)
         if Lc != Lg:
             keys = sorted(set(Lc) | set(Lg))
             diff = [k for k in keys if Lc.get(k) != Lg.get(k)]
@@ -288,7 +288,7 @@ def part_T10_full():
         for t in range(200):
             Lc = cpu.step()
             Lg = gpu.step()
-            Lg = {k: v for k, v in Lg.items() if k not in ('n_split', 'n_free', 'forest')}   # spec LS1: GPU-only counters; spec FC: forest totals
+            Lg = {k: v for k, v in Lg.items() if k not in ('n_split', 'n_free', 'forest', 'poison_out', 'births_a', 'births_b', 'harm_out', 'toxused_out', 'made_out', 'tolcost')}   # spec LS1: GPU-only counters; spec FC: forest totals; spec PZ: poison + per-family births (GPU-only); spec SA: toxin totals (GPU-only)
             if Lc != Lg:
                 keys = sorted(set(Lc) | set(Lg))
                 diff = [k for k in keys if Lc.get(k) != Lg.get(k)]

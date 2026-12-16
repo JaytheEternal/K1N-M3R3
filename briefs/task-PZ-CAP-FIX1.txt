@@ -1,0 +1,23 @@
+TASK (spec PZ, job PZ-CAP-FIX1): two planted bugs passed the selftest of gate1_capture.py. Make the SELFTEST stronger;
+edit ONLY _selftest in gate1_capture.py. Do not change any other function, constant or output.
+
+PLANTED BUGS THAT PASSED (each must now make the selftest FAIL):
+  (a) run_arm calls arm_params(preset, k, scr, seed, spinup, 0, world_kw) - the poison argument never reaches the world.
+  (b) frame_panel sets mixed = mixed_share(nA, nA) instead of mixed_share(nA, nB) (always 1.0 when anyone lives).
+
+CHANGES (both inside _selftest)
+1. C3: after the existing checks, recompute the counts from the same world the frame came from:
+     S = 6 * world.p.N * world.p.N; nA3 = np.bincount(sq[lin == 1], minlength=S); nB3 = np.bincount(sq[lin == -1], minlength=S)
+   (sq and lin are the ones C3 already computes; put this BEFORE C3's existing 'del world') and add the condition
+     abs(info['mixed'] - mixed_share(nA3, nB3)) < 1e-12.
+   Bug (b) fails here: at t 179 of this tiny world both types live, so mixed_share(nA, nA) = 1.0 while the real value is
+   below 1.0 (the selftest prints values like 0.84-0.91 for these worlds). Also add: info['mixed'] < 1.0.
+2. C7: after the existing poisoned run, make a second run in a NEW folder folder0 = os.path.join(tmp, 'pz0'), created
+   first with os.makedirs(folder0, exist_ok=True) (run_arm never creates folders), with the SAME arguments and poison=0:
+     infos0 = run_arm('nopoison', 1, 0, 0, 1, 0.05, 179, 1, folder0, spinup=1.0, world_kw=TINY, poison=0)
+   and add the condition (infos[0]['A'], infos[0]['B']) != (infos0[0]['A'], infos0[0]['B']).
+   Why this works: the GPU world is deterministic per seed, so with bug (a) both runs are the same world and give the
+   same counts; with poison 65536 every absorbed foreign trail is destroyed, which changes births within 179 steps.
+   If on this machine the two runs give EQUAL counts without any bug, reply SPEC PROBLEM: C7 counts equal (do not
+   change the arguments to make it pass).
+The last line stays G1 CAPTURE SELFTEST OK (all checks pass), else exit 1.

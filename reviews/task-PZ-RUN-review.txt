@@ -1,0 +1,11 @@
+**1. C, `--grid` line ("then for each arm print fixation_day, eff_families, swing, switches, mean otherA / foodA and otherB / foodB")**
+Spec STEP 2 says mechanism = "mean otherA / foodA and otherB / foodB, **and both at the rows of B's peak and trough**"; the task asks only for the run-wide means, so the peak/trough numbers a coder writes will be missing.
+Fix: also print otherA/foodA and otherB/foodB at the rows of max and min B share in each arm.
+
+**2. C, `--titrate` line ("then pick(); write out/titration/pick.json and print one line per f with G, R, minN, alive, T1-T4")**
+Spec STEP 1 requires reporting every T1-T4 number for every f "**plus B share over time**"; no B-share output is specified anywhere.
+Fix: print/dump the per-row nB/(nA+nB) series per f in the titration report.
+
+**3. C (whole command-line section) vs spec "Also report the gate-style picture: a 2 x 2 capture (gate1_capture's look) …"**
+The required capture is absent, and `gate1_capture` is not in the task's allowed imports, so it cannot be produced from `pz_run.py` as specified.
+Fix: either drop that spec line as out of scope for PZ-RUN, or add `gate1_capture` to the allowed imports and emit the seed-2 2x2 capture.

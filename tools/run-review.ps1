@@ -8,7 +8,9 @@ param(
     [ValidateSet('low', 'medium', 'high')][string]$Effort = 'medium',
     [int]$Timeout = 2400,
     [string]$Model = 'qwen4-128k',
-    [switch]$KeepLoaded
+    [switch]$KeepLoaded,
+    [int]$WaitMax = 120,
+    [string]$Window = 'KINMERE'
 )
 $root = Split-Path $PSScriptRoot -Parent
 $rc = '<DEV-ROOT>\Documents\coder-bench\prompts\tools\review_call.py'
@@ -16,8 +18,34 @@ $env:UNSLOTH_API_KEY = [Environment]::GetEnvironmentVariable('UNSLOTH_API_KEY', 
 Set-Location $root
 $log = $Out + '.log'
 Write-Host "ROOT $root"
-python -B $rc --model $Model --prompt-file $Prompt --max-tokens $Tokens --reasoning-effort $Effort --timeout $Timeout --out $Out 2>&1 | Tee-Object -FilePath $log
-$code = $LASTEXITCODE
+$book = Join-Path $PSScriptRoot 'book.py'
+# Wait while OTHER windows hold the GPU (same foreign-line rule as run_batch.py: tools/book.py), then book our own line.
+python -B $book wait $Window --max-min $WaitMax --poll 30 2>&1 | Tee-Object -FilePath $log
+if ($LASTEXITCODE -ne 0) {
+    "REVIEW NOT RUN: GPU still booked by another window after $WaitMax min (no line of ours was added)" | Tee-Object -FilePath $log -Append
+    "REVIEW exit 3" | Tee-Object -FilePath $log -Append
+    exit 3
+}
+$stem = [IO.Path]::GetFileNameWithoutExtension($Prompt)
+$since = python -B (Join-Path $PSScriptRoot 'book.py') stamp
+$bookLine = "$Window | $Model | $since | ~+$([int][Math]::Ceiling($Timeout / 60)) min | kinmere-review-$stem"
+$booked = $false
+$code = 1
+try {
+    python -B $book add $bookLine | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "book add exit $LASTEXITCODE" }
+    $booked = $true
+    "BOOK $bookLine" | Tee-Object -FilePath $log -Append
+    python -B $rc --model $Model --prompt-file $Prompt --max-tokens $Tokens --reasoning-effort $Effort --timeout $Timeout --out $Out 2>&1 | Tee-Object -FilePath $log -Append
+    $code = $LASTEXITCODE
+} catch {
+    "REVIEW NOT RUN: $($_.Exception.Message)" | Tee-Object -FilePath $log -Append
+} finally {
+    if ($booked) {
+        python -B $book del $bookLine | Out-Null
+        "RELEASE $bookLine" | Tee-Object -FilePath $log -Append
+    }
+}
 # Unload after the review (12/14 slip: a model left loaded made the next batch's job wrapper report BUSY and stop).
 if (-not $KeepLoaded) {
     try {

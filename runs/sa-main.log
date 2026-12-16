@@ -1,0 +1,25 @@
+﻿DONE OFF SLOW s2 exit=0 min=3.1
+DONE OFF SLOW s3 exit=0 min=3.2
+DONE OFF SLOW s4 exit=0 min=3.2
+DONE ON SLOW s2 exit=0 min=3.9
+DONE ON SLOW s3 exit=0 min=3.6
+DONE ON SLOW s4 exit=0 min=3.5
+DONE SCR SLOW s2 exit=0 min=3.6
+DONE SCR SLOW s3 exit=0 min=3.6
+DONE SCR SLOW s4 exit=0 min=3.5
+DONE CTRL SLOW s2 exit=0 min=3
+DONE CTRL SLOW s3 exit=0 min=3
+DONE CTRL SLOW s4 exit=0 min=3.1
+DONE OFF FAST s2 exit=0 min=3.2
+DONE OFF FAST s3 exit=0 min=3.1
+DONE OFF FAST s4 exit=0 min=2.9
+DONE ON FAST s2 exit=0 min=3.6
+DONE ON FAST s3 exit=0 min=3.5
+DONE ON FAST s4 exit=0 min=3.5
+DONE SCR FAST s2 exit=0 min=3.5
+DONE SCR FAST s3 exit=0 min=3.5
+DONE SCR FAST s4 exit=0 min=3.5
+DONE CTRL FAST s2 exit=0 min=3
+DONE CTRL FAST s3 exit=0 min=3
+DONE CTRL FAST s4 exit=0 min=3
+GRID DONE

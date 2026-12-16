@@ -1,0 +1,14 @@
+**1. LEDGER (M8, tied to M2) — error can never be 0; A2 cannot pass.**
+M8's error is `total_after − (total_before + sun_in − decay_out − metabolism_out − poison_out − harm_out − toxused_out − made_out)`, but M2 removes the **whole grant g** from the ch3 field (p_apply) while only `loss = min(g, energy)` leaves the creature's energy. Every food grant cancels (field −gr, energy +gr); the toxin does not: net world change is −g − loss, expected −loss (−harm). Error = −g each step (A2 "error 0 every step", A3 "exact", and every run's `max_err` die). **Fix:** subtract the evaporated toxin too — add a term `(toxused_out − harm_out)` (or log `toxgone`) in the M8 formula / step() return, keeping harm_out = loss.
+
+**2. M2 — "loss = min(g, energy after this step's other credits)" is not implementable as written (order of channels in p_grant).**
+p_grant credits all channels into `tot` and writes ROW_E **once** at the end (`en = e + tot`), and the ecap trim runs per channel in order c=0..F−1; the spec never says whether ch3 harm is applied before or after channels 0–2 are credited (or whether the clamp sees pre- or post-credit energy). A3's recompute depends on this. **Fix:** state that ch3 harm is applied in a second pass after all other channels' grants (and after the ecap trim) are credited to ROW_E.
+
+**3. A7 — a proof check correct code would fail.**
+M6 clips to −127..127 (tolerance 0..127) and M7 founds gains uniform −127..127 on ch2/ch3 and tolerance uniform 0..127; any byte already at a clip boundary draws a step that does not move it, so "every gains/tolerance byte moved by 1..4" is false for correct code (bytes at ±127 / 0 / 127). **Fix:** A7 must assert "moved 0..size, all in range" (plus a separate count of moved bytes), not "1..4".
+
+**4. AVOID / ROWS "mean g3" — measure undefined.**
+With tox_on 1, ch3 does **not** use the absorb recipe: the ch3 grant row holds the **harm (an energy loss)**, not food. ROWS says only "mean g3", and AVOID reads "mean g3 of M − mean g3 of S" as if it were intake; a coder cannot know whether g3 is the harm per step, its sign, or a share, nor that M-vs-S is confounded with tolerance. **Fix:** define g3 as the ch3 harm received per creature-step (u64 grant on the ch3 row, loss) and state that avoidance = **lower** g3.
+
+**5. SPEEDS — the stated "per birth ~0.4 % / ~4 % of range" numbers do not follow from the dials.**
+SLOW (chem_mut16 6554, size 8, jump16 66) gives ≈0.1 % of the 254-byte range per birth, FAST (65536, size 10) ≈2 %, not 0.4 % / 4 %; the two speeds are therefore not the "equal recipe/gene change" the line claims. **Fix:** drop the percentages from the SPEEDS line (keep the raw dial values) and let STEP 2's report restate the effective change.

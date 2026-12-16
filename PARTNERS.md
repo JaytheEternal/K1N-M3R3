@@ -19,8 +19,11 @@ HANDOFF-DEEP (#science THIRD PARTNER, CS consult 15) and reviews/inbox/README.md
   design together we think like engineers; CS thinks like a scientist and keeps us on the question and how best to
   answer it (12/14 example: it caught that my level-row twin fix measured where a creature sits, not how it responds). The only partner that
   costs Claude-plan usage; consults on effort High.
-- WHERE: the Owner's chat 'Kinmere founders consult', in the BUILT-IN browser pane (seed tab). Computer selector must
-  show '<HOST-PC>' (not 'Cloud computer'), or it cannot see D:.
+- WHERE (since 12/15 5:55 PM): the NEW chat https://claude.ai/chat/<ID> (Science mode +
+  Research mode, Opus High; the Owner set it up), in the BUILT-IN browser pane (seed tab). The old chat 'Kinmere founders
+  consult' (<ID>) is DEAD: bound to a deleted computer entry. Selector must show '<HOST-PC>, Connected' (not
+  'Desktop' or 'Cloud computer'), or it cannot see D:. A chat stays bound to the computer entry it started on; if that
+  entry is deleted, start a new chat (pointer to inbox/README.md + the consult) - CS keeps no memory anyway.
 - ASK: write reviews/inbox/NN-topic.md (CS-facing protocol = reviews/inbox/README.md): first line 'Since your last
   answer:' (CS keeps no memory between chats); data paths + neutral questions, our view marked as ours.
 - SEND: Claude itself types 'Check the Kinmere inbox: <path>' in that chat (also when the Owner is AFK). Other CS chats

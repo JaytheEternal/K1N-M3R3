@@ -1,0 +1,64 @@
+SIM code job G1-CAPTURE. Edit ONLY these files in this folder: gate1_capture.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec G1, job G1-CAPTURE): write ONE NEW file gate1_capture.py: a four-panel timelapse of the Gate 1 world showing
+where family A and family B live, so the Owner can watch the families sort and cycle. Do not edit any other file.
+Imports allowed: os, sys, math, argparse, numpy as np, PIL (Image, ImageDraw), and from this folder: gate1_run as gr
+(world_params), gate1_measures as gm (alive_squares, lineage), savegame, timelapse (_save_gif, _save_mp4).
+
+FUNCTIONS
+1. square_colours(nA, nB, cover, ref) -> uint8 array (S, 3). nA, nB int arrays (S,) = family A / B creatures per square;
+   cover bool (S,) = forest square; ref float > 0.
+     col = float64 (S, 3); empty squares: forest -> (20, 60, 25), bare -> (35, 35, 35).
+     occupied squares (tot = nA + nB > 0): fb = nB / tot; mix = (1 - fb) * (255, 140, 0) + fb * (0, 190, 255);
+       bright = clip(log1p(tot) / log1p(ref), 0.25, 1.0); col = mix * bright;
+       occupied AND forest: col = 0.8 * col + 0.2 * (0, 255, 0).
+     return col.astype(np.uint8)   (truncation, no rounding).
+   WORKED EXAMPLE (exact): nA = [0, 0, 10, 0, 5, 1], nB = [0, 0, 0, 10, 5, 0], cover = [F, T, F, F, T, F], ref = 10.0 ->
+   [[35, 35, 35], [20, 60, 25], [255, 140, 0], [0, 190, 255], [102, 183, 102], [73, 40, 0]].
+2. net_image(colours, N, px) -> PIL RGB image, size (4 * N * px) wide x (3 * N * px) high, black background. The six
+   faces of N x N squares (square id = face * N * N + i, i = 0 .. N*N-1) are placed like snap_globe's 'net' view:
+   place = {3: (0, 1), 0: (1, 1), 1: (2, 1), 2: (3, 1), 4: (1, 0), 5: (1, 2)}  (face: (column, row) of N*px blocks);
+   block = colours[face*N*N:(face+1)*N*N].reshape(N, N, 3).transpose(1, 0, 2)[::-1], each square px x px pixels
+   (np.repeat on both axes), pasted at rows row*N*px .. (row+1)*N*px, columns col*N*px .. (col+1)*N*px.
+3. frame_panel(world, label, px) -> (PIL image, info dict). N = world.p.N; P = world.get_parts(); idx, sq = gm.alive_squares(P, N);
+   lin = gm.lineage(world.genes(), idx); S = 6 * N * N; nA = bincount(sq[lin == 1], minlength=S), nB the same for
+   lin == -1; cover = np.asarray(world.forest.cover_soil()[0]) != 0; tot = nA + nB; ref = 95th percentile of tot over
+   squares with tot > 0 (ref = 1.0 when there are none; ref = max(ref, 1.0)). Image = a 20-pixel black caption strip
+   on top of net_image(square_colours(...), N, px), caption (white, at (4, 4)):
+   '%s  day %.2f  alive %d  A %d  B %d  B share %.2f' % (label, world.t / 4300, idx.size, nA.sum(), nB.sum(), share)
+   with share = nB.sum() / (nA.sum() + nB.sum()) (0.0 when both are 0). info = dict(t, alive, A, B, share).
+4. run_arm(label, preset, k, scr, seed, days, every, px, folder, spinup=30.0, world_kw=None) -> list of info dicts.
+   p = gr.world_params(preset, k, scr, seed, spinup, 415, 75368, **(world_kw or {}));
+   world = savegame.make('gpu', p); steps = round(days * 4300). Loop: when world.t > 0
+   and world.t % every == 0, save frame_panel's image as folder/frame_%07d.png % world.t and keep its info; stop when
+   world.t == steps; else world.step(). Then del world. Print one line per frame: label, t, share.
+5. grid(folders, out_dir, fps) -> number of frames. For every frame name present in ALL four folders (sorted), paste
+   the four PNGs in a 2 x 2 grid (order: folders[0] top-left, [1] top-right, [2] bottom-left, [3] bottom-right, 6-pixel
+   black gaps), save out_dir/grid_%07d.png, collect them, then timelapse._save_gif(frames, out_dir/families.gif, fps)
+   and timelapse._save_mp4(frames, out_dir/families.mp4, fps). Raise ValueError when no frame is common.
+6. main(argv): --out (default '../snapshots/g1-capture'), --seed 2, --days 2.0, --every 179, --px 1, --fps 6;
+   --selftest. Arms (label, preset, k, scr): ('chemistry off', 1, 0, 0), ('k 1024', 1, 1024, 0), ('k 4096', 1, 4096,
+   0), ('k 4096 scrambled', 1, 4096, 1); folders out/arm0 .. out/arm3; then grid(..., out, fps). Last line printed:
+   'CAPTURE DONE <out>/families.gif <n> frames'.
+
+SELFTEST (python -B gate1_capture.py --selftest; prints PASS/FAIL per check, last line G1 CAPTURE SELFTEST OK, else
+exit 1; it must call every function above):
+  C1 square_colours on the worked example returns exactly the listed values.
+  C2 net_image(np.zeros((6 * 2 * 2, 3), np.uint8) with colours[0] = (255, 0, 0), N 2, px 3): size (24, 18); the
+     pixel block of face 0 square 0 (face 0 at column 1, row 1; square 0 = block row index N-1 after the [::-1] flip,
+     i.e. y 6 + 3 .. 6 + 5, x 6 + 0 .. 6 + 2) is (255, 0, 0) and pixel (0, 0) is black.
+  C3 a tiny GPU world: TINY = dict(N=32, n0=400, capacity=30000, sun=375.0) (world_params' own keyword arguments);
+     p = gr.world_params(1, 4096, 0, 1, 1.0, 415, 75368, **TINY); build it with savegame.make,
+     step 179 times, call frame_panel(world, 'test', 1): image size (128, 20 + 96); info A + B ==
+     info alive minus creatures with lineage 0; 0 <= share <= 1.
+  C4 run_arm + grid on the tiny world in a temp dir: four arms (k 0 / 1024 / 4096 / 4096 scrambled), each run_arm(...,
+     spinup=1.0, world_kw=TINY), days 0.1 (430 steps), every 179 -> each folder has 2 frames
+     (t 179 and 358), grid returns 2, families.gif exists.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B gate1_capture.py --selftest
+Done = it prints G1 CAPTURE SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints G1 CAPTURE SELFTEST OK: one line.

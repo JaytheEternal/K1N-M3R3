@@ -196,7 +196,7 @@ def block_sd(x, block=6, reps=1000, seed=12345):
     return float(np.std(means, ddof=1))
 
 
-def decide(runs, P):
+def decide(runs, P, seeds=(1, 2, 3)):
     """Gate verdict from the calibration runs; raises KeyError on a missing run."""
     table = {}
     for r in runs:
@@ -208,12 +208,12 @@ def decide(runs, P):
             raise KeyError(key)
         return table[key]
 
-    seeds = (1, 2, 3)
     lines = []
-    m = float(np.median([R(1, 'kmid', 0, s)['push_med'] for s in seeds]))
+    m = float(np.median([R(1, 'kmid', 0, s)['push_med_early'] for s in seeds]))
+    mw = float(np.median([R(1, 'kmid', 0, s)['push_med'] for s in seeds]))
     P1 = bool(0.5 * P <= m <= 2.0 * P)
-    lines.append("P1: median push_med %.4g in [%.4g, %.4g] (P=%.4g): %s"
-                 % (m, 0.5 * P, 2.0 * P, P, 'ok' if P1 else 'bad'))
+    lines.append("P1: median early pull %.4g (t <= 2150; whole run %.4g) in [%.4g, %.4g] (ref P=%.4g): %s"
+                 % (m, mw, 0.5 * P, 2.0 * P, P, 'ok' if P1 else 'bad'))
     P2 = True
     for s in seeds:
         x = R(1, 'kmid', 0, s)
@@ -223,8 +223,8 @@ def decide(runs, P):
         e_zy = 2.0 * math.sqrt(x['EB_sd'] ** 2 + y['EB_sd'] ** 2)
         P2 = P2 and (z['EB_mean'] - x['EB_mean']) > e_zx \
             and (y['EB_mean'] - x['EB_mean']) > e_zy
-    lines.append("P2: kmid beats k0 and scr1 by > 2 sd for seeds 1,2,3: %s"
-                 % ('ok' if P2 else 'bad'))
+    lines.append("P2: kmid beats k0 and scr1 by > 2 sd for seeds %s: %s"
+                 % (','.join(str(s) for s in seeds), 'ok' if P2 else 'bad'))
     P3 = True
     for s in seeds:
         x = R(1, 'kmid', 0, s)
@@ -242,7 +242,7 @@ def decide(runs, P):
         d = y['EB_mean'] - z['EB_mean']
         e = 2.0 * math.sqrt(y['EB_sd'] ** 2 + z['EB_sd'] ** 2)
         VOID = VOID and abs(d) > e
-    first = R(1, 'kmid', 1, 1)['EB_mean'] - R(1, 'k0', 0, 1)['EB_mean']
+    first = R(1, 'kmid', 1, seeds[0])['EB_mean'] - R(1, 'k0', 0, seeds[0])['EB_mean']
     same_sign = all((R(1, 'kmid', 1, s)['EB_mean'] - R(1, 'k0', 0, s)['EB_mean']) * first > 0
                     for s in seeds)
     VOID = VOID and same_sign
@@ -295,7 +295,8 @@ def _selftest():
     def run(preset, klabel, scr, seed, fp='FP0'):
         return dict(preset=preset, klabel=klabel, scr=scr, seed=seed,
                     EB_mean=1.0, EB_sd=0.1, pop_mean=100.0, crowd_max=3,
-                    push_med=1.0, max_err=0, overflow=False, fingerprint=fp)
+                    push_med=1.0, push_med_early=1.0, max_err=0, overflow=False,
+                    fingerprint=fp)
 
     runs = []
     for s in (1, 2, 3):

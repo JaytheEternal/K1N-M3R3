@@ -1,0 +1,246 @@
+You review a job TASK text before a local model codes it: briefs/task-PZ-RUN.txt (write ONE new file pz_run.py: runner + measures + report for spec proofwork/spec-PZ.txt Part 2). Report ONLY: an API, key, row number or argument the task uses that does not exist in the CODE below; a WORKED EXAMPLE whose numbers do not follow the task's own rule (recompute step by step before reporting); a selftest check that cannot fail or that correct code would fail; a measure a coder would have to guess; a mismatch with the spec's R1/R2/T1-T4/Step 2 rules. AT MOST 5, most serious first; for each: task line, what breaks, the fix in one line. Else reply exactly TASKS OK. No style, no new features.
+DO NOT THINK TOO LONG: MAKE A PLAN, TRACE EACH CHECK ONCE, DECIDE, WRITE. Never re-check a verdict you already traced;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+
+=== TASK briefs/task-PZ-RUN.txt ===
+TASK (spec PZ v1 Part 2, job PZ-RUN): write ONE NEW file pz_run.py in this folder: the runner and report for the poison
+study (titration, then the 2 x 2). Do NOT edit any other file. Imports allowed: os, sys, json, math, time, hashlib,
+argparse, dataclasses, numpy as np, and from this folder: gate1_run as gr (world_params), gate1_measures as gm
+(alive_squares, lineage), savegame.
+FACTS: 1 sim day = DAY = 4300 steps. F = 4. Parts rows: 5 alive flag, 15..18 grant of channels 0..3 this step (ch0 food,
+ch2 A trail, ch3 B trail). world.step() returns a dict with keys incl. "error", "overflow", "births", "births_a",
+"births_b", "poison_out". Family label: gm.lineage(world.genes(), idx) is +1 (A), -1 (B) per alive slot in idx.
+
+A. RUNNER
+ A1. params(f16, k, seed, spinup=30.0, **kw): p = gr.world_params(1, k, 0, seed, spinup, 415, 75368, **kw);
+     return dataclasses.replace(p, poison_f16=f16).   (kw = N / n0 / capacity / sun, only the selftest passes them.)
+ A2. arm(f16, k, seed, days, out, every=179, spinup=30.0, **kw) -> summary dict. Folder out/f%d_k%d_s%d % (f16, k, seed).
+     world = savegame.make('gpu', params(...)); steps = round(days * DAY). Step until world.t == steps; accumulate
+     births_a, births_b, poison_out since the last row; track max |error|; on overflow write summary with overflow True and
+     stop the arm (raise RuntimeError). Every `every` steps (world.t % every == 0) write ONE row to snap.csv:
+       t, n_alive, nA, nB, births_a, births_b, poison, foodA, foodB, otherA, otherB
+     where P = world.get_parts(); idx, _ = gm.alive_squares(P, world.p.N); lin = gm.lineage(world.genes(), idx);
+     nA / nB = count of lin == 1 / -1; births_a, births_b, poison = the sums since the previous row (then reset);
+     foodA = mean of P[15, idx[lin == 1]], otherA = mean of P[18, idx[lin == 1]] (A eats the B trail ch3),
+     foodB = mean of P[15, idx[lin == -1]], otherB = mean of P[17, idx[lin == -1]] (0.0 when the family is empty).
+     Floats with 6 decimals, ints as ints. summary.json: f16, k, seed, days, steps, every, rows, secs, max_err, overflow,
+     births_total, poison_total, fingerprint (md5 of get_parts().tobytes() + get_field().tobytes() + genome().tobytes()).
+ A3. load(folder) -> list of row dicts (ints for t, n_alive, nA, nB, births_a, births_b, poison; floats for the rest).
+
+B. MEASURES (pure functions on row lists; `every` = steps between rows)
+ B1. gaps(rows, every) -> (list of gap, list of mean_rate), one entry per row r >= 1 whose PREVIOUS row has nA != nB:
+       rate_A = births_a[r] / (nA[r-1] * every), rate_B = births_b[r] / (nB[r-1] * every)
+       (skip the row if nA[r-1] == 0 or nB[r-1] == 0); majority = the family with the larger n at r-1;
+       gap = rate_majority - rate_minority; mean_rate = (births_a[r] + births_b[r]) / (n_alive[r-1] * every).
+     WORKED EXAMPLE (every 1): rows (t, n_alive, nA, nB, births_a, births_b) = (1,150,100,50,0,0), (2,150,110,40,4,1),
+     (3,150,75,75,11,8), (4,150,80,70,5,5) -> gaps [0.02, -0.1], mean_rates [0.033333.., 0.126666..] (row 4 skipped: tie
+     at row 3).
+ B2. pick(table, every) where table = {f16: rows} and must contain f16 0. For each f: G(f) = mean of gaps; R(f) = mean of
+     mean_rates; minN(f) = min over rows of min(nA, nB); alive(f) = mean of n_alive. S0 = sample sd (ddof 1) of the gap
+     list of f 0. f passes when ALL: T1 G(f) - G(0) > 2 * S0; T2 G(f) / R(f) > 0.0092; T3 minN(f) > 0;
+     T4 alive(f) >= 0.70 * alive(0). Returns dict(f_mid = the smallest f > 0 that passes, or None; per_f = {f: dict(G, R,
+     minN, alive, T1, T2, T3, T4, passes)}; S0). Use a helper decide(stats, S0) that does the T1-T4 logic on
+     stats = {f: dict(G, R, minN, alive)} so it can be tested alone.
+ B3. fixation_day(rows, day=DAY) -> t / day of the FIRST row with min(nA, nB) / (nA + nB) < 0.01, else None.
+     eff_families(rows, days, day=DAY) -> mean over rows with t > (days - 1) * day of 1 / (sA^2 + sB^2), sA = nA / (nA+nB).
+     swing(rows, day=DAY) -> max - min of B share nB / (nA + nB) over rows with t >= day.
+     switches(rows) -> number of rows whose majority (A if nA > nB, B if nB > nA, a tie keeps the previous) differs from
+     the previous row's.
+     WORKED EXAMPLE (day 1, days 4): rows (t, nA, nB) = (1,50,50), (2,60,40), (3,99,1), (4,100,0): min shares 0.5, 0.4,
+     0.01, 0.0 -> fixation_day 4.0 (0.01 is NOT < 0.01); eff_families over t > 3 = 1.0; swing over t >= 1 = 0.5 - 0.0 =
+     0.5; switches: majorities tie(keep none), A, A, A -> 0 (the first row with a majority does not count as a switch).
+ B4. predictions(grid, f_mid, seeds=(2, 3, 4)) where grid = {(f16, k, seed): rows}: returns dict:
+       CS1 = number of seeds where fixation_day(grid[(f_mid, 0, s)]) is not None, and CS1_holds = CS1 >= 2;
+       CS2_per_seed = {s: True when fixation_day(grid[(f_mid, 1024, s)]) is None, or both fixate and the k 1024 day is
+       later than the k 0 day}, CS2_holds = all of them;
+       CONTROL_ok = fixation_day is None for (0, 0, s) and (0, 1024, s) on every seed.
+
+C. COMMAND LINE (main(argv); the run folder default is ../runs/pz)
+  --titrate: arms f16 in (0, 1024, 4096, 16384, 65536), k 0, seed 1, days 2 -> out/titration/; then pick(); write
+    out/titration/pick.json and print one line per f with G, R, minN, alive, T1-T4, then 'F_MID <f16>' or 'NO PICK'.
+  --grid --fmid F: arms f16 in (0, F) x k in (0, 1024) x seeds (2, 3, 4), days 4 -> out/grid/; then for each arm print
+    fixation_day, eff_families, swing, switches, mean otherA / foodA and otherB / foodB; then predictions(); write
+    out/grid/report.json. Last line 'GRID DONE'.
+  --selftest (below). --out to change the run folder.
+
+SELFTEST (python -B pz_run.py --selftest; prints PASS/FAIL per check; last line 'PZ RUN SELFTEST OK', else exit 1):
+  S1 gaps on the B1 worked example (compare with 1e-9 tolerance).
+  S2 decide(): stats {0: G 0.0, R 1.0, minN 10, alive 100}, S0 0.01; {1024: G 0.015, R 1.0, minN 10, alive 100},
+     {4096: G 0.03, R 1.0, minN 5, alive 90}, {16384: G 0.05, R 1.0, minN 0, alive 90} -> 1024 fails T1, 4096 passes,
+     16384 fails T3 -> f_mid 4096. The same stats with 4096's alive set to 60 -> 4096 fails T4 -> f_mid None.
+  S3 fixation_day, eff_families, swing, switches on the B3 worked example.
+  S4 predictions() on a hand-made grid (seeds 2, 3, 4) with rows built so that: (F,0,s) fixates at day 2 on seeds 2 and 3
+     and never on seed 4; (F,1024,s) never fixates on seeds 2, 3 and fixates at day 1 on seed 4; the f 0 arms never fixate
+     -> CS1 2, CS1_holds True, CS2_per_seed {2: True, 3: True, 4: False}, CS2_holds False, CONTROL_ok True.
+  S5 one tiny GPU arm: arm(65536, 0, 1, 358 / 4300, tmp, every=179, spinup=1.0, N=32, n0=400, capacity=30000,
+     sun=375.0): snap.csv has exactly 2 rows (t 179 and 358) with the 11 columns in order; summary max_err == 0,
+     poison_total > 0; for each row births_a + births_b equals the births the arm saw in that interval (keep a check
+     counter inside arm only if you need it; otherwise compare births_total with the sum of both columns).
+
+Keep lines under 120 characters.
+
+=== SPEC proofwork/spec-PZ.txt (Part 2) ===
+------------------------------------------------------------------ PART 2: RUNNER + REPORT (job PZ-RUN, new gpu/pz_run.py)
+WORLD: N 128, cap 450000, sun 6000, n0 1000 (baseline 5), forests 1 (baseline 0), forest_spinup 30 (baseline 0.0), taxis 0 (baseline 0.5), chem_preset 1 (baseline 0), chem_preset_gain 64, chem_scale 415 (baseline 64), chem_floor 75368 (baseline 1024), seed 1
+  = the Gate 1 world (gate1_run.world_params, which also sets mut_sigma 0: families never change) + poison_f16. k = chem_k (0 = forces off, 1024 = the Gate 1 dose).
+R1. arm(f16, k, seed, days, out): one run; a row every 179 steps: t, n_alive, nA, nB, births_a, births_b (since the last row),
+    poison_out (since the last row), foodA, foodB, otherA, otherB (mean grant per creature of ch0 and of the OTHER family's
+    trail, read from the grant rows at that step, as proofwork/poison_probe.py does). nA / nB from gate1_measures.lineage.
+    summary.json: settings, rows, secs, max |error|, overflow, births total, fingerprint (as gate1_run).
+R2. Per-capita birth rate of a family in the interval ending at row r: rate_X = births_X / (n_X at row r-1 * 179) (rows with
+    n_X == 0 at r-1 skipped). Majority M / minority m of the interval = the larger / smaller n at row r-1 (ties skipped).
+    gap(r) = rate_M - rate_m. mean_rate(r) = (births_a + births_b) / (n_alive at r-1 * 179).
+
+STEP 1 - TITRATION (forces OFF, k 0, preset 1, seed 1, 2 days). f16 ladder {0, 1024, 4096, 16384, 65536} (= 0, 1/64, 1/16,
+1/4, 1; expected income loss of an exposed creature ~0.3, 1.4, 5.5, 22 %). PICK RULE, written before the runs:
+  G(f) = mean gap over rows; S0 = sd of the gap rows at f 0. f passes when ALL hold:
+    T1 G(f) - G(0) > 2 * S0                         (the minority-vs-majority birth gap is real)
+    T2 G(f) / mean of mean_rate over rows > 0.0092    (bigger than the seed noise floor)
+    T3 min over rows of min(nA, nB) > 0             (no family extinct within 2 days)
+    T4 mean n_alive(f) >= 0.70 * mean n_alive(0)    (pressure, not a wipe-out)
+  f_mid = the SMALLEST f > 0 that passes. None passes -> NO PICK: report and stop (the Owner decides; f > 1 would need a
+  P4 change). Report every T1-T4 number for every f, plus B share over time.
+
+STEP 2 - THE 2 x 2 (CS 26 Q2): poison {0, f_mid} x chemistry k {0, 1024} x seeds {2, 3, 4} x 4 days = 12 runs.
+  Per run: fixation day = first row where min(nA, nB) / (nA + nB) < 0.01 (else "none by day 4"); effective families over the
+  last day = mean over the rows with t > (days - 1) * 4300 of 1 / (sA^2 + sB^2), sA = nA / (nA + nB), sB = nB / (nA + nB)
+  (2 = even, 1 = one family); swing = max - min of B share over days 1-4 and the count
+  of majority switches; mechanism = mean otherA / foodA and otherB / foodB, and both at the rows of B's peak and trough.
+  READING RULES (pre-registered, from the predictions below):
+    PRED-CS1 holds if (f_mid, k 0) fixates by day 4 on >= 2 of 3 seeds.
+    PRED-CS2, per seed: holds when (f_mid, k 1024) is "none by day 4", or both arms fixate and the k 1024 fixation day is
+    later than the k 0 one. PRED-CS2 holds overall only when it holds on all 3 seeds.
+    CONTROL: (0, k 0) and (0, k 1024) must not fixate by day 4 (today's world; the G1 capture never got near).
+    If (f_mid, k 1024) fixates as fast as (f_mid, k 0): chemistry does not protect at this dose; report it as that.
+  Also report the gate-style picture: a 2 x 2 capture (gate1_capture's look) of seed 2, poison f_mid, k 0 vs k 1024, and
+  the two f 0 arms (the Owner watches the families; same colours as the G1 capture).
+
+PREDICTIONS (written BEFORE any run)
+
+=== CODE gpu/gate1_run.py lines 34-43 (world_params) ===
+def world_params(preset, k, scr, seed, spinup, scale, flr,
+                 N=128, n0=1000, capacity=450000, sun=6000.0):
+    """The exact Gate 1 world (spec G1). N, capacity and sun_total are passed
+    here because their GlobeParams defaults are wrong for this study."""
+    return gc.GlobeParams(N=N, F=4, n0=n0, capacity=capacity, seed=seed,
+                          sun_total=sun, taxis_gain=0.0, mut_sigma=0.0,
+                          forests=1, forest_share=0.5, forest_spinup=spinup,
+                          chem_k=k, chem_scale=scale, chem_floor=flr,
+                          chem_preset=preset, chem_preset_gain=64, chem_scramble=scr)
+
+
+=== CODE gpu/gate1_measures.py lines 12-60 (alive_squares, lineage) ===
+def alive_squares(P, N):
+    """(idx, sq): int64 slot indices with P[5] == 1 (ascending), and their square ids."""
+    P = np.asarray(P)
+    idx = np.flatnonzero(P[5] == 1).astype(np.int64)
+    if idx.size == 0:
+        return idx, np.zeros(0, np.int64)
+    PU = P[0, idx].astype(np.int64)
+    PV = P[1, idx].astype(np.int64)
+    FACE = P[6, idx].astype(np.int64)
+    sq = FACE * (N * N) + (PU >> 16) * N + (PV >> 16)
+    return idx, sq
+
+
+def lineage(genes, idx):
+    """int8 array (+1 / -1 / 0) of each idx slot's lineage from genes[:, 2]."""
+    g = np.asarray(genes)[idx, 2].astype(np.int64)
+    out = np.zeros(g.shape[0], np.int8)
+    out[g > 0] = 1
+    out[g < 0] = -1
+    return out
+
+
+def habitat(cover, nbr):
+    """int8 (S,): 2 all-forest square, 0 all-bare square, 1 every other square."""
+    c = np.asarray(cover) != 0
+    f = c[np.asarray(nbr, np.int64)]  # (S, 4)
+    out = np.ones(c.shape[0], np.int8)
+    out[f.all(axis=1)] = 2
+    out[(~f).all(axis=1)] = 0
+    return out
+
+
+def chem_push(field, nbr, sq, gains, k, scale, flr):
+    """(cx, cy) int64 push per creature; gains = genes rows of those creatures, (n, F)."""
+    f = np.asarray(field, np.int64)
+    nbr = np.asarray(nbr, np.int64)
+    gains = np.asarray(gains, np.int64)
+    n = len(sq)
+    sx = np.zeros(n, np.int64)
+    sy = np.zeros(n, np.int64)
+    for c in range(f.shape[0]):
+        here = f[c, sq]
+        ru = rel_sense(f[c, nbr[sq, 0]] - f[c, nbr[sq, 1]], here, scale, flr)
+        rv = rel_sense(f[c, nbr[sq, 2]] - f[c, nbr[sq, 3]], here, scale, flr)
+        sx += gains[:, c] * ru
+        sy += gains[:, c] * rv
+    return (sx * k) >> 16, (sy * k) >> 16
+
+
+
+=== CODE gpu/savegame.py lines 17-24 (make) ===
+def make(kind, p):
+    """A fresh world of the given kind ('gpu' or 'cpu')."""
+    if kind == "gpu":
+        import globe_gpu
+        return globe_gpu.GpuGlobe(p)
+    return gc.CpuGlobe(p)
+
+
+
+=== CODE proofwork/pz/globe_gpu.py lines 505-530 (genome(), genes()) ===
+            raise ValueError(f"family IDs need shape ({self.p.capacity},), got {a.shape}")
+        self.queue.write_buffer(self.fam_buf, 0, np.ascontiguousarray(a, dtype=np.uint32))
+
+    def genome(self):
+        """Spec CH1: raw chemistry genome, uint32 (capacity, genome_words(F)); ValueError when chemistry is off."""
+        if not self.chem_on:
+            raise ValueError("chemistry is off in this world")
+        raw = self.device.queue.read_buffer(self.gene_buf)
+        return np.frombuffer(raw, dtype=np.uint32).reshape(self.p.capacity, self.gwords).copy()
+
+    def set_genome(self, arr):
+        """Spec CH1: overwrite every slot's raw genome; arr must be (capacity, genome_words(F))."""
+        if not self.chem_on:
+            raise ValueError("chemistry is off in this world")
+        a = np.ascontiguousarray(np.asarray(arr), dtype=np.uint32)
+        assert a.shape == (self.p.capacity, self.gwords)
+        self.queue.write_buffer(self.gene_buf, 0, a)
+
+    def genes(self):
+        """Spec CH1: gains, int32 (capacity, F); all zeros when chemistry is off."""
+        if not self.chem_on:
+            return np.zeros((self.p.capacity, self.p.F), dtype=np.int32)
+        return cw.unpack(self.genome()[:, :cw.words(self.p.F)], self.p.F)
+
+    def set_genes(self, g):
+        """Spec CH1: write ONLY the gains words of every slot (reserved words kept)."""
+
+=== CODE proofwork/pz/globe_gpu.py lines 612-635 (step dict) ===
+            "sun_in": Lf["sunin"],
+            "decay_out": Lf["decay"],
+            "metabolism_out": metabolism,
+            "total_after": total_after,
+            "error": total_after - (total_before + Lf["sunin"] - Lf["decay"] - metabolism - poisoned),   # spec PZ P5
+            "overflow": overflow,
+            "absorbed": absorbed,
+            "written": written,
+            "detritus": detritus,
+            "births": births,
+            "deaths": deaths,
+            "n_alive": n_alive,
+            "n_split": _ns,   # spec LS1 F1: splitters this step; blocked births = max(0, n_split - n_free)
+            "n_free": _nf,
+            "poison_out": poisoned,   # spec PZ P5: energy destroyed by poison this step (in the ledger)
+            "births_a": births_a,     # spec PZ P6: children with gain g2 > 0 (0 when chemistry is off)
+            "births_b": births_b,     # spec PZ P6: children with gain g2 < 0
+            "forest": Fo,   # spec FC (None when forests are off)
+        }
+
+    # ---------------------------------------------------------------- extras
+
+    def headroom(self):
+        """Spec CF1 G2: how far today's numbers are from the u32 limit = 2^32 / max(1, field max, living energy max).
+=== END ===

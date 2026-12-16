@@ -1,0 +1,356 @@
+You review CODE a local model just wrote against the TASK it was given. List only real defects: behaviour that breaks the TASK, a rule implemented wrongly, a check that cannot fail or that correct code would fail, a crash on inputs the TASK names. Behaviour NOT named in the TASK is OLD and correct: judge only the change. AT MOST 5, most serious first; for each give the file/line and the fix in one line. Else reply CODE OK. No style, no features. Before you report a wrong NUMBER, recompute it step by step from the TASK's rule; report it only if your recomputation disagrees.
+DO NOT THINK TOO LONG: MAKE A PLAN, TRACE EACH CHECK ONCE, DECIDE, WRITE. Never re-check a verdict you already traced;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+
+=== TASK briefs/task-G1-P1.txt ===
+TASK (spec G1, job G1-P1): make the Gate 1 verdict match the agreed gate plan (spec-G1 'GATE PLAN AGREED', CS 25).
+Two changes in the verdict: (1) the gate runs on seeds 2, 3, 4 (seed 1 chose the dose), not 1, 2, 3; (2) check P1 compares
+the pull over the FIRST HALF DAY of each run (t <= 2150, the same window as the titration) with the reference P, which the
+gate folder's calib.json will hold (P = 38, the titration's realised pull at k_mid). Files: gate1_measures.py,
+gate1_report.py, test_gate1.py. Change ONLY what is listed; everything else stays exactly as it is.
+
+A. gate1_measures.py, function decide(runs, P):
+  A1. New signature: def decide(runs, P, seeds=(1, 2, 3)). Delete the line  seeds = (1, 2, 3)  inside the function; every
+      later use of seeds now uses the argument.
+  A2. P1: replace the median line and the P1 test with
+        m = float(np.median([R(1, 'kmid', 0, s)['push_med_early'] for s in seeds]))
+        mw = float(np.median([R(1, 'kmid', 0, s)['push_med'] for s in seeds]))
+        P1 = bool(0.5 * P <= m <= 2.0 * P)
+      and the P1 report line becomes exactly:
+        "P1: median early pull %.4g (t <= 2150; whole run %.4g) in [%.4g, %.4g] (ref P=%.4g): %s"
+        % (m, mw, 0.5 * P, 2.0 * P, P, 'ok' if P1 else 'bad')
+  A3. The P2 report line: replace the text "for seeds 1,2,3" with "for seeds %s" filled by ','.join(str(s) for s in seeds)
+      (so the line names the seeds actually used).
+  A4. VOID: the sign reference uses the FIRST seed of the argument, not seed 1:
+        first = R(1, 'kmid', 1, seeds[0])['EB_mean'] - R(1, 'k0', 0, seeds[0])['EB_mean']
+  A5. The CODE check is NOT changed: it stays preset 3, seed 1 (the code-check runs are seed 1 by the plan).
+  A6. The module's own selftest builds fake runs in its helper run(...) with push_med=1.0: add push_med_early=1.0 to that
+      dict (else decide raises KeyError there). Nothing else in that selftest changes.
+
+B. gate1_report.py:
+  B1. load_run(folder): after out['push_med'] = ..., add
+        early = [float(r['push_med']) for r in rows if float(r['t']) <= 2150]
+        out['push_med_early'] = float(np.median(early)) if early else float('nan')
+      and add one sentence to its docstring: push_med_early = median of push_med over the rows with t <= 2150.
+  B2. report(dir): new signature report(dir, seeds=(2, 3, 4)); it calls gm.decide(runs, P, seeds=seeds).
+  B3. main(argv): new option --seeds (default '2,3,4'), parsed to a tuple of ints and passed to report(dir, seeds=...).
+  B4. The selftest's fake runs use seeds 1, 2, 3: every report(...) call inside the selftest passes seeds=(1, 2, 3).
+      Its fake snap.csv rows have t = 0..110, so push_med_early equals push_med there; nothing else in it changes.
+
+C. test_gate1.py (the proof):
+  C1. In the helper run(...): add  d['push_med_early'] = push  next to d['push_med'] = push.
+  C1b. Existing check T8a forces a P1 fail by lowering push_med; P1 now reads push_med_early, so change its line
+        find(runs, 1, 'kmid', 0, s)['push_med'] = 40
+      to
+        find(runs, 1, 'kmid', 0, s)['push_med_early'] = 40
+      (T8a then proves a low EARLY pull fails P1; T8j proves a high whole-run pull alone does not.)
+  C2. New check T8i (seeds are a setting), placed right after the T8h block, same try/except/line style:
+        runs = base_runs(); for every run r with r['preset'] == 1: r['seed'] = r['seed'] + 1   (1,2,3 -> 2,3,4)
+        r = gm.decide(runs, 100.0, seeds=(2, 3, 4))
+        line 'T8i.seeds_234': expected GATE 'PASS'.
+  C3. New check T8j (P1 reads the early window), right after T8i:
+        runs = base_runs(); for s in (1, 2, 3): find(runs, 1, 'kmid', 0, s)['push_med'] = 500
+        (push_med_early stays 100; P = 100 so the early pull 100 is in [50, 200] while the whole-run 500 is not)
+        r = gm.decide(runs, 100.0)
+        line 'T8j.p1_early': expected (r['P1'] is True and r['GATE'] == 'PASS'), shown as (True, 'PASS').
+  Both new checks must FAIL on today's code (T8i: TypeError, decide has no 'seeds' keyword; T8j: today's P1 reads
+  push_med = 500 -> 'FAIL'). T8a must still pass after the change.
+
+TESTS (all must pass): python -B test_gate1.py -> last line G1 PROOF OK; python -B gate1_report.py --selftest -> its OK
+line; python -B gate1_measures.py --selftest -> its OK line.
+
+=== DIFF gate1_measures.py (old gpu/ -> new) ===
+diff --git a/gpu/gate1_measures.py b/proofwork/g1/gate1_measures.py
+index f96cda6..0265d6f 100644
+--- a/gpu/gate1_measures.py
++++ b/proofwork/g1/gate1_measures.py
+@@ -195,9 +195,9 @@ def block_sd(x, block=6, reps=1000, seed=12345):
+         means[i] = sample.mean()
+     return float(np.std(means, ddof=1))
+ 
+ 
+-def decide(runs, P):
++def decide(runs, P, seeds=(1, 2, 3)):
+     """Gate verdict from the calibration runs; raises KeyError on a missing run."""
+     table = {}
+     for r in runs:
+         table[(r['preset'], r['klabel'], r['scr'], r['seed'])] = r
+@@ -207,14 +207,14 @@ def decide(runs, P):
+         if key not in table:
+             raise KeyError(key)
+         return table[key]
+ 
+-    seeds = (1, 2, 3)
+     lines = []
+-    m = float(np.median([R(1, 'kmid', 0, s)['push_med'] for s in seeds]))
++    m = float(np.median([R(1, 'kmid', 0, s)['push_med_early'] for s in seeds]))
++    mw = float(np.median([R(1, 'kmid', 0, s)['push_med'] for s in seeds]))
+     P1 = bool(0.5 * P <= m <= 2.0 * P)
+-    lines.append("P1: median push_med %.4g in [%.4g, %.4g] (P=%.4g): %s"
+-                 % (m, 0.5 * P, 2.0 * P, P, 'ok' if P1 else 'bad'))
++    lines.append("P1: median early pull %.4g (t <= 2150; whole run %.4g) in [%.4g, %.4g] (ref P=%.4g): %s"
++                 % (m, mw, 0.5 * P, 2.0 * P, P, 'ok' if P1 else 'bad'))
+     P2 = True
+     for s in seeds:
+         x = R(1, 'kmid', 0, s)
+         z = R(1, 'k0', 0, s)
+@@ -222,10 +222,10 @@ def decide(runs, P):
+         e_zx = 2.0 * math.sqrt(x['EB_sd'] ** 2 + z['EB_sd'] ** 2)
+         e_zy = 2.0 * math.sqrt(x['EB_sd'] ** 2 + y['EB_sd'] ** 2)
+         P2 = P2 and (z['EB_mean'] - x['EB_mean']) > e_zx \
+             and (y['EB_mean'] - x['EB_mean']) > e_zy
+-    lines.append("P2: kmid beats k0 and scr1 by > 2 sd for seeds 1,2,3: %s"
+-                 % ('ok' if P2 else 'bad'))
++    lines.append("P2: kmid beats k0 and scr1 by > 2 sd for seeds %s: %s"
++                 % (','.join(str(s) for s in seeds), 'ok' if P2 else 'bad'))
+     P3 = True
+     for s in seeds:
+         x = R(1, 'kmid', 0, s)
+         z = R(1, 'k0', 0, s)
+@@ -241,9 +241,9 @@ def decide(runs, P):
+         z = R(1, 'k0', 0, s)
+         d = y['EB_mean'] - z['EB_mean']
+         e = 2.0 * math.sqrt(y['EB_sd'] ** 2 + z['EB_sd'] ** 2)
+         VOID = VOID and abs(d) > e
+-    first = R(1, 'kmid', 1, 1)['EB_mean'] - R(1, 'k0', 0, 1)['EB_mean']
++    first = R(1, 'kmid', 1, seeds[0])['EB_mean'] - R(1, 'k0', 0, seeds[0])['EB_mean']
+     same_sign = all((R(1, 'kmid', 1, s)['EB_mean'] - R(1, 'k0', 0, s)['EB_mean']) * first > 0
+                     for s in seeds)
+     VOID = VOID and same_sign
+     lines.append("VOID: scr1 EB differs from k0 by > 2 sd with same sign: %s"
+@@ -294,9 +294,10 @@ def _selftest():
+ 
+     def run(preset, klabel, scr, seed, fp='FP0'):
+         return dict(preset=preset, klabel=klabel, scr=scr, seed=seed,
+                     EB_mean=1.0, EB_sd=0.1, pop_mean=100.0, crowd_max=3,
+-                    push_med=1.0, max_err=0, overflow=False, fingerprint=fp)
++                    push_med=1.0, push_med_early=1.0, max_err=0, overflow=False,
++                    fingerprint=fp)
+ 
+     runs = []
+     for s in (1, 2, 3):
+         runs.append(dict(run(1, 'k0', 0, s), EB_mean=1.5))
+
+=== DIFF gate1_report.py (old gpu/ -> new) ===
+diff --git a/gpu/gate1_report.py b/proofwork/g1/gate1_report.py
+index d1e2f4e..15ca847 100644
+--- a/gpu/gate1_report.py
++++ b/proofwork/g1/gate1_report.py
+@@ -42,8 +42,9 @@ def load_run(folder):
+     nanmean of the column (nan if the column is all nan). Also EB_mean (mean of
+     the EB column), EB_sd (gm.block_sd of the EB column, nan if the EB column
+     has any nan), pop_mean (= n_alive_mean), crowd_max (int max of the
+     crowd_max column) and push_med (median of the push_med column).
++    push_med_early = median of push_med over the rows with t <= 2150.
+     """
+     with open(os.path.join(folder, 'summary.json')) as fh:
+         out = json.load(fh)
+     out['name'] = os.path.basename(folder)
+@@ -62,8 +63,10 @@ def load_run(folder):
+         out['EB_sd'] = gm.block_sd(eb)
+     out['pop_mean'] = out['n_alive_mean']
+     out['crowd_max'] = int(np.nanmax(col['crowd_max']))
+     out['push_med'] = float(np.median(col['push_med']))
++    early = [float(r['push_med']) for r in rows if float(r['t']) <= 2150]
++    out['push_med_early'] = float(np.median(early)) if early else float('nan')
+     return out
+ 
+ 
+ def load_all(dir):
+@@ -135,9 +138,9 @@ def table(runs):
+                                   str(r['fingerprint'])[:8]))
+     return lines
+ 
+ 
+-def report(dir):
++def report(dir, seeds=(2, 3, 4)):
+     """Full report text as (lines, exit code) and write gate1_report.txt.
+ 
+     lines are the table lines, then every line of gm.decide's res['lines'],
+     then the last line 'GATE 1: <GATE>'. If decide raises KeyError the last
+@@ -145,9 +148,9 @@ def report(dir):
+     """
+     runs, P = load_all(dir)
+     lines = table(runs)
+     try:
+-        res = gm.decide(runs, P)
++        res = gm.decide(runs, P, seeds=seeds)
+         lines.extend(res['lines'])
+         lines.append('GATE 1: ' + res['GATE'])
+         code = 0
+     except KeyError as e:
+@@ -167,12 +170,15 @@ def main(argv):
+                     help='run the built-in self test')
+     ap.add_argument('--dir', default=os.path.normpath(
+         os.path.join(HERE, os.pardir, 'runs', 'gate1')),
+         help='Gate 1 run folder (default ../runs/gate1)')
++    ap.add_argument('--seeds', default='2,3,4',
++                    help='comma-separated seeds for the verdict (default 2,3,4)')
+     args = ap.parse_args(argv)
+     if args.selftest:
+         return _selftest()
+-    lines, code = report(args.dir)
++    seeds = tuple(int(x) for x in args.seeds.split(','))
++    lines, code = report(args.dir, seeds=seeds)
+     for line in lines:
+         print(line)
+     return code
+ 
+@@ -256,23 +262,23 @@ def _selftest():
+           and 'badrun' in warns[0])
+     r = load_run(os.path.join(d, 'p1_kmid_s1'))
+     check('R2 EB stats', abs(r['EB_mean'] - 0.80) <= 0.01
+           and 0.0 < r['EB_sd'] < 0.01)
+-    lines, code = report(d)
++    lines, code = report(d, seeds=(1, 2, 3))
+     check('R3 PASS', lines[-1] == 'GATE 1: PASS' and code == 0
+           and os.path.isfile(os.path.join(d, 'gate1_report.txt')))
+     path = os.path.join(d, 'p3_klow_s1', 'summary.json')
+     with open(path) as fh:
+         sm = json.load(fh)
+     sm['fingerprint'] = 'FF00'
+     with open(path, 'w') as fh:
+         json.dump(sm, fh, indent=1)
+-    lines, code = report(d)
++    lines, code = report(d, seeds=(1, 2, 3))
+     check('R4 CODE-FAIL', lines[-1] == 'GATE 1: CODE-FAIL' and code == 0)
+     d2 = tempfile.mkdtemp(prefix='g1_report_')
+     _build(d2)
+     shutil.rmtree(os.path.join(d2, 'p1_k0_s2'))
+-    lines, code = report(d2)
++    lines, code = report(d2, seeds=(1, 2, 3))
+     check('R5 INCOMPLETE', lines[-1].startswith('GATE 1: INCOMPLETE')
+           and code == 2)
+     shutil.rmtree(d, ignore_errors=True)
+     shutil.rmtree(d2, ignore_errors=True)
+
+=== DIFF test_gate1.py (old gpu/ -> new) ===
+diff --git a/gpu/test_gate1.py b/proofwork/g1/test_gate1.py
+index a8ce537..e8858bb 100644
+--- a/gpu/test_gate1.py
++++ b/proofwork/g1/test_gate1.py
+@@ -256,8 +256,9 @@ def run(preset, klabel, scr, seed, eb=1.0, sd=0.01, push=0, pop=1000,
+     d = dict(preset=preset, klabel=klabel, scr=scr, seed=seed)
+     d['EB_mean'] = eb
+     d['EB_sd'] = sd
+     d['push_med'] = push
++    d['push_med_early'] = push
+     d['pop_mean'] = pop
+     d['crowd_max'] = crowd
+     d['max_err'] = err
+     d['overflow'] = ovf
+@@ -294,9 +295,9 @@ def t8():
+         ok = False
+     try:
+         runs = base_runs()
+         for s in (1, 2, 3):
+-            find(runs, 1, 'kmid', 0, s)['push_med'] = 40
++            find(runs, 1, 'kmid', 0, s)['push_med_early'] = 40
+         r = gm.decide(runs, 100.0)
+         ok &= line('T8a.p1_fail', bool(r['P1']) is False and r['GATE'] == 'FAIL',
+                    (False, 'FAIL'), (bool(r['P1']), r['GATE']))
+     except Exception as e:
+@@ -352,8 +353,28 @@ def t8():
+                    (False, 'PASS'), (bool(r['VOID']), r['GATE']))
+     except Exception as e:
+         line('T8h.crash', False, 'no exception', repr(e))
+         ok = False
++    try:
++        runs = base_runs()
++        for r in runs:
++            if r['preset'] == 1:
++                r['seed'] = r['seed'] + 1
++        r = gm.decide(runs, 100.0, seeds=(2, 3, 4))
++        ok &= line('T8i.seeds_234', r['GATE'] == 'PASS', 'PASS', r['GATE'])
++    except Exception as e:
++        line('T8i.crash', False, 'no exception', repr(e))
++        ok = False
++    try:
++        runs = base_runs()
++        for s in (1, 2, 3):
++            find(runs, 1, 'kmid', 0, s)['push_med'] = 500
++        r = gm.decide(runs, 100.0)
++        ok &= line('T8j.p1_early', r['P1'] is True and r['GATE'] == 'PASS',
++                   (True, 'PASS'), (r['P1'] is True, r['GATE']))
++    except Exception as e:
++        line('T8j.crash', False, 'no exception', repr(e))
++        ok = False
+     try:
+         runs = base_runs()
+         find(runs, 3, 'khigh', 0, 1)['fingerprint'] = 'abd'
+         r = gm.decide(runs, 100.0)
+
+=== NEW decide() in full ===
+def decide(runs, P, seeds=(1, 2, 3)):
+    """Gate verdict from the calibration runs; raises KeyError on a missing run."""
+    table = {}
+    for r in runs:
+        table[(r['preset'], r['klabel'], r['scr'], r['seed'])] = r
+
+    def R(preset, klabel, scr, seed):
+        key = (preset, klabel, scr, seed)
+        if key not in table:
+            raise KeyError(key)
+        return table[key]
+
+    lines = []
+    m = float(np.median([R(1, 'kmid', 0, s)['push_med_early'] for s in seeds]))
+    mw = float(np.median([R(1, 'kmid', 0, s)['push_med'] for s in seeds]))
+    P1 = bool(0.5 * P <= m <= 2.0 * P)
+    lines.append("P1: median early pull %.4g (t <= 2150; whole run %.4g) in [%.4g, %.4g] (ref P=%.4g): %s"
+                 % (m, mw, 0.5 * P, 2.0 * P, P, 'ok' if P1 else 'bad'))
+    P2 = True
+    for s in seeds:
+        x = R(1, 'kmid', 0, s)
+        z = R(1, 'k0', 0, s)
+        y = R(1, 'kmid', 1, s)
+        e_zx = 2.0 * math.sqrt(x['EB_sd'] ** 2 + z['EB_sd'] ** 2)
+        e_zy = 2.0 * math.sqrt(x['EB_sd'] ** 2 + y['EB_sd'] ** 2)
+        P2 = P2 and (z['EB_mean'] - x['EB_mean']) > e_zx \
+            and (y['EB_mean'] - x['EB_mean']) > e_zy
+    lines.append("P2: kmid beats k0 and scr1 by > 2 sd for seeds %s: %s"
+                 % (','.join(str(s) for s in seeds), 'ok' if P2 else 'bad'))
+    P3 = True
+    for s in seeds:
+        x = R(1, 'kmid', 0, s)
+        z = R(1, 'k0', 0, s)
+        P3 = P3 and abs(x['pop_mean'] - z['pop_mean']) <= 0.10 * z['pop_mean'] \
+            and x['crowd_max'] <= 5 * z['crowd_max']
+    kmid = [r for r in runs if r['klabel'] == 'kmid']
+    P3 = P3 and all(r['max_err'] == 0 and not r['overflow'] for r in kmid)
+    lines.append("P3: pop within 10%%, crowd <= 5x, kmid runs exact and not "
+                 "overflowing: %s" % ('ok' if P3 else 'bad'))
+    VOID = True
+    for s in seeds:
+        y = R(1, 'kmid', 1, s)
+        z = R(1, 'k0', 0, s)
+        d = y['EB_mean'] - z['EB_mean']
+        e = 2.0 * math.sqrt(y['EB_sd'] ** 2 + z['EB_sd'] ** 2)
+        VOID = VOID and abs(d) > e
+    first = R(1, 'kmid', 1, seeds[0])['EB_mean'] - R(1, 'k0', 0, seeds[0])['EB_mean']
+    same_sign = all((R(1, 'kmid', 1, s)['EB_mean'] - R(1, 'k0', 0, s)['EB_mean']) * first > 0
+                    for s in seeds)
+    VOID = VOID and same_sign
+    lines.append("VOID: scr1 EB differs from k0 by > 2 sd with same sign: %s"
+                 % ('ok' if VOID else 'no'))
+    ref = R(3, 'k0', 0, 1)['fingerprint']
+    CODE = all(R(3, kl, 0, 1)['fingerprint'] == ref
+               for kl in ('klow', 'kmid', 'khigh'))
+    lines.append("CODE: preset-3 seed-1 klow/kmid/khigh fingerprints match k0: %s"
+                 % ('ok' if CODE else 'bad'))
+    if not CODE:
+        gate = 'CODE-FAIL'
+    elif VOID:
+        gate = 'VOID'
+    elif P1 and P2 and P3:
+        gate = 'PASS'
+    else:
+        gate = 'FAIL'
+    return dict(P1=P1, P2=P2, P3=P3, VOID=VOID, CODE=CODE, GATE=gate, lines=lines)
+
+
+def _selftest():
+    ok = True
+
+
+=== END ===

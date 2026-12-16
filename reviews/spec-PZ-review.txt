@@ -1,0 +1,7 @@
+- P2 (poison gene packing): “poison word c // 4” as written selects gain word 0 for F=4; code/facts put poison bytes in word 1. Fix: read byte c%4 of absolute word words(F)+c//4 (word 1 when F=4).
+
+- STEP 2 (effective families): “mean of 1/(sA^2 + sB^2)” leaves sA,sB and the row set undefined; coder must guess shares vs n_alive. Fix: define sA=nA/(nA+nB), sB=nB/(nA+nB), mean over rows in the last day.
+
+- STEP 2 READING RULES (PRED-CS2): “on EVERY seed fixates later …, or not by day 4” is ambiguous whether “not by day 4” is per seed or global. Fix: hold per seed only if k1024 fixation_day > k0 fixation_day or k1024 is “none by day 4”.
+
+- PROOF Z7 (births): births_a+births_b==births every step fails if any birth has g2==0; TINY as written does not pin mut_sigma=0. Fix: state TINY sets mut_sigma=0, as gate1_run.world_params does.

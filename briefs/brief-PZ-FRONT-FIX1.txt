@@ -1,0 +1,43 @@
+SIM code job PZ-FRONT-FIX1. Edit ONLY these files in this folder: pz_run.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec PZ STEP 3, job PZ-FRONT-FIX1): three planted bugs passed the selftest of pz_run.py. Edit ONLY pz_run.py: one
+small refactor (change 1) and three new selftest checks. Nothing else changes (no output, file or number of front_run changes).
+
+PLANTED BUGS THAT PASSED (each must now make the selftest FAIL):
+  (a) front_counts' mixed test uses 10 * minimum(nA, nB) > tot instead of >=.
+  (b) front_verdict's STALLED test uses abs(b8 - b4) < 0.1 instead of < 0.05.
+  (c) the STALL / CS1-8 counting swaps the two f16 values (STALL among 4096, CS1-8 among 65536). After change 1 this
+      counting lives ONLY in front_predictions, so F5 (which calls front_predictions) is where (c) must fail.
+
+CHANGES
+1. NEW front_predictions(vmap) -> dict. vmap = {(f16, k, seed): verdict dict from front_verdict}. Returns
+     dict(STALL_count = number of keys with f16 == 65536 whose stall_holds is True,
+          PRED_STALL_holds = STALL_count >= 2,
+          CS1_8_count = number of keys with f16 == 4096 whose fixation_day is not None,
+          PRED_CS1_8_holds = CS1_8_count >= 2).
+   front_run builds vmap from the verdicts it already computes and sets report['predictions'] = front_predictions(vmap),
+   replacing its own counting (delete stall_count / cs1_count there). Its printed lines and report.json stay the same.
+2. SELFTEST, add before the final OK line:
+  F1b front_counts([0]*10, [1]*9 + [-1], [[0, 0, 0, 0]], 1) (one square holding 9 A + 1 B: exactly on the 10 % line,
+      10 * 1 >= 10) -> nA [9], nB [1], mixed == 1.0, border 1, occ 1. Bug (a) gives mixed 0.0.
+  F3c front_verdict on F3's first example with ONLY the day-8 B share changed to 0.24 (nB = 240, nA = 760; everything
+      else the same): b8 0.24 (within 1e-9), verdict 'DRIFTING' (abs(0.24 - 0.30) = 0.06 >= 0.05), minority 'B',
+      stall_holds False. Bug (b) gives 'STALLED'.
+  F5 front_predictions on this vmap (k 0 everywhere; only the keys named below matter):
+      (65536, 0, 2): stall_holds True,  fixation_day None
+      (65536, 0, 3): stall_holds True,  fixation_day None
+      (65536, 0, 4): stall_holds False, fixation_day None
+      (4096, 0, 2):  stall_holds True,  fixation_day 5.0
+      (4096, 0, 3):  stall_holds True,  fixation_day None
+      (4096, 0, 4):  stall_holds True,  fixation_day 3.54
+    -> STALL_count 2, PRED_STALL_holds True, CS1_8_count 2, PRED_CS1_8_holds True. Bug (c) gives STALL_count 3 and
+       CS1_8_count 0.
+  The last line stays PZ RUN SELFTEST OK (all checks pass), else exit 1.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B pz_run.py --selftest
+Done = it prints PZ RUN SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints PZ RUN SELFTEST OK: one line.

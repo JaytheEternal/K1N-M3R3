@@ -43,6 +43,7 @@ def load_run(folder):
     the EB column), EB_sd (gm.block_sd of the EB column, nan if the EB column
     has any nan), pop_mean (= n_alive_mean), crowd_max (int max of the
     crowd_max column) and push_med (median of the push_med column).
+    push_med_early = median of push_med over the rows with t <= 2150.
     """
     with open(os.path.join(folder, 'summary.json')) as fh:
         out = json.load(fh)
@@ -63,6 +64,8 @@ def load_run(folder):
     out['pop_mean'] = out['n_alive_mean']
     out['crowd_max'] = int(np.nanmax(col['crowd_max']))
     out['push_med'] = float(np.median(col['push_med']))
+    early = [float(r['push_med']) for r in rows if float(r['t']) <= 2150]
+    out['push_med_early'] = float(np.median(early)) if early else float('nan')
     return out
 
 
@@ -136,7 +139,7 @@ def table(runs):
     return lines
 
 
-def report(dir):
+def report(dir, seeds=(2, 3, 4)):
     """Full report text as (lines, exit code) and write gate1_report.txt.
 
     lines are the table lines, then every line of gm.decide's res['lines'],
@@ -146,7 +149,7 @@ def report(dir):
     runs, P = load_all(dir)
     lines = table(runs)
     try:
-        res = gm.decide(runs, P)
+        res = gm.decide(runs, P, seeds=seeds)
         lines.extend(res['lines'])
         lines.append('GATE 1: ' + res['GATE'])
         code = 0
@@ -168,10 +171,13 @@ def main(argv):
     ap.add_argument('--dir', default=os.path.normpath(
         os.path.join(HERE, os.pardir, 'runs', 'gate1')),
         help='Gate 1 run folder (default ../runs/gate1)')
+    ap.add_argument('--seeds', default='2,3,4',
+                    help='comma-separated seeds for the verdict (default 2,3,4)')
     args = ap.parse_args(argv)
     if args.selftest:
         return _selftest()
-    lines, code = report(args.dir)
+    seeds = tuple(int(x) for x in args.seeds.split(','))
+    lines, code = report(args.dir, seeds=seeds)
     for line in lines:
         print(line)
     return code
@@ -257,7 +263,7 @@ def _selftest():
     r = load_run(os.path.join(d, 'p1_kmid_s1'))
     check('R2 EB stats', abs(r['EB_mean'] - 0.80) <= 0.01
           and 0.0 < r['EB_sd'] < 0.01)
-    lines, code = report(d)
+    lines, code = report(d, seeds=(1, 2, 3))
     check('R3 PASS', lines[-1] == 'GATE 1: PASS' and code == 0
           and os.path.isfile(os.path.join(d, 'gate1_report.txt')))
     path = os.path.join(d, 'p3_klow_s1', 'summary.json')
@@ -266,12 +272,12 @@ def _selftest():
     sm['fingerprint'] = 'FF00'
     with open(path, 'w') as fh:
         json.dump(sm, fh, indent=1)
-    lines, code = report(d)
+    lines, code = report(d, seeds=(1, 2, 3))
     check('R4 CODE-FAIL', lines[-1] == 'GATE 1: CODE-FAIL' and code == 0)
     d2 = tempfile.mkdtemp(prefix='g1_report_')
     _build(d2)
     shutil.rmtree(os.path.join(d2, 'p1_k0_s2'))
-    lines, code = report(d2)
+    lines, code = report(d2, seeds=(1, 2, 3))
     check('R5 INCOMPLETE', lines[-1].startswith('GATE 1: INCOMPLETE')
           and code == 2)
     shutil.rmtree(d, ignore_errors=True)

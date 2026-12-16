@@ -1,0 +1,20 @@
+﻿ROOT <DEV-ROOT>\Documents\deepseek-harness\Kinmere\.claude\worktrees\kinmere-phase-c2-analysis-277842
+powershell : python : usage: {"prompt_tokens": 11524, "completion_tokens": 3375, "total_tokens": 14899, 
+"prompt_tokens_details": 
+At line:1 char:417
++ ... is-277842"; powershell -NoProfile -ExecutionPolicy Bypass -File tools ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (python : usage:...kens_details": :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+{"cached_tokens": 13, "audio_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 3371, "audio_tokens": 0, 
+"accepted_prediction_tokens": 0, "rejected_prediction_tokens": 0}}
+At <DEV-ROOT>\Documents\deepseek-harness\Kinmere\.claude\worktrees\kinmere-phase-c2-analysis-277842\tools\run-review.
+ps1:19 char:1
++ python -B $rc --model $Model --prompt-file $Prompt --max-tokens $Toke ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (usage: {"prompt...on_tokens": 0}}:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+UNLOADED ref:0aeb00a2f6791ef89795e1cd74e9afbe
+REVIEW exit 0

@@ -1,0 +1,5 @@
+1. **Task, "EDIT 4" (globe_gpu.py)** — the four new counters `harm, toxused, made, tolcost` are added to PTot and read each step, but nothing in the task says they are zeroed at the start of every step. If the per-step T-reset kernel/layout constant in globe_gpu.py (or the WGSL `T` clear) is written for the old 15 counters / 120 bytes, these accumulate across steps and `error` in smoke checks 2 and 3 is never 0, so correct-looking edits fail the job's own acceptance test.
+   Fix: extend whatever clears T each step (and any T-size constant) to the 4 new u64s, matching `ptot_size = 152`.
+
+2. **Task, "SMOKE TEST" preamble** — the file is declared to import only `hashlib, numpy as np, globe_cpu as gc, globe_gpu as gg`, yet check 4 calls `chem_world.unpack(...)` twice.
+   Fix: add `import chem_world` to sa_smoke.py's import list.

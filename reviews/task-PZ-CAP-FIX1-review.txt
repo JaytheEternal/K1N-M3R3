@@ -1,0 +1,8 @@
+**1.** C7's second run creates folder0 only via `os.path.join(tmp, 'pz0')`; `run_arm` never makes directories (every other arm calls `os.makedirs` first), so the new run raises FileNotFoundError instead of evaluating the inequality — add `os.makedirs(os.path.join(tmp, 'pz0'), exist_ok=True)` before the `infos0 = run_arm(...)` line.
+
+Everything else traces clean:
+
+- **Names:** C3's new code needs `world`, `sq`, `lin` — all live at that point, and it must be inserted *before* the existing `del world`; `np`, `mixed_share` are module-level. C7's new code needs `tmp`, `os`, `run_arm`, `TINY`, `infos` — all defined by then. No new condition uses a name undefined at its point.
+- **Bug (b):** `frame_panel` would report `mixed_share(nA,nA)`; with `nA3/nB3` recomputed identically from the same unchanged `sq`,`lin`, the truth is 0.868 ≠ 1.0, so `abs(...) < 1e-12` and `info['mixed'] < 1.0` both fail → C3 FAIL.
+- **Bug (a):** with `poison=65536` vs `poison=0` both routed as 0, the seed/spinup/world_kw are identical so both runs are bit-identical and give equal (A,B); the `!=` condition fails → C7 FAIL.
+- **Unbugged selftest:** C3 mixed 0.868 satisfies both new C3 conditions; C7 poisoned (9686,6156) ≠ unpoisoned (11290,8757) satisfies the new C7 condition; existing C1–C6/C7 checks are untouched, so `ok` stays True and G1 CAPTURE SELFTEST OK prints. No SPEC PROBLEM (C7 counts are not equal).

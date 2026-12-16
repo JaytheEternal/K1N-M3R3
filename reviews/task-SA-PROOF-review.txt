@@ -1,0 +1,7 @@
+**1. Task line — A3 / "HARM … D[cell] = sum of r … g = r when D <= F0[3,cell], else r * F0[3,cell] // D"**
+SA-CODE's `req_of` returns the raw harm request and `p_grant` only clamps it per creature (`parts[rgr+c] = gr`, `tu = gr`); there is no per-cell aggregation of `D` and no proportional split anywhere in the edits, so the coded mechanic hands out `min(r, remaining F0[3,cell])` in kernel order, which is not what the brief's ratio formula gives (e.g. fv=10, two creatures r=6,6 → code 6 and 4, formula 5 and 5). `g == P1[18]` per creature therefore fails on correct code.
+Fix: in A3 check per-cell totals only — sum of g over the creatures on a cell == `min(sum r, F0[3,cell])` (and tot[16] == that sum) — plus `loss`/energy per creature as already written.
+
+**2. Task line — A5 "Repeat with tox_mk16=0 in the world: tot2[17] == 0."**
+With mk16 = 0 the expected value is 0 by construction for any code (the multiplication by 0 or the `CH.tox` gate both give 0), so this sub-check can never fail and catches nothing the first part does not.
+Fix: instead of the 0-comparison, compare P2 energy and tot2[17] against a world built with the same seeds/genes but `tox_mk16=0` given to a tox_on=1 world, i.e. assert the whole `p_write` result (all rows 11..14 write-out and rows 4) is unchanged from the tox_on=0 run.

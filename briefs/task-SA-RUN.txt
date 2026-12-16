@@ -1,0 +1,85 @@
+TASK (spec SA v2 Part 2, job SA-RUN): write ONE NEW file sa_run.py in this folder: the Study A ARM RUNNER (rows every
+179 steps), the TITRATION with its pick rule and break-even costs, and a selftest. Reading the 24 main runs (verdicts) is a
+LATER job; this file only runs arms and the titration. Do NOT edit any other file. Imports: stdlib + numpy +
+gate1_run as gr, gate1_measures as gm, savegame, chem_world as cw. FIRST read pz_run.py's arm() (grep -n "def arm") and
+mirror its structure (folder, snap.csv, summary.json, overflow handling, fingerprint), and read gate1_run.py lines that use
+world.forest.cover_soil() and gm.habitat. Run it with: python -B sa_run.py --selftest  (last line SA RUN SELFTEST OK).
+
+CONSTANTS (module level)
+  DAY = 4300; EVERY = 179; HZ_LADDER = (0, 32, 128, 512, 2048); CLASSES = ('M', 'X', 'R', 'S'); HABS = ('bare', 'edge', 'forest')
+  SPEEDS = {'SLOW': dict(mut_sigma=0.005, chem_mut16=6554, chem_size=8, chem_jump16=66),
+            'FAST': dict(mut_sigma=0.05, chem_mut16=65536, chem_size=10, chem_jump16=66)}
+  ARMS = {'OFF': (0, 0, False), 'ON': (1024, 0, False), 'SCR': (1024, 1, False), 'CTRL': (0, 0, True)}
+         # (chem_k, chem_scramble, harmless); harmless = toxin does no harm (tox_hz16 0) but both costs apply
+
+FUNCTIONS
+1. params(arm, speed, seed, hz16, mk16, tc16, spinup=30.0, **kw) -> GlobeParams:
+     k, scr, harmless = ARMS[arm]; p = gr.world_params(0, k, scr, seed, spinup, 415, 75368, **kw)  (preset 0 = random founders)
+     return dataclasses.replace(p, tox_on=1, tox_hz16=0 if harmless else hz16, tox_mk16=mk16, tox_tc16=tc16, **SPEEDS[speed])
+2. classify(w3, tau) -> np.int8 array, 0 = M, 1 = X, 2 = R, 3 = S. maker = w3 >= 16384; tolerant = tau >= 64.
+     M = maker and tolerant; X = maker, not tolerant; R = tolerant, not maker; S = neither.
+3. assoc(w3, tau) -> (D, corr). D = P(M) - P(maker) * P(tolerant) over the given creatures (nan when there are none).
+     corr = Pearson correlation of w3 and tau as float64; nan when fewer than 2 creatures or either has zero variance.
+4. terms(tox, tau, w3, e, ar16, hz16, wf16) -> (H_sum, H_n, Wm_sum, Wm_n), all int64 arrays of the alive creatures
+     (tox = channel-3 field amount on each creature's square). For creatures with tau <= 16:
+     r = (((tox * ar16) >> 16) * hz16) >> 16 (the harm request at tau 0, no fair share); H_sum = sum r, H_n = their count.
+     For makers (w3 >= 16384): wr3 = ((((e * wf16) >> 16) * w3) >> 16); Wm_sum = sum wr3, Wm_n = their count.
+5. costs(H, Wm, cb_q) -> (tc16, mk16, tc_clipped, mk_clipped): tc16 = round(H * 65536 / cb_q) clipped to 0..65536;
+     mk16 = round(H * 65536 / Wm) clipped to 0..262144 (mk16 = 0 when Wm is 0 or nan); *_clipped True when the clip changed it.
+6. pick_hz(stats) -> (hz_mid or None, flags). stats = {hz: dict(tau4=, nmean=, M4=, R4=, S4=)} for every hz of HZ_LADDER.
+     For each hz > 0: T1 = tau4 >= stats[0]['tau4'] + 10; T2 = nmean >= 0.70 * stats[0]['nmean']; T3 = M4 > 0 and R4 > 0
+     and S4 > 0. hz_mid = the SMALLEST hz > 0 with T1, T2 and T3; None if no hz passes. flags = {hz: (T1, T2, T3)}.
+7. arm_run(arm, speed, seed, hz16, mk16, tc16, days, out, every=EVERY, spinup=30.0, **kw) -> summary dict.
+     Folder os.path.join(out, '%s_%s_s%d_hz%d' % (arm, speed, seed, hz16)). world = savegame.make('gpu', params(...)).
+     Writes snap.csv: header = ','.join(COLS); ONE ROW AT t = 0 BEFORE the first step (founders; the since-columns 0), then
+     a row whenever world.t % every == 0 after a step. Since-last-row sums of the step() keys births, harm_out,
+     toxused_out, made_out, tolcost. Track max |error| and stop on overflow exactly like pz_run.arm. summary.json: arm,
+     speed, seed, hz16, mk16, tc16, days, steps, every, rows, secs, max_err, overflow, births_total, cb_q (= world.p.cb_q),
+     fingerprint
+     (md5 of get_parts, get_field, genome bytes, as pz_run.arm).
+   ROW COLUMNS (COLS, in this order). Read P = get_parts(), F = get_field(), G = genome(), idx, sq = gm.alive_squares(P, N),
+   cover = world.forest.cover_soil()[0], hab = gm.habitat(cover, world.geom['nbr']) (0 bare, 1 edge, 2 forest per square).
+   For the alive creatures: w3 = P[14, idx] (int64), tau = (G[idx, 1] >> 24) & 0xFF, gains = cw.unpack(G[idx, 0:1], 4),
+   e = P[4, idx], tox = F[3, sq], cls = classify(w3, tau), h = hab[sq].
+     t, n_alive, births, harm, toxused, made, tolcost (the since-sums), tox_total (F[3].sum()), mean_tau, mean_w3
+     (mean of w3 / 65536), mean_gain3 (gains[:, 3]), mean_gain2 (gains[:, 2]), nM, nX, nR, nS, g3_M, g3_X, g3_R, g3_S (mean
+     gain3 per class, nan when the class is empty), then the 12 counts M_bare, M_edge, M_forest, X_bare, ..., S_forest
+     (class x habitat of the creature's square), tox_bare, tox_edge, tox_forest (sum of F[3] over the squares of each
+     habitat), D, corr (assoc(w3, tau)), H_sum, H_n, Wm_sum, Wm_n (terms(tox, tau, w3, e, p.ar16, p.tox_hz16, p.wf16),
+     with p = world.p). Means are nan when nobody is alive. Floats written with 6 decimals, nan as 'nan' (like pz_run.fmt6).
+8. load(folder) -> list of row dicts (floats; t and counts as int) from snap.csv.
+9. titrate(out): for hz in HZ_LADDER: arm_run('OFF', 'SLOW', 1, hz, 65536, 16384, 4.0, os.path.join(out, 'titration')).
+     stats from each run's rows: tau4 = mean of mean_tau over rows with 3*DAY < t <= 4*DAY; nmean = mean n_alive over rows
+     with t > 0; M4 / R4 / S4 = mean of nM / nR / nS over the day-4 rows. hz_mid, flags = pick_hz(stats). If hz_mid is not
+     None: from ITS rows with 2*DAY < t <= 4*DAY: H = sum(H_sum) / sum(H_n), Wm = sum(Wm_sum) / sum(Wm_n) (nan when a count
+     is 0); tc16, mk16, clips = costs(H, Wm, cb_q) with cb_q from that run's summary. Print one line per hz (tau4, nmean, M4, R4, S4, T1, T2, T3) and the
+     result; write titration.json with hz_mid (null for NO PICK), flags, stats, H, Wm, tc16, mk16, tc_clipped, mk_clipped.
+10. main(argv): argparse: --selftest | --titrate | --arm ARM (with --speed, --seed, --hz, --mk, --tc, --days); --out
+     (default os.path.join(here, '..', 'runs', 'sa'), here = this file's folder). --selftest returns the selftest result.
+
+NAMES THAT EXIST (do not search for them): GlobeParams fields tox_on, tox_hz16, tox_mk16, tox_tc16, chem_mut16, chem_size,
+chem_jump16, mut_sigma (globe_cpu.py); world.p.ar16, world.p.wf16, world.p.cb_q (the existing proof test_sa.py uses w.p.cb_q).
+
+SELFTEST (print "CHECK <name> PASS/FAIL <numbers>" per check; last line SA RUN SELFTEST OK only when all pass, else exit 1)
+  R1 classify(np.array([16384, 16383, 0, 65536]), np.array([64, 64, 63, 0])) == [0, 2, 3, 1].
+  R2 assoc([20000, 20000, 0, 0], [100, 100, 0, 0]) -> D 0.25, corr 1.0; assoc([20000, 0, 20000, 0], [100, 100, 0, 0]) ->
+     D 0.0, corr 0.0; assoc([5], [5]) (one S creature: D = 0 - 0 * 0) -> D 0.0, corr nan; assoc([], []) -> D nan,
+     corr nan. (all within 1e-12)
+  R3 pick_hz with stats 0: tau4 30, nmean 1000, M4 R4 S4 5; 32: tau4 35, nmean 990, counts 5; 128: tau4 41, nmean 700,
+     counts 1; 512: tau4 50, nmean 800, counts 2; 2048: tau4 60, nmean 300, counts 3 -> hz_mid 128 (T2 exactly at 700
+     passes), flags[32] == (False, True, True), flags[2048] == (True, False, True). Same with 128's nmean 699 -> hz_mid 512.
+     Same with every hz > 0 at nmean 100 -> None.
+  R4 costs(1000, 500, 10486) -> (6250, 131072, False, False); costs(1000, 100, 10486) -> (6250, 262144, False, True);
+     costs(20000, 500, 10486) -> (65536, 262144, True, True); costs(1000, 0, 10486)[1] == 0.
+  R5 terms(tox=[65536, 65536, 1000], tau=[0, 16, 17], w3=[16384, 0, 65536], e=[65536, 65536, 65536], ar16=32768,
+     hz16=2048, wf16=655) -> H_sum 2048, H_n 2, Wm_sum 818, Wm_n 2 (Claude computed: r = 1024 each for the two tau <= 16;
+     wr3 = 163 and 655 for the two makers).
+  R6 params('CTRL', 'FAST', 3, 2048, 100, 200): tox_on 1, tox_hz16 0, tox_mk16 100, tox_tc16 200, chem_k 0, chem_scramble 0,
+     chem_preset 0, mut_sigma 0.05, chem_mut16 65536, chem_size 10, chem_jump16 66, N 128, n0 1000, seed 3.
+     params('SCR', 'SLOW', 2, 32, 1, 2): chem_k 1024, chem_scramble 1, tox_hz16 32, mut_sigma 0.005, chem_mut16 6554, chem_size 8.
+  R7 GPU arm: arm_run('OFF', 'SLOW', 1, 2048, 65536, 16384, 0.1, tmp, every=43, spinup=1.0, N=32, n0=400, capacity=30000,
+     sun=375.0) (tmp = tempfile.mkdtemp()). PASS when: summary overflow False and max_err 0; snap.csv header == COLS; 11 rows
+     (t = 0, 43, ..., 430); every row nM + nX + nR + nS == n_alive and the 12 class x habitat counts sum to n_alive; the
+     births column summed == summary births_total; the t = 0 row has births 0; harm summed > 0.
+
+Keep lines under 120 characters. When done, run: python -B sa_run.py --selftest  (last line SA RUN SELFTEST OK).

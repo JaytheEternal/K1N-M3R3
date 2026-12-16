@@ -1,0 +1,63 @@
+arm seeds k EA EB FA FB m3 m3_null dispA dispB speedA speedB pop brth/cday crowd push_med
+p1 k0        3    0   1.026   0.978   1.027   0.977   0.511   0.511  11.014  10.951   0.286   0.286 360421  3.5786    37     0.0
+p1 khigh     3 4096   1.897   0.791   1.811   0.797   0.687   0.682  11.316  10.833   0.285   0.286 360623  3.5992    39   176.0
+p1 khigh scr   3 4096   1.031   0.973   1.034   0.970   0.512   0.512  10.978  10.982   0.287   0.287 360267  3.5787    36   136.0
+p1 klow      3  256   1.049   0.975   1.054   0.972   0.555   0.555  11.123  10.865   0.286   0.286 360438  3.5786    39    10.3
+p1 kmid      3 1024   1.205   0.947   1.226   0.939   0.660   0.659  11.510  10.807   0.286   0.286 360505  3.5879    38    47.3
+p1 kmid scr   3 1024   1.031   0.972   1.034   0.970   0.526   0.526  10.968  11.002   0.286   0.286 360414  3.5781    36    32.3
+p2 k0        3    0   1.000     nan   1.000     nan     nan     nan  10.964     nan   0.286     nan 360390  3.5785    37     0.0
+p2 khigh     3 4096   1.000     nan   1.000     nan     nan     nan  10.745     nan   0.286     nan 360798  3.4180    38    32.0
+p2 khigh scr   3 4096   1.000     nan   1.000     nan     nan     nan  10.968     nan   0.286     nan 360389  3.5774    39    30.7
+p2 klow      3  256   1.000     nan   1.000     nan     nan     nan  10.951     nan   0.286     nan 360399  3.5666    38     2.0
+p2 kmid      3 1024   1.000     nan   1.000     nan     nan     nan  10.926     nan   0.286     nan 360490  3.5385    38     7.7
+p2 kmid scr   3 1024   1.000     nan   1.000     nan     nan     nan  10.976     nan   0.286     nan 360401  3.5777    36     7.7
+p3 k0        1    0     nan     nan     nan     nan     nan     nan     nan  10.688     nan   0.286 351326  4.7210    33     0.0
+p3 khigh     1 4096     nan     nan     nan     nan     nan     nan     nan  10.688     nan   0.286 351326  4.7210    33     0.0
+p3 klow      1  256     nan     nan     nan     nan     nan     nan     nan  10.688     nan   0.286 351326  4.7210    33     0.0
+p3 kmid      1 1024     nan     nan     nan     nan     nan     nan     nan  10.688     nan   0.286 351326  4.7210    33     0.0
+run p1_k0_s2       max_err=0 overflow=False rows=41 secs=39.46 fp=1f6b28b6
+run p1_k0_s3       max_err=0 overflow=False rows=41 secs=39.08 fp=51954177
+run p1_k0_s4       max_err=0 overflow=False rows=41 secs=40.46 fp=a6d6d5d0
+run p1_khigh_s2    max_err=0 overflow=False rows=41 secs=40.20 fp=2ce8dea3
+run p1_khigh_s3    max_err=0 overflow=False rows=41 secs=41.30 fp=3607b179
+run p1_khigh_s4    max_err=0 overflow=False rows=41 secs=40.57 fp=29eef926
+run p1_khigh_s2_scr max_err=0 overflow=False rows=41 secs=39.99 fp=978e105b
+run p1_khigh_s3_scr max_err=0 overflow=False rows=41 secs=40.56 fp=ec5352e4
+run p1_khigh_s4_scr max_err=0 overflow=False rows=41 secs=40.62 fp=9e0e0eac
+run p1_klow_s2     max_err=0 overflow=False rows=41 secs=39.72 fp=5b078455
+run p1_klow_s3     max_err=0 overflow=False rows=41 secs=40.03 fp=23d86fab
+run p1_klow_s4     max_err=0 overflow=False rows=41 secs=41.04 fp=4b45e874
+run p1_kmid_s2     max_err=0 overflow=False rows=41 secs=39.61 fp=a7c16f17
+run p1_kmid_s3     max_err=0 overflow=False rows=41 secs=39.70 fp=797c392e
+run p1_kmid_s4     max_err=0 overflow=False rows=41 secs=40.13 fp=4dde60a6
+run p1_kmid_s2_scr max_err=0 overflow=False rows=41 secs=39.74 fp=1c395adb
+run p1_kmid_s3_scr max_err=0 overflow=False rows=41 secs=40.93 fp=30d7bdb1
+run p1_kmid_s4_scr max_err=0 overflow=False rows=41 secs=41.55 fp=1f9c4d3a
+run p2_k0_s2       max_err=0 overflow=False rows=41 secs=36.52 fp=e16201b4
+run p2_k0_s3       max_err=0 overflow=False rows=41 secs=36.03 fp=96885486
+run p2_k0_s4       max_err=0 overflow=False rows=41 secs=35.89 fp=b998463a
+run p2_khigh_s2    max_err=0 overflow=False rows=41 secs=37.17 fp=7c4c2c1f
+run p2_khigh_s3    max_err=0 overflow=False rows=41 secs=37.24 fp=a5410831
+run p2_khigh_s4    max_err=0 overflow=False rows=41 secs=35.50 fp=2f91d451
+run p2_khigh_s2_scr max_err=0 overflow=False rows=41 secs=37.19 fp=5440e94c
+run p2_khigh_s3_scr max_err=0 overflow=False rows=41 secs=37.66 fp=f41d002e
+run p2_khigh_s4_scr max_err=0 overflow=False rows=41 secs=36.36 fp=ca01605c
+run p2_klow_s2     max_err=0 overflow=False rows=41 secs=37.21 fp=d16bcf44
+run p2_klow_s3     max_err=0 overflow=False rows=41 secs=36.85 fp=c99cd85e
+run p2_klow_s4     max_err=0 overflow=False rows=41 secs=36.98 fp=68b5e697
+run p2_kmid_s2     max_err=0 overflow=False rows=41 secs=36.47 fp=69a7dfa5
+run p2_kmid_s3     max_err=0 overflow=False rows=41 secs=36.69 fp=cc92b55a
+run p2_kmid_s4     max_err=0 overflow=False rows=41 secs=36.97 fp=d6dc603a
+run p2_kmid_s2_scr max_err=0 overflow=False rows=41 secs=36.59 fp=ec861e56
+run p2_kmid_s3_scr max_err=0 overflow=False rows=41 secs=36.80 fp=6287c810
+run p2_kmid_s4_scr max_err=0 overflow=False rows=41 secs=36.02 fp=00061d6b
+run p3_k0_s1       max_err=0 overflow=False rows=5 secs=7.64 fp=a8e8e8ee
+run p3_khigh_s1    max_err=0 overflow=False rows=5 secs=7.75 fp=a8e8e8ee
+run p3_klow_s1     max_err=0 overflow=False rows=5 secs=7.73 fp=a8e8e8ee
+run p3_kmid_s1     max_err=0 overflow=False rows=5 secs=7.75 fp=a8e8e8ee
+P1: median early pull 41.5 (t <= 2150; whole run 46) in [19, 76] (ref P=38): ok
+P2: kmid beats k0 and scr1 by > 2 sd for seeds 2,3,4: ok
+P3: pop within 10%, crowd <= 5x, kmid runs exact and not overflowing: ok
+VOID: scr1 EB differs from k0 by > 2 sd with same sign: no
+CODE: preset-3 seed-1 klow/kmid/khigh fingerprints match k0: ok
+GATE 1: PASS

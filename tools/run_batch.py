@@ -9,6 +9,9 @@ import subprocess
 import sys
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import book as booklib  # shared booking-file helpers (foreign-line rule lives there)
+
 # N1: ROOT is the folder the batch file lives in, or the nearest folder above it that holds
 # an entry named '.git' (a file OR a folder). It is set from the batch file path in main(),
 # never from the current folder.
@@ -19,6 +22,8 @@ STAMP_PY = r"<DEV-ROOT>\Documents\coder-bench\prompts\stamp.py"
 REVIEW_CALL = r"<DEV-ROOT>\Documents\coder-bench\prompts\tools\review_call.py"
 
 REVIEW_MIN_BYTES = 200
+GPU_WAIT_MAX_MIN = 120
+GPU_POLL_S = 30
 REVIEW_STDERR_CAP = 40
 STATUS_URL = "http://127.0.0.1:8888/api/inference/status"
 UNLOAD_URL = "http://127.0.0.1:8888/api/inference/unload"
@@ -205,7 +210,7 @@ def parse(text):
 QUOTED = ("-TestCmd", "-CheckCmd", "-Note")
 
 
-def build_job_args(job, settings, jn, njobs, args):
+def build_job_args(job, settings, jn, njobs, args, loaded=False):
     pairs = []
     keys = job["keys"]
     pairs.append(("-Window", settings["window"]))
@@ -219,7 +224,8 @@ def build_job_args(job, settings, jn, njobs, args):
     pairs.append(("-MaxMinutes", keys.get("minutes", "45")))
     if jn < njobs or (args.keep_loaded_at_end and jn == njobs):
         pairs.append(("-KeepLoaded", None))
-    if jn > 1 or (args.after_keep_loaded and jn == 1):
+    # loaded: this batch's own earlier step (e.g. a REVIEW) left the model loaded - not a foreign busy model
+    if jn > 1 or (args.after_keep_loaded and jn == 1) or loaded:
         pairs.append(("-AfterKeepLoaded", None))
     if jn == njobs and settings["check"] is not None:
         pairs.append(("-CheckCmd", settings["check"]))
@@ -322,7 +328,7 @@ def review_guard(steps):
             except Exception as err:
                 why.append("review file unreadable: %s: %s" % (type(err).__name__, err))
             else:
-                if len(text.encode("utf-8")) < REVIEW_MIN_BYTES and not any(w in text for w in ("SPEC OK", "CODE OK", "TASKS OK")):
+                if len(text.encode("utf-8")) < REVIEW_MIN_BYTES and not any(w in text for w in ("SPEC OK", "CODE OK", "TASKS OK")) and not text.lstrip().startswith("1."):
                     why.append("review file too small: %d bytes" % len(text.encode("utf-8")))
                 elif "EMPTY ANSWER" in text:
                     why.append("review says EMPTY ANSWER")
@@ -355,12 +361,16 @@ def plan_lines(settings, steps, args):
     jobs = [s for s in steps if s["kind"] == "JOB"]
     njobs = len(jobs)
     jn = 0
+    reviewed = False
     for i, step in enumerate(steps, 1):
         kind = step["kind"]
+        if kind == "REVIEW":
+            reviewed = True
         if kind == "JOB":
             jn += 1
             plan = "STEP %d JOB %s | %s" % (i, step["label"],
-                                            join_args(build_job_args(step, settings, jn, njobs, args)))
+                                            join_args(build_job_args(step, settings, jn, njobs, args,
+                                                                     loaded=reviewed)))
             note = step["keys"].get("review-note")
             if note:
                 plan += " | review-note %s" % note
@@ -459,7 +469,7 @@ def job_command(args, job_pairs):
 def do_step(step, settings, i, jn, njobs, args, state):
     kind = step["kind"]
     if kind == "JOB":
-        pairs = build_job_args(step, settings, jn, njobs, args)
+        pairs = build_job_args(step, settings, jn, njobs, args, loaded=state["loaded"])
         if ("-KeepLoaded", None) in pairs:
             state["loaded"] = True
         proc = subprocess.Popen(job_command(args, pairs), stdout=subprocess.PIPE,
@@ -508,53 +518,30 @@ def do_step(step, settings, i, jn, njobs, args, state):
     prompt = step["prompt"]
     out = step["out"]
     reason = None
-    book_line = None
     try:
         if not os.path.isfile(os.path.join(ROOT, prompt)):
             reason = "missing prompt file"
         else:
-            stamp = subprocess.run(["python", STAMP_PY], capture_output=True, text=True,
-                                   errors="replace")
-            if stamp.returncode != 0:
-                reason = "stamp.py exit %d" % stamp.returncode
+            rev = subprocess.run(["python", "-B", REVIEW_CALL, "--model", settings["model"],
+                                  "--prompt-file", abs_path(prompt),
+                                  "--max-tokens", str(settings["review_tokens"]),
+                                  "--reasoning-effort", settings["review_effort"],
+                                  "--timeout", str(settings["review_timeout"]),
+                                  "--out", abs_path(out)],
+                                 capture_output=True, text=True, errors="replace")
+            print_review_stderr(rev.stderr)
+            if rev.returncode != 0:
+                reason = "review_call exit %d" % rev.returncode
             else:
-                book_line = "%s | %s | %s | ~+%d min | %s-review" % (
-                    settings["window"], settings["model"], stamp.stdout.strip(),
-                    settings["review_timeout"] // 60, settings["window"])
-                add = subprocess.run([sys.executable, "-B", BOOK, "add", book_line],
-                                     capture_output=True, text=True, errors="replace")
-                if add.returncode != 0:
-                    reason = "book add exit %d" % add.returncode
+                target = abs_path(out)
+                if not os.path.isfile(target) or os.path.getsize(target) == 0:
+                    reason = "out file missing or empty"
                 else:
-                    rev = subprocess.run(["python", "-B", REVIEW_CALL, "--model", settings["model"],
-                                          "--prompt-file", abs_path(prompt),
-                                          "--max-tokens", str(settings["review_tokens"]),
-                                          "--reasoning-effort", settings["review_effort"],
-                                          "--timeout", str(settings["review_timeout"]),
-                                          "--out", abs_path(out)],
-                                         capture_output=True, text=True, errors="replace")
-                    print_review_stderr(rev.stderr)
-                    if rev.returncode != 0:
-                        reason = "review_call exit %d" % rev.returncode
-                    else:
-                        target = abs_path(out)
-                        if not os.path.isfile(target) or os.path.getsize(target) == 0:
-                            reason = "out file missing or empty"
-                        else:
-                            reason = None
-                            print("REVIEW OK %s %d bytes" % (out, os.path.getsize(target)))
-                            state["loaded"] = True
+                    reason = None
+                    print("REVIEW OK %s %d bytes" % (out, os.path.getsize(target)))
+                    state["loaded"] = True
     except Exception as err:
         reason = "%s: %s" % (type(err).__name__, err)
-    finally:
-        if book_line is not None:
-            try:
-                gone = subprocess.run([sys.executable, "-B", BOOK, "del", book_line],
-                                      capture_output=True, text=True, errors="replace")
-                if gone.returncode != 0:
-                    print("REVIEW booking delete FAILED: book del exit %d" % gone.returncode)
-            except Exception as err:
-                print("REVIEW booking delete FAILED: %s: %s" % (type(err).__name__, err))
     if reason is not None:
         print("REVIEW %s FAILED: %s" % (out, reason))
         state["review_failures"] += 1
@@ -579,18 +566,18 @@ def run(settings, steps, args):
     jobs = [s for s in steps if s["kind"] == "JOB"]
     njobs = len(jobs)
     state = dict(loaded=args.after_keep_loaded, review_failures=0)
-    jn = 0
-    for i, step in enumerate(steps, 1):
-        if step["kind"] == "JOB":
-            jn += 1
-        try:
-            reason = do_step(step, settings, i, jn, njobs, args, state)
-        except Exception as err:
-            print("BATCH STOP: step %d %s %s: %s" % (i, step["kind"], type(err).__name__, err))
+    uses_gpu = any(s["kind"] in ("JOB", "REVIEW") for s in steps)
+    hold = None
+    if uses_gpu:
+        hold = hold_booking(settings, steps)
+        if hold is None:
             return stop_batch(3, settings, state)
-        if reason is not None:
-            print("BATCH STOP at step %d: %s" % (i, reason))
-            return stop_batch(3, settings, state)
+    try:
+        code = run_steps(settings, steps, args, state, njobs, hold)
+    finally:
+        release_booking(hold)
+    if code is not None:
+        return code
     if settings["unload"] and state["loaded"]:
         ok, info = unload_model(settings["model"])
         if ok:
@@ -602,6 +589,82 @@ def run(settings, steps, args):
         print("MODEL STILL LOADED: unload %s" % settings["model"])
     print("BATCH DONE %d steps, %d review failures" % (len(steps), state["review_failures"]))
     return 7 if state["review_failures"] else 0
+
+
+def run_steps(settings, steps, args, state, njobs, hold):
+    """The step loop. Returns an exit code on a stop, None when every step ran."""
+    jn = 0
+    for i, step in enumerate(steps, 1):
+        if step["kind"] == "JOB":
+            jn += 1
+        if hold is not None and step["kind"] in ("JOB", "REVIEW"):
+            reassert_booking(hold)
+        try:
+            reason = do_step(step, settings, i, jn, njobs, args, state)
+        except Exception as err:
+            print("BATCH STOP: step %d %s %s: %s" % (i, step["kind"], type(err).__name__, err))
+            return stop_batch(3, settings, state)
+        if reason is not None:
+            print("BATCH STOP at step %d: %s" % (i, reason))
+            return stop_batch(3, settings, state)
+    return None
+
+
+def batch_stamp():
+    """since-stamp for our booking line: stamp.py, or the same 'M/D h:mm AM' shape locally."""
+    try:
+        r = subprocess.run(["python", STAMP_PY], capture_output=True, text=True, errors="replace")
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
+    except Exception:
+        pass
+    return booklib.stamp()
+
+
+def hold_booking(settings, steps):
+    """ONE booking line for the whole batch: wait while OTHER windows hold the GPU, then book once.
+    Returns the held line, or None (BATCH STOP printed) when it could not be booked."""
+    window = settings["window"]
+    ok = booklib.wait_foreign(window, GPU_WAIT_MAX_MIN, GPU_POLL_S, out=lambda m: print(m, flush=True))
+    if not ok:
+        print("BATCH STOP: GPU still booked by another window after %d min" % GPU_WAIT_MAX_MIN)
+        return None
+    minutes = 0
+    for s in steps:
+        if s["kind"] == "JOB":
+            minutes += int(s["keys"].get("minutes", "45")) + 5
+        elif s["kind"] == "REVIEW":
+            minutes += settings["review_timeout"] // 60
+    line = "%s | %s | %s | ~+%d min | %s-batch" % (window, settings["model"], batch_stamp(),
+                                                   max(minutes, 1), window)
+    try:
+        booklib.add(line)
+    except Exception as err:
+        print("BATCH STOP: book add failed: %s: %s" % (type(err).__name__, err))
+        return None
+    print("BOOK " + line, flush=True)
+    return line
+
+
+def reassert_booking(line):
+    """The job wrapper replaces/removes every line of our window when it books and releases; put the
+    batch line back (idempotent) so the GPU never looks free between steps."""
+    try:
+        booklib.ensure(line)
+    except Exception as err:
+        print("BOOK re-assert FAILED: %s: %s" % (type(err).__name__, err))
+
+
+def release_booking(line):
+    """Release exactly once, at the very end (also after failure or exception)."""
+    if line is None:
+        return
+    try:
+        booklib.delete(line)
+        print("RELEASE " + line)
+        print("GPU released")
+    except Exception as err:
+        print("REVIEW booking delete FAILED: %s: %s" % (type(err).__name__, err))
 
 
 def stop_batch(code, settings, state):

@@ -64,6 +64,13 @@ struct PTot {
     overflow: atomic<u64>,
     n_split: atomic<u64>,
     n_free: atomic<u64>,
+    poisoned: atomic<u64>,   // spec PZ P5: energy destroyed by poison this step
+    births_a: atomic<u64>,   // spec PZ P6: children with gain g2 > 0
+    births_b: atomic<u64>,   // spec PZ P6: children with gain g2 < 0
+    harm: atomic<u64>,       // spec SA M2: energy creatures LOST to toxin (destroyed)
+    toxused: atomic<u64>,    // spec SA M2: toxin taken out of the field as it hurt (destroyed)
+    made: atomic<u64>,       // spec SA M4: extra energy paid for writing toxin (destroyed)
+    tolcost: atomic<u64>,    // spec SA M5: tolerance running cost (REPORT ONLY: already inside metabolism)
 }
 
 @group(0) @binding(11) var<storage, read_write> bx: array<u32>;     // brain senses (cap, 64) i32 (spec v0.5)
@@ -77,9 +84,17 @@ struct CHParams {
     flr: u32,     // rel_sense floor
     words: u32,   // GENOME words per creature (2*ceil(F/4)+1); 0 when chemistry is off
     scr: u32,     // spec CH1b: 1 = scrambled sign (control)
-    pad0: u32,
+    pf16: u32,    // spec PZ: poison share destroyed /65536 (0 = off)
+    tox: u32,     // spec SA: 1 = channel 3 is toxin
+    hz16: u32,    // spec SA M2: harm strength /65536
+    mk16: u32,    // spec SA M4: make cost /65536
+    tc16: u32,    // spec SA M5: tolerance cost /65536 of cb_q
+    cmut16: u32,  // spec SA M6: chance per gene byte /65536
+    csize: u32,   // spec SA M6: largest step
+    cjump16: u32, // spec SA M6: chance of a redraw /65536
     pad1: u32,
     pad2: u32,
+    pad3: u32,
 }
 @group(0) @binding(16) var<uniform> CH: CHParams;
 @group(0) @binding(17) var<storage, read_write> gene: array<u32>;   // genome word w of slot i at i * CH.words + w
@@ -376,7 +391,7 @@ fn p_demand(@builtin(global_invocation_id) gid: vec3<u32>) {
     for (var c = 0u; c < PP.f; c += 1u) {
         let k = c * PP.gg + cell;
         let fv = u64(atomicLoad(&fld[k]));
-        let req = (fv * (u64(parts[ix(ROW_A + c, i)]) * u64(PP.ar16))) >> 32u;
+        let req = req_of(i, c, fv);
         if (req != 0lu) {
             atomicAdd(&demand[k], req);
         }
@@ -389,6 +404,9 @@ fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
            @builtin(local_invocation_index) li: u32) {
     let i = slot_id(gid);
     var tot: u64 = 0lu;
+    var pz: u64 = 0lu;
+    var hl: u64 = 0lu;
+    var tu: u64 = 0lu;
     if (is_alive(i)) {
         let cell = cell_of(i);
         let rgr = ROW_A + 2u * PP.f;
@@ -400,22 +418,36 @@ fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
         for (var c = 0u; c < PP.f; c += 1u) {
             let k = c * PP.gg + cell;
             let fv = u64(atomicLoad(&fld[k]));
-            let req = (fv * (u64(parts[ix(ROW_A + c, i)]) * u64(PP.ar16))) >> 32u;
+            let req = req_of(i, c, fv);
             let d = atomicLoad(&demand[k]);
             var gr = req;
             if (d > fv) {
                 gr = (req * fv) / d;
             }
-            if (PP.ecap_q != 0u) {   // spec FP1 E1: trim to the room under the cap, channel 0 first; the rest stays put
+            if (PP.ecap_q != 0u && !(CH.tox != 0u && c == 3u)) {   // spec FP1 E1: trim to the room under the cap, channel 0 first; the rest stays put (never for toxin, spec SA M2)
                 if (gr > room) {
                     gr = room;
                 }
                 room = room - gr;
             }
-            parts[ix(rgr + c, i)] = u32(gr);
-            tot = tot + gr;
+            parts[ix(rgr + c, i)] = u32(gr);   // the FULL grant: p_apply still takes all of it out of the field
+            if (CH.tox != 0u && c == 3u) {   // spec SA M2: toxin is used up and HURTS; ch3 is the last channel
+                var loss = gr;
+                if (loss > e0 + tot) {
+                    loss = e0 + tot;
+                }
+                hl = loss;
+                tu = gr;
+                continue;
+            }
+            var dz: u64 = 0lu;
+            if (CH.pf16 != 0u && CH.words != 0u) {   // spec PZ P4: d = (((gr * pf16) >> 16) * s) / 127
+                dz = (((gr * u64(CH.pf16)) >> 16u) * sens(i, c)) / 127lu;
+            }
+            tot = tot + gr - dz;
+            pz = pz + dz;
         }
-        let en = u64(parts[ix(ROW_E, i)]) + tot;
+        let en = u64(parts[ix(ROW_E, i)]) + tot - hl;
         if (en > M64) {
             atomicOr(&T.overflow, 1lu);
         }
@@ -424,6 +456,18 @@ fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
     let s = reduce_add(li, tot);
     if (li == 0u) {
         atomicAdd(&T.absorbed, s);
+    }
+    let sp = reduce_add(li, pz);   // spec PZ P5 (uniform control flow, like the call above)
+    if (li == 0u && sp != 0lu) {
+        atomicAdd(&T.poisoned, sp);
+    }
+    let sh = reduce_add(li, hl);   // spec SA M8 (uniform control flow, like the calls above)
+    if (li == 0u && sh != 0lu) {
+        atomicAdd(&T.harm, sh);
+    }
+    let su = reduce_add(li, tu);
+    if (li == 0u && su != 0lu) {
+        atomicAdd(&T.toxused, su);
     }
 }
 
@@ -453,6 +497,7 @@ fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
            @builtin(local_invocation_index) li: u32) {
     let i = slot_id(gid);
     var tot: u64 = 0lu;
+    var mk: u64 = 0lu;
     if (is_alive(i)) {
         let cell = cell_of(i);
         let rw = ROW_A + PP.f;
@@ -468,11 +513,25 @@ fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
             }
             tot = tot + wr;
         }
-        parts[ix(ROW_E, i)] = u32(e - tot);
+        var left = e - tot;
+        if (CH.tox != 0u) {   // spec SA M4: the make cost of this step's toxin, destroyed, never below 0
+            let wr3 = (amount * u64(parts[ix(rw + 3u, i)])) >> 16u;
+            var x = (wr3 * u64(CH.mk16)) >> 16u;
+            if (x > left) {
+                x = left;
+            }
+            left = left - x;
+            mk = x;
+        }
+        parts[ix(ROW_E, i)] = u32(left);
     }
     let s = reduce_add(li, tot);
     if (li == 0u) {
         atomicAdd(&T.written, s);
+    }
+    let sm = reduce_add(li, mk);   // spec SA M8
+    if (li == 0u && sm != 0lu) {
+        atomicAdd(&T.made, sm);
     }
 }
 
@@ -505,6 +564,57 @@ fn rel_sense(d: i64, here: i64, scale: u32, flr: u32) -> i32 {
 fn gain(i: u32, c: u32) -> i64 {
     let w = gene[i * CH.words + c / 4u];
     return i64(bitcast<i32>(w << (24u - 8u * (c % 4u))) >> 24u);
+}
+
+// spec PZ P2: poison sensitivity of channel c = max(signed byte c % 4 of genome word words(F) + c / 4, 0);
+// words(F) = (CH.words - 1) / 2 because the genome is gains words, then poison words, then one glue word.
+fn sens(i: u32, c: u32) -> u64 {
+    let w = gene[i * CH.words + (CH.words - 1u) / 2u + c / 4u];
+    let b = bitcast<i32>(w << (24u - 8u * (c % 4u))) >> 24u;
+    return u64(max(b, 0));
+}
+
+// spec SA M2: what creature i asks from channel c on a square holding fv. Channel 3 with toxin on: the harm
+// request (tolerance tau lowers it); every other case: today's absorb-recipe request, unchanged.
+fn req_of(i: u32, c: u32, fv: u64) -> u64 {
+    if (CH.tox != 0u && c == 3u) {
+        let tau = sens(i, 3u);
+        return (((((fv * u64(PP.ar16)) >> 16u) * u64(CH.hz16)) >> 16u) * (127lu - tau)) / 127lu;
+    }
+    return (fv * (u64(parts[ix(ROW_A + c, i)]) * u64(PP.ar16))) >> 32u;
+}
+
+// spec SA M6: mutate the chemistry genes of child j in place: gains bytes 0..F-1 (words 0..) and the tolerance
+// byte (byte 3 of the first poison word). Each byte: chance cjump16 to be redrawn; else chance cmut16 to step by a
+// uniform -csize..+csize (as brain.wgsl copy_mutate: a drawn 0 leaves it as it is); clip -127..127 (tolerance 0..127).
+fn mutate_genes(j: u32) {
+    let nw = (CH.words - 1u) / 2u;
+    let span = 2u * CH.csize + 1u;
+    for (var c = 0u; c <= PP.f; c += 1u) {
+        var w = c / 4u;
+        var sh = 8u * (c % 4u);
+        var lo: i32 = -127;
+        if (c == PP.f) {
+            w = nw;
+            sh = 24u;
+            lo = 0;
+        }
+        let wi = j * CH.words + w;
+        var b = bitcast<i32>(gene[wi] << (24u - sh)) >> 24u;
+        let hj = h3(j, 0x5A5A0000u + 2u * c);
+        let hm = h3(j, 0x5A5A0001u + 2u * c);
+        if ((hj & 0xffffu) < CH.cjump16) {
+            if (c == PP.f) {
+                b = i32((hj >> 16u) % 128u);
+            } else {
+                b = i32((hj >> 16u) % 255u) - 127;
+            }
+        } else if ((hm & 0xffffu) < CH.cmut16) {
+            b = b + i32((hm >> 16u) % span) - i32(CH.csize);
+        }
+        b = clamp(b, lo, 127);
+        gene[wi] = (gene[wi] & ~(0xffu << sh)) | ((bitcast<u32>(b) & 0xffu) << sh);
+    }
 }
 
 // spec LS1 B1 scrambled control, per row: size kept, sign random per creature, step and salt
@@ -570,6 +680,7 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
                 @builtin(local_invocation_index) li: u32) {
     let i = slot_id(gid);
     var paid: u64 = 0lu;
+    var tcs: u64 = 0lu;
     var det: u64 = 0lu;
     var dead: u64 = 0lu;
     if (is_alive(i)) {
@@ -655,7 +766,12 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
         parts[ix(ROW_VY, i)] = vbits(vy);
         // pay: basal + move cost on the FINAL velocity
         let s2c = u64(vx * vx + vy * vy);
-        let cost = u64(PP.cb_q) + ((s2c * u64(PP.cm16)) >> 28u);
+        var tc: u64 = 0lu;
+        if (CH.tox != 0u) {   // spec SA M5: running cost of tolerance, paid like the basal cost
+            tc = (((u64(PP.cb_q) * u64(CH.tc16)) >> 16u) * sens(i, 3u)) / 127lu;
+        }
+        tcs = tc;
+        let cost = u64(PP.cb_q) + ((s2c * u64(PP.cm16)) >> 28u) + tc;
         var e = u64(parts[ix(ROW_E, i)]);
         var pay = cost;
         if (e < pay) {
@@ -682,6 +798,10 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
     let s_paid = reduce_add(li, paid);
     let s_det = reduce_add(li, det);
     let s_dead = reduce_add(li, dead);
+    let s_tc = reduce_add(li, tcs);   // spec SA M5 (report only)
+    if (li == 0u && s_tc != 0lu) {
+        atomicAdd(&T.tolcost, s_tc);
+    }
     if (li == 0u) {
         atomicAdd(&T.metabolism, s_paid);
         atomicAdd(&T.detritus, s_det);
@@ -787,6 +907,17 @@ fn s_birth(@builtin(global_invocation_id) gid: vec3<u32>,
                 mutate_into(i, j, ROW_A + PP.f, 144u);
                 for (var w = 0u; w < CH.words; w++) {   // spec CH1: the child copies the WHOLE chemistry genome
                     gene[j * CH.words + w] = gene[i * CH.words + w];
+                }
+                if (CH.words != 0u && (CH.cmut16 != 0u || CH.cjump16 != 0u)) {   // spec SA M6
+                    mutate_genes(j);
+                }
+                if (CH.words != 0u && PP.f > 2u) {   // spec PZ P6: births per family, by the child's gain g2
+                    let g2 = gain(j, 2u);
+                    if (g2 > 0li) {
+                        atomicAdd(&T.births_a, 1lu);
+                    } else if (g2 < 0li) {
+                        atomicAdd(&T.births_b, 1lu);
+                    }
                 }
                 born = 1lu;
                 if (PP.brains != 0u) {   // spec v0.5 D6: the brain copy happens after the step

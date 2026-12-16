@@ -1,0 +1,236 @@
+You review a job TASK text before a local model codes it: briefs/task-PZ-PROOF.txt (write ONE new proof file test_pz.py; the code it proves is already edited, shown below). Report ONLY: an API, key, row number or argument the task uses that does not exist in the CODE below; a check (Z1-Z8) that cannot fail or that correct code would fail; arithmetic in THE RULE that does not match the shader below; a rule a coder would have to guess. AT MOST 5, most serious first; for each: task line, what breaks, the fix in one line. Else reply exactly TASKS OK. No style, no new features.
+DO NOT THINK TOO LONG: MAKE A PLAN, TRACE EACH CHECK ONCE, DECIDE, WRITE. Never re-check a verdict you already traced;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+Facts: F = 4; parts rows: 5 = alive flag, 7..10 absorb, 11..14 write, 15..18 grant; test_ch.py ends 'CH PROOF OK', test_gate1.py ends 'G1 PROOF OK'; births never touch the grant rows and deaths do not clear them; a birth may reuse a slot that died in the same step and overwrites its genome.
+
+=== TASK briefs/task-PZ-PROOF.txt ===
+TASK (spec PZ v1, job PZ-PROOF): write ONE NEW file test_pz.py in this folder: the proof of the poison option. Do NOT edit
+any other file. Open ONLY test_pz.py for writing (the proof stays independent of the code it checks); everything you need
+about the rule is in this brief. Run it with: python -B test_pz.py (needs the GPU). Print one line per check (PASS/FAIL
+with the numbers that decided it); the last line is "PZ PROOF OK" only when every check passes, else exit code 1.
+
+THE RULE BEING CHECKED (spec PZ v1)
+  GlobeParams has a field poison_f16 (int, 0..65536, default 0). The chemistry genome of a creature (world.genome(): uint32,
+  shape (capacity, 3) when F = 4) is word 0 = gains, word 1 = POISON SENSITIVITY, word 2 = glue. Byte c of word 1
+  ((w >> (8 * c)) & 0xFF, read as a signed byte: values >= 128 mean value - 256) is s_c for channel c; the effective
+  sensitivity is max(s_c, 0). Founders of chem_preset 1, 2, 3 get, ONLY when poison_f16 > 0: A founders (gain g2 > 0)
+  s = [0, 0, 0, 127], B founders (g2 < 0) s = [0, 0, 127, 0]; with poison_f16 0 word 1 is 0 for everyone.
+  Each step, for each alive creature i and channel c with grant gr (parts[15 + c, i] after the step; F = 4, so the grant
+  rows are 15..18; the alive flag is parts[5, i] == 1):
+      d = (((gr * poison_f16) >> 16) * s) // 127        (integers; s = effective sensitivity)
+  is destroyed (the creature is credited gr - d). step() returns "poison_out" = the sum of d this step, "births_a" /
+  "births_b" = children born this step with gain g2 > 0 / < 0, and "error" (the energy ledger) must stay 0.
+  A family label: A = gain g2 > 0, B = g2 < 0, where g2 = signed byte 2 of genome word 0 (same byte rule as above).
+
+HOW TO BUILD A TEST WORLD (copy exactly)
+  import dataclasses, gate1_run as gr, savegame
+  TINY = dict(N=32, n0=400, capacity=30000, sun=375.0)
+  def world(preset, poison, seed=1, k=0):
+      p = gr.world_params(preset, k, 0, seed, 1.0, 415, 75368, **TINY)   # mut_sigma 0, forests on, 1-day forest spin-up
+      p = dataclasses.replace(p, poison_f16=poison)
+      return savegame.make('gpu', p)
+  w.step() returns the dict above; w.get_parts() is uint32 (rows, capacity); w.genome() is uint32 (capacity, 3).
+
+CHECKS (each must be able to fail; Z1-Z8 as in the spec)
+  Z1 poison 0 is today: run  python -B test_ch.py  and  python -B test_gate1.py  as subprocesses (sys.executable, cwd =
+     this folder): their last output lines are "CH PROOF OK" and "G1 PROOF OK". Also world(1, 0): genome()[:, 1] is all 0.
+  Z2 ledger: world(1, 65536), 300 steps: every step error == 0 and overflow False; sum of poison_out over steps 201-300 > 0.
+  Z3 exact arithmetic: world(1, 16384); 50 steps; for EACH step: BEFORE the step read alive0 = (get_parts()[5] == 1) and
+     G0 = genome() (genes before the step: a birth may reuse a slot that died this step and overwrite its genes, but nothing
+     overwrites the grant rows); then step; then P = get_parts(). For the slots in alive0: sum over c of d (rule above,
+     with gr = P[15 + c] and s from G0 word 1) must EQUAL that step's poison_out exactly (Python ints or np.int64; gr <
+     2**32 so gr * 65536 < 2**48). Report the first mismatching step if any.
+  Z4 founders: world(1, 4096) BEFORE any step: for founder slots 0..399, even slots (A) have s = [0, 0, 0, 127] and odd
+     slots (B) have s = [0, 0, 127, 0]; and g2 of even slots > 0, of odd slots < 0.
+  Z5 negative control, A only: world(2, 65536) (every founder A; nobody writes the B trail ch3), 300 steps: poison_out == 0
+     every step, and error == 0 every step.
+  Z6 negative control, B only: world(3, 65536) (nobody writes the A trail ch2): poison_out == 0 every step, error == 0.
+  Z7 births per family: world(1, 0), 300 steps: births_a + births_b == births every step; sum of births_a > 0 and sum of
+     births_b > 0.
+  Z8 poison bites: world(1, 65536) and world(1, 0), same seed, 2000 steps each: sum of poison_out (poisoned world) > 0,
+     and mean n_alive over steps 1501-2000 is LOWER in the poisoned world (print both means).
+
+Keep lines under 120 characters. The planted-bug test (mutate.py) runs after you finish: every check must be able to
+catch a wrong rule, so compute expected values from THE RULE above, never by reading the code under test.
+
+=== CODE gpu/gate1_run.py lines 34-43 (world_params) ===
+def world_params(preset, k, scr, seed, spinup, scale, flr,
+                 N=128, n0=1000, capacity=450000, sun=6000.0):
+    """The exact Gate 1 world (spec G1). N, capacity and sun_total are passed
+    here because their GlobeParams defaults are wrong for this study."""
+    return gc.GlobeParams(N=N, F=4, n0=n0, capacity=capacity, seed=seed,
+                          sun_total=sun, taxis_gain=0.0, mut_sigma=0.0,
+                          forests=1, forest_share=0.5, forest_spinup=spinup,
+                          chem_k=k, chem_scale=scale, chem_floor=flr,
+                          chem_preset=preset, chem_preset_gain=64, chem_scramble=scr)
+
+
+=== CODE gpu/savegame.py lines 17-24 (make) ===
+def make(kind, p):
+    """A fresh world of the given kind ('gpu' or 'cpu')."""
+    if kind == "gpu":
+        import globe_gpu
+        return globe_gpu.GpuGlobe(p)
+    return gc.CpuGlobe(p)
+
+
+
+=== CODE proofwork/pz/particles_globe.wgsl lines 386-440 (p_grant with poison) ===
+    }
+}
+
+// 4b. Grant = request, or the fair share req*fv//D when the cell is over-asked. Energy goes up.
+@compute @workgroup_size(256)
+fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
+           @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var tot: u64 = 0lu;
+    var pz: u64 = 0lu;
+    if (is_alive(i)) {
+        let cell = cell_of(i);
+        let rgr = ROW_A + 2u * PP.f;
+        let e0 = u64(parts[ix(ROW_E, i)]);
+        var room: u64 = 0lu;
+        if (u64(PP.ecap_q) > e0) {
+            room = u64(PP.ecap_q) - e0;
+        }
+        for (var c = 0u; c < PP.f; c += 1u) {
+            let k = c * PP.gg + cell;
+            let fv = u64(atomicLoad(&fld[k]));
+            let req = (fv * (u64(parts[ix(ROW_A + c, i)]) * u64(PP.ar16))) >> 32u;
+            let d = atomicLoad(&demand[k]);
+            var gr = req;
+            if (d > fv) {
+                gr = (req * fv) / d;
+            }
+            if (PP.ecap_q != 0u) {   // spec FP1 E1: trim to the room under the cap, channel 0 first; the rest stays put
+                if (gr > room) {
+                    gr = room;
+                }
+                room = room - gr;
+            }
+            parts[ix(rgr + c, i)] = u32(gr);   // the FULL grant: p_apply still takes all of it out of the field
+            var dz: u64 = 0lu;
+            if (CH.pf16 != 0u && CH.words != 0u) {   // spec PZ P4: d = (((gr * pf16) >> 16) * s) / 127
+                dz = (((gr * u64(CH.pf16)) >> 16u) * sens(i, c)) / 127lu;
+            }
+            tot = tot + gr - dz;
+            pz = pz + dz;
+        }
+        let en = u64(parts[ix(ROW_E, i)]) + tot;
+        if (en > M64) {
+            atomicOr(&T.overflow, 1lu);
+        }
+        parts[ix(ROW_E, i)] = u32(en & M64);
+    }
+    let s = reduce_add(li, tot);
+    if (li == 0u) {
+        atomicAdd(&T.absorbed, s);
+    }
+    let sp = reduce_add(li, pz);   // spec PZ P5 (uniform control flow, like the call above)
+    if (li == 0u && sp != 0lu) {
+        atomicAdd(&T.poisoned, sp);
+    }
+
+=== CODE proofwork/pz/particles_globe.wgsl lines 505-525 (gain(), sens()) ===
+// spec FP1 S2: relative slope = d * scale / (here + floor), cut toward zero, capped +-127
+fn rel_sense(d: i64, here: i64, scale: u32, flr: u32) -> i32 {
+    var m = (d * u2i(scale)) / (here + u2i(flr));
+    if (m > 127li) {
+        m = 127li;
+    }
+    if (m < -127li) {
+        m = -127li;
+    }
+    return i32(m);
+}
+
+// spec CH1: gain of channel c = signed byte (c % 4) of genome word c / 4 (gains come first in the genome)
+fn gain(i: u32, c: u32) -> i64 {
+    let w = gene[i * CH.words + c / 4u];
+    return i64(bitcast<i32>(w << (24u - 8u * (c % 4u))) >> 24u);
+}
+
+// spec PZ P2: poison sensitivity of channel c = max(signed byte c % 4 of genome word words(F) + c / 4, 0);
+// words(F) = (CH.words - 1) / 2 because the genome is gains words, then poison words, then one glue word.
+fn sens(i: u32, c: u32) -> u64 {
+
+=== CODE proofwork/pz/chem_world.py lines 74-92 (founder_genome) ===
+
+def founder_genome(p):
+    """Founder genome words, np.uint32 (p.n0, genome_words(p.F)); the reserved poison block is filled
+    only when poison_f16 > 0 and chem_preset is 1, 2 or 3, otherwise it stays 0 (exactly as today)."""
+    out = np.zeros((int(p.n0), genome_words(int(p.F))), np.uint32)
+    out[:, :words(int(p.F))] = pack(founder_gains(p))
+    F, n0 = int(p.F), int(p.n0)
+    if getattr(p, "poison_f16", 0) > 0 and int(p.chem_preset) in (1, 2, 3):
+        s = np.zeros((n0, F), np.int64)
+        is_a = founder_is_a(p)
+        s[is_a, 3] = 127   # type A is sensitive to channel 3
+        s[~is_a, 2] = 127  # type B is sensitive to channel 2
+        out[:, words(F):2 * words(F)] = pack(s)
+    return out
+
+
+def apply_preset(parts, p):
+    """Write the preset founder absorb/write columns of parts in place; no-op unless chem_preset in 1, 2, 3."""
+    if int(p.chem_preset) not in (1, 2, 3):
+
+=== CODE proofwork/pz/globe_gpu.py lines 505-515 (genome()) ===
+            raise ValueError(f"family IDs need shape ({self.p.capacity},), got {a.shape}")
+        self.queue.write_buffer(self.fam_buf, 0, np.ascontiguousarray(a, dtype=np.uint32))
+
+    def genome(self):
+        """Spec CH1: raw chemistry genome, uint32 (capacity, genome_words(F)); ValueError when chemistry is off."""
+        if not self.chem_on:
+            raise ValueError("chemistry is off in this world")
+        raw = self.device.queue.read_buffer(self.gene_buf)
+        return np.frombuffer(raw, dtype=np.uint32).reshape(self.p.capacity, self.gwords).copy()
+
+    def set_genome(self, arr):
+
+=== CODE proofwork/pz/globe_gpu.py lines 590-632 (step dict) ===
+        cp.end()
+        self.device.queue.submit([enc.finish()])
+
+        pt = np.frombuffer(self.device.queue.read_buffer(self.ptot_buf), dtype=np.uint64)
+        absorbed, written, metabolism, detritus, deaths, births, field_sum, parts_sum, \
+            n_alive, ov, _ns, _nf, poisoned, births_a, births_b = [int(x) for x in pt]
+
+        if self.brains is not None and births > 0:   # spec v0.5 D6: children get their parent's brain, mutated
+            if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite
+                slots = self.brains.listed_children(births)
+                self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
+            self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size)
+        total_after = field_sum + parts_sum + (Fo["store"] if Fo is not None else 0)   # spec FC
+        overflow = bool(Lf["overflow"]) or bool(ov != 0) or (Fo is not None and Fo["overflow"])   # spec FC
+        if overflow and self.overflow_at is None:   # spec CF1 G1: latch the first one; rewind keeps it
+            self.overflow_at = t
+        self.t = t + 1
+        self._total = total_after
+
+        return {
+            "t": t,
+            "total_before": total_before,
+            "sun_in": Lf["sunin"],
+            "decay_out": Lf["decay"],
+            "metabolism_out": metabolism,
+            "total_after": total_after,
+            "error": total_after - (total_before + Lf["sunin"] - Lf["decay"] - metabolism - poisoned),   # spec PZ P5
+            "overflow": overflow,
+            "absorbed": absorbed,
+            "written": written,
+            "detritus": detritus,
+            "births": births,
+            "deaths": deaths,
+            "n_alive": n_alive,
+            "n_split": _ns,   # spec LS1 F1: splitters this step; blocked births = max(0, n_split - n_free)
+            "n_free": _nf,
+            "poison_out": poisoned,   # spec PZ P5: energy destroyed by poison this step (in the ledger)
+            "births_a": births_a,     # spec PZ P6: children with gain g2 > 0 (0 when chemistry is off)
+            "births_b": births_b,     # spec PZ P6: children with gain g2 < 0
+            "forest": Fo,   # spec FC (None when forests are off)
+        }
+
+    # ---------------------------------------------------------------- extras
+=== END ===

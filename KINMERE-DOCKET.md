@@ -16,7 +16,22 @@ DONE: CF1 (colour-by-family + overflow guard); FP1 S (sense table + sunlight lay
 2. GATE 1: calibration run, then fixed phenotypes A-only / B-only / A+B x k {0, low, mid, high}; report force vs noise,
    dispersal, segregation WITHIN forest squares only, food intake per creature (council 02).
 3. POISON STUDY (Study B) with forces OFF: absorbing a channel can destroy energy (inherited sign).
-4. STUDY A (evolving gains) INSIDE the poison world. Primary = chemistry genes under selection (Claude Science) + one
+   12/15: BUILT + titrated (spec proofwork/spec-PZ.txt): poison_f16 dial, mutual, ledger-exact; F_MID 4096; 2 x 2 DONE 12/15 10:45 AM
+   (CONTROL ok, CS1 1/3 near miss, CS2 3/3; spec-PZ STEP 2 RESULT); FULL = territories (stalled front, CS 27).
+   CS 27: forces-on 2 x 2 arms used the ASYMMETRIC preset 1 (favours B) -> any poison x forces question needs a symmetric preset;
+   OWNER DECIDED 12/15 1:01 PM: STANDARD POISON = 1/16 (poison_f16 4096) for now; FULL kept as a setting (brain-stage candidate).
+   Day-8 FULL check DONE 12/15 3:35 PM: every world fixed (FULL 0.5/3.6/5.6 d, 1/16 3.5/4.1/5.8 d), no stalled front; daily tide =
+   recolonisation ratchet (CS 28). Owner: fixed-family results are BASELINES, not verdicts.
+4. STUDY A = proofwork/spec-SA.txt v2 (Owner + CS 28, 12/15): random founders, TOXIN channel ch3 (maker pays, contact harm
+   12/15 11:21 PM RESULT (spec-SA STEP 2): toxin-making gave makers no detectable advantage (paired with CTRL) and fell to the mutation floor in all arms; EXTEND voided as a stated deviation (Owner). Next: BP-1 (spec-BP1 v0, CS 31).
+   used up as it hurts, tolerance costs running energy), genes mutate, BOTH speeds, 4 arms (OFF/ON/SCR/CTRL), RPS registered.
+   12/15 6:32 PM: SA-CODE + SA-PROOF built and proven (proof fix 1 for 4 planted survivors). OWNER + CS 29: run Study A AS CODED
+   (+ report-only association D / corr(w3,tau) / X load) as the UNLINKED baseline; then STUDY BP-1 = Owner's diet BY-PRODUCT
+   chemistry (waste kind follows diet on a fixed ring i -> i+1, write recipe derived from absorb, immunity by own write share,
+   waste = food for the next guild but harmful by contact, pure harm to the rest; controls HARMLESS / UNLINKED (= Study A) /
+   NO-IMMUNITY / TABLE PERMUTATION). Spec written while Study A runs; CS reviews it first.
+   12/15 8:24 PM: TITRATION done (hz_mid 128, tc16 6287, mk16 26070; makers collapsed at the placeholder cost); 24 main runs running.
+   Original framing: STUDY A (evolving gains) INSIDE the poison world. Primary = chemistry genes under selection (Claude Science) + one
    lineage's trail changing ANOTHER lineage's movement (GPT-council). Family clustering is reported only (habitat- and
    write-corrected); a kin null never stops chemistry (council 02, all four seats).
 5. BRAIN V2 (own track, in parallel): sense table rows for chemistry slopes; outputs 4-7 modulate field writes.
@@ -262,3 +277,4 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
 - 12/13 12:50 AM OWNER LIKES (from Fraser's sim): POISON TRAILS - what a creature writes into the field can HARM others who absorb it. Not planned before: the 12/12 9:14 AM notes only record Fraser's per-particle CHEMISTRY (absorbing a channel gives +/- energy) as his design, and 'per-creature chemistry' sits in the 9:14 AM docket idea list. Kinmere today: every absorbed quantum is +energy (no harmful channel). Fits right AFTER brain-gated field writes (trails become deliberate) as a per-creature inherited chemistry sign/weight per channel (spec + Owner OK first; ledger stays exact if poison = energy destroyed and counted). Consult 2 lists creature interactions as the fastest engine of variety, so this is a strong candidate. Order vs bonding: Owner decides.
 - 12/13 1:04 AM OWNER OK FEATURE: POISON TRAILS ('whether it helps or hurts isnt for us to decide, but it should definitely be a feature'): per-creature inherited chemistry decides whether absorbing a channel gives or DESTROYS energy (today every channel only helps). Claude Science design rules: making poison costs the maker; destroyed energy is a counted ledger term (error stays 0); keep it out of Phase D. Suggested order (Claude Science, Owner to confirm): poison -> brain-gated field writes -> bonding. Size: medium GPU-only job (new inherited genes in parts + mutation + saves + ledger term + proofs), not a one-liner.
 - 12/13 2:25 AM FROM CLAUDE SCIENCE CODE REVIEW (Claude-checked, see NK-NOTES): world options brain_round (round-to-nearest brain activations), constant input slot (working biases), sense_shift (S1b as a setting), slot-0 noise size; ALWAYS-ON counter of births blocked by a full world (low-slot-first rule); FREE TAXIS TEST (no-brain world taxis_gain 0 vs 0.5, 3 seeds: is slope-following worth anything here?); competition test at BUILT-IN taxis push levels (1-10 output units), not full push; speed: think_all_pass runs every capacity slot (13-29% wasted at steady state); sun_K denom == 0 guard; field-overflow guard BEFORE poison/storage. GATE: brain-output features wait for 'brains demonstrably pay'; poison + resource patches can go in parallel.
+- 12/15 7:20 AM OWNER IDEA (after the G1 capture, seed 2): once poison is established, REVISIT k 4096 as the standard chemistry strength. Context: k 4096 gives bigger, faster family swings (B share 0.53 -> 0.91 -> 0.46), not a steadier win; A-lovers hold out at the edges of the populated band. Not decided; revisit after poison.

@@ -1,0 +1,89 @@
+SIM code job PZ-RUN. Edit ONLY these files in this folder: pz_run.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec PZ v1 Part 2, job PZ-RUN): write ONE NEW file pz_run.py in this folder: the runner and report for the poison
+study (titration, then the 2 x 2). Do NOT edit any other file. Imports allowed: os, sys, json, math, time, hashlib,
+argparse, dataclasses, numpy as np, and from this folder: gate1_run as gr (world_params), gate1_measures as gm
+(alive_squares, lineage), savegame.
+FACTS: 1 sim day = DAY = 4300 steps. F = 4. Parts rows: 5 alive flag, 15..18 grant of channels 0..3 this step (ch0 food,
+ch2 A trail, ch3 B trail). world.step() returns a dict with keys incl. "error", "overflow", "births", "births_a",
+"births_b", "poison_out". Family label: gm.lineage(world.genes(), idx) is +1 (A), -1 (B) per alive slot in idx.
+
+A. RUNNER
+ A1. params(f16, k, seed, spinup=30.0, **kw): p = gr.world_params(1, k, 0, seed, spinup, 415, 75368, **kw);
+     return dataclasses.replace(p, poison_f16=f16).   (kw = N / n0 / capacity / sun, only the selftest passes them.)
+ A2. arm(f16, k, seed, days, out, every=179, spinup=30.0, **kw) -> summary dict. Folder out/f%d_k%d_s%d % (f16, k, seed).
+     world = savegame.make('gpu', params(...)); steps = round(days * DAY). Step until world.t == steps; accumulate
+     births_a, births_b, poison_out since the last row; track max |error|; on overflow write summary with overflow True and
+     stop the arm (raise RuntimeError). Every `every` steps (world.t % every == 0) write ONE row to snap.csv:
+       t, n_alive, nA, nB, births_a, births_b, poison, foodA, foodB, otherA, otherB
+     where P = world.get_parts(); idx, _ = gm.alive_squares(P, world.p.N); lin = gm.lineage(world.genes(), idx);
+     nA / nB = count of lin == 1 / -1; births_a, births_b, poison = the sums since the previous row (then reset);
+     foodA = mean of P[15, idx[lin == 1]], otherA = mean of P[18, idx[lin == 1]] (A eats the B trail ch3),
+     foodB = mean of P[15, idx[lin == -1]], otherB = mean of P[17, idx[lin == -1]] (0.0 when the family is empty).
+     Floats with 6 decimals, ints as ints. summary.json: f16, k, seed, days, steps, every, rows, secs, max_err, overflow,
+     births_total, poison_total, fingerprint (md5 of get_parts().tobytes() + get_field().tobytes() + genome().tobytes()).
+ A3. load(folder) -> list of row dicts (ints for t, n_alive, nA, nB, births_a, births_b, poison; floats for the rest).
+
+B. MEASURES (pure functions on row lists; `every` = steps between rows)
+ B1. gaps(rows, every) -> (list of gap, list of mean_rate), one entry per row r >= 1 whose PREVIOUS row has nA != nB:
+       rate_A = births_a[r] / (nA[r-1] * every), rate_B = births_b[r] / (nB[r-1] * every)
+       (skip the row if nA[r-1] == 0 or nB[r-1] == 0); majority = the family with the larger n at r-1;
+       gap = rate_majority - rate_minority; mean_rate = (births_a[r] + births_b[r]) / (n_alive[r-1] * every).
+     WORKED EXAMPLE (every 1): rows (t, n_alive, nA, nB, births_a, births_b) = (1,150,100,50,0,0), (2,150,110,40,4,1),
+     (3,150,75,75,11,8), (4,150,80,70,5,5) -> gaps [0.02, -0.1], mean_rates [0.033333.., 0.126666..] (row 4 skipped: tie
+     at row 3).
+ B2. pick(table, every) where table = {f16: rows} and must contain f16 0. For each f: G(f) = mean of gaps; R(f) = mean of
+     mean_rates; minN(f) = min over rows of min(nA, nB); alive(f) = mean of n_alive. S0 = sample sd (ddof 1) of the gap
+     list of f 0. f passes when ALL: T1 G(f) - G(0) > 2 * S0; T2 G(f) / R(f) > 0.0092; T3 minN(f) > 0;
+     T4 alive(f) >= 0.70 * alive(0). Returns dict(f_mid = the smallest f > 0 that passes, or None; per_f = {f: dict(G, R,
+     minN, alive, T1, T2, T3, T4, passes)}; S0). Use a helper decide(stats, S0) that does the T1-T4 logic on
+     stats = {f: dict(G, R, minN, alive)} so it can be tested alone.
+ B3. fixation_day(rows, day=DAY) -> t / day of the FIRST row with min(nA, nB) / (nA + nB) < 0.01, else None.
+     eff_families(rows, days, day=DAY) -> mean over rows with t > (days - 1) * day of 1 / (sA^2 + sB^2), sA = nA / (nA+nB).
+     swing(rows, day=DAY) -> max - min of B share nB / (nA + nB) over rows with t >= day.
+     switches(rows) -> number of rows whose majority (A if nA > nB, B if nB > nA, a tie keeps the previous) differs from
+     the previous row's.
+     WORKED EXAMPLE (day 1, days 4): rows (t, nA, nB) = (1,50,50), (2,60,40), (3,99,1), (4,100,0): min shares 0.5, 0.4,
+     0.01, 0.0 -> fixation_day 4.0 (0.01 is NOT < 0.01); eff_families over t > 3 = 1.0; swing over t >= 1 = 0.5 - 0.0 =
+     0.5; switches: majorities tie(keep none), A, A, A -> 0 (the first row with a majority does not count as a switch).
+ B4. predictions(grid, f_mid, seeds=(2, 3, 4)) where grid = {(f16, k, seed): rows}: returns dict:
+       CS1 = number of seeds where fixation_day(grid[(f_mid, 0, s)]) is not None, and CS1_holds = CS1 >= 2;
+       CS2_per_seed = {s: True when fixation_day(grid[(f_mid, 1024, s)]) is None, or both fixate and the k 1024 day is
+       later than the k 0 day}, CS2_holds = all of them;
+       CONTROL_ok = fixation_day is None for (0, 0, s) and (0, 1024, s) on every seed.
+
+C. COMMAND LINE (main(argv); the run folder default is ../runs/pz)
+  --titrate: arms f16 in (0, 1024, 4096, 16384, 65536), k 0, seed 1, days 2 -> out/titration/; then pick(); write
+    out/titration/pick.json and print one line per f with G, R, minN, alive, T1-T4, then 'F_MID <f16>' or 'NO PICK'.
+    Also write out/titration/bshare.csv: columns t, then one column per f (header f0, f1024, ...) = nB / (nA + nB) at
+    each row (all arms have the same row times).
+  --grid --fmid F: arms f16 in (0, F) x k in (0, 1024) x seeds (2, 3, 4), days 4 -> out/grid/; then for each arm print
+    fixation_day, eff_families, swing, switches, mean otherA / foodA and otherB / foodB over all rows, AND the same two
+    ratios at the row of the HIGHEST and the row of the LOWEST B share (first such row on ties); then predictions(); write
+    out/grid/report.json. Last line 'GRID DONE'.
+  --selftest (below). --out to change the run folder.
+
+SELFTEST (python -B pz_run.py --selftest; prints PASS/FAIL per check; last line 'PZ RUN SELFTEST OK', else exit 1):
+  S1 gaps on the B1 worked example (compare with 1e-9 tolerance).
+  S2 decide(): stats {0: G 0.0, R 1.0, minN 10, alive 100}, S0 0.01; {1024: G 0.015, R 1.0, minN 10, alive 100},
+     {4096: G 0.03, R 1.0, minN 5, alive 90}, {16384: G 0.05, R 1.0, minN 0, alive 90} -> 1024 fails T1, 4096 passes,
+     16384 fails T3 -> f_mid 4096. The same stats with 4096's alive set to 60 -> 4096 fails T4 -> f_mid None.
+  S3 fixation_day, eff_families, swing, switches on the B3 worked example.
+  S4 predictions() on a hand-made grid (seeds 2, 3, 4) with rows built so that: (F,0,s) fixates at day 2 on seeds 2 and 3
+     and never on seed 4; (F,1024,s) never fixates on seeds 2, 3 and fixates at day 1 on seed 4; the f 0 arms never fixate
+     -> CS1 2, CS1_holds True, CS2_per_seed {2: True, 3: True, 4: False}, CS2_holds False, CONTROL_ok True.
+  S5 one tiny GPU arm: arm(65536, 0, 1, 358 / 4300, tmp, every=179, spinup=1.0, N=32, n0=400, capacity=30000,
+     sun=375.0): snap.csv has exactly 2 rows (t 179 and 358) with the 11 columns in order; summary max_err == 0,
+     poison_total > 0; for each row births_a + births_b equals the births the arm saw in that interval (keep a check
+     counter inside arm only if you need it; otherwise compare births_total with the sum of both columns).
+
+NOT IN THIS JOB: the 2 x 2 timelapse picture (spec Step 2) is a separate small capture job after this one.
+Keep lines under 120 characters.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B pz_run.py --selftest
+Done = it prints PZ RUN SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints PZ RUN SELFTEST OK: one line.

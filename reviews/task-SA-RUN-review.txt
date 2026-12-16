@@ -1,0 +1,5 @@
+1. Titrate step 9 calls `costs(H, Wm, p.cb_q)` but `arm_run` returns only a summary dict (world/params are local), so the model has no defined way to get `cb_q` (nor `ar16/wf16` for the chosen run). Fix: make `arm_run` also store `cb_q`, `ar16`, `wf16`, `tox_hz16` in the summary dict and use those in `titrate`.
+
+2. `chem_size`, `chem_jump16`, `ar16`, `wf16`, `cb_q` appear nowhere in the provided code (`gr.world_params` / `gc.GlobeParams` shown only set `chem_k, chem_scale, chem_floor, chem_preset, chem_preset_gain, chem_scramble`), so the SPEEDS kwarg pass-through and the `terms`/`costs` names are unverified. Fix: before writing, grep `globe_core.py`'s `GlobeParams` for those exact field names and use the real ones (or pass them only if they exist).
+
+(TASKS OK otherwise: R1–R6 recomputed correct — R4 6249.86→6250, R5 163/655 floor-division → 818 — and R7's 11 rows / TINY kwargs / COLS match the code.)

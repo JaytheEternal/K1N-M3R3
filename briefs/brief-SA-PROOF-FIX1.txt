@@ -1,0 +1,52 @@
+SIM code job SA-PROOF-FIX1. Edit ONLY these files in this folder: test_sa.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec SA v2, job SA-PROOF-FIX1): four planted bugs passed test_sa.py. Edit ONLY test_sa.py: add the four checks
+below (A3b, A6b, A7d) and extend A7a and A7c. Every existing check stays exactly as it is and must still pass. Use the
+Edit tool; read the helpers world, stage, harm_expected, set_tau, a7_phase, BASE_G, gbytes, signed first (grep -n).
+Parts rows (P = w.get_parts(), uint32, P[row, slot]): 4 energy, 5 alive, 7..10 absorb recipe of channels 0..3,
+15..17 grants of channels 0..2, 18 toxin grant. Shader pass names for stage(): p_demand, p_grant, p_apply, p_move_death.
+
+PLANTED BUGS THAT PASSED (each must now make test_sa.py FAIL):
+  (a) harm not capped: the shader sets loss = gr even when the creature holds less (should be min(g, E0 + food grants)).
+  (b) tolerance cost reported but NOT paid: the tolerance running cost is left out of the energy a creature pays in
+      p_move_death, but still added to the "tolcost" total.
+  (c) mutation never touches the tolerance byte (byte 3 of genome word 1); only the four gains bytes mutate.
+  (d) mutation ignores its chance: every byte steps by -size..+size at every birth, whatever chem_mut16 is (> 0).
+
+NEW CHECKS
+A3b harm cap (catches a): w = world(forests=False, **TOX); 150 full steps; P = w.get_parts(); for every alive slot set
+    P[4] = 1 and P[7] = P[8] = P[9] = 0 (no food can be granted, so loss = min(g, 1)); w.set_parts(P). Then exactly as
+    one round of A3: P0 = get_parts(), G0 = genome(), F0, tot = stage(w, ["p_demand", "p_grant", "p_apply"]),
+    P1 = get_parts(), F1 = get_field(), harm_expected(w, P0, P1, F0, G0), and the same equalities as A3 (P1[18] == g,
+    P1[4] == E0 + grsum - loss, tot[15] == sum loss, tot[16] == sum g, field). PASS also needs the number of creatures
+    with loss < g to be > 100. Print that number. Name: "A3b harm cap".
+A6b tolerance paid (catches b): build TWO worlds wa = world(**TOX) and wb = world(**TOX) (same seed: identical); 100
+    full steps each. Ga = wa.genome().copy(); set_tau(Ga, 0); wa.set_genome(Ga). Gb = wb.genome().copy();
+    set_tau(Gb, 127); wb.set_genome(Gb). Then in each: P0 = get_parts(); stage(w, ["p_move_death"], field_step=False);
+    P1 = get_parts(). TC = (w.p.cb_q * 16384) >> 16 (the cost of FULL tolerance, tau 127). For every slot alive in
+    P1 of BOTH worlds: Pa1[4] - Pb1[4] == TC. PASS when at least 1000 slots were compared and none differ; print the
+    count compared and the count that differ. Also Pa0 and Pb0 must be equal (assert the worlds really are identical
+    before the pass). Name: "A6b tolerance paid".
+A7d partial chance (catches d): base = the same dict as in a7; a7_phase(world(seed=10, **base, chem_mut16=6554,
+    chem_size=4, chem_jump16=0), 150, chk4) where chk4 counts, over all children, the bytes that differ from the base
+    genome: the four gains bytes of word 0 (base 0) and tau (base 64), so 5 bytes per child. Expected changed share:
+    0.1 * 8 / 9 = 0.089 (chance 6554/65536 = 0.1, and a drawn step of 0 leaves a byte unchanged, 1 in 9).
+    PASS when >= 150 children and the changed share is in 0.03 .. 0.20 (bug (d) gives about 0.89). chk4 also returns
+    False if any word 2 != 0x12345678 or bytes 0..2 of word 1 differ from 0x11, 0x22, 0x33. Print children, bytes,
+    changed and the share. Name: "A7d partial chance".
+
+EXTEND (catches c)
+A7a: also collect the tau value (byte 3 of word 1) of every child; PASS additionally needs at least 5 distinct tau
+    values among the children (size 4 around 64 gives up to 9). Print them.
+A7c: also collect every child's tau; PASS additionally needs more than 20 distinct tau values. Print the count.
+
+Call the new checks from main() in this order: A3b right after A3, A6b right after A6, A7d right after A7. Keep lines
+under 120 characters. When done, run: python -B test_sa.py  (last line must be SA PROOF OK).
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_sa.py
+Done = it prints SA PROOF OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints SA PROOF OK: one line.

@@ -1,0 +1,21 @@
+﻿REFERENCE PASS | SA PROOF OK
+CAUGHT harm tolerance uses 128 not 127 | FAIL A3 exact harm n=50  alive=9390 g>0:9387 loss<g:0 tot15=14619955/14409191 tot16=14619955/14409191 fieldok=False
+CAUGHT harm strength shift 15 not 16 | FAIL A3 exact harm n=50  alive=9321 g>0:9318 loss<g:0 tot15=20780070/10386413 tot16=20780070/10386413 fieldok=False
+CAUGHT harm reads the channel 2 tolerance | FAIL A3 exact harm n=50  alive=9347 g>0:9344 loss<g:0 tot15=20643027/11357277 tot16=20643027/11357277 fieldok=False
+CAUGHT toxin harm on even with toxin off | FAIL A1 off = today  CH/G1/PZ proofs ran
+CAUGHT creature never loses the harm | FAIL A2 ledger  steps=300 harm=10003383423 toxused=10003383423 made=11207932489 tolcost=5018667748
+CAUGHT toxin used up is not counted | FAIL A2 ledger  steps=300 harm=8994705707 toxused=0 made=10242093078 tolcost=5000509435
+MISSED harm not capped by what the creature holds | SA PROOF OK
+CAUGHT make cost shift 15 not 16 | FAIL A5 make cost mk=65536  alive=14191 tot17=67204616/33602308 tot1=203100060/203100060
+CAUGHT make cost paid but not counted | FAIL A2 ledger  steps=300 harm=8994705707 toxused=8994705707 made=0 tolcost=5000509435
+CAUGHT make cost from the channel 2 recipe | FAIL A5 make cost mk=65536  alive=14614 tot17=47331493/44867602 tot1=211526420/211526420
+CAUGHT tolerance cost divides by 128 | FAIL A6 tolerance cost  checked 20 steps, cb_q=10486, last normal tolcost=17472852, tau=0 step tolcost=0
+CAUGHT tolerance cost paid but not reported | FAIL A2 ledger  steps=300 harm=8994705707 toxused=8994705707 made=10242093078 tolcost=0
+MISSED tolerance cost reported but not paid | SA PROOF OK
+MISSED mutation skips the tolerance byte | SA PROOF OK
+CAUGHT mutation step biased up by 1 | FAIL A7a mutate step  children=3 steps=8 seen=[-3, -2, -1, 0, 1, 2, 3, 4, 5]
+MISSED mutation ignores its chance | SA PROOF OK
+CAUGHT jump redraws only -8..7 | FAIL A7c jump  children=69 steps=11 distinct gains values=16
+CAUGHT ledger forgets harm | FAIL A2 ledger  steps=300 harm=8994705707 toxused=8994705707 made=10242093078 tolcost=5000509435
+CAUGHT settings buffer swaps harm and make strength | FAIL A3 exact harm n=50  alive=9552 g>0:9547 loss<g:0 tot15=31844629/1445263 tot16=31844629/1445263 fieldok=False
+MUTANTS 15/19 CAUGHT

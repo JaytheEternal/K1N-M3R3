@@ -1,0 +1,25 @@
+﻿ARM DONE f0 k0 s2 rows 96
+ARM DONE f0 k0 s3 rows 96
+ARM DONE f0 k0 s4 rows 96
+ARM DONE f0 k1024 s2 rows 96
+ARM DONE f0 k1024 s3 rows 96
+ARM DONE f0 k1024 s4 rows 96
+ARM DONE f4096 k0 s2 rows 96
+ARM DONE f4096 k0 s3 rows 96
+ARM DONE f4096 k0 s4 rows 96
+ARM DONE f4096 k1024 s2 rows 96
+ARM DONE f4096 k1024 s3 rows 96
+ARM DONE f4096 k1024 s4 rows 96
+f0 k0 s2 fixation=None eff=1.960285 swing=0.080502 switches=2 oA/fA=0.433734 oB/fB=0.374490 hi(oA/fA=0.472930 oB/fB=0.341087) lo(oA/fA=0.364121 oB/fB=0.409368)
+f0 k0 s3 fixation=None eff=1.980425 swing=0.104243 switches=3 oA/fA=0.411681 oB/fB=0.406399 hi(oA/fA=0.456166 oB/fB=0.337557) lo(oA/fA=0.365818 oB/fB=0.444056)
+f0 k0 s4 fixation=None eff=1.873300 swing=0.118867 switches=1 oA/fA=0.503884 oB/fB=0.313312 hi(oA/fA=0.558590 oB/fB=0.253322) lo(oA/fA=0.345034 oB/fB=0.382688)
+f0 k1024 s2 fixation=None eff=1.937838 swing=0.451654 switches=4 oA/fA=0.469913 oB/fB=0.298206 hi(oA/fA=0.645476 oB/fB=0.091490) lo(oA/fA=0.285602 oB/fB=0.492658)
+f0 k1024 s3 fixation=None eff=1.883580 swing=0.450694 switches=2 oA/fA=0.518282 oB/fB=0.261826 hi(oA/fA=0.678708 oB/fB=0.081905) lo(oA/fA=0.351909 oB/fB=0.470779)
+f0 k1024 s4 fixation=None eff=1.940331 swing=0.352553 switches=3 oA/fA=0.544660 oB/fB=0.246240 hi(oA/fA=0.667590 oB/fB=0.086497) lo(oA/fA=0.344475 oB/fB=0.370692)
+f4096 k0 s2 fixation=None eff=1.083736 swing=0.283625 switches=1 oA/fA=0.167019 oB/fB=0.618187 hi(oA/fA=0.364473 oB/fB=0.323919) lo(oA/fA=0.010048 oB/fB=0.776254)
+f4096 k0 s3 fixation=None eff=1.384155 swing=0.326450 switches=2 oA/fA=0.528139 oB/fB=0.264673 hi(oA/fA=0.654615 oB/fB=0.103562) lo(oA/fA=0.373582 oB/fB=0.386267)
+f4096 k0 s4 fixation=3.538372 eff=1.026205 swing=0.226220 switches=1 oA/fA=0.682477 oB/fB=0.114994 hi(oA/fA=0.774879 oB/fB=0.001732) lo(oA/fA=0.416228 oB/fB=0.468011)
+f4096 k1024 s2 fixation=None eff=1.790748 swing=0.561934 switches=2 oA/fA=0.498665 oB/fB=0.208335 hi(oA/fA=0.651905 oB/fB=0.053296) lo(oA/fA=0.263762 oB/fB=0.460076)
+f4096 k1024 s3 fixation=None eff=1.478599 swing=0.316642 switches=0 oA/fA=0.587675 oB/fB=0.152039 hi(oA/fA=0.665419 oB/fB=0.040915) lo(oA/fA=0.372042 oB/fB=0.329379)
+f4096 k1024 s4 fixation=None eff=1.143759 swing=0.128001 switches=1 oA/fA=0.684272 oB/fB=0.080495 hi(oA/fA=0.713184 oB/fB=0.022545) lo(oA/fA=0.342403 oB/fB=0.356332)
+GRID DONE

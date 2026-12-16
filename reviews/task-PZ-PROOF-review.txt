@@ -1,0 +1,3 @@
+TASK has 1 issue:
+
+1. Task rule (THE RULE + Z3/Z4): byte indexing "byte c of word 1 / byte 2 of word 0" — the shader extracts a channel's byte as `w << (24u - 8u*(c%4u))` i.e. channel c lives in byte (3 - c) from the MSB (gain(), used by sens() too), so byte c is the reversed channel; if the code packs per gain(), Z3's per-slot sums and Z4's founder patterns won't match poison_out. Fix: state s_c (and g2) using the shader's shift, e.g. s_c = byte (3 - c) of word 1 and g2 = byte 1 of word 0.

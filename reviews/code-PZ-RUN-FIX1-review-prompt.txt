@@ -1,0 +1,148 @@
+You review CODE a local model just wrote against the TASK it was given. The change is the selftest additions of a fix round. List only real defects: behaviour that breaks the TASK, a rule implemented wrongly, a check that cannot fail or that correct code would fail, a crash on inputs the TASK names. AT MOST 5, most serious first; for each give the file/line and the fix in one line. Else reply CODE OK. No style, no features. Before you report a wrong NUMBER, recompute it step by step from the TASK's rule; report it only if your recomputation disagrees.
+DO NOT THINK TOO LONG: MAKE A PLAN, TRACE EACH CHECK ONCE, DECIDE, WRITE. Never re-check a verdict you already traced;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+
+Facts: the 3 new checks already catch the 3 planted wrong rules they target (8/8 planted bugs caught).
+
+=== TASK briefs/task-PZ-RUN-FIX1.txt ===
+TASK (spec PZ v1, job PZ-RUN-FIX1, fix round 1 of PZ-RUN): pz_run.py in this folder works (PZ RUN SELFTEST OK). The
+planted-bug test found 3 wrong rules its selftest cannot see. Add THREE checks to selftest() only; do NOT change any other
+function or any other file. Each new check must FAIL on the wrong rule named and PASS on the current code.
+  S1b gaps with a CHANGING population (catches mean_rate using the current row's n_alive instead of the previous row's):
+      rows (t, n_alive, nA, nB, births_a, births_b) = (1, 100, 60, 40, 0, 0), (2, 200, 70, 30, 6, 2), every 1
+      -> gaps [0.05], mean_rates [0.08]   (the wrong rule gives 0.04). Compare with 1e-9 tolerance.
+  S2b decide() picks the SMALLEST passing f (catches "the largest passing f"): stats {0: G 0.0, R 1.0, minN 10, alive 100},
+      {1024: G 0.015, R 1.0, minN 10, alive 100}, {4096: G 0.03, R 1.0, minN 5, alive 90},
+      {16384: G 0.05, R 1.0, minN 5, alive 90}, S0 0.01 -> 4096 AND 16384 both pass; f_mid must be 4096.
+  S4b predictions() with EQUAL fixation days (catches "k 1024 counts as later when equal"): a grid like S4's but where on
+      seed 2 both (F, 0, 2) and (F, 1024, 2) fixate at day 2 (rows built the same way as in S4) -> CS2_per_seed[2] is
+      False.
+Print each as its own PASS/FAIL line like the existing checks; 'PZ RUN SELFTEST OK' stays the last line only when ALL
+checks pass. Keep lines under 120 characters. When done run: python -B pz_run.py --selftest
+
+=== CODE pz_run.py selftest() (after the fix) ===
+def selftest():
+    """Spec: selftest; prints PASS/FAIL per check; last line PZ RUN SELFTEST OK."""
+    ok = True
+
+    def check(name, cond):
+        nonlocal ok
+        ok = ok and bool(cond)
+        print('%s: %s' % (name, 'PASS' if cond else 'FAIL'), flush=True)
+
+    def close(a, b, tol=1e-9):
+        return abs(a - b) <= tol
+
+    # S1: gaps on the B1 worked example
+    rows = [dict(t=1, n_alive=150, nA=100, nB=50, births_a=0, births_b=0),
+            dict(t=2, n_alive=150, nA=110, nB=40, births_a=4, births_b=1),
+            dict(t=3, n_alive=150, nA=75, nB=75, births_a=11, births_b=8),
+            dict(t=4, n_alive=150, nA=80, nB=70, births_a=5, births_b=5)]
+    g, mr = gaps(rows, 1)
+    check('S1 gaps', len(g) == 2 and close(g[0], 0.02) and close(g[1], -0.1)
+          and len(mr) == 2 and close(mr[0], 5.0 / 150.0) and close(mr[1], 19.0 / 150.0))
+
+    # S1b: mean_rates must use the PREVIOUS row's n_alive (population changes)
+    rows1b = [dict(t=1, n_alive=100, nA=60, nB=40, births_a=0, births_b=0),
+              dict(t=2, n_alive=200, nA=70, nB=30, births_a=6, births_b=2)]
+    g1b, mr1b = gaps(rows1b, 1)
+    check('S1b gaps', len(g1b) == 1 and close(g1b[0], 0.05)
+          and len(mr1b) == 1 and close(mr1b[0], 0.08))
+
+    # S2: decide()
+    st = {}
+    st[0] = dict(G=0.0, R=1.0, minN=10, alive=100)
+    st[1024] = dict(G=0.015, R=1.0, minN=10, alive=100)
+    st[4096] = dict(G=0.03, R=1.0, minN=5, alive=90)
+    st[16384] = dict(G=0.05, R=1.0, minN=0, alive=90)
+    s0 = 0.01
+    f_mid, per_f = decide(st, s0)
+    good = (per_f[1024]['T1'] is False and per_f[1024]['passes'] is False
+            and per_f[4096]['passes'] is True and per_f[16384]['T3'] is False
+            and per_f[16384]['passes'] is False and f_mid == 4096)
+    st2 = {}
+    st2[0] = st[0]
+    st2[1024] = st[1024]
+    st2[4096] = dict(G=0.03, R=1.0, minN=5, alive=60)
+    st2[16384] = st[16384]
+    f_mid2, per_f2 = decide(st2, s0)
+    good = good and per_f2[4096]['T4'] is False and per_f2[4096]['passes'] is False
+    good = good and f_mid2 is None
+    check('S2 decide', good)
+
+    # S2b: decide() picks the SMALLEST passing f (4096 AND 16384 both pass)
+    stb = {}
+    stb[0] = dict(G=0.0, R=1.0, minN=10, alive=100)
+    stb[1024] = dict(G=0.015, R=1.0, minN=10, alive=100)
+    stb[4096] = dict(G=0.03, R=1.0, minN=5, alive=90)
+    stb[16384] = dict(G=0.05, R=1.0, minN=5, alive=90)
+    f_midb, per_fb = decide(stb, 0.01)
+    check('S2b decide', per_fb[4096]['passes'] is True and per_fb[16384]['passes']
+          is True and f_midb == 4096)
+
+    # S3: fixation_day, eff_families, swing, switches on the B3 worked example
+    rows3 = [dict(t=1, nA=50, nB=50), dict(t=2, nA=60, nB=40),
+             dict(t=3, nA=99, nB=1), dict(t=4, nA=100, nB=0)]
+    check('S3 fixation_day', fixation_day(rows3, day=1) == 4.0)
+    check('S3 eff_families', close(eff_families(rows3, 4, day=1), 1.0))
+    check('S3 swing', close(swing(rows3, day=1), 0.5))
+    check('S3 switches', switches(rows3) == 0)
+
+    # S4: predictions() on a hand-made grid
+    d = DAY
+    fix2 = [dict(t=d, nA=90, nB=10), dict(t=2 * d, nA=100, nB=0)]
+    none = [dict(t=d, nA=90, nB=10)]
+    fix1 = [dict(t=d, nA=100, nB=0)]
+    grid = {}
+    for s in (2, 3, 4):
+        grid[(4096, 0, s)] = fix2 if s in (2, 3) else none
+        grid[(4096, 1024, s)] = none if s in (2, 3) else fix1
+        grid[(0, 0, s)] = none
+        grid[(0, 1024, s)] = none
+    preds = predictions(grid, 4096)
+    check('S4 predictions', preds['CS1'] == 2 and preds['CS1_holds'] is True
+          and preds['CS2_per_seed'][2] is True and preds['CS2_per_seed'][3] is True
+          and preds['CS2_per_seed'][4] is False and preds['CS2_holds'] is False
+          and preds['CONTROL_ok'] is True)
+
+    # S4b: equal fixation days -> k 1024 does NOT count as later
+    gridb = {}
+    for s in (2, 3, 4):
+        gridb[(4096, 0, s)] = fix2 if s == 2 else (fix2 if s == 3 else none)
+        gridb[(4096, 1024, s)] = fix2 if s == 2 else none
+        gridb[(0, 0, s)] = none
+        gridb[(0, 1024, s)] = none
+    predb = predictions(gridb, 4096)
+    check('S4b predictions', predb['CS2_per_seed'][2] is False)
+
+    # S5: one tiny GPU arm
+    here = os.path.dirname(os.path.abspath(__file__))
+    run = os.path.normpath(os.path.join(here, os.pardir, 'runs', 'pz'))
+    tmp = os.path.join(run, 'selftest')
+    os.makedirs(tmp, exist_ok=True)
+    summary = arm(65536, 0, 1, 358.0 / 4300.0, tmp, every=179, spinup=1.0,
+                  N=32, n0=400, capacity=30000, sun=375.0)
+    with open(os.path.join(tmp, 'f65536_k0_s1', 'snap.csv')) as fh:
+        lines = fh.read().strip().split('\n')
+    good = len(lines) == 3 and lines[0] == ','.join(COLS)
+    fields = []
+    if good:
+        fields = [ln.split(',') for ln in lines[1:]]
+        good = [int(f[0]) for f in fields] == [179, 358]
+        good = good and all(len(f) == 11 for f in fields)
+    good = good and summary['max_err'] == 0 and summary['poison_total'] > 0
+    if good:
+        tot = 0
+        for f in fields:
+            tot += int(f[4]) + int(f[5])
+        good = summary['births_total'] == tot
+    check('S5 tiny arm', good)
+
+    if ok:
+        print('PZ RUN SELFTEST OK', flush=True)
+        return 0
+    return 1
+
+
+def main(argv):
+=== END ===

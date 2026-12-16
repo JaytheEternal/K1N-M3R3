@@ -1,0 +1,58 @@
+SIM code job PZ-CAP. Edit ONLY these files in this folder: gate1_capture.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec PZ, job PZ-CAP): add POISON to the family timelapse gate1_capture.py, so the Owner can watch where families
+live when poison is on, plus one number per frame for how mixed the ground is. Edit ONLY gate1_capture.py. Every
+function and output the file has today stays exactly as it is unless a change below names it. The default run
+(python -B gate1_capture.py with no new options) must make the same arms, labels, frames and pictures as today.
+New import allowed: dataclasses. Everything else as today (gate1_run as gr, gate1_measures as gm, savegame, timelapse).
+
+CHANGES
+1. NEW mixed_share(nA, nB) -> float. nA, nB int arrays (S,). tot = nA + nB; mn = minimum(nA, nB) (elementwise).
+   A square is MIXED when tot > 0 and 10 * mn >= tot (integer test, no division). Return
+   float(sum of tot over mixed squares) / float(sum of tot), or 0.0 when sum of tot is 0.
+   WORKED EXAMPLE (exact): nA = [0, 10, 5, 9, 0], nB = [0, 0, 5, 1, 3] -> tot = [0, 10, 10, 10, 3];
+   mixed squares are index 2 (10*5 = 50 >= 10) and index 3 (10*1 = 10 >= 10); index 1 (0 >= 10 no), index 4 (0 >= 3 no),
+   index 0 (tot 0, never). Result 20 / 33 = 0.6060606060... (a ">" test instead of ">=" would give 10 / 33: wrong).
+2. NEW arm_params(preset, k, scr, seed, spinup, poison, world_kw) -> GlobeParams:
+   p = gr.world_params(preset, k, scr, seed, spinup, 415, 75368, **(world_kw or {})); return
+   dataclasses.replace(p, poison_f16=poison). (poison 0 gives a value equal to world_params' own.)
+3. NEW module constant ARM_SETS (dict, tuples are (label, preset, k, scr, poison)):
+     'g1':      [('chemistry off', 1, 0, 0, 0), ('k 1024', 1, 1024, 0, 0), ('k 4096', 1, 4096, 0, 0),
+                 ('k 4096 scrambled', 1, 4096, 1, 0)]                       (today's four arms, poison 0)
+     'pz-full': [('poison off', 1, 0, 0, 0), ('poison 1/16', 1, 0, 0, 4096), ('poison 1/4', 1, 0, 0, 16384),
+                 ('poison FULL', 1, 0, 0, 65536)]
+     'pz-grid': [('poison off | forces off', 1, 0, 0, 0), ('poison off | k 1024', 1, 1024, 0, 0),
+                 ('poison 1/16 | forces off', 1, 0, 0, 4096), ('poison 1/16 | k 1024', 1, 1024, 0, 4096)]
+4. frame_panel: the info dict gains one key 'mixed' = mixed_share(nA, nB) (the same nA, nB it already counts). The
+   picture and its caption do NOT change.
+5. run_arm gains a last keyword argument poison=0, and builds its parameters with
+   p = arm_params(preset, k, scr, seed, spinup, poison, world_kw) instead of the gr.world_params line. Its print line
+   becomes '%s  t %d  share %.2f  mixed %.2f' % (label, info['t'], info['share'], info['mixed']). Nothing else changes.
+6. NEW write_info(folder, infos) -> path. Writes folder/info.csv: header line exactly 't,alive,A,B,share,mixed', then one
+   line per info dict, '%d,%d,%d,%d,%.6f,%.6f' % (t, alive, A, B, share, mixed). Returns the file path.
+7. main: new option --set (choices g1, pz-full, pz-grid; default g1). arms = ARM_SETS[args.set]; the loop unpacks
+   (label, preset, k, scr, poison), calls run_arm(..., poison=poison), keeps its return value and calls
+   write_info(folder, infos) after each arm. All other options, folders (out/arm0 .. out/arm3), grid(...) and the last
+   printed line stay as today.
+
+SELFTEST: keep C1-C4 exactly as they are (C4 still calls run_arm without poison). Add, all inside _selftest after C4
+(TINY = the dict C3 already defines):
+  C5 mixed_share on the worked example: abs(result - 20 / 33) < 1e-12; mixed_share of two all-zero arrays of length 4
+     == 0.0; mixed_share([3], [1]) == 1.0 (10*1 = 10 >= 4) and mixed_share([19], [1]) == 0.0 (10 >= 20 no).
+  C6 ARM_SETS has exactly the three keys and the tuples listed in change 3 (compare whole lists with ==);
+     arm_params(1, 4096, 0, 2, 30.0, 0, None) == gr.world_params(1, 4096, 0, 2, 30.0, 415, 75368);
+     q = arm_params(1, 0, 0, 1, 1.0, 65536, TINY): q.poison_f16 == 65536 and
+     dataclasses.replace(q, poison_f16=0) == gr.world_params(1, 0, 0, 1, 1.0, 415, 75368, **TINY).
+  C7 a tiny POISONED run in a new temp dir folder: infos = run_arm('poison', 1, 0, 0, 1, 0.05, 179, 1, folder,
+     spinup=1.0, world_kw=TINY, poison=65536) (0.05 days = 215 steps -> one frame, t 179): len(infos) == 1,
+     infos[0]['t'] == 179, 0.0 <= infos[0]['mixed'] <= 1.0, folder holds frame_0000179.png; then
+     path = write_info(folder, infos): the file has exactly 2 lines and line 1 is 't,alive,A,B,share,mixed'.
+  The last line stays G1 CAPTURE SELFTEST OK (all checks pass), else exit 1.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B gate1_capture.py --selftest
+Done = it prints G1 CAPTURE SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints G1 CAPTURE SELFTEST OK: one line.

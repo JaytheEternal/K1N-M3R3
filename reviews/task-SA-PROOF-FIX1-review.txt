@@ -1,0 +1,10 @@
+**Finding 1 (A3b):** The comment/reasoning is wrong — rows 7..10 are the absorb *weights*, the food grants come from rows 15..17 (which is exactly what `harm_expected` sums via `P1[15:18]`), so `grsum` can still be >0 and `loss = min(g, 1+grsum)` may equal `g`, making the ">100 creatures with loss < g" pass condition fail on correct code (and masking bug (a)).
+Fix: also set `P[15]=P[16]=P[17]=0` for every alive slot before `set_parts`, and assert `sum(grsum)==0` in the check.
+
+**Finding 2 (A7c extension):** "more than 20 distinct tau values" is demanded from only 50 children in the `chem_jump16=65536` world; if the jump path moves the gains bytes but rarely/touches tau at all (or leaves it at 64), the check fails on correct code — and A7c is the one place the brief claims bug (c) is caught.
+Fix: collect tau over every child in the run and require `>= 3` distinct tau values (and verify A7b, not only A7c, catches bug (c)).
+
+**Finding 3 (A7a extension):** `>= 5 distinct tau values` out of a possible 9 among the children is a marginal threshold that can flake with fewer children than 150 collected.
+Fix: require `>= 3` distinct tau values (or collect tau over all steps, not just the last `a7_phase` batch).
+
+All other names referenced by the brief (`world, stage, harm_expected, set_tau, a7_phase, BASE_G, gbytes, alive_mask, TOX, main`) exist in the file, and bugs (a) and (b) are caught by A3b's `P1[4]`/`tot[15]` equalities and A6b's `Pa1[4]-Pb1[4]==TC` comparison respectively; bug (d) is caught by A7d's 0.03..0.20 share window (correct ≈0.089, bug ≈0.89).

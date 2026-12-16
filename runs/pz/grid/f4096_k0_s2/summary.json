@@ -1,0 +1,15 @@
+{
+ "f16": 4096,
+ "k": 0,
+ "seed": 2,
+ "days": 4.0,
+ "steps": 17200,
+ "every": 179,
+ "rows": 96,
+ "secs": 37.43831900000805,
+ "max_err": 0,
+ "overflow": false,
+ "births_total": 4864205,
+ "poison_total": 1435439363830,
+ "fingerprint": "3fb0ed4ad92aaf60d27a5e3b0561de35"
+}

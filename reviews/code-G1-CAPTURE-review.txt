@@ -1,0 +1,5 @@
+CODE
+
+**1. `gate1_capture.py:21` (`import tempfile`) and `:212` (inside `grid`: `import re`)** — the brief allows only `os, sys, math, argparse, numpy, PIL.Image/ImageDraw, gate1_run, gate1_measures, savegame, timelapse`; `re` and `tempfile` are outside that list. Fix: drop both — use a manual string check (`name.startswith('frame_') and name.endswith('.png')`) for frame names and reuse a caller-provided directory (or a fixed subfolder under `--out`/a temp path built with `os`) instead of `tempfile.mkdtemp`.
+
+No other real defects: I re-derived the worked example (squares 2/3/4/5 → [255,140,0], [0,190,255], [102,183,102], [73,40,0] with truncation) and the C2 block slice (`arr[9:12, 6:9]` for face 0 / square 0 after `transpose(1,0,2)[::-1]`), and C3/C4 sizes and counts all match the spec.

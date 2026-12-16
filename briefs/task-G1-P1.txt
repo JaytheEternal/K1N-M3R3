@@ -1,0 +1,55 @@
+TASK (spec G1, job G1-P1): make the Gate 1 verdict match the agreed gate plan (spec-G1 'GATE PLAN AGREED', CS 25).
+Two changes in the verdict: (1) the gate runs on seeds 2, 3, 4 (seed 1 chose the dose), not 1, 2, 3; (2) check P1 compares
+the pull over the FIRST HALF DAY of each run (t <= 2150, the same window as the titration) with the reference P, which the
+gate folder's calib.json will hold (P = 38, the titration's realised pull at k_mid). Files: gate1_measures.py,
+gate1_report.py, test_gate1.py. Change ONLY what is listed; everything else stays exactly as it is.
+
+A. gate1_measures.py, function decide(runs, P):
+  A1. New signature: def decide(runs, P, seeds=(1, 2, 3)). Delete the line  seeds = (1, 2, 3)  inside the function; every
+      later use of seeds now uses the argument.
+  A2. P1: replace the median line and the P1 test with
+        m = float(np.median([R(1, 'kmid', 0, s)['push_med_early'] for s in seeds]))
+        mw = float(np.median([R(1, 'kmid', 0, s)['push_med'] for s in seeds]))
+        P1 = bool(0.5 * P <= m <= 2.0 * P)
+      and the P1 report line becomes exactly:
+        "P1: median early pull %.4g (t <= 2150; whole run %.4g) in [%.4g, %.4g] (ref P=%.4g): %s"
+        % (m, mw, 0.5 * P, 2.0 * P, P, 'ok' if P1 else 'bad')
+  A3. The P2 report line: replace the text "for seeds 1,2,3" with "for seeds %s" filled by ','.join(str(s) for s in seeds)
+      (so the line names the seeds actually used).
+  A4. VOID: the sign reference uses the FIRST seed of the argument, not seed 1:
+        first = R(1, 'kmid', 1, seeds[0])['EB_mean'] - R(1, 'k0', 0, seeds[0])['EB_mean']
+  A5. The CODE check is NOT changed: it stays preset 3, seed 1 (the code-check runs are seed 1 by the plan).
+  A6. The module's own selftest builds fake runs in its helper run(...) with push_med=1.0: add push_med_early=1.0 to that
+      dict (else decide raises KeyError there). Nothing else in that selftest changes.
+
+B. gate1_report.py:
+  B1. load_run(folder): after out['push_med'] = ..., add
+        early = [float(r['push_med']) for r in rows if float(r['t']) <= 2150]
+        out['push_med_early'] = float(np.median(early)) if early else float('nan')
+      and add one sentence to its docstring: push_med_early = median of push_med over the rows with t <= 2150.
+  B2. report(dir): new signature report(dir, seeds=(2, 3, 4)); it calls gm.decide(runs, P, seeds=seeds).
+  B3. main(argv): new option --seeds (default '2,3,4'), parsed to a tuple of ints and passed to report(dir, seeds=...).
+  B4. The selftest's fake runs use seeds 1, 2, 3: every report(...) call inside the selftest passes seeds=(1, 2, 3).
+      Its fake snap.csv rows have t = 0..110, so push_med_early equals push_med there; nothing else in it changes.
+
+C. test_gate1.py (the proof):
+  C1. In the helper run(...): add  d['push_med_early'] = push  next to d['push_med'] = push.
+  C1b. Existing check T8a forces a P1 fail by lowering push_med; P1 now reads push_med_early, so change its line
+        find(runs, 1, 'kmid', 0, s)['push_med'] = 40
+      to
+        find(runs, 1, 'kmid', 0, s)['push_med_early'] = 40
+      (T8a then proves a low EARLY pull fails P1; T8j proves a high whole-run pull alone does not.)
+  C2. New check T8i (seeds are a setting), placed right after the T8h block, same try/except/line style:
+        runs = base_runs(); for every run r with r['preset'] == 1: r['seed'] = r['seed'] + 1   (1,2,3 -> 2,3,4)
+        r = gm.decide(runs, 100.0, seeds=(2, 3, 4))
+        line 'T8i.seeds_234': expected GATE 'PASS'.
+  C3. New check T8j (P1 reads the early window), right after T8i:
+        runs = base_runs(); for s in (1, 2, 3): find(runs, 1, 'kmid', 0, s)['push_med'] = 500
+        (push_med_early stays 100; P = 100 so the early pull 100 is in [50, 200] while the whole-run 500 is not)
+        r = gm.decide(runs, 100.0)
+        line 'T8j.p1_early': expected (r['P1'] is True and r['GATE'] == 'PASS'), shown as (True, 'PASS').
+  Both new checks must FAIL on today's code (T8i: TypeError, decide has no 'seeds' keyword; T8j: today's P1 reads
+  push_med = 500 -> 'FAIL'). T8a must still pass after the change.
+
+TESTS (all must pass): python -B test_gate1.py -> last line G1 PROOF OK; python -B gate1_report.py --selftest -> its OK
+line; python -B gate1_measures.py --selftest -> its OK line.

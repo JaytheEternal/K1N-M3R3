@@ -1,0 +1,18 @@
+{
+ "preset": 2,
+ "klabel": "khigh",
+ "k": 4096,
+ "scr": 0,
+ "seed": 4,
+ "spinup": 30.0,
+ "scale": 415,
+ "floor": 75368,
+ "days": 2.0,
+ "steps": 8600,
+ "rows": 41,
+ "secs": 35.50270119996276,
+ "max_err": 0,
+ "overflow": false,
+ "births_total": 2481805,
+ "fingerprint": "2f91d45186c8f1d929a847a5794e8592"
+}

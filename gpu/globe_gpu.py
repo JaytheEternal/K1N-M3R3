@@ -299,7 +299,7 @@ class GpuGlobe:
         self.demand_size = 8 * self.n_cells
         self.demand_buf = d.create_buffer(size=self.demand_size, usage=st)
 
-        self.ptot_size = 96
+        self.ptot_size = 152   # spec PZ P5 + spec SA M8: + harm, toxused, made, tolcost
         self.ptot_buf = d.create_buffer(size=self.ptot_size, usage=st)
 
         self.scan_size = 8 * cap
@@ -328,11 +328,13 @@ class GpuGlobe:
         self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
         self.follow = 0    # spec CT1 experiment hook (NOT a world option, NOT saved): see set_follow()
         # spec CH1: chemistry params (always) + genome buffer (real when chemistry is on, else a 16-byte stand-in)
-        self.chem_on = p.chem_k != 0 or p.chem_preset != 0
+        self.chem_on = p.chem_k != 0 or p.chem_preset != 0 or p.tox_on != 0   # spec SA: toxin worlds need the genome
         self.gwords = cw.genome_words(p.F) if self.chem_on else 0
-        self.ch_buf = d.create_buffer(size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
-        self.queue.write_buffer(self.ch_buf, 0, np.array([p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, 0, 0, 0],
-                                                         dtype=np.uint32))
+        self.ch_buf = d.create_buffer(size=64, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self.queue.write_buffer(self.ch_buf, 0, np.array([
+            p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, p.poison_f16,
+            p.tox_on, p.tox_hz16, p.tox_mk16, p.tox_tc16, p.chem_mut16, p.chem_size, p.chem_jump16, 0, 0, 0],
+            dtype=np.uint32))
         self.gene_size = 4 * self.gwords * cap if self.chem_on else 16
         self.gene_buf = d.create_buffer(size=self.gene_size, usage=st)
         self._write_pparams()
@@ -385,7 +387,7 @@ class GpuGlobe:
                 e(13, self.bbufs[2], self.bbufs[2].size),
                 e(14, self.fam_buf, self.fam_size),
                 e(15, self.fld.light_buf, self.fld.light_size),
-                e(16, self.ch_buf, 32),
+                e(16, self.ch_buf, 64),
                 e(17, self.gene_buf, self.gene_size),
             ]))
 
@@ -592,7 +594,7 @@ class GpuGlobe:
 
         pt = np.frombuffer(self.device.queue.read_buffer(self.ptot_buf), dtype=np.uint64)
         absorbed, written, metabolism, detritus, deaths, births, field_sum, parts_sum, \
-            n_alive, ov, _ns, _nf = [int(x) for x in pt]
+            n_alive, ov, _ns, _nf, poisoned, births_a, births_b, harm, toxused, made, tolcost = [int(x) for x in pt]
 
         if self.brains is not None and births > 0:   # spec v0.5 D6: children get their parent's brain, mutated
             if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite
@@ -613,7 +615,8 @@ class GpuGlobe:
             "decay_out": Lf["decay"],
             "metabolism_out": metabolism,
             "total_after": total_after,
-            "error": total_after - (total_before + Lf["sunin"] - Lf["decay"] - metabolism),
+            "error": total_after - (total_before + Lf["sunin"] - Lf["decay"] - metabolism - poisoned
+                                    - harm - toxused - made),   # spec PZ P5, spec SA M8
             "overflow": overflow,
             "absorbed": absorbed,
             "written": written,
@@ -623,6 +626,13 @@ class GpuGlobe:
             "n_alive": n_alive,
             "n_split": _ns,   # spec LS1 F1: splitters this step; blocked births = max(0, n_split - n_free)
             "n_free": _nf,
+            "poison_out": poisoned,   # spec PZ P5: energy destroyed by poison this step (in the ledger)
+            "births_a": births_a,     # spec PZ P6: children with gain g2 > 0 (0 when chemistry is off)
+            "births_b": births_b,     # spec PZ P6: children with gain g2 < 0
+            "harm_out": harm,         # spec SA M8: energy creatures lost to toxin (in the ledger)
+            "toxused_out": toxused,   # spec SA M8: toxin used up as it hurt (in the ledger)
+            "made_out": made,         # spec SA M8: extra energy paid for writing toxin (in the ledger)
+            "tolcost": tolcost,       # spec SA M5: tolerance running cost (report only: inside metabolism_out)
             "forest": Fo,   # spec FC (None when forests are off)
         }
 

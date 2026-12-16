@@ -1,0 +1,5 @@
+1. C1 adds `push_med_early` to the test helper, which silently breaks the existing T8a check (it lowers `push_med` to 40 to force P1 failure, but P1 now reads `push_med_early` = 100 → P1 True → GATE PASS instead of (False,'FAIL')). Fix: in T8a set both fields, e.g. `r = find(runs, 1, 'kmid', 0, s); r['push_med'] = r['push_med_early'] = 40` (and add that same edit to the brief's T8a line).
+
+2. Brief C2's stated reason is wrong: today `decide(runs, P)` has no `seeds` parameter, so T8i raises TypeError on today's code, not KeyError for seed 1 (it still fails, which is what matters). Fix: reword the brief to say "TypeError (unexpected keyword 'seeds')" — no code change.
+
+No other issues: all named lines/blocks exist (A1–A6, B1–B4 anchors, C1–C3 insertion points), B4's `report(d)` calls become seeds=(1,2,3) so R3–R5 behave as before, the gate1_measures selftest stays PASS with `push_med_early=1.0`, and T8i/T8j pass after the change (T8i: seeds 1,2,3→2,3,4 all present, P1=100 in [50,200], VOID False → PASS; T8j: early 100 vs whole-run 500 → P1 True → PASS).

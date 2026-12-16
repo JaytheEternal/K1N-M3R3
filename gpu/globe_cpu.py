@@ -70,6 +70,14 @@ class GlobeParams:
     chem_preset: int = 0       # spec CH1: 0 none, 1 A+B founders, 2 all A, 3 all B
     chem_preset_gain: int = 64 # spec CH1: preset gain size G
     chem_scramble: int = 0     # spec CH1b: 1 = chem push gets a random sign per creature, step and axis (control)
+    poison_f16: int = 0        # spec PZ: share of an absorbed poisonous quantum destroyed, /65536 (0 = off = today)
+    tox_on: int = 0            # spec SA: 1 = channel 3 is TOXIN (M1-M5); 0 = today
+    tox_hz16: int = 0          # spec SA M2: toxin harm strength /65536 (0 with tox_on 1 = harmless toxin)
+    tox_mk16: int = 0          # spec SA M4: extra energy per toxin quantum written /65536 (65536 = 1 extra per 1)
+    tox_tc16: int = 0          # spec SA M5: running cost of FULL tolerance as a share of the basal cost /65536
+    chem_mut16: int = 0        # spec SA M6: chance per chemistry gene byte to change at a birth /65536 (0 = today)
+    chem_size: int = 0         # spec SA M6: largest step of a changed byte
+    chem_jump16: int = 0       # spec SA M6: chance per byte to be redrawn at a birth /65536
 
     def __post_init__(self):
         assert self.brain_senses in (0, 1, 2), "brain_senses must be 0, 1 or 2"
@@ -123,6 +131,12 @@ class GlobeParams:
         assert self.chem_preset in (0, 1, 2, 3)
         assert 1 <= self.chem_preset_gain <= 127
         assert self.chem_scramble in (0, 1)
+        assert 0 <= self.poison_f16 <= 65536
+        assert self.tox_on in (0, 1)
+        assert 0 <= self.tox_hz16 <= 65536 and 0 <= self.tox_mk16 <= 262144 and 0 <= self.tox_tc16 <= 65536
+        assert 0 <= self.chem_mut16 <= 65536 and 0 <= self.chem_size <= 127 and 0 <= self.chem_jump16 <= 65536
+        if self.tox_on:
+            assert self.F == 4 and self.poison_f16 == 0, "tox_on needs F == 4 and poison_f16 0"
         if self.chem_preset != 0:
             assert self.F >= 4 and self.mut_sigma == 0.0, "chem_preset needs F >= 4 and mut_sigma 0"
         assert 1 <= self.capacity <= 16000000
@@ -251,7 +265,7 @@ class CpuGlobe:
     def __init__(self, p, geom=None):
         if (p.brain_senses != 0 or p.brain_noise != 127 or p.brain_round != 0 or p.brain_const != 0
                 or p.sense_shift != 10 or p.brain_table != ""
-                or p.energy_cap != 0.0 or p.forests != 0 or p.chem_k != 0 or p.chem_preset != 0 or p.chem_scramble != 0):   # spec LS1 P1; spec FP1 S1, E1
+                or p.energy_cap != 0.0 or p.forests != 0 or p.chem_k != 0 or p.chem_preset != 0 or p.chem_scramble != 0 or p.poison_f16 != 0 or p.tox_on != 0 or p.chem_mut16 != 0 or p.chem_jump16 != 0):   # spec LS1 P1; spec FP1 S1, E1
             raise ValueError("brain settings (senses S1/S2, noise, rounding, constant input, sense shift, sense "
                              "table, energy cap, forests, chemistry) are "
                              "GPU-only: the CPU world thinks with S0 senses")
