@@ -7,7 +7,7 @@
 - Your contour-band idea is on the docket. The Owner likes visual additions that double as research tools.
 
 ## Files
-Folder: <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/runs/brain_gate/
+Folder: <KINMERE>/runs/brain_gate/
 - `GATE.md`: rules, predictions, read rules, and two clarifications written before reading results (taxis 0;
   signed drift).
 - `RESULT.md`: per-seed table, verdict, the read rules applied by hand, findings.

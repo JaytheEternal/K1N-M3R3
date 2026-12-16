@@ -1,0 +1,126 @@
+TASK (spec BP-1 v1.1 rules B1-B4 + the day-0 branch switch, job BP-CODE2; BP-CODE1 already added the options sun_split16,
+bp_on, bp_link, bp_hz16, bp_noimm to GlobeParams and wrote bp_smoke.py with check_1 .. check_4): with bp_on 1 the KIND of
+waste a creature writes follows its DIET (ring: eat channel i, write channel i+1, 3 -> 0), and channels that are not sun
+channels HARM every creature that neither makes nor eats them. Harm is asked for like food through the same fair-share
+rule, is taken out of the field and debited from the creature, and is never food. Edit ONLY the lines named below in
+particles_globe.wgsl and globe_gpu.py, write the new file bp_world.py, and ADD check_5 .. check_8 to bp_smoke.py; every
+other line stays exactly as it is. Do NOT edit globe_cpu.py, field_globe.wgsl, the forest files, any test_*.py file,
+or world_gpu.py / particles.wgsl. Use the Edit tool for every change (grep -n the anchor first). Words used below:
+A[c] = parts[ix(ROW_A + c, i)] (absorb recipe, the 4 values sum to 65536), W[c] = parts[ix(ROW_A + PP.f + c, i)]
+(write recipe, sums to 65536), ring source of channel c = (c + 3u) % 4u.
+
+EDIT 1 - particles_globe.wgsl.
+  a. struct CHParams: replace the three lines  pad1: u32,  pad2: u32,  pad3: u32,  with these 7 lines (20 u32 = 80 bytes):
+    bp: u32,      // spec BP-1 B1: 1 = waste kind from the diet
+    link: u32,    // spec BP-1 B1: 1 = linked, 0 = UNLINKED (write recipe genes)
+    bhz16: u32,   // spec BP-1 B3: harm strength /65536
+    noimm: u32,   // spec BP-1 NO-IMMUN: 1 = immunity forced 0
+    hmask: u32,   // spec BP-1 B2: bit c set = channel c harms (host: 14 = ch 1,2,3; 10 = ch 1,3 when the sun is split)
+    pad1: u32,
+    pad2: u32,
+  b. NEW function, placed right after the function req_of:
+       // spec BP-1 B1: creature i's write share on channel c /65536 (linked: its absorb weight on the ring source)
+       fn wshare(i: u32, c: u32) -> u64 {
+           if (CH.bp != 0u && CH.link != 0u) {
+               return u64(parts[ix(ROW_A + (c + 3u) % 4u, i)]);
+           }
+           return u64(parts[ix(ROW_A + PP.f + c, i)]);
+       }
+       // spec BP-1 B3: the HARM request of creature i on channel c of a square holding fv (0 unless c harms).
+       // immunity = min(1, make share + eat share); same scale as food; floor at each shift, in this order.
+       fn bp_harm(i: u32, c: u32, fv: u64) -> u64 {
+           if (CH.bp == 0u || ((CH.hmask >> c) & 1u) == 0u) {
+               return 0lu;
+           }
+           var imm = min(65536lu, u64(parts[ix(ROW_A + c, i)]) + wshare(i, c));
+           if (CH.noimm != 0u) {
+               imm = 0lu;
+           }
+           return (((((fv * u64(PP.ar16)) >> 16u) * u64(CH.bhz16)) >> 16u) * (65536lu - imm)) >> 16u;
+       }
+  c. In p_demand ONLY (the first of the two lines  let req = req_of(i, c, fv);  in the file): that line becomes
+            let req = req_of(i, c, fv) + bp_harm(i, c, fv);   // spec BP-1 B4: one demand = food + harm
+  d. In p_grant:
+     - right after the line  var tu: u64 = 0lu;  add:   var hs: u64 = 0lu;   // spec BP-1 B3: harm granted (all channels)
+     - the 5 lines
+            let d = atomicLoad(&demand[k]);
+            var gr = req;
+            if (d > fv) {
+                gr = (req * fv) / d;
+            }
+       become:
+            let rh = bp_harm(i, c, fv);   // spec BP-1 B4: the harm part of this channel's demand
+            let d = atomicLoad(&demand[k]);
+            var gr = req;
+            var gh = rh;
+            if (d > fv) {
+                gr = (req * fv) / d;
+                gh = (rh * fv) / d;
+            }
+     - the line  parts[ix(rgr + c, i)] = u32(gr);   // the FULL grant: ...  becomes (keep its comment):
+            parts[ix(rgr + c, i)] = u32(gr + gh);   // the FULL grant (+ harm, spec BP-1 B4): <old comment text>
+       and right after it add:   hs = hs + gh;
+       (the energy-cap trim above it stays as it is: it trims the FOOD grant gr only; harm is never trimmed)
+     - the line  let en = u64(parts[ix(ROW_E, i)]) + tot - hl;  must see the BP harm. Right BEFORE it add:
+            if (CH.bp != 0u && hs != 0lu) {   // spec BP-1 B3: harm is destroyed: the field loses hs, the creature
+                var loss = hs;                // loses hs too but never more than it has
+                if (loss > e0 + tot) {
+                    loss = e0 + tot;
+                }
+                hl = loss;
+                tu = hs;
+            }
+       (hl and tu then go into the existing harm / toxused totals, exactly as for Study A's toxin: the ledger lines in
+       globe_gpu.py already subtract harm_out and toxused_out. bp_on and tox_on are never both 1.)
+  e. In p_write: the line  let wr = (amount * u64(parts[ix(rw + c, i)])) >> 16u;  becomes
+            let wr = (amount * wshare(i, c)) >> 16u;   // spec BP-1 B1 (bp off or UNLINKED: the write recipe, as today)
+
+EDIT 2 - globe_gpu.py.
+  a. If the file has no  import dataclasses  line, add it right before the line  import os .
+  b. The ch_buf line  self.ch_buf = d.create_buffer(size=64, ...  : size=64 becomes size=80. The bind entry
+     e(16, self.ch_buf, 64),  becomes  e(16, self.ch_buf, 80),
+  c. The statement that writes ch_buf (it starts  self.queue.write_buffer(self.ch_buf, 0, np.array([  and ends
+     dtype=np.uint32))  ) is replaced by the one line  self._write_ch()   and this NEW method is added to the class
+     right before  def genome(self):
+       def _write_ch(self):
+           """Spec CH1 + SA + BP-1: the 20-number chemistry uniform from self.p (also after set_bp_dials)."""
+           p = self.p
+           hmask = 10 if p.sun_split16 else 14   # spec BP-1 B2: sun channels never harm
+           self.queue.write_buffer(self.ch_buf, 0, np.array([
+               p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, p.poison_f16,
+               p.tox_on, p.tox_hz16, p.tox_mk16, p.tox_tc16, p.chem_mut16, p.chem_size, p.chem_jump16,
+               p.bp_on, p.bp_link, p.bp_hz16, p.bp_noimm, hmask, 0, 0], dtype=np.uint32))
+
+       def set_bp_dials(self, **kw):
+           """Spec BP-1 B7: change bp_link / bp_hz16 / bp_noimm of a running bp_on world (the day-0 branch)."""
+           bad = set(kw) - {"bp_link", "bp_hz16", "bp_noimm"}
+           if bad or self.p.bp_on != 1:
+               raise ValueError(f"set_bp_dials: only bp_link, bp_hz16, bp_noimm on a bp_on world (got {sorted(kw)})")
+           self.p = dataclasses.replace(self.p, **kw)   # GlobeParams checks the new values
+           self._write_ch()
+
+NEW FILE bp_world.py (imports: numpy as np, globe_cpu as gc). Two functions:
+  unlink_copy(world): spec BP-1 B7 (CS 32): parts = world.get_parts(); alive = parts[gc.ROW_ALIVE] == 1; for j in 0..3:
+    parts[gc.ROW_A + 4 + j, alive] = parts[gc.ROW_A + (j + 3) % 4, alive]  (copy from a COPY of the absorb rows, so
+    nothing is read after it was overwritten); world.set_parts(parts). Each alive creature's write recipe then equals its
+    diet-derived write shares, so day-0 phenotypes match across arms.
+  branch(world, **dials): the day-0 switch of one arm: if dials.get("bp_link", world.p.bp_link) == 0 and
+    world.p.bp_link == 1: unlink_copy(world) first; then world.set_bp_dials(**dials). Returns world.
+
+ADD to bp_smoke.py (keep check_1 .. check_4 unchanged; import bp_world; main() runs all 8 in order, one line each, the
+last line  BP SMOKE OK  only if all 8 pass, else exit 1):
+  5. harmless link: bp_on=1, bp_hz16=0, 300 steps: every result has error == 0, overflow False, harm_out == 0 and
+     toxused_out == 0; AND its fingerprint after 100 steps differs from the plain world's (the diet now picks the waste).
+  6. harm: bp_on=1, bp_hz16=16384, 300 steps, run twice: once as is, once with sun_split16=32768. Each: error == 0
+     and overflow False every step; summed harm_out > 0 and summed toxused_out > 0; harm_out <= toxused_out every step.
+  7. no immunity: bp_on=1, bp_hz16=16384, bp_noimm=1, 300 steps: error == 0 every step; summed toxused_out > the
+     summed toxused_out of check 6's first world (same seed).
+  8. branch: X and Y = bp_on=1, bp_hz16=0; 100 steps each; then bp_world.branch(X, bp_link=0, bp_hz16=16384) and
+     bp_world.branch(Y, bp_link=0, bp_hz16=16384). PASS when: right after the branch, for every alive creature of X the
+     write rows equal its ring-source absorb rows (parts[gc.ROW_A + 4 + j] == parts[gc.ROW_A + (j + 3) % 4] for j 0..3);
+     X.p.bp_link == 0 and X.p.bp_hz16 == 16384; X and Y run 100 more steps with error == 0 every step and end with EQUAL
+     fingerprints (same start + same dials = same run); X.set_bp_dials(bp_on=0) raises ValueError; and
+     make_world().set_bp_dials(bp_hz16=1) (a bp_on 0 world) raises ValueError.
+
+Keep lines under 120 characters where you write new lines. When done, run: python -B bp_smoke.py  (BP SMOKE OK, all 8
+lines PASS). Claude runs sa_smoke.py afterwards.

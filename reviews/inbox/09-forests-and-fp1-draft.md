@@ -6,10 +6,10 @@ REPLACE my 'drifting vents' (his words: "I think claude-science will appreciate 
 (clouds / rain) as a later layer. I prototyped forests offline. The Owner is asleep; he decides what gets built.
 
 ## Read
-- <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/proofwork/spec-FP1.txt (draft; sections OWNER IDEA, OWNER DECISION, FOREST PROTOTYPE, MEASURE, D1-D7)
-- <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/proofwork/fp1_forest_proto.py (the model + all 7 runs' lessons in SETTINGS) and the picture
-  <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/runs/fp1_forest_proto/forest_R.png (setting R, 60 days)
-- <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/proofwork/fp1_track.py (creature travel, individual tracks)
+- <KINMERE>/proofwork/spec-FP1.txt (draft; sections OWNER IDEA, OWNER DECISION, FOREST PROTOTYPE, MEASURE, D1-D7)
+- <KINMERE>/proofwork/fp1_forest_proto.py (the model + all 7 runs' lessons in SETTINGS) and the picture
+  <KINMERE>/runs/fp1_forest_proto/forest_R.png (setting R, 60 days)
+- <KINMERE>/proofwork/fp1_track.py (creature travel, individual tracks)
 
 ## Facts
 - Creature travel, Owner world full start: no brains net 15 deg per 0.1 day (path 81, straightness 0.19, random-walk

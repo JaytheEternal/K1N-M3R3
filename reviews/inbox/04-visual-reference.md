@@ -12,7 +12,7 @@
 
 ## What this is
 The Owner keeps a folder of what Kinmere should LOOK like, and of where it came from:
-<KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4/research/visual-reference/
+<KINMERE>/research/visual-reference/
 - README.md: the index. One line per image, saying what it shows and what we took from it.
 - fraser-posts/: 16 screenshots of Fraser Price's threads. Fraser's sim is Kinmere's inspiration. They cover his
   universe search, his "field tensor" design, a 3M-cell video, the neural-mold timelapse, and his self-replicator

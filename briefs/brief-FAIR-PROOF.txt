@@ -1,5 +1,5 @@
 SIM proof job FAIR-PROOF (spec v0.6 F1, size-fair wiring). Worker: Claude subagent (weekend exception, Owner OK).
-Folder: <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4
+Folder: <KINMERE>
 Write ONE new file, gpu/test_brain_fair.py. Do not edit any other file.
 
 It proves THE SPEC (proofwork/spec-FAIR.txt: read it all, it is your only source of truth) by calling the real code.

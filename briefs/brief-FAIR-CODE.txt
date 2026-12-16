@@ -1,5 +1,5 @@
 SIM code job FAIR-CODE (spec v0.6 F1, size-fair wiring). Worker: Claude subagent (weekend exception, Owner OK).
-Folder: <KINMERE>/.claude/worktrees/kinmere-fresh-session-e13eb4
+Folder: <KINMERE>
 THE SPEC is proofwork/spec-FAIR.txt: read it first, all of it. The SPEC wins over anything else.
 
 Edit ONLY these files, ONLY as the spec's sections A-E say:

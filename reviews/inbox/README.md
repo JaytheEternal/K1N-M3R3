@@ -1,5 +1,5 @@
 # Kinmere inbox for Claude Science (protocol, Owner OK 12/13 4:28 AM)
-Folder: <KINMERE>/.claude/worktrees/kinmere-phase-c2-analysis-277842/reviews/inbox/ (moved 12/14; Claude-Project rules: ../../PARTNERS.md)
+Folder: <KINMERE>/reviews/inbox/ (main checkout from 12/16; Claude-Project rules: ../../PARTNERS.md)
 - Claude-Project (Claude Code) writes consults here as NN-topic.md: data paths + questions. Each consult STARTS with a
   'Since your last answer:' line (what changed), because Claude Science keeps no memory between chats (its request, 12/13).
   Questions are kept neutral on

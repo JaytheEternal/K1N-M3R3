@@ -1,0 +1,139 @@
+SIM code job BP-CODE1. Edit ONLY these files in this folder: globe_cpu.py, field_globe.wgsl, globe_gpu.py, forest_energy.wgsl, forest_world.py, bp_smoke.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec BP-1 v1.1 rule B0 + the new world options, job BP-CODE1): add the BP-1 world OPTIONS to GlobeParams and the
+SUN SPLIT to the Kinmere GPU sim, then write a smoke test. With every new option at its default nothing changes at all.
+With sun_split16 > 0 a share of each square's sunlight goes into field channel 2 instead of channel 0, and on forest
+squares the trees capture light from, and drip fruit back into, channels 0 and 2 in the same shares. Edit ONLY the lines
+named below in globe_cpu.py, field_globe.wgsl, globe_gpu.py, forest_energy.wgsl and forest_world.py, and write the new
+file bp_smoke.py; every other line stays exactly as it is. Do NOT edit particles_globe.wgsl (a later job), any
+test_*.py file, or world_gpu.py / particles.wgsl (the flat world). Use the Edit tool for every change (find the exact
+anchor line first with grep -n in Bash). The field array holds channel c of square sq at index c * S + sq.
+
+EDIT 1 - globe_cpu.py (the CPU sim is FROZEN: only these lines).
+  a. class GlobeParams: right after the line that starts with  chem_jump16: int = 0  add these 5 lines:
+    sun_split16: int = 0       # spec BP-1 B0: share of sunlight (and forest capture + fruit) put on ch2 /65536
+    bp_on: int = 0             # spec BP-1 B1: 1 = waste kind from the diet (eat ch i, write ch i+1); 0 = today
+    bp_link: int = 1           # spec BP-1 B1: 1 = linked; 0 = UNLINKED (write shares from the write recipe)
+    bp_hz16: int = 0           # spec BP-1 B3: harm strength /65536 (0 = harmless)
+    bp_noimm: int = 0          # spec BP-1 NO-IMMUN arm: 1 = immunity forced 0
+  b. In __post_init__, right after the two lines
+        if self.tox_on:
+            assert self.F == 4 and self.poison_f16 == 0, "tox_on needs F == 4 and poison_f16 0"
+     add:
+        assert 0 <= self.sun_split16 <= 65536 and 0 <= self.bp_hz16 <= 65536
+        assert self.bp_on in (0, 1) and self.bp_link in (0, 1) and self.bp_noimm in (0, 1)
+        if self.sun_split16:
+            assert self.F == 4, "sun_split16 needs F == 4"
+        if self.bp_on:
+            assert self.F == 4 and self.tox_on == 0 and self.poison_f16 == 0, "bp_on needs F == 4, tox_on 0, poison_f16 0"
+  c. CpuGlobe.__init__ guard: the condition contains  or p.chem_mut16 != 0 or p.chem_jump16 != 0):  - make it
+     or p.chem_mut16 != 0 or p.chem_jump16 != 0 or p.sun_split16 != 0 or p.bp_on != 0):
+     (the rest of that line and the message stay as they are).
+
+EDIT 2 - field_globe.wgsl.
+  a. struct GStep: the line  pad0: u32,  becomes   ss16: u32,      // spec BP-1 B0: sun share put on channel 2 /65536
+  b. In fn sun_planet, the 5 lines
+        let v = u64(src[sq]) + light;
+        if (v > U32_MAX) {
+            atomicOr(&T.overflow, 1lu);
+        }
+        src[sq] = u32(v & U32_MAX);
+     become:
+        var part: u64 = 0lu;
+        if (S.ss16 != 0u) {   // spec BP-1 B0: one sun, its light split between ch0 and ch2
+            part = (light * u64(S.ss16)) >> 16u;
+        }
+        let v = u64(src[sq]) + light - part;
+        if (v > U32_MAX) {
+            atomicOr(&T.overflow, 1lu);
+        }
+        src[sq] = u32(v & U32_MAX);
+        if (part != 0lu) {
+            let k2 = 2u * P.s + sq;
+            let v2 = u64(src[k2]) + part;
+            if (v2 > U32_MAX) {
+                atomicOr(&T.overflow, 1lu);
+            }
+            src[k2] = u32(v2 & U32_MAX);
+        }
+     Nothing else in sun_planet changes (lt[sq] and the sunin total keep the FULL light).
+
+EDIT 3 - globe_gpu.py, method _step_bytes of the field rig (the one whose comment says  32 bytes = 3 int32 then 5
+  uint32): in its return line  [key, K & 0xFFFFFFFF, K >> 32, 0, 0]  becomes
+  [key, K & 0xFFFFFFFF, K >> 32, getattr(self.p, "sun_split16", 0), 0]   and the comment gains  "; word 6 = sun_split16 (spec BP-1 B0)".
+
+EDIT 4 - forest_world.py.
+  a. The params buffer: in  self.params = device.create_buffer(  the next line  size=16,  becomes  size=32,
+  b. The bind entry  e(0, self.params, 16)  becomes  e(0, self.params, 32)
+  c. In _prepare: np.array([self.S, self.share16, self.dq32, self.smax], np.uint32)  becomes
+     np.array([self.S, self.share16, self.dq32, self.smax, getattr(self.p, "sun_split16", 0), 0, 0, 0], np.uint32)
+     (break it after a comma to stay under 120 characters; getattr because the --selftest at the end of this file
+     builds its own small params object without that name).
+
+EDIT 5 - forest_energy.wgsl.
+  a. Line 3 comment  // Never touch channels 2 and up. ...  : add at its end
+     " Exception (spec BP-1 B0): channel 2 when FE.ss16 != 0."
+  b. struct FEParams { S: u32, share16: u32, dq32: u32, smax: u32 }  becomes
+     struct FEParams { S: u32, share16: u32, dq32: u32, smax: u32, ss16: u32, pad0: u32, pad1: u32, pad2: u32 }
+  c. The line  if cover[sq] == 255u {   becomes   if (cover[sq] == 255u && FE.ss16 != 0u) {
+     followed by this NEW block, and then  } else if (cover[sq] == 255u) {  which opens today's forest block UNCHANGED
+     (today's else block for bare squares also stays unchanged):
+        // spec BP-1 B0: trees capture light from ch0 and ch2 in the sun's shares and drip fruit back the same way
+        let f2 = u64(field[2u * FE.S + sq]);
+        let sm = u64(FE.smax);
+        var room: u64 = 0lu;
+        if (st < sm) { room = sm - st; }
+        var capt = (L * u64(FE.share16)) >> 16u;
+        if (capt > room) { capt = room; }
+        let cap2w = (capt * u64(FE.ss16)) >> 16u;
+        var cap0 = capt - cap2w;
+        var cap2 = cap2w;
+        if (cap0 > f0) { cap0 = f0; }
+        if (cap2 > f2) { cap2 = f2; }
+        cap = cap0 + cap2;
+        let st2 = st + cap;
+        drip = (st2 * u64(FE.dq32)) >> 32u;
+        let d2 = (drip * u64(FE.ss16)) >> 16u;
+        st3 = st2 - drip;
+        f0n = f0 - cap0 + drip - d2;
+        f1n = f1;
+        dump = 0lu;
+        let f2n = f2 - cap2 + d2;
+        if (f2n > 4294967295lu) { atomicOr(&T.overflow, 1lu); }
+        field[2u * FE.S + sq] = u32(f2n & 4294967295lu);
+  No other line of forest_energy.wgsl changes.
+
+SMOKE TEST - write the new file bp_smoke.py (in this folder). Imports: hashlib, sys, numpy as np, globe_cpu as gc,
+globe_gpu as gg. BASE = dict(N=16, F=4, n0=200, capacity=800, seed=3); make_world(**kw) = gg.GpuGlobe(gc.GlobeParams(
+**dict(BASE, **kw))); FOREST = dict(forests=1, forest_share=0.5, forest_spinup=1.0). fingerprint(w) = hashlib.md5 of
+np.ascontiguousarray(w.get_field()).tobytes() + np.ascontiguousarray(w.get_parts()).tobytes(), then, when w.chem_on,
+.update() with np.ascontiguousarray(w.genome()).tobytes(); hexdigest. run(w, n) = the list of n w.step() results.
+Checks (keep the function names check_1 .. check_4; a later job adds check_5 .. check_8 to this file):
+  1. off = today's sim, after 100 steps (fingerprints of the code BEFORE this job, Claude 12/16):
+       plain world (no extra settings)                                    -> 13dad52322219492c9e0f2dfd0aa0584
+       chem_k=1024                                                        -> ebcb316daeca9807d79d1088c4ce62df
+       **FOREST                                                           -> 0cb27a72523b28d76f2df0a7dd55a1ab
+       tox_on=1, tox_hz16=2048, tox_mk16=65536, tox_tc16=16384            -> 13b9c9b575e8aeb1dcd56903382da3dd
+       plain with sun_split16=0, bp_on=0, bp_link=1, bp_hz16=0, bp_noimm=0 given explicitly -> 13dad52322219492c9e0f2dfd0aa0584
+  2. sun split, no forests: A = plain world, B = sun_split16=32768; 100 steps each. PASS when every B result has
+     error == 0 and overflow False; the sun_in of A and B are equal step by step (the sun itself is unchanged);
+     B's field channel 2 total at the end > A's; B's channel 0 total < A's.
+  3. sun split with forests: **FOREST with sun_split16=32768, 300 steps: every result has error == 0 and overflow
+     False. And **FOREST with sun_split16=65536 (all light to ch2), 300 steps: error == 0 every step.
+  4. guards: each of these raises (AssertionError or ValueError): gc.GlobeParams(sun_split16=65537),
+     gc.GlobeParams(F=3, sun_split16=100), gc.GlobeParams(bp_on=2), gc.GlobeParams(bp_link=2), gc.GlobeParams(bp_noimm=2),
+     gc.GlobeParams(bp_hz16=65537), gc.GlobeParams(bp_on=1, tox_on=1), gc.GlobeParams(bp_on=1, F=3),
+     gc.GlobeParams(bp_on=1, poison_f16=4096); and gc.CpuGlobe(gc.GlobeParams(N=16, F=4, n0=10, capacity=40,
+     sun_split16=100)) and the same with bp_on=1 instead each raise ValueError.
+  main(): run the checks in order, print one line per check (PASS/FAIL with the numbers); only if all pass print the
+  last line  BP SMOKE OK ; else exit 1.
+
+Keep lines under 120 characters where you write new lines. When done, run: python -B bp_smoke.py  (BP SMOKE OK). Claude runs forest_world.py --selftest afterwards.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B bp_smoke.py
+Done = it prints BP SMOKE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BP SMOKE OK: one line.

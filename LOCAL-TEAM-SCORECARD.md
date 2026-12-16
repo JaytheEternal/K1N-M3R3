@@ -153,3 +153,6 @@ Retry ladder: try 1-2 whole job, try 3 split into smaller jobs, then Claude take
 | 12/15 8:12 PM | SA-RUN (qwen4-128k) | SA RUN SELFTEST OK first try, 43 turns, 4 tool errors, 64 min; Claude reran = same; planted 14/16 |
 | 12/15 8:12 PM | CLAUDE-SMALL (spec-gap proof checks): sa_run.py selftest R3 weak case tau4 35 -> 39 (the +9 edge) and R7 founders' mean_tau in 50..77; both survivors now CAUGHT (2/2), planted 16/16 | - |
 | 12/15 11:41 PM | CLAUDE-SUBAGENT (Sonnet, Owner OK): GPU booking gaps 1-3 (run_batch one booking per batch + review steps wait; run-review wait/book/release; job after review gets -AfterKeepLoaded); 4 files + test_booking.py | - | Claude: diff read, BT PROOF OK + BOOKING TESTS OK rerun; not run live yet |
+| 12/16 4:20 AM | REVIEW code SA-RUN + SA-REPORT (qwen4-128k, run-review.ps1) | CODE OK (one pass); Claude: installed copies reproduce report.json byte-identical |
+| 12/16 4:37 AM | CLAUDE-SMALL (Owner OK): coder-bench booking keep-'-batch' rule, 3 lines in run-job-priority.ps1 + after-run.ps1 | - | RUN-JOB OK, BOOKING TESTS OK, direct old/new filter check |
+| 12/16 4:38 AM | CLAUDE-SMALL (B rule, code_lint): gpu/sa_report.py line 12 drops 3 unused imports (EVERY, ARMS, SPEEDS) | - | SA REPORT SELFTEST OK + report.json identical; CODE LINT 0 |
