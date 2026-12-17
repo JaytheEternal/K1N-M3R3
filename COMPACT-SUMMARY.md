@@ -60,8 +60,13 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   on seeds 7-9: F4 FAILS (needs every seed): g3/web B at 1/4 vs hz 0 = 0.085 (s7), 0.78 (s8), 0.011 (s9); seed 1 0.003.
   Replicates on all: n 0.60 x hz 0, harm 28-29% of food, web-B ch3 capacity 36-53%. Web A consumer share halves on
   s7/s8 (held on s1). F2 none lost. D4 finding stays 'seed 1'. Tables: PROJECTS/BP-D4-results.md (F4 section).
-- NEXT: OWNER picks F3 (mechanism columns, next code batch) or not, then brain v2 / F5. Owner: 'our world has choices';
-  early trends expected to change once brains are involved.
+- DONE 12/17 night (thread 'D4 seed variation'): CS consult 17: all seeds share g3's day 0-2 path, then branch (seed 8
+  g3 holds ~5-6.5k, censored at day 4). Owner picked: spec BP-1 v1.7 (proofwork, v1.6 kept) = F4 REPLICATE RESULT
+  (ROBUST vs CONTINGENT; D4 stays 'seed 1') + F3-LITE + F6 SEEDS AS UNIVERSES (ROBUST / TYPICAL N>=8 with exact CI /
+  CONTINGENT). Owner: seed variation fits the many-universes goal. Block also in PROJECTS/BP-D4-results.md.
+- NEXT: F3-LITE code batch (local team, report only): F3 columns + per-guild births/deaths; rerun seeds 8 and 9 (hz 0,
+  1/4) from saves, rows byte-identical to F4; seed 8 both arms to day 8; persists if g3 >= 1,000 every row of day 7-8.
+  Then brain v2 / F5. Owner: 'our world has choices'; early trends expected to change once brains are involved.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - PARKED brain v2 (spec-BV2). OPEN: track proofwork specs in git? (proofwork/ is ignored today)
