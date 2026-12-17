@@ -43,7 +43,12 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   by a flash boom-bust in the first 179 steps (invader on an uneaten food pile), counts after it match 450k to 0.1%.
   D4 (runs/bp-d4): random-founder spin-up went to 8 days, still 0% consumers, 97% generalists -> NO PICK. Harm drives
   sun-guild specialisation (web A 41% at hz 1/2). Report + 3 options: PROJECTS/BP-D4-results.md.
-- NEXT: Owner picks the D4 start (Claude's pick: seeded web spin-up), CS consult first; then rerun D4.
+- DONE 12/17 eve: CS 13 -> Owner OK option 1 = spec v1.3 (seeded B7 start, Question 'once present', FORMATION not
+  registered: NO-IMMUN check 59.8% > BP 34.1% = food side effect). Seeded D4 (631834d, runs/bp-d4-v13): day-0 guard
+  fired, NO STUDY RUN: consumers die in a day under mutation SLOW, 97% generalists. Suspect clamp-then-renorm recipe
+  mutation (mutate_into) drifts diets to the middle.
+- NEXT: CS consult 14 (PROJECTS/consults/14-bp-mutation-drift.md) -> Owner decides (fix operator sim-wide / absorb
+  mutation off / smaller sigma); then rerun seeded D4.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - PARKED brain v2 (spec-BV2). OPEN: track proofwork specs in git? (proofwork/ is ignored today)
