@@ -205,17 +205,43 @@ def verdict(m, z):
 # ---------------------------------------------------------------- main
 
 
-def main(out, capacity):
-    os.makedirs(out, exist_ok=True)
+def seeded_spinup(out, capacity):
+    """Spec BP-1 v1.3 B7 (Claude 12/17): the detect-first B web with mutation SLOW on, hz 0: founders g0 + g2,
+    4 days; add g1 at 2%, 4 days; add g3 at 2%, then the 4-day spin-up counted from that last add."""
     p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=MUT)
-    w = gg.GpuGlobe(p)   # no set_founders: the founders keep the random recipes the world gives them
-    s = track(w, "spinup", 4, out)
+    w = gg.GpuGlobe(p)
+    bd.set_founders(w, [0, 2])
+    track(w, "seed02", 4, out)
+    bd.add_guild(w, 1, 0.02, np.random.default_rng(2001))
+    track(w, "seed1", 4, out)
+    bd.add_guild(w, 3, 0.02, np.random.default_rng(2003))
+    return w, track(w, "spinup", 4, out)
+
+
+def main(out, capacity, start="seeded"):
+    os.makedirs(out, exist_ok=True)
+    if start == "seeded":
+        w, s = seeded_spinup(out, capacity)
+    else:
+        p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=MUT)
+        w = gg.GpuGlobe(p)   # v1.2: no set_founders, the founders keep the random recipes the world gives them
+        s = track(w, "spinup", 4, out)
     s1 = s
     spin_days = 4
     last = s["rows"][-1]
     n = last["n_alive"]
     consumers = ratio(last["n_g1"] + last["n_g3"], n)
-    if consumers < 0.02:
+    if start == "seeded":
+        low = [g for g in range(4) if ratio(last["n_g%d" % g], n) < 0.02]
+        if low:   # v1.3 day-0 guard: NO STUDY RUN, report, Owner decides
+            savegame.save(w, os.path.join(out, "branch.npz"))
+            with open(os.path.join(out, "d4.json"), "w") as fh:
+                json.dump(dict(start=start, capacity=capacity, day0_low_guilds=low,
+                               day0_shares={k: last[k] / n if n else 0.0
+                                            for k in ("n_g0", "n_g1", "n_g2", "n_g3", "n_gen")}), fh, indent=1)
+            print("BP D4 DONE NO STUDY RUN day-0 guilds below 2%%: %s" % low, flush=True)
+            return
+    elif consumers < 0.02:
         s = track(w, "spinup2", 4, out)   # the same world goes on
         spin_days = 8
         last = s["rows"][-1]
@@ -265,7 +291,7 @@ def main(out, capacity):
                 break
 
     with open(os.path.join(out, "d4.json"), "w") as fh:
-        json.dump(dict(capacity=capacity, spin_days=spin_days, day0_shares=shares, ladder=ladder,
+        json.dump(dict(start=start, capacity=capacity, spin_days=spin_days, day0_shares=shares, ladder=ladder,
                        hz_mid=hz_mid, cap_reached=cap_reached, invalid=invalid), fh, indent=1,
                   default=lambda x: None if x != x else x)
     for e in ladder:
@@ -280,10 +306,10 @@ def main(out, capacity):
     print("BP D4 DONE " + ("hz_mid %d/65536" % hz_mid if hz_mid is not None else "NO PICK"), flush=True)
 
 
-def selftest(capacity):
+def selftest(capacity, start="seeded"):
     bd.DAY = 2 * bd.EVERY   # short days; bd.DAY is read through the module everywhere
     out = tempfile.mkdtemp(prefix="bpd4_")
-    main(out, capacity)
+    main(out, capacity, start)
     need = [os.path.join(out, "spinup.csv"), os.path.join(out, "branch.npz"), os.path.join(out, "d4.json")]
     need += [os.path.join(out, "hz%d.csv" % h) for h in LADDER]
     missing = [q for q in need if not os.path.exists(q)]
@@ -303,9 +329,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=os.path.join("..", "runs", "bp-d4"))
     ap.add_argument("--capacity", type=int, default=1000000)
+    ap.add_argument("--start", default="seeded", choices=["seeded", "random"])
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
-        selftest(a.capacity)
+        selftest(a.capacity, a.start)
     else:
-        main(a.out, a.capacity)
+        main(a.out, a.capacity, a.start)

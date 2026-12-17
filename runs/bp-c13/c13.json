@@ -1,0 +1,16 @@
+{
+ "noimm": {
+  "sun_share_day4": 0.5975266950137406,
+  "mean_n_day4": 168786.92307692306,
+  "invalid": false,
+  "n_max": 391490,
+  "harm_ratio": 0.25245426795123715
+ },
+ "unlinked": {
+  "sun_share_day4": 0.22540580029669088,
+  "mean_n_day4": 223646.38461538462,
+  "invalid": false,
+  "n_max": 392023,
+  "harm_ratio": 0.17471083826022546
+ }
+}
