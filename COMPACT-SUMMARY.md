@@ -56,9 +56,12 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   finding + F1-F5'. Spec BP-1 v1.6 (proofwork, v1.5 kept): D4 FINDING = NO PICK; at 1/4 (harm 29% of food) web B's
   specialist consumer g3 is gone and n is 0.60 x hz 0; waste eating persists in mixed diets (web-B ch3 absorb 0.127 vs
   0.152); hz 0 itself loses 78% of g3 in 4 days. Seed 1 only. Block + F1-F5 also in PROJECTS/BP-D4-results.md.
-- NEXT: OWNER decides what BP-1 does next (no hz_mid, so arms cannot run as registered). Registered options in F1-F5:
-  F3 mechanism columns (next code batch), F4 replicate hz 0 vs 1/4 on seeds 7-9, F5 brain-era rerun. Owner: 'our world
-  has choices'; early trends expected to change once brains are involved.
+- DONE 12/17 night (thread 'F4 replicate'): Owner picked F4. bp_ladder --seed/--ladder (seed 1 reproduces). hz 0 vs 1/4
+  on seeds 7-9: F4 FAILS (needs every seed): g3/web B at 1/4 vs hz 0 = 0.085 (s7), 0.78 (s8), 0.011 (s9); seed 1 0.003.
+  Replicates on all: n 0.60 x hz 0, harm 28-29% of food, web-B ch3 capacity 36-53%. Web A consumer share halves on
+  s7/s8 (held on s1). F2 none lost. D4 finding stays 'seed 1'. Tables: PROJECTS/BP-D4-results.md (F4 section).
+- NEXT: OWNER picks F3 (mechanism columns, next code batch) or not, then brain v2 / F5. Owner: 'our world has choices';
+  early trends expected to change once brains are involved.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - PARKED brain v2 (spec-BV2). OPEN: track proofwork specs in git? (proofwork/ is ignored today)

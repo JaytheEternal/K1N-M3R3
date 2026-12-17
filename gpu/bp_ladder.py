@@ -225,17 +225,19 @@ def verdict(m, z):
 # ---------------------------------------------------------------- main
 
 
-def seeded_spinup(out, capacity):
+def seeded_spinup(out, capacity, seed=1):
     """Spec BP-1 v1.4 B7 (Owner pick 12/17, CS consult 14): the detect-first B web with mutation OFF (mut_sigma 0),
     hz 0: founders g0 + g2, 4 days; add g1 at 2%, 4 days; add g3 at 2%, then the 4-day spin-up counted from that
-    last add. Each arm turns mutation SLOW on at day 0 (main)."""
-    p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=0.0)
+    last add. Each arm turns mutation SLOW on at day 0 (main). F4 (v1.6): seed sets the world seed and the add_guild
+    placements (2001 / 2003 + 1000 * (seed - 1)); seed 1 is the registered D4 run, unchanged."""
+    p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=0.0, seed=seed)
+    k = 1000 * (seed - 1)
     w = gg.GpuGlobe(p)
     bd.set_founders(w, [0, 2])
     track(w, "seed02", 4, out)
-    bd.add_guild(w, 1, 0.02, np.random.default_rng(2001))
+    bd.add_guild(w, 1, 0.02, np.random.default_rng(2001 + k))
     track(w, "seed1", 4, out)
-    bd.add_guild(w, 3, 0.02, np.random.default_rng(2003))
+    bd.add_guild(w, 3, 0.02, np.random.default_rng(2003 + k))
     return w, track(w, "spinup", 4, out)
 
 
@@ -250,13 +252,16 @@ def day0_shares(branch):
     return {k: (int((lab == g).sum()) / n if n else 0.0) for g, k in enumerate(keys)}
 
 
-def main(out, capacity, start="seeded", branch_from=None):
+def main(out, capacity, start="seeded", branch_from=None, seed=1, ladder=None):
+    global LADDER
+    if ladder is not None:   # F4 (v1.6): run only these rungs (hz 0 must be one: verdicts compare with it)
+        LADDER = list(ladder)
     os.makedirs(out, exist_ok=True)
     if branch_from is not None:   # spec v1.5: rerun the ladder from an existing day-0 save (same branch)
         arms(out, capacity, start, branch_from, day0_shares(branch_from), None, 0, None)
         return
     if start == "seeded":
-        w, s = seeded_spinup(out, capacity)
+        w, s = seeded_spinup(out, capacity, seed)
     else:
         p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=MUT)
         w = gg.GpuGlobe(p)   # v1.2: no set_founders, the founders keep the random recipes the world gives them
@@ -372,8 +377,13 @@ if __name__ == "__main__":
     ap.add_argument("--start", default="seeded", choices=["seeded", "random"])
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--branch", default=None, help="v1.5: run only the ladder from this day-0 save")
+    ap.add_argument("--seed", type=int, default=1, help="F4 (v1.6): world seed of the seeded spin-up (1 = registered run)")
+    ap.add_argument("--ladder", default=None, help="F4 (v1.6): comma list of hz16 rungs, e.g. 0,16384")
     a = ap.parse_args()
+    lad = None if a.ladder is None else [int(x) for x in a.ladder.split(",")]
+    if lad is not None and lad[0] != 0:
+        ap.error("--ladder must start with 0 (verdicts compare with hz 0)")
     if a.selftest:
         selftest(a.capacity, a.start)
     else:
-        main(a.out, a.capacity, a.start, a.branch)
+        main(a.out, a.capacity, a.start, a.branch, a.seed, lad)
