@@ -172,7 +172,8 @@ def check_5():
 
 
 def check_6():
-    """Harm: bp_hz16 = 16384, plain and with the sun split; every step error 0, no overflow, harm <= toxused."""
+    """Harm: bp_hz16 = 16384, plain and with the sun split; every step error 0, no overflow,
+    toxused 0 (v1.5 exposure)."""
     bad = []
     arms = [("as is", {}), ("sun split", dict(sun_split16=32768))]
     sums = []
@@ -186,33 +187,30 @@ def check_6():
                 bad.append(label + " step " + str(i) + " error " + str(x["error"]))
             if x["overflow"]:
                 bad.append(label + " step " + str(i) + " overflow")
-            if x["harm_out"] > x["toxused_out"]:
-                bad.append(label + " step " + str(i) + " harm_out " + str(x["harm_out"]) +
-                           " above toxused_out " + str(x["toxused_out"]))
+            if x["toxused_out"] != 0:
+                bad.append(label + " step " + str(i) + " toxused_out " + str(x["toxused_out"]) + " not 0")
             sh += x["harm_out"]
             su += x["toxused_out"]
         sums.append((label, sh, su))
         if sh <= 0:
             bad.append(label + " summed harm_out " + str(sh) + " not above 0")
-        if su <= 0:
-            bad.append(label + " summed toxused_out " + str(su) + " not above 0")
-    _MEM["c6_first_toxused"] = sums[0][2]
+    _MEM["c6_first_harm"] = sums[0][1]
     return bad, " | ".join(l + " harm " + str(h) + " tox " + str(t) for l, h, t in sums)
 
 
 def check_7():
-    """No immunity (bp_noimm = 1): the harm strength goes up, so more toxin is used up than with immunity."""
+    """No immunity (bp_noimm = 1): the harm strength goes up, so more harm_out than with immunity."""
     bad = []
     w = make_world(bp_on=1, bp_hz16=16384, bp_noimm=1)
     r = run(w, 300)
     for i, x in enumerate(r):
         if x["error"] != 0:
             bad.append("step " + str(i) + " error " + str(x["error"]))
-    su = sum(x["toxused_out"] for x in r)
-    want = _MEM.get("c6_first_toxused", 0)
+    su = sum(x["harm_out"] for x in r)
+    want = _MEM.get("c6_first_harm", 0)
     if not su > want:
-        bad.append("summed toxused_out " + str(su) + " not above check 6's " + str(want))
-    return bad, "toxused " + str(su) + " vs check 6 " + str(want)
+        bad.append("summed harm_out " + str(su) + " not above check 6's " + str(want))
+    return bad, "harm " + str(su) + " vs check 6 " + str(want)
 
 
 def check_8():

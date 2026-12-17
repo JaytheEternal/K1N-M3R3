@@ -1,0 +1,400 @@
+You review TWO task texts (briefs/task-BP-CODE3.txt and briefs/task-BP-PROOF2.txt) before a local model implements them (spec BP-1 v1.5 B4 HARM IS EXPOSURE). Task 1 edits the shader particles_globe.wgsl (p_demand, p_grant) and bp_smoke.py check_6/7; task 2 edits the independent proof test_bp.py. Check ONLY: do the EDITs match the CODE shown (every anchor line exists exactly as quoted); after the edits, does the ledger hold (the step error formula subtracts harm AND toxused; harm = hl, toxused = tu); is anything left that still puts harm in the field or in the demand; does the proof expect exactly what the shader will do (grant row, field change, tot16, energy); is any rule ambiguous for a model that cannot see the spec. Facts checked by Claude: p_apply removes parts[rgr+c] from the field; T.toxused only gets tu; in BP worlds tox_on is 0 so the toxin branch never runs. AT MOST 5 findings, numbered, most serious first, each with the fix in one line. Else reply exactly: TASKS OK.
+
+=== TASK 1 ===
+TASK (spec BP-1 v1.5 rule B4 HARM IS EXPOSURE, job BP-CODE3). Today, with bp_on 1, the harm request rh = bp_harm(i, c, fv)
+is added to the channel demand, scaled by the fair share like food, taken OUT OF THE FIELD (the grant row holds food +
+harm, p_apply removes it) and debited from the creature. v1.5: harm is EXPOSURE. rh (bp_harm, unchanged) is NOT added to
+the demand and NOT taken out of the field; the food demand and the fair share are food only (as with bp_on 0). Each step
+creature i loses min(hs, its energy) where hs = the sum of its UNSCALED rh over all channels (no fair-share scaling).
+That loss is harm_out (T.harm, as today). toxused_out stays 0 in BP worlds (T.toxused gets nothing from BP harm), so
+the ledger error = total_after - (total_before + sun_in - decay_out - metabolism_out - harm_out) stays 0 every step.
+Edit ONLY particles_globe.wgsl and bp_smoke.py in this folder; every other line stays exactly as it is. Use the Edit
+tool for every change (grep -n the anchor first).
+
+EDIT 1 - particles_globe.wgsl, fn p_demand. Replace the line
+        let req = req_of(i, c, fv) + bp_harm(i, c, fv);   // spec BP-1 B4: one demand = food + harm
+  with
+        let req = req_of(i, c, fv);   // spec BP-1 v1.5 B4: demand is food only (harm is exposure, not in the field)
+
+EDIT 2 - particles_globe.wgsl, fn p_grant (the channel loop and the bp block after it).
+  a. Replace  let rh = bp_harm(i, c, fv);   // spec BP-1 B4: the harm part of this channel's demand
+     with     let rh = bp_harm(i, c, fv);   // spec BP-1 v1.5 B4: harm exposure, never scaled, never in the demand
+  b. Delete the two lines  var gh = rh;  and, inside  if (d > fv) { ... },  gh = (rh * fv) / d;  (keep gr = (req * fv) / d;).
+  c. Replace the comment line  // the FULL grant (+ harm, spec BP-1 B4): p_apply still takes all of it out of the field
+     and the line after it  parts[ix(rgr + c, i)] = u32(gr + gh);  with
+            // the FULL food grant: p_apply takes it out of the field (spec BP-1 v1.5 B4: harm is not in the field)
+            parts[ix(rgr + c, i)] = u32(gr);
+  d. Replace  hs = hs + gh;  with  hs = hs + rh;
+  e. In the block  if (CH.bp != 0u && hs != 0lu) { ... }  delete the line  tu = hs;  and replace its first comment
+     "spec BP-1 B3: harm is destroyed: the field loses hs, the creature" / "loses hs too but never more than it has" with
+     "spec BP-1 v1.5 B4: exposure: the creature" / "loses hs but never more than it has; the field keeps it".
+     The lines var loss = hs; / if (loss > e0 + tot) { loss = e0 + tot; } / hl = loss; stay.
+  Nothing else in p_grant changes (energy cap trim, toxin branch, poison, the reduce_add calls stay).
+
+EDIT 3 - bp_smoke.py.
+  a. check_6: docstring becomes "Harm: bp_hz16 = 16384, plain and with the sun split; every step error 0, no overflow,
+     toxused 0 (v1.5 exposure)." Replace the per-step test  if x["harm_out"] > x["toxused_out"]: ...  (3 lines) with a
+     test that appends  label + " step " + str(i) + " toxused_out " + str(x["toxused_out"]) + " not 0"  when
+     x["toxused_out"] != 0. Delete the  if su <= 0: ...  test (2 lines). Replace
+     _MEM["c6_first_toxused"] = sums[0][2]  with  _MEM["c6_first_harm"] = sums[0][1]. The return line stays.
+  b. check_7: docstring becomes "No immunity (bp_noimm = 1): the harm strength goes up, so more harm_out than with
+     immunity." su = sum of x["harm_out"] (not toxused_out); want = _MEM.get("c6_first_harm", 0); messages say harm_out
+     instead of toxused_out ("summed harm_out ... not above check 6's ..." and "harm " + str(su) + " vs check 6 " ...).
+  No other check changes.
+
+Keep lines under 120 characters. When done, run: python -B bp_smoke.py  (BP SMOKE OK, every line PASS).
+=== TASK 2 ===
+TASK (spec BP-1 v1.5 rule B4 HARM IS EXPOSURE, job BP-PROOF2): update the independent proof test_bp.py in this folder to
+the v1.5 harm rule. Edit ONLY test_bp.py. The shader here already has the v1.5 rule; you check it from the SPEC, never
+from the shader. Use the Edit tool for every change.
+SPEC v1.5 B4: the harm request rh (formula in expect_step, unchanged) is NOT added to the channel demand and NOT taken
+out of the field. The food demand and fair share are food only: d = sum of food requests on (cell, c); when d > fv the
+food grant is req * fv // d. Each step creature i loses min(hs, E0 + tot) where hs = the sum of its UNSCALED rh (no
+fair-share scaling), tot = its food grants. harm_out = the summed loss. toxused_out = 0 in BP worlds. Ledger error 0.
+
+EDIT 1 - expect_step: the demand per (cell, c) is the food requests only (dc[key][0]); d = dr (not dr + dh); when d > fv
+  scale ONLY grE (grE[k, c] = gr * fv // d); ghE stays gh (unscaled). Everything else (tot, hs, loss, Eafter) as now.
+EDIT 2 - exact_report: the grant row P1[15 + c, i] must equal grE[k, c] (food only, not + ghE); the field check gsum adds
+  grE only (harm leaves the field alone); t16 (toxused, tot[16]) must equal 0, not hs. Message: keep the fields, but
+  print "tot16=" + str(t16) + "/0". ok uses t16 == 0. need_hs still asks hs > 0.
+EDIT 3 - p2: ok = (eerr == 0 and ovf == 0 and hsum > 0 and tsum == 0) (toxused is 0 under exposure).
+Add one comment line "# spec BP-1 v1.5 B4: harm is exposure (debit only, never in the demand or the field)" above
+expect_step. No other change. Keep lines under 120 characters. When done, run: python -B test_bp.py (BP PROOF OK).
+=== particles_globe.wgsl p_demand + p_grant ===
+
+// 4a. Every alive particle adds its request to demand[c, cell].
+@compute @workgroup_size(256)
+fn p_demand(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (!is_alive(i)) {
+        return;
+    }
+    let cell = cell_of(i);
+    for (var c = 0u; c < PP.f; c += 1u) {
+        let k = c * PP.gg + cell;
+        let fv = u64(atomicLoad(&fld[k]));
+        let req = req_of(i, c, fv) + bp_harm(i, c, fv);   // spec BP-1 B4: one demand = food + harm
+        if (req != 0lu) {
+            atomicAdd(&demand[k], req);
+        }
+    }
+}
+
+// 4b. Grant = request, or the fair share req*fv//D when the cell is over-asked. Energy goes up.
+@compute @workgroup_size(256)
+fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
+           @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var tot: u64 = 0lu;
+    var pz: u64 = 0lu;
+    var hl: u64 = 0lu;
+    var tu: u64 = 0lu;
+    var hs: u64 = 0lu;   // spec BP-1 B3: harm granted (all channels)
+    if (is_alive(i)) {
+        let cell = cell_of(i);
+        let rgr = ROW_A + 2u * PP.f;
+        let e0 = u64(parts[ix(ROW_E, i)]);
+        var room: u64 = 0lu;
+        if (u64(PP.ecap_q) > e0) {
+            room = u64(PP.ecap_q) - e0;
+        }
+        for (var c = 0u; c < PP.f; c += 1u) {
+            let k = c * PP.gg + cell;
+            let fv = u64(atomicLoad(&fld[k]));
+            let req = req_of(i, c, fv);
+            let rh = bp_harm(i, c, fv);   // spec BP-1 B4: the harm part of this channel's demand
+            let d = atomicLoad(&demand[k]);
+            var gr = req;
+            var gh = rh;
+            if (d > fv) {
+                gr = (req * fv) / d;
+                gh = (rh * fv) / d;
+            }
+            if (PP.ecap_q != 0u && !(CH.tox != 0u && c == 3u)) {   // spec FP1 E1: trim to the room under the cap, channel 0 first; the rest stays put (never for toxin, spec SA M2)
+                if (gr > room) {
+                    gr = room;
+                }
+                room = room - gr;
+            }
+            // the FULL grant (+ harm, spec BP-1 B4): p_apply still takes all of it out of the field
+            parts[ix(rgr + c, i)] = u32(gr + gh);
+            hs = hs + gh;
+            if (CH.tox != 0u && c == 3u) {   // spec SA M2: toxin is used up and HURTS; ch3 is the last channel
+                var loss = gr;
+                if (loss > e0 + tot) {
+                    loss = e0 + tot;
+                }
+                hl = loss;
+                tu = gr;
+                continue;
+            }
+            var dz: u64 = 0lu;
+            if (CH.pf16 != 0u && CH.words != 0u) {   // spec PZ P4: d = (((gr * pf16) >> 16) * s) / 127
+                dz = (((gr * u64(CH.pf16)) >> 16u) * sens(i, c)) / 127lu;
+            }
+            tot = tot + gr - dz;
+            pz = pz + dz;
+        }
+        if (CH.bp != 0u && hs != 0lu) {   // spec BP-1 B3: harm is destroyed: the field loses hs, the creature
+            var loss = hs;                // loses hs too but never more than it has
+            if (loss > e0 + tot) {
+                loss = e0 + tot;
+            }
+            hl = loss;
+            tu = hs;
+        }
+        let en = u64(parts[ix(ROW_E, i)]) + tot - hl;
+        if (en > M64) {
+            atomicOr(&T.overflow, 1lu);
+        }
+        parts[ix(ROW_E, i)] = u32(en & M64);
+    }
+    let s = reduce_add(li, tot);
+    if (li == 0u) {
+        atomicAdd(&T.absorbed, s);
+    }
+    let sp = reduce_add(li, pz);   // spec PZ P5 (uniform control flow, like the call above)
+    if (li == 0u && sp != 0lu) {
+        atomicAdd(&T.poisoned, sp);
+    }
+    let sh = reduce_add(li, hl);   // spec SA M8 (uniform control flow, like the calls above)
+    if (li == 0u && sh != 0lu) {
+        atomicAdd(&T.harm, sh);
+    }
+    let su = reduce_add(li, tu);
+    if (li == 0u && su != 0lu) {
+        atomicAdd(&T.toxused, su);
+    }
+}
+
+// 4c. Take the grants out of the field; reset demand to zero for the next step.
+@compute @workgroup_size(256)
+fn p_apply(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (!is_alive(i)) {
+        return;
+    }
+    let cell = cell_of(i);
+    let rgr = ROW_A + 2u * PP.f;
+=== globe_gpu.py step ledger ===
+        self._total = total_after
+
+        return {
+            "t": t,
+            "total_before": total_before,
+            "sun_in": Lf["sunin"],
+            "decay_out": Lf["decay"],
+            "metabolism_out": metabolism,
+            "total_after": total_after,
+            "error": total_after - (total_before + Lf["sunin"] - Lf["decay"] - metabolism - poisoned
+                                    - harm - toxused - made),   # spec PZ P5, spec SA M8
+            "overflow": overflow,
+            "absorbed": absorbed,
+            "written": written,
+            "detritus": detritus,
+            "births": births,
+            "deaths": deaths,
+            "n_alive": n_alive,
+            "n_split": _ns,   # spec LS1 F1: splitters this step; blocked births = max(0, n_split - n_free)
+            "n_free": _nf,
+            "poison_out": poisoned,   # spec PZ P5: energy destroyed by poison this step (in the ledger)
+            "births_a": births_a,     # spec PZ P6: children with gain g2 > 0 (0 when chemistry is off)
+            "births_b": births_b,     # spec PZ P6: children with gain g2 < 0
+=== bp_smoke.py check_6, check_7 ===
+def check_6():
+    """Harm: bp_hz16 = 16384, plain and with the sun split; every step error 0, no overflow, harm <= toxused."""
+    bad = []
+    arms = [("as is", {}), ("sun split", dict(sun_split16=32768))]
+    sums = []
+    for label, extra in arms:
+        w = make_world(bp_on=1, bp_hz16=16384, **extra)
+        r = run(w, 300)
+        sh = 0
+        su = 0
+        for i, x in enumerate(r):
+            if x["error"] != 0:
+                bad.append(label + " step " + str(i) + " error " + str(x["error"]))
+            if x["overflow"]:
+                bad.append(label + " step " + str(i) + " overflow")
+            if x["harm_out"] > x["toxused_out"]:
+                bad.append(label + " step " + str(i) + " harm_out " + str(x["harm_out"]) +
+                           " above toxused_out " + str(x["toxused_out"]))
+            sh += x["harm_out"]
+            su += x["toxused_out"]
+        sums.append((label, sh, su))
+        if sh <= 0:
+            bad.append(label + " summed harm_out " + str(sh) + " not above 0")
+        if su <= 0:
+            bad.append(label + " summed toxused_out " + str(su) + " not above 0")
+    _MEM["c6_first_toxused"] = sums[0][2]
+    return bad, " | ".join(l + " harm " + str(h) + " tox " + str(t) for l, h, t in sums)
+
+
+def check_7():
+    """No immunity (bp_noimm = 1): the harm strength goes up, so more toxin is used up than with immunity."""
+    bad = []
+    w = make_world(bp_on=1, bp_hz16=16384, bp_noimm=1)
+    r = run(w, 300)
+    for i, x in enumerate(r):
+        if x["error"] != 0:
+            bad.append("step " + str(i) + " error " + str(x["error"]))
+    su = sum(x["toxused_out"] for x in r)
+    want = _MEM.get("c6_first_toxused", 0)
+    if not su > want:
+        bad.append("summed toxused_out " + str(su) + " not above check 6's " + str(want))
+    return bad, "toxused " + str(su) + " vs check 6 " + str(want)
+
+=== test_bp.py expect_step, exact_report, p2 ===
+def expect_step(w, P0, F0):
+    p = w.p
+    rows = int(P0.shape[1])
+    F = nch(p)
+    ar = int(p.ar16)
+    hz = hz16(p)
+    hc = harm_channels(p)
+    idx = []
+    gr = []
+    gh = []
+    cells = []
+    E0 = []
+    for i in range(rows):
+        if int(P0[5, i]) != 1:
+            continue
+        cell = cell_of(P0, i)
+        for c in range(F):
+            a = int(P0[7 + c, i])
+            s = share_of(P0, i, c, p)
+            fv = int(F0[c, cell])
+            req = (fv * (a * ar)) >> 32
+            if int(p.bp_on) and c in hc:
+                imm = imm_of(a, s, p.bp_noimm)
+                x = ((fv * ar) >> 16) * hz >> 16
+                rh = (x * (65536 - imm)) >> 16
+            else:
+                rh = 0
+            gr.append(req)
+            gh.append(rh)
+        idx.append(i)
+        cells.append(cell)
+        E0.append(int(P0[4, i]))
+    gr = np.array(gr).reshape(len(idx), F)
+    gh = np.array(gh).reshape(len(idx), F)
+    cells = np.array(cells)
+    E0 = np.array(E0, dtype=np.int64)
+    dc = {}
+    for k in range(len(idx)):
+        cl = int(cells[k])
+        for c in range(F):
+            key = (cl, c)
+            if key not in dc:
+                dc[key] = [0, 0]
+            dc[key][0] += int(gr[k, c])
+            dc[key][1] += int(gh[k, c])
+    grE = gr.copy()
+    ghE = gh.copy()
+    for k in range(len(idx)):
+        cl = int(cells[k])
+        for c in range(F):
+            dr, dh = dc[(cl, c)]
+            fv = int(F0[c, cl])
+            d = dr + dh
+            if d > fv:
+                grE[k, c] = int(gr[k, c]) * fv // d
+                ghE[k, c] = int(gh[k, c]) * fv // d
+    tot = grE.sum(axis=1)
+    hs = ghE.sum(axis=1)
+    loss = np.minimum(hs, E0 + tot)
+    Eafter = E0 + tot - loss
+    return idx, grE, ghE, tot, hs, loss, Eafter
+
+
+def exact_report(w, P0, F0, tot, P1, F1, exp, name, need_hs):
+    idx, grE, ghE, totE, hsE, lossE, Eafter = exp
+    p = w.p
+    bad = 0
+    for k, i in enumerate(idx):
+        for c in range(nch(p)):
+            if int(P1[15 + c, i]) != int(grE[k, c] + ghE[k, c]):
+                bad += 1
+        if int(P1[4, i]) != int(Eafter[k]):
+            bad += 1
+    F = nch(p)
+    ncell = 6 * N * N
+    gsum = np.zeros((F, ncell), dtype=np.int64)
+    for k, i in enumerate(idx):
+        cl = cell_of(P0, i)
+        for c in range(F):
+            gsum[c, cl] += int(grE[k, c] + ghE[k, c])
+    dbad = int((F1.astype(np.int64) != (F0.astype(np.int64) - gsum)).sum())
+    t15 = int(tot[15]) if tot.size > 15 else -1
+    t16 = int(tot[16]) if tot.size > 16 else -1
+    hs = int(hsE.sum())
+    ls = int(lossE.sum())
+    nhs = int((hsE > 0).sum())
+    nls = int((lossE < hsE).sum())
+    ok = (bad == 0 and dbad == 0 and t15 == ls and t16 == hs and ncell > 0)
+    if need_hs:
+        ok = ok and hs > 0
+    msg = ("alive=" + str(len(idx)) + " badrows=" + str(bad) + " fielddiff=" + str(dbad) +
+           " tot15=" + str(t15) + "/" + str(ls) + " tot16=" + str(t16) + "/" + str(hs) +
+           " nhs=" + str(nhs) + " nloss_lt_hs=" + str(nls))
+    check(name, ok, msg)
+    return ok
+
+
+def run_exact(name, kw, n):
+    w = world(**kw)
+    for _ in range(n):
+        w.step()
+    P0 = w.get_parts().copy()
+    F0, tot = stage(w, ["p_demand", "p_grant", "p_apply"])
+    P1 = w.get_parts()
+    F1 = w.get_field()
+    exp = expect_step(w, P0, F0)
+    return exact_report(w, P0, F0, tot, P1, F1, exp, name, True)
+
+
+def p1():
+    okall = True
+    for script, tail in (("test_sa.py", "SA PROOF OK"), ("fe_smoke.py", "FE SMOKE OK")):
+        r = subprocess.run([sys.executable, "-B", script], cwd=os.path.dirname(os.path.abspath(__file__)),
+                           capture_output=True, text=True)
+        lines = [l for l in (r.stdout or "").splitlines() if l.strip()]
+        last = lines[-1].strip() if lines else ""
+        ok = (r.returncode == 0 and last == tail)
+        okall = okall and ok
+        check("P1-" + script, ok, "rc=" + str(r.returncode) + " last=" + last + " want=" + tail)
+    return okall
+
+
+ARMS = [dict(bp_hz16=16384),
+        dict(bp_on=1, bp_hz16=16384, sun_split16=32768),
+        dict(bp_on=1, bp_hz16=16384, bp_link=0),
+        dict(bp_on=1, bp_hz16=16384, bp_noimm=1)]
+
+
+def p2():
+    okall = True
+    for k, base in enumerate(ARMS):
+        kw = dict(base)
+        kw["bp_on"] = 1
+        kw.update(FOREST)
+        kw["energy_cap"] = 4
+        w = world(**kw)
+        eerr = 0
+        ovf = 0
+        hsum = 0
+        tsum = 0
+        for _ in range(300):
+            r = w.step()
+            eerr += int(r["error"])
+            if r["overflow"]:
+                ovf += 1
+            hsum += int(r["harm_out"])
+            tsum += int(r["toxused_out"])
+        ok = (eerr == 0 and ovf == 0 and hsum > 0 and tsum > 0)
+        okall = okall and ok
+        check("P2-" + str(k), ok, "err=" + str(eerr) + " ovf=" + str(ovf) +
+              " harm=" + str(hsum) + " tox=" + str(tsum))
+    return okall
+

@@ -35,7 +35,8 @@ def track(w, name, days, outdir):
     NT = 6 * TPE * TPE
     COLS = ["t", "n_alive", "n_g0", "n_g1", "n_g2", "n_g3", "n_gen",
             "births", "harm", "food", "maj_A", "min_A", "maj_B", "min_B",
-            "abs_mean", "abs_p10", "abs_p50", "abs_p90", "invalid"]   # abs_*: max absorb share (v1.4 B7)
+            "abs_mean", "abs_p10", "abs_p50", "abs_p90",   # abs_*: max absorb share (v1.4 B7)
+            "a1_A", "a3_A", "a1_B", "a3_B", "invalid"]   # mean absorb weight on ch1 / ch3 per web (v1.5, report only)
     lab = np.full(cap, -1, np.int64)
     tile = np.zeros(cap, np.int64)
     CW = [np.zeros(NT, np.int64), np.zeros(NT, np.int64)]
@@ -56,6 +57,7 @@ def track(w, name, days, outdir):
     rows = []
     acc = [0, 0, 0]   # births, harm, food since the previous CSV row
     absq = [0.0, 0.0, 0.0, 0.0]   # mean, p10, p50, p90 of the max absorb share at the last refresh
+    aweb = [float("nan")] * 4     # a1_A, a3_A, a1_B, a3_B at the last refresh (v1.5 report only)
 
     def refresh():
         P = w.get_parts()
@@ -71,8 +73,15 @@ def track(w, name, days, outdir):
             mx = P[gc.ROW_A:gc.ROW_A + bd.G][:, alive].max(axis=0).astype(np.float64) / 65536.0
             absq[0] = float(mx.mean())
             absq[1], absq[2], absq[3] = (float(x) for x in np.percentile(mx, [10, 50, 90]))
+            wv = np.array(WEB)[lab[alive]]
+            for v in (0, 1):
+                m = wv == v
+                for j, ch in enumerate((1, 3)):
+                    aweb[2 * v + j] = (float(P[gc.ROW_A + ch][alive][m].mean()) / 65536.0
+                                       if m.any() else float("nan"))
         else:
             absq[:] = [float("nan")] * 4
+            aweb[:] = [float("nan")] * 4
         tv = tile[alive]
         lv = lab[alive]
         na = np.bincount(tv, minlength=NT)
@@ -102,6 +111,7 @@ def track(w, name, days, outdir):
         row["maj_B"] = int(MAJ[1].sum())
         row["min_B"] = int(MIN[1].sum())
         row["abs_mean"], row["abs_p10"], row["abs_p50"], row["abs_p90"] = ("%.4f" % x for x in absq)
+        row["a1_A"], row["a3_A"], row["a1_B"], row["a3_B"] = ("%.4f" % x for x in aweb)
         acc[0] = 0
         acc[1] = 0
         acc[2] = 0
@@ -183,12 +193,13 @@ def measures(s):
     else:
         gap = ((s["bmaj"][0] + s["bmaj"][1]) / den_m
                - (s["bmin"][0] + s["bmin"][1]) / den_n)
+    gw = [ratio(s["bmaj"][v], s["expo_maj"][v]) - ratio(s["bmin"][v], s["expo_min"][v]) for v in (0, 1)]
     na = mean_key("n_alive", d4)
     g0 = mean_key("n_g0", d4)
     g1 = mean_key("n_g1", d4)
     g2 = mean_key("n_g2", d4)
     g3 = mean_key("n_g3", d4)
-    return dict(rate=rate, gap=gap,
+    return dict(rate=rate, gap=gap, gap_A=gw[0], gap_B=gw[1],   # gap_A/B: v1.5 report only
                 share_A=ratio(g0 + g1, na), share_B=ratio(g2 + g3, na),
                 cons_A=ratio(g1, g0 + g1), cons_B=ratio(g3, g2 + g3),
                 mean_n=mean_key("n_alive", rows[1:]), harm_ratio=ratio(s["harm"], s["food"]))
@@ -228,8 +239,22 @@ def seeded_spinup(out, capacity):
     return w, track(w, "spinup", 4, out)
 
 
-def main(out, capacity, start="seeded"):
+def day0_shares(branch):
+    """Guild + generalist shares of the alive creatures of a saved day-0 world (v1.5 --branch rerun)."""
+    w = bd.load(branch)
+    P = w.get_parts()
+    alive = np.flatnonzero(P[gc.ROW_ALIVE] == 1)
+    lab = bd.guild_label(P, alive)
+    n = alive.size
+    keys = ["n_g0", "n_g1", "n_g2", "n_g3", "n_gen"]
+    return {k: (int((lab == g).sum()) / n if n else 0.0) for g, k in enumerate(keys)}
+
+
+def main(out, capacity, start="seeded", branch_from=None):
     os.makedirs(out, exist_ok=True)
+    if branch_from is not None:   # spec v1.5: rerun the ladder from an existing day-0 save (same branch)
+        arms(out, capacity, start, branch_from, day0_shares(branch_from), None, 0, None)
+        return
     if start == "seeded":
         w, s = seeded_spinup(out, capacity)
     else:
@@ -262,7 +287,11 @@ def main(out, capacity, start="seeded"):
     branch = os.path.join(out, "branch.npz")
     savegame.save(w, branch)
     del w
+    arms(out, capacity, start, branch, shares, s1, spin_days, s)
 
+
+def arms(out, capacity, start, branch, shares, s1, spin_days, s):
+    """The hz16 ladder from the day-0 save branch; s1 / s = the spin-up runs (None when rerun from a save)."""
     ms = {}
     runs = {}
     for hz16 in LADDER:
@@ -272,7 +301,8 @@ def main(out, capacity, start="seeded"):
         del w
         ms[hz16] = measures(r)
         runs["hz%d" % hz16] = r
-    runs["spinup"] = s1
+    if s1 is not None:
+        runs["spinup"] = s1
     if spin_days == 8:
         runs["spinup2"] = s
 
@@ -284,7 +314,7 @@ def main(out, capacity, start="seeded"):
         p1, p2, p3 = verdict(m, z)
         ladder.append(dict(hz16=hz16, rate=m["rate"], gap=m["gap"], share_A=m["share_A"],
                            share_B=m["share_B"], cons_A=m["cons_A"], cons_B=m["cons_B"],
-                           mean_n=m["mean_n"], harm_ratio=m["harm_ratio"],
+                           mean_n=m["mean_n"], harm_ratio=m["harm_ratio"], gap_A=m["gap_A"], gap_B=m["gap_B"],
                            n_max=r["n_max"], invalid=bool(r["invalid"]),
                            P1="PASS" if p1 else "FAIL", P2="PASS" if p2 else "FAIL",
                            P3="PASS" if p3 else "FAIL",
@@ -301,7 +331,7 @@ def main(out, capacity, start="seeded"):
                 break
 
     with open(os.path.join(out, "d4.json"), "w") as fh:
-        json.dump(dict(start=start, capacity=capacity, spin_days=spin_days, day0_shares=shares, ladder=ladder,
+        json.dump(dict(start=start, capacity=capacity, branch=branch, spin_days=spin_days, day0_shares=shares, ladder=ladder,
                        hz_mid=hz_mid, cap_reached=cap_reached, invalid=invalid), fh, indent=1,
                   default=lambda x: None if x != x else x)
     for e in ladder:
@@ -341,8 +371,9 @@ if __name__ == "__main__":
     ap.add_argument("--capacity", type=int, default=1000000)
     ap.add_argument("--start", default="seeded", choices=["seeded", "random"])
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--branch", default=None, help="v1.5: run only the ladder from this day-0 save")
     a = ap.parse_args()
     if a.selftest:
         selftest(a.capacity, a.start)
     else:
-        main(a.out, a.capacity, a.start)
+        main(a.out, a.capacity, a.start, a.branch)

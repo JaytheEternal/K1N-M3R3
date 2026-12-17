@@ -1,0 +1,50 @@
+TASK (spec BP-1 v1.5 rule B4 HARM IS EXPOSURE, job BP-CODE3). Today, with bp_on 1, the harm request rh = bp_harm(i, c, fv)
+is added to the channel demand, scaled by the fair share like food, taken OUT OF THE FIELD (the grant row holds food +
+harm, p_apply removes it) and debited from the creature. v1.5: harm is EXPOSURE. rh (bp_harm, unchanged) is NOT added to
+the demand and NOT taken out of the field; the food demand and the fair share are food only (as with bp_on 0). Each step
+creature i loses min(hs, its energy) where hs = the sum of its UNSCALED rh over all channels (no fair-share scaling).
+That loss is harm_out (T.harm, as today). toxused_out stays 0 in BP worlds (T.toxused gets nothing from BP harm), so
+the ledger error = total_after - (total_before + sun_in - decay_out - metabolism_out - harm_out) stays 0 every step.
+Edit ONLY particles_globe.wgsl and bp_smoke.py in this folder; every other line stays exactly as it is. Use the Edit
+tool for every change (grep -n the anchor first).
+
+EDIT 1 - particles_globe.wgsl, fn p_demand. Replace the line
+        let req = req_of(i, c, fv) + bp_harm(i, c, fv);   // spec BP-1 B4: one demand = food + harm
+  with
+        let req = req_of(i, c, fv);   // spec BP-1 v1.5 B4: demand is food only (harm is exposure, not in the field)
+
+EDIT 2 - particles_globe.wgsl, fn p_grant (the channel loop and the bp block after it).
+  a. Replace  let rh = bp_harm(i, c, fv);   // spec BP-1 B4: the harm part of this channel's demand
+     with     let rh = bp_harm(i, c, fv);   // spec BP-1 v1.5 B4: harm exposure, never scaled, never in the demand
+  b. Delete the two lines  var gh = rh;  and, inside  if (d > fv) { ... },  gh = (rh * fv) / d;  (keep gr = (req * fv) / d;).
+  c. Replace the comment line  // the FULL grant (+ harm, spec BP-1 B4): p_apply still takes all of it out of the field
+     and the line after it  parts[ix(rgr + c, i)] = u32(gr + gh);  with
+            // the FULL food grant: p_apply takes it out of the field (spec BP-1 v1.5 B4: harm is not in the field)
+            parts[ix(rgr + c, i)] = u32(gr);
+  d. Replace  hs = hs + gh;  with  hs = hs + rh;
+  e. In the block  if (CH.bp != 0u && hs != 0lu) { ... }  delete the line  tu = hs;  and rewrite IN PLACE the two
+     INLINE comments (on the if line and on the  var loss = hs;  line, the code on those lines stays) from
+     "spec BP-1 B3: harm is destroyed: the field loses hs, the creature" / "loses hs too but never more than it has" to
+     "spec BP-1 v1.5 B4: exposure: the creature" / "loses hs but never more than it has; the field keeps it".
+     The lines var loss = hs; / if (loss > e0 + tot) { loss = e0 + tot; } / hl = loss; stay.
+  Nothing else in p_grant changes (energy cap trim, toxin branch, poison, the reduce_add calls stay).
+
+EDIT 3 - bp_smoke.py.
+  a. check_6: docstring becomes "Harm: bp_hz16 = 16384, plain and with the sun split; every step error 0, no overflow,
+     toxused 0 (v1.5 exposure)." Replace the per-step test  if x["harm_out"] > x["toxused_out"]: ...  (3 lines) with a
+     test that appends  label + " step " + str(i) + " toxused_out " + str(x["toxused_out"]) + " not 0"  when
+     x["toxused_out"] != 0. Delete the  if su <= 0: ...  test (2 lines). Replace
+     _MEM["c6_first_toxused"] = sums[0][2]  with  _MEM["c6_first_harm"] = sums[0][1]. The return line stays.
+  b. check_7: docstring becomes "No immunity (bp_noimm = 1): the harm strength goes up, so more harm_out than with
+     immunity." su = sum of x["harm_out"] (not toxused_out); want = _MEM.get("c6_first_harm", 0); messages say harm_out
+     instead of toxused_out ("summed harm_out ... not above check 6's ..." and "harm " + str(su) + " vs check 6 " ...).
+  No other check changes.
+
+Keep lines under 120 characters. When done, run: python -B bp_smoke.py  (BP SMOKE OK, every line PASS).
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B bp_smoke.py
+Done = it prints BP SMOKE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BP SMOKE OK: one line.

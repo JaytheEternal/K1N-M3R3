@@ -1,0 +1,17 @@
+TASK (spec BP-1 v1.5 rule B4 HARM IS EXPOSURE, job BP-PROOF2): update the independent proof test_bp.py in this folder to
+the v1.5 harm rule. Edit ONLY test_bp.py. The shader here already has the v1.5 rule; you check it from the SPEC, never
+from the shader. Use the Edit tool for every change.
+SPEC v1.5 B4: the harm request rh (formula in expect_step, unchanged) is NOT added to the channel demand and NOT taken
+out of the field. The food demand and fair share are food only: d = sum of food requests on (cell, c); when d > fv the
+food grant is req * fv // d. Each step creature i loses min(hs, E0 + tot) where hs = the sum of its UNSCALED rh (no
+fair-share scaling), tot = its food grants. harm_out = the summed loss. toxused_out = 0 in BP worlds. Ledger error 0.
+
+EDIT 1 - expect_step: the demand per (cell, c) is the food requests only (dc[key][0]); d = dr (not dr + dh); when d > fv
+  scale ONLY grE (grE[k, c] = gr * fv // d); ghE stays gh (unscaled). Everything else (tot, hs, loss, Eafter) as now.
+  Leave the dc[key][1] accumulation and the  dr, dh = dc[(cl, c)]  unpacking as they are (dh just goes unused).
+EDIT 2 - exact_report: the grant row P1[15 + c, i] must equal grE[k, c] (food only, not + ghE); the field check gsum adds
+  grE only (harm leaves the field alone); t16 (toxused, tot[16]) must equal 0, not hs. Message: keep the fields, but
+  print "tot16=" + str(t16) + "/0". ok uses t16 == 0. need_hs still asks hs > 0.
+EDIT 3 - p2: ok = (eerr == 0 and ovf == 0 and hsum > 0 and tsum == 0) (toxused is 0 under exposure).
+Add one comment line "# spec BP-1 v1.5 B4: harm is exposure (debit only, never in the demand or the field)" above
+expect_step. No other change. Keep lines under 120 characters. When done, run: python -B test_bp.py (BP PROOF OK).

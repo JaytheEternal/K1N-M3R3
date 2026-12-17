@@ -395,7 +395,7 @@ fn p_demand(@builtin(global_invocation_id) gid: vec3<u32>) {
     for (var c = 0u; c < PP.f; c += 1u) {
         let k = c * PP.gg + cell;
         let fv = u64(atomicLoad(&fld[k]));
-        let req = req_of(i, c, fv) + bp_harm(i, c, fv);   // spec BP-1 B4: one demand = food + harm
+        let req = req_of(i, c, fv);   // spec BP-1 v1.5 B4: demand is food only (harm is exposure, not in the field)
         if (req != 0lu) {
             atomicAdd(&demand[k], req);
         }
@@ -424,13 +424,11 @@ fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
             let k = c * PP.gg + cell;
             let fv = u64(atomicLoad(&fld[k]));
             let req = req_of(i, c, fv);
-            let rh = bp_harm(i, c, fv);   // spec BP-1 B4: the harm part of this channel's demand
+            let rh = bp_harm(i, c, fv);   // spec BP-1 v1.5 B4: harm exposure, never scaled, never in the demand
             let d = atomicLoad(&demand[k]);
             var gr = req;
-            var gh = rh;
             if (d > fv) {
                 gr = (req * fv) / d;
-                gh = (rh * fv) / d;
             }
             if (PP.ecap_q != 0u && !(CH.tox != 0u && c == 3u)) {   // spec FP1 E1: trim to the room under the cap, channel 0 first; the rest stays put (never for toxin, spec SA M2)
                 if (gr > room) {
@@ -438,9 +436,9 @@ fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
                 }
                 room = room - gr;
             }
-            // the FULL grant (+ harm, spec BP-1 B4): p_apply still takes all of it out of the field
-            parts[ix(rgr + c, i)] = u32(gr + gh);
-            hs = hs + gh;
+            // the FULL food grant: p_apply takes it out of the field (spec BP-1 v1.5 B4: harm is not in the field)
+            parts[ix(rgr + c, i)] = u32(gr);
+            hs = hs + rh;
             if (CH.tox != 0u && c == 3u) {   // spec SA M2: toxin is used up and HURTS; ch3 is the last channel
                 var loss = gr;
                 if (loss > e0 + tot) {
@@ -457,13 +455,12 @@ fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
             tot = tot + gr - dz;
             pz = pz + dz;
         }
-        if (CH.bp != 0u && hs != 0lu) {   // spec BP-1 B3: harm is destroyed: the field loses hs, the creature
-            var loss = hs;                // loses hs too but never more than it has
+        if (CH.bp != 0u && hs != 0lu) {   // spec BP-1 v1.5 B4: exposure: the creature
+            var loss = hs;                // loses hs but never more than it has; the field keeps it
             if (loss > e0 + tot) {
                 loss = e0 + tot;
             }
             hl = loss;
-            tu = hs;
         }
         let en = u64(parts[ix(ROW_E, i)]) + tot - hl;
         if (en > M64) {
