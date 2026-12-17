@@ -34,7 +34,12 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   rescored (bp_detect.py --rescore): ALL guilds pass D1, D2 pass A g1, B g1, B g3 (A g2/g3 no test) -> D3 = B (full).
   OPEN for Owner (CS 12): 450k agent cap binds at step 179 in INV/MI runs; g1's starved control survives on another
   food; day-2 window starts one row late (4300 not a multiple of 179).
-- NEXT: Owner on the 3 open items, then D4 hz ladder on version B (per-tile births via w.last_births) in a FRESH thread.
+- OWNER 12/17 3 PM on CS 12 items: (1) RAISE the cap to a larger safe number (measured: 1M = 76 MB parts, 535 steps/s;
+  2M = 152 MB, 475 steps/s; Claude's pick 1M, 2M if 1M binds) -> rerun detect-first at the new cap, rescore v1.2;
+  (2) ACCEPT g1 as facultative dependent (noted in spec-BP1); (3) day-2 window fix (day d starts at the last row of
+  day d-1; 4300 % 179 != 0) goes into the NEXT local batch.
+- NEXT (fresh thread): one local batch = D4 runner (hz ladder on version B, per-tile births via w.last_births) + the
+  day-2 window fix + capacity in bp_detect.world_params; then rerun detect at the new cap, then D4.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - PARKED brain v2 (spec-BV2). OPEN: track proofwork specs in git? (proofwork/ is ignored today)
