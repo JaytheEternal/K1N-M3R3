@@ -125,6 +125,16 @@ class ForestWorld:
     def cover_soil(self):
         return self.rig.read()
 
+    def set_state(self, cover, soil, store, tick_no):
+        """Spec FE-a: put a saved forest back (kq comes from the seed; buffer 0 becomes the current one)."""
+        if int(tick_no) < 0:
+            raise ValueError("tick_no must be >= 0")
+        kq = fr.init_state(self.p.seed, self.S)[2]
+        self.rig.cur = 0
+        self.rig.upload(cover, soil, kq)
+        self.set_store(store)
+        self.tick_no = int(tick_no)
+
 
 if __name__ == "__main__" and "--selftest" in sys.argv:
     import types

@@ -8,29 +8,33 @@ TIMESTAMPS: never typed by hand -- use <CODER-BENCH>/prompts/stamp.py INSIDE the
 the placeholder NOW in double curly braces + stamp.py --fill <file>; never write that placeholder literally in rule text).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Rewritten 12/16 4:37 AM, refreshed 12/16 3:14 PM before a compact (previous NOW: archive/COMPACT-SUMMARY.before-NOW-1216.md). LEAN until the Sun 12/20
-11 PM weekly reset (Owner screenshot 12/16 4:34 AM: 5-hour <n>%, weekly <n>%).
+Rewritten 12/16 4:37 AM, refreshed 12/16 10:47 PM (previous NOW: archive/COMPACT-SUMMARY.before-NOW-1216.md). LEAN until the
+Sun 12/20 11 PM weekly reset (Owner screenshot 12/16 10:12 PM: 5-hour <n>%, weekly <n>%; the bars are SHARED with the
+Owner's other windows: most of 12/16's use was the Fine-Tune window, Kinmere ~6 %).
 - OWNER DIRECTION (in force): ONE TRACK = world groundwork (chemistry -> poison -> Study A -> BP-1); brain v2 PARKED. Owner
   watches live, plain English before/after, decision tables with my pick first, he decides. Local team writes all code;
-  one review per change; DETECT FIRST; CS reviews every spec BEFORE work. Design value: EVOLUTIONARY FREEDOM.
-- START: PREFLIGHT.md + TRACKS.md. WHERE: MAIN checkout <KINMERE>, branch main; ALL
-  worktrees removed 12/16 (only main). GPU: Kinmere has priority; FINETUNE's work moved to Kaggle (Owner 12/16).
-- REPO: main = f959984 pushed 12/16 3:14 PM, anonymous web + API 404 (private). Working tree clean after that commit.
-- DONE 12/16: sa_run/sa_report code review CODE OK; installed in gpu/ (+ sa_main_chart); report.json reproduced
-  byte-identical (from gpu/ pass --out ../proofwork/runs/sa). coder-bench booking gap FIXED (Owner C): run-job-priority.ps1
-  (book + release) and after-run.ps1 keep '*-batch' lines; backups *.bak-20261216; RUN-JOB OK + BOOKING TESTS OK + direct
-  filter check (old code drops the batch line, new keeps it).
+  one review per change; DETECT FIRST; CS reviews specs with a science question (Owner 12/16: NOT routine engineering
+  specs like FE-a). Design value: EVOLUTIONARY FREEDOM.
+- START: PREFLIGHT.md + TRACKS.md. WHERE: MAIN checkout <KINMERE>, branch main, no
+  worktrees. GPU: Kinmere has priority; FINETUNE's work moved to Kaggle (Owner 12/16).
+- REPO: main = 0feca6f pushed 12/16 ~10:15 PM, anonymous web + API 404 (private). Uncommitted: FE-A (below).
+- DONE 12/16 night: FE-a FOREST SAVES installed (spec-FE FE-a v1; GPU probes proofwork/fe/*probe*.py; Qwen4 task review 2
+  real findings applied; batch-1216-fe-a ~6 min, FE SMOKE OK first run, diff = exactly the task). gpu/: savegame.py
+  (fcover/fsoil/fstore/ftick keys), ForestWorld.set_state, GpuGlobe.set_forest_state, new fe_smoke.py; test_fc C9-save
+  flipped (CLAUDE-SMALL). Suite after install: all pass except flaky headless_gpu. Backups proofwork/fe/before-install.
+  Weather multiplier stays unsaved BY DESIGN. BP tasks quote none of the changed lines (anchors still valid).
 - BP-1 (spec proofwork/spec-BP1.txt v1.1): BP-CODE1 (options + sun split, forest capture AND fruit split = Owner B) and
   BP-CODE2 (diet-linked waste, harm + immunity in the fair-share demand, set_bp_dials + bp_world.branch) = tasks + briefs
-  (briefs/task|brief-BP-CODE1|2.txt, lint OK), task review TASKS OK. Fingerprints of today's code in task 1 check 1.
-- OWNER A (12/16): branch start via a REAL SAVE, not replay -> build forest saves (F-e) FIRST. savegame refuses forest
-  worlds today. BP-CODE batch WAITS for F-e. spec-FE.txt is a SKETCH (12/13; anchors pending): update it for BP needs
-  (save forest store/cover/tick state; bp/sun-split worlds must save; load + set_bp_dials at day 0) -> CS review -> task.
-- NEXT (in order): (1) [done] commit + push. (2) spec-FE update (forest saves part only) + CS review.
-  (3) FE task + review + batch (local team). (4) BP-CODE1+2 batch (workdir proofwork/bp; Claude then runs forest_world
-  --selftest + sa_smoke). (5) BP-PROOF (incl. save -> load -> same run) -> BP-RUN detect-first.
-- HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES (55.7), DOCKET (42.5), SCORECARD (42.9) -> archive old parts.
-- PARKED brain v2 (spec-BV2). OPEN for the Owner: track proofwork specs in git? (proofwork/ is ignored today)
+  (briefs/task|brief-BP-CODE1|2.txt, lint OK), task review TASKS OK. Fingerprints of the step code in task 1 check 1
+  (unchanged by FE-a: fe_smoke check 1).
+- NEXT (in order): (1) Owner commits FE-A, Claude pushes + 404 check. (2) BP-CODE1+2 batch: copy gpu/ -> workdir
+  proofwork/bp FIRST (it does not exist yet), batch file like proofwork/batch-1216-fe-a.batch; launch run-batch.ps1 with
+  NO output redirect. After: Claude runs forest_world.py --selftest + sa_smoke.py + fe_smoke.py + run_checks.py.
+  (3) BP-PROOF (incl. save -> load -> same run, now possible) -> BP-RUN detect-first.
+- HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Old tracked
+  gpu/*.TW.py copies give 8 code_lint findings (12/08-09 files, not new).
+- PARKED brain v2 (spec-BV2). OPEN for the Owner: track proofwork specs in git? (proofwork/ is ignored today, so
+  spec-FE.txt, the probes and the batch file are NOT in commits)
 
 ## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)
 - PLACE: work ONLY in the Kinmere folder. Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared

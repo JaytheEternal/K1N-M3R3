@@ -156,3 +156,6 @@ Retry ladder: try 1-2 whole job, try 3 split into smaller jobs, then Claude take
 | 12/16 4:20 AM | REVIEW code SA-RUN + SA-REPORT (qwen4-128k, run-review.ps1) | CODE OK (one pass); Claude: installed copies reproduce report.json byte-identical |
 | 12/16 4:37 AM | CLAUDE-SMALL (Owner OK): coder-bench booking keep-'-batch' rule, 3 lines in run-job-priority.ps1 + after-run.ps1 | - | RUN-JOB OK, BOOKING TESTS OK, direct old/new filter check |
 | 12/16 4:38 AM | CLAUDE-SMALL (B rule, code_lint): gpu/sa_report.py line 12 drops 3 unused imports (EVERY, ARMS, SPEEDS) | - | SA REPORT SELFTEST OK + report.json identical; CODE LINT 0 |
+| 12/16 ~10:20 PM | REVIEW task FE-A (qwen4-128k, run-review.ps1) | 2 findings, both real (check 5 reused one file + one dict across cases), applied |
+| 12/16 10:32 PM | CODE FE-A forest saves (qwen4-128k, batch-1216-fe-a, ~6 min) | FE SMOKE OK first run; diff = exactly the task's lines; Claude: FC SELFTEST OK + FE SMOKE OK in gpu/ after install (backups proofwork/fe/before-install) |
+| 12/16 10:45 PM | CLAUDE-SMALL (B rule): gpu/test_fc.py C9-save expectation flipped (forest saves now allowed by FE-a; it asserted the old refusal) | - | FC PROOF OK; suite after install: 37/38 + this fix (only flaky headless_gpu) |

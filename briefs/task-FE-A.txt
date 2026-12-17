@@ -1,0 +1,106 @@
+TASK (spec FE-a v1, job FE-A): make Kinmere SAVE FILES hold a FOREST world, so a loaded forest world continues
+EXACTLY as the unbroken world would have; then write a smoke test. Worlds without forests must not change at all.
+Edit ONLY the lines named below in savegame.py, forest_world.py and globe_gpu.py, and write the new file fe_smoke.py;
+every other line stays exactly as it is. Do NOT edit any .wgsl file, globe_cpu.py, or any test_*.py file. Use the Edit
+tool for every change (find the exact anchor line first with grep -n in Bash).
+
+Background (facts measured by Claude on today's code): a forest world's carried-over state is the tree cover and soil
+(forest.cover_soil() returns both, uint32 arrays of shape (S,)), the fruit store (forest.get_store(), uint32 (S,)) and
+the forest tick counter forest.tick_no (int). The kq array is a pure function of the seed:
+forest_ref.init_state(seed, S)[2] (forest_world.py already imports forest_ref as fr). The step number world.t is
+already saved. world._total is the energy total (field + creatures + fruit store); set_field and set_parts recompute
+it, so the forest must be restored BEFORE them.
+
+EDIT 1 - forest_world.py, class ForestWorld. Right after the two lines
+    def cover_soil(self):
+        return self.rig.read()
+  add (keep one blank line before it):
+    def set_state(self, cover, soil, store, tick_no):
+        """Spec FE-a: put a saved forest back (kq comes from the seed; buffer 0 becomes the current one)."""
+        if int(tick_no) < 0:
+            raise ValueError("tick_no must be >= 0")
+        kq = fr.init_state(self.p.seed, self.S)[2]
+        self.rig.cur = 0
+        self.rig.upload(cover, soil, kq)
+        self.set_store(store)
+        self.tick_no = int(tick_no)
+
+EDIT 2 - globe_gpu.py, class GpuGlobe. Right before the line   def light(self):   add (then one blank line):
+    def set_forest_state(self, cover, soil, store, tick_no):
+        """Spec FE-a: a loaded forest world's cover, soil, fruit store and tick count (savegame.load calls it)."""
+        if self.forest is None:
+            raise ValueError("this world has forests switched off")
+        self.forest.set_state(cover, soil, store, tick_no)
+        self._total = self._recompute_total()
+
+EDIT 3 - savegame.py.
+  a. Right after the line that starts with  FORMAT_BRAINS = 2  add:
+FOREST_KEYS = ("fcover", "fsoil", "fstore", "ftick")   # spec FE-a: forest state (forest worlds only)
+  b. In save(): DELETE these two lines:
+    if getattr(world.p, "forests", 0):   # spec FC: forest state is not saved until F-e
+        raise ValueError("saving a forests world is not supported yet (spec FC)")
+     (the chemistry guard right after them stays exactly as it is).
+  c. In save(): right after the line that starts with   extra["fam"] = world.family()   add (4-space indent, at the
+     same level as the  if hasattr(world, "family"):  line above it):
+    if getattr(p, "forests", 0):   # spec FE-a
+        fcover, fsoil = world.forest.cover_soil()
+        extra.update(fcover=fcover.astype(np.uint32), fsoil=fsoil.astype(np.uint32),
+                     fstore=world.forest.get_store().astype(np.uint32),
+                     ftick=np.array(world.forest.tick_no, dtype=np.int64))
+  d. In load(), inside the try block, right after the line that starts with   fam = z["fam"] if "fam" in z.files
+     add (same indent as that line):
+            fst = dict((k, z[k]) for k in FOREST_KEYS if k in z.files)   # spec FE-a
+  e. In load(), right after the two lines
+    if parts.shape != (p.NROWS, p.capacity) or field.shape != (p.F, p.S):
+        raise ValueError("save file sizes do not match its settings")
+     add:
+    if getattr(p, "forests", 0):   # spec FE-a
+        if len(fst) != len(FOREST_KEYS):
+            raise ValueError("save file has forests switched on but holds no forest state")
+        if any(fst[k].shape != (p.S,) for k in FOREST_KEYS[:3]) or fst["ftick"].shape != ():
+            raise ValueError("save file forest state does not match its settings")
+    elif fst:
+        raise ValueError("save file holds forest state but its settings have forests switched off")
+  f. In load(), right after the line   world.reset()   add:
+    if fst:   # spec FE-a: before set_field / set_parts (they recompute the energy total, which includes the store)
+        world.set_forest_state(fst["fcover"], fst["fsoil"], fst["fstore"], int(fst["ftick"]))
+  Nothing else in savegame.py changes (a CPU world with forests already raises ValueError in make()).
+
+SMOKE TEST - write the new file fe_smoke.py (in this folder). Imports: hashlib, os, sys, tempfile, numpy as np,
+globe_cpu as gc, globe_gpu as gg, savegame. BASE = dict(N=16, F=4, n0=200, capacity=800, seed=3);
+FOREST = dict(forests=1, forest_share=0.5, forest_spinup=1.0); params(**kw) = gc.GlobeParams(**dict(BASE, **kw));
+make_world(**kw) = gg.GpuGlobe(params(**kw)) then .reset(). run_to(w, n): call w.step() while w.t < n.
+fingerprint(w) = hashlib.md5 of np.ascontiguousarray(w.get_field()).tobytes() +
+np.ascontiguousarray(w.get_parts()).tobytes(), then, when w.chem_on, .update() with
+np.ascontiguousarray(w.genome()).tobytes(); hexdigest.
+state(w) = (field, parts, store, cover, soil, tick_no) = (w.get_field(), w.get_parts(), w.forest.get_store(),
+cover, soil from w.forest.cover_soil(), w.forest.tick_no). PATH = os.path.join(tempfile.gettempdir(), "fe_smoke.kin").
+Checks (functions check_1 .. check_5):
+  1. off = today's sim, 100 steps from a fresh world (fingerprints measured by Claude 12/16 on the code before this job):
+       plain world (no extra settings)                                    -> 13dad52322219492c9e0f2dfd0aa0584
+       chem_k=1024                                                        -> ebcb316daeca9807d79d1088c4ce62df
+       **FOREST                                                           -> 0cb27a72523b28d76f2df0a7dd55a1ab
+       tox_on=1, tox_hz16=2048, tox_mk16=65536, tox_tc16=16384            -> 13b9c9b575e8aeb1dcd56903382da3dd
+  2. exact continue, for A in (430, 451): ref = make_world(**FOREST); run_to(ref, A); savegame.save(ref, PATH);
+     b, _ = savegame.load(PATH, "gpu"). PASS when b.t == A and b._total == ref._total right after the load; then
+     run_to(ref, A + 129) and run_to(b, A + 129), and every part of state(b) equals state(ref) (np.array_equal for
+     the arrays, == for tick_no).
+  3. the check can fail: ref as in check 2 with A = 430; c = make_world(**FOREST); c.set_field(ref.get_field());
+     c.set_parts(ref.get_parts()); c.t = 430 (no forest restore); run both to 559. PASS when the field OR the store of
+     c differs from ref's.
+  4. worlds without forests: w = make_world(); run_to(w, 30); savegame.save(w, PATH); np.load(PATH) has none of
+     savegame.FOREST_KEYS in its .files; savegame._selftest() returns 0 (it prints SAVEGAME OK).
+  5. bad files. First: FPATH = tempdir/"fe_forest.kin" = savegame.save of make_world(**FOREST) after 50 steps;
+     PPATH = tempdir/"fe_plain.kin" = savegame.save of make_world() after 30 steps; BAD = tempdir/"fe_bad.kin".
+     These two files are never changed. Each case below builds its OWN fresh dict d = dict(np.load(...)), writes it
+     with np.savez_compressed(BAD, **d), then calls savegame.load(BAD, "gpu"); each must raise ValueError (catch
+     ValueError only):
+     a. d from FPATH with the four savegame.FOREST_KEYS removed;
+     b. d from FPATH with d["fcover"] = d["fcover"][:-1];
+     c. d from PPATH with d["fcover"] = np.zeros(params().S, np.uint32) added;
+     and also: d. savegame.load(FPATH, "cpu");  e. make_world().set_forest_state(z, z, z, 0) with
+     z = np.zeros(params().S, np.uint32).
+  main(): run the checks in order, print one line per check (PASS/FAIL with the numbers or which part differs); only
+  if all pass print the last line  FE SMOKE OK ; else exit 1.
+
+Keep lines under 120 characters where you write new lines. When done, run: python -B fe_smoke.py  (FE SMOKE OK).

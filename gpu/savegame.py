@@ -12,6 +12,7 @@ import globe_cpu as gc
 
 FORMAT = 1            # worlds without brains (unchanged since v0.4)
 FORMAT_BRAINS = 2     # worlds with brains: + the living creatures' brains and memories (spec v0.5 V5D1)
+FOREST_KEYS = ("fcover", "fsoil", "fstore", "ftick")   # spec FE-a: forest state (forest worlds only)
 
 
 def make(kind, p):
@@ -24,8 +25,6 @@ def make(kind, p):
 
 def save(world, path, history=()):
     """Write world (+ the viewer's graph history rows) to path."""
-    if getattr(world.p, "forests", 0):   # spec FC: forest state is not saved until F-e
-        raise ValueError("saving a forests world is not supported yet (spec FC)")
     if getattr(world.p, "chem_k", 0) or getattr(world.p, "chem_preset", 0) or getattr(world.p, "chem_scramble", 0) or getattr(world.p, "poison_f16", 0) or getattr(world.p, "tox_on", 0):   # spec CH1, CH1b, PZ, SA
         raise ValueError("saving a chemistry world is not supported yet (spec CH1)")
     p = world.p
@@ -46,6 +45,11 @@ def save(world, path, history=()):
                      bmem=HS[order].astype(np.int8))
     if hasattr(world, "family"):   # spec LS1 F2: family IDs of the living creatures, slots ascending
         extra["fam"] = world.family()[np.flatnonzero(parts[gc.ROW_ALIVE] == 1)].astype(np.uint32)
+    if getattr(p, "forests", 0):   # spec FE-a
+        fcover, fsoil = world.forest.cover_soil()
+        extra.update(fcover=fcover.astype(np.uint32), fsoil=fsoil.astype(np.uint32),
+                     fstore=world.forest.get_store().astype(np.uint32),
+                     ftick=np.array(world.forest.tick_no, dtype=np.int64))
     with open(path, "wb") as fh:
         np.savez_compressed(fh, format=np.array(fmt), settings=np.array(json.dumps(settings)),
                             t=np.array(world.t, dtype=np.int64), parts=parts,
@@ -63,6 +67,7 @@ def load(path, kind="gpu"):
             field = z["field"]
             hist = z["history"]
             fam = z["fam"] if "fam" in z.files else None   # spec LS1 F2: absent in saves made before LS1
+            fst = dict((k, z[k]) for k in FOREST_KEYS if k in z.files)   # spec FE-a
             if fmt == FORMAT_BRAINS:
                 bslots, bpack, bmem = z["bslots"], z["bpack"], z["bmem"]
     except Exception as e:
@@ -75,6 +80,13 @@ def load(path, kind="gpu"):
         raise ValueError(f"save file settings are invalid ({type(e).__name__}: {e})")
     if parts.shape != (p.NROWS, p.capacity) or field.shape != (p.F, p.S):
         raise ValueError("save file sizes do not match its settings")
+    if getattr(p, "forests", 0):   # spec FE-a
+        if len(fst) != len(FOREST_KEYS):
+            raise ValueError("save file has forests switched on but holds no forest state")
+        if any(fst[k].shape != (p.S,) for k in FOREST_KEYS[:3]) or fst["ftick"].shape != ():
+            raise ValueError("save file forest state does not match its settings")
+    elif fst:
+        raise ValueError("save file holds forest state but its settings have forests switched off")
     if p.brains and fmt != FORMAT_BRAINS:
         raise ValueError("this save has brains switched on but holds no brains (made before v0.5 V5D)")
     if fmt == FORMAT_BRAINS:
@@ -87,6 +99,8 @@ def load(path, kind="gpu"):
         W = brain.unpack_rows(bpack, bslots.size, brain.layout(p.brain_H)["BW"])
     world = make(kind, p)
     world.reset()
+    if fst:   # spec FE-a: before set_field / set_parts (they recompute the energy total, which includes the store)
+        world.set_forest_state(fst["fcover"], fst["fsoil"], fst["fstore"], int(fst["ftick"]))
     world.set_field(field.astype(np.uint32))
     world.set_parts(parts.astype(np.uint32))
     world.t = t

@@ -478,6 +478,13 @@ class GpuGlobe:
         self.follow = int(tenths)
         self._write_pparams()
 
+    def set_forest_state(self, cover, soil, store, tick_no):
+        """Spec FE-a: a loaded forest world's cover, soil, fruit store and tick count (savegame.load calls it)."""
+        if self.forest is None:
+            raise ValueError("this world has forests switched off")
+        self.forest.set_state(cover, soil, store, tick_no)
+        self._total = self._recompute_total()
+
     def light(self):
         """Spec FP1 S3: the sunlight each square got in the last step (after the weather multiplier), uint32 (S,)."""
         return np.frombuffer(self.queue.read_buffer(self.fld.light_buf), np.uint32).copy()

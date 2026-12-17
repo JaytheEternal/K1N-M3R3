@@ -1,0 +1,525 @@
+You review ONE task text before a local model implements it: briefs/task-FE-A.txt (forest worlds in save files: save cover, soil, fruit store and tick count; restore them on load before the energy total is recomputed). Check ONLY: does every anchor line the task quotes exist EXACTLY ONCE in the CODE below (where it says 'right after'/'right before'); is every new line valid Python that does what its comment says, at the right indent; after a load, does the forest continue EXACTLY (cover, soil, store, tick_no, energy total) and is anything else the forest carries between steps left out; with forests off, is save/load byte-identical to today; can each smoke check pass on correct code and fail on a plausible bug; is anything impossible or ambiguous for a model that cannot see the spec. AT MOST 5 findings, numbered, most serious first, each with the fix in one line. Else reply exactly TASKS OK.
+DO NOT THINK TOO LONG: MAKE A PLAN, CHECK EACH ITEM ONCE, DECIDE, WRITE. Never re-check a verdict you already reached;
+your thinking budget is limited and an answer cut off at the limit is worth nothing.
+Facts measured by Claude (12/16, GPU probes): the sim has no hidden random state; the forest TICK reads its own fixed light map (ForestRig.light, built once from geometry), NOT last step's sunlight; forest_energy reads this step's sunlight in the same pass after the sun writes it, so the sunlight buffer is not carried state; a hand restore of cover/soil/store/tick_no (rig.cur = 0, kq from init_state) at steps 430 and 451 continued byte-identical for 129 steps with equal energy total; a load that skips the restore differs in field and store. The fingerprints in check 1 were measured on today's code - do not report them. The weather multiplier is deliberately NOT saved (documented design) - do not report it.
+
+=== TASK briefs/task-FE-A.txt ===
+TASK (spec FE-a v1, job FE-A): make Kinmere SAVE FILES hold a FOREST world, so a loaded forest world continues
+EXACTLY as the unbroken world would have; then write a smoke test. Worlds without forests must not change at all.
+Edit ONLY the lines named below in savegame.py, forest_world.py and globe_gpu.py, and write the new file fe_smoke.py;
+every other line stays exactly as it is. Do NOT edit any .wgsl file, globe_cpu.py, or any test_*.py file. Use the Edit
+tool for every change (find the exact anchor line first with grep -n in Bash).
+
+Background (facts measured by Claude on today's code): a forest world's carried-over state is the tree cover and soil
+(forest.cover_soil() returns both, uint32 arrays of shape (S,)), the fruit store (forest.get_store(), uint32 (S,)) and
+the forest tick counter forest.tick_no (int). The kq array is a pure function of the seed:
+forest_ref.init_state(seed, S)[2] (forest_world.py already imports forest_ref as fr). The step number world.t is
+already saved. world._total is the energy total (field + creatures + fruit store); set_field and set_parts recompute
+it, so the forest must be restored BEFORE them.
+
+EDIT 1 - forest_world.py, class ForestWorld. Right after the two lines
+    def cover_soil(self):
+        return self.rig.read()
+  add (keep one blank line before it):
+    def set_state(self, cover, soil, store, tick_no):
+        """Spec FE-a: put a saved forest back (kq comes from the seed; buffer 0 becomes the current one)."""
+        if int(tick_no) < 0:
+            raise ValueError("tick_no must be >= 0")
+        kq = fr.init_state(self.p.seed, self.S)[2]
+        self.rig.cur = 0
+        self.rig.upload(cover, soil, kq)
+        self.set_store(store)
+        self.tick_no = int(tick_no)
+
+EDIT 2 - globe_gpu.py, class GpuGlobe. Right before the line   def light(self):   add (then one blank line):
+    def set_forest_state(self, cover, soil, store, tick_no):
+        """Spec FE-a: a loaded forest world's cover, soil, fruit store and tick count (savegame.load calls it)."""
+        if self.forest is None:
+            raise ValueError("this world has forests switched off")
+        self.forest.set_state(cover, soil, store, tick_no)
+        self._total = self._recompute_total()
+
+EDIT 3 - savegame.py.
+  a. Right after the line that starts with  FORMAT_BRAINS = 2  add:
+FOREST_KEYS = ("fcover", "fsoil", "fstore", "ftick")   # spec FE-a: forest state (forest worlds only)
+  b. In save(): DELETE these two lines:
+    if getattr(world.p, "forests", 0):   # spec FC: forest state is not saved until F-e
+        raise ValueError("saving a forests world is not supported yet (spec FC)")
+     (the chemistry guard right after them stays exactly as it is).
+  c. In save(): right after the line that starts with   extra["fam"] = world.family()   add (4-space indent, at the
+     same level as the  if hasattr(world, "family"):  line above it):
+    if getattr(p, "forests", 0):   # spec FE-a
+        fcover, fsoil = world.forest.cover_soil()
+        extra.update(fcover=fcover.astype(np.uint32), fsoil=fsoil.astype(np.uint32),
+                     fstore=world.forest.get_store().astype(np.uint32),
+                     ftick=np.array(world.forest.tick_no, dtype=np.int64))
+  d. In load(), inside the try block, right after the line that starts with   fam = z["fam"] if "fam" in z.files
+     add (same indent as that line):
+            fst = dict((k, z[k]) for k in FOREST_KEYS if k in z.files)   # spec FE-a
+  e. In load(), right after the two lines
+    if parts.shape != (p.NROWS, p.capacity) or field.shape != (p.F, p.S):
+        raise ValueError("save file sizes do not match its settings")
+     add:
+    if getattr(p, "forests", 0):   # spec FE-a
+        if len(fst) != len(FOREST_KEYS):
+            raise ValueError("save file has forests switched on but holds no forest state")
+        if any(fst[k].shape != (p.S,) for k in FOREST_KEYS[:3]) or fst["ftick"].shape != ():
+            raise ValueError("save file forest state does not match its settings")
+    elif fst:
+        raise ValueError("save file holds forest state but its settings have forests switched off")
+  f. In load(), right after the line   world.reset()   add:
+    if fst:   # spec FE-a: before set_field / set_parts (they recompute the energy total, which includes the store)
+        world.set_forest_state(fst["fcover"], fst["fsoil"], fst["fstore"], int(fst["ftick"]))
+  Nothing else in savegame.py changes (a CPU world with forests already raises ValueError in make()).
+
+SMOKE TEST - write the new file fe_smoke.py (in this folder). Imports: hashlib, os, sys, tempfile, numpy as np,
+globe_cpu as gc, globe_gpu as gg, savegame. BASE = dict(N=16, F=4, n0=200, capacity=800, seed=3);
+FOREST = dict(forests=1, forest_share=0.5, forest_spinup=1.0); params(**kw) = gc.GlobeParams(**dict(BASE, **kw));
+make_world(**kw) = gg.GpuGlobe(params(**kw)) then .reset(). run_to(w, n): call w.step() while w.t < n.
+fingerprint(w) = hashlib.md5 of np.ascontiguousarray(w.get_field()).tobytes() +
+np.ascontiguousarray(w.get_parts()).tobytes(), then, when w.chem_on, .update() with
+np.ascontiguousarray(w.genome()).tobytes(); hexdigest.
+state(w) = (field, parts, store, cover, soil, tick_no) = (w.get_field(), w.get_parts(), w.forest.get_store(),
+cover, soil from w.forest.cover_soil(), w.forest.tick_no). PATH = os.path.join(tempfile.gettempdir(), "fe_smoke.kin").
+Checks (functions check_1 .. check_5):
+  1. off = today's sim, 100 steps from a fresh world (fingerprints measured by Claude 12/16 on the code before this job):
+       plain world (no extra settings)                                    -> 13dad52322219492c9e0f2dfd0aa0584
+       chem_k=1024                                                        -> ebcb316daeca9807d79d1088c4ce62df
+       **FOREST                                                           -> 0cb27a72523b28d76f2df0a7dd55a1ab
+       tox_on=1, tox_hz16=2048, tox_mk16=65536, tox_tc16=16384            -> 13b9c9b575e8aeb1dcd56903382da3dd
+  2. exact continue, for A in (430, 451): ref = make_world(**FOREST); run_to(ref, A); savegame.save(ref, PATH);
+     b, _ = savegame.load(PATH, "gpu"). PASS when b.t == A and b._total == ref._total right after the load; then
+     run_to(ref, A + 129) and run_to(b, A + 129), and every part of state(b) equals state(ref) (np.array_equal for
+     the arrays, == for tick_no).
+  3. the check can fail: ref as in check 2 with A = 430; c = make_world(**FOREST); c.set_field(ref.get_field());
+     c.set_parts(ref.get_parts()); c.t = 430 (no forest restore); run both to 559. PASS when the field OR the store of
+     c differs from ref's.
+  4. worlds without forests: w = make_world(); run_to(w, 30); savegame.save(w, PATH); np.load(PATH) has none of
+     savegame.FOREST_KEYS in its .files; savegame._selftest() returns 0 (it prints SAVEGAME OK).
+  5. bad files, each must raise ValueError (catch ValueError only):
+     a. a forest save (from make_world(**FOREST) after 50 steps) rewritten WITHOUT the four forest keys
+        (d = dict(np.load(PATH)); remove the keys; np.savez_compressed(PATH2, **d)) -> savegame.load(PATH2, "gpu");
+     b. the same save with d["fcover"] = d["fcover"][:-1] -> load;
+     c. a plain save (make_world(), 30 steps) with d["fcover"] = np.zeros(params().S, np.uint32) added -> load;
+     d. savegame.load(PATH, "cpu") of the forest save;
+     e. make_world().set_forest_state(z, z, z, 0) with z = np.zeros(params().S, np.uint32).
+     PATH2 = os.path.join(tempfile.gettempdir(), "fe_smoke2.kin").
+  main(): run the checks in order, print one line per check (PASS/FAIL with the numbers or which part differs); only
+  if all pass print the last line  FE SMOKE OK ; else exit 1.
+
+Keep lines under 120 characters where you write new lines. When done, run: python -B fe_smoke.py  (FE SMOKE OK).
+
+=== CODE gpu/savegame.py whole file (lines 1-145) ===
+   1: # savegame.py -- Kinmere save / load (spec v0.4 V4A). One .kin file = a compressed numpy archive holding
+   2: # the settings (as JSON text), the step number, the creatures table, the ground fields and the graph history.
+   3: # The sim has no hidden random state, so a loaded world continues EXACTLY as the original would have.
+   4: 
+   5: import dataclasses
+   6: import json
+   7: 
+   8: import numpy as np
+   9: 
+  10: import brain
+  11: import globe_cpu as gc
+  12: 
+  13: FORMAT = 1            # worlds without brains (unchanged since v0.4)
+  14: FORMAT_BRAINS = 2     # worlds with brains: + the living creatures' brains and memories (spec v0.5 V5D1)
+  15: 
+  16: 
+  17: def make(kind, p):
+  18:     """A fresh world of the given kind ('gpu' or 'cpu')."""
+  19:     if kind == "gpu":
+  20:         import globe_gpu
+  21:         return globe_gpu.GpuGlobe(p)
+  22:     return gc.CpuGlobe(p)
+  23: 
+  24: 
+  25: def save(world, path, history=()):
+  26:     """Write world (+ the viewer's graph history rows) to path."""
+  27:     if getattr(world.p, "forests", 0):   # spec FC: forest state is not saved until F-e
+  28:         raise ValueError("saving a forests world is not supported yet (spec FC)")
+  29:     if getattr(world.p, "chem_k", 0) or getattr(world.p, "chem_preset", 0) or getattr(world.p, "chem_scramble", 0) or getattr(world.p, "poison_f16", 0) or getattr(world.p, "tox_on", 0):   # spec CH1, CH1b, PZ, SA
+  30:         raise ValueError("saving a chemistry world is not supported yet (spec CH1)")
+  31:     p = world.p
+  32:     settings = {f.name: getattr(p, f.name) for f in dataclasses.fields(p) if f.init}
+  33:     hist = np.array([tuple(float(x) for x in row) for row in history],
+  34:                     dtype=np.float64).reshape(-1, 8)
+  35:     parts = world.get_parts()
+  36:     extra = dict()
+  37:     fmt = FORMAT
+  38:     if p.brains:
+  39:         fmt = FORMAT_BRAINS
+  40:         slots = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
+  41:         W, HS = world.brains.get_rows(slots)
+  42:         assert int(np.abs(HS).max(initial=0)) <= 127, "a memory value does not fit one byte"
+  43:         order, data = brain.pack_rows(W)
+  44:         del W
+  45:         extra = dict(bslots=slots[order].astype(np.int32), bpack=np.frombuffer(data, np.uint8),
+  46:                      bmem=HS[order].astype(np.int8))
+  47:     if hasattr(world, "family"):   # spec LS1 F2: family IDs of the living creatures, slots ascending
+  48:         extra["fam"] = world.family()[np.flatnonzero(parts[gc.ROW_ALIVE] == 1)].astype(np.uint32)
+  49:     with open(path, "wb") as fh:
+  50:         np.savez_compressed(fh, format=np.array(fmt), settings=np.array(json.dumps(settings)),
+  51:                             t=np.array(world.t, dtype=np.int64), parts=parts,
+  52:                             field=world.get_field(), history=hist, **extra)
+  53: 
+  54: 
+  55: def load(path, kind="gpu"):
+  56:     """Read path -> (world, history rows). A bad file raises ValueError with a plain message."""
+  57:     try:
+  58:         with np.load(path, allow_pickle=False) as z:
+  59:             fmt = int(z["format"])
+  60:             settings = json.loads(str(z["settings"]))
+  61:             t = int(z["t"])
+  62:             parts = z["parts"]
+  63:             field = z["field"]
+  64:             hist = z["history"]
+  65:             fam = z["fam"] if "fam" in z.files else None   # spec LS1 F2: absent in saves made before LS1
+  66:             if fmt == FORMAT_BRAINS:
+  67:                 bslots, bpack, bmem = z["bslots"], z["bpack"], z["bmem"]
+  68:     except Exception as e:
+  69:         raise ValueError(f"not a Kinmere save file ({type(e).__name__}: {e})")
+  70:     if fmt not in (FORMAT, FORMAT_BRAINS):
+  71:         raise ValueError(f"save file format {fmt}, this viewer reads formats {FORMAT} and {FORMAT_BRAINS}")
+  72:     try:
+  73:         p = gc.GlobeParams(**settings)
+  74:     except Exception as e:
+  75:         raise ValueError(f"save file settings are invalid ({type(e).__name__}: {e})")
+  76:     if parts.shape != (p.NROWS, p.capacity) or field.shape != (p.F, p.S):
+  77:         raise ValueError("save file sizes do not match its settings")
+  78:     if p.brains and fmt != FORMAT_BRAINS:
+  79:         raise ValueError("this save has brains switched on but holds no brains (made before v0.5 V5D)")
+  80:     if fmt == FORMAT_BRAINS:
+  81:         if not p.brains:
+  82:             raise ValueError("save file holds brains but its settings have brains switched off")
+  83:         alive = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
+  84:         if (bslots.ndim != 1 or bmem.shape != (bslots.size, p.brain_H)
+  85:                 or not np.array_equal(np.sort(bslots.astype(np.int64)), alive)):
+  86:             raise ValueError("save file brains do not match its living creatures")
+  87:         W = brain.unpack_rows(bpack, bslots.size, brain.layout(p.brain_H)["BW"])
+  88:     world = make(kind, p)
+  89:     world.reset()
+  90:     world.set_field(field.astype(np.uint32))
+  91:     world.set_parts(parts.astype(np.uint32))
+  92:     world.t = t
+  93:     if fmt == FORMAT_BRAINS:
+  94:         world.brains.load_rows(bslots, W, bmem.astype(np.int32))
+  95:     if hasattr(world, "family"):   # spec LS1 F2 (CPU worlds have no family IDs: the key is ignored)
+  96:         import globe_gpu
+  97:         alive = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
+  98:         arr = np.full(p.capacity, globe_gpu.NO_FAMILY, dtype=np.uint32)
+  99:         if fam is not None:
+ 100:             if fam.ndim != 1 or fam.size != alive.size:
+ 101:                 raise ValueError("save file family IDs do not match its living creatures")
+ 102:             arr[alive] = fam.astype(np.uint32)
+ 103:         else:   # old save: each living creature starts its own family at the load
+ 104:             arr[alive] = alive.astype(np.uint32)
+ 105:         world.set_family(arr)
+ 106:     return world, [tuple(row) for row in hist.tolist()]
+ 107: 
+ 108: 
+ 109: def _selftest():
+ 110:     import os
+ 111:     import tempfile
+ 112:     p = gc.GlobeParams(N=16, F=4, n0=2000, capacity=8000, seed=3, sun_total=6000.0)
+ 113:     path = os.path.join(tempfile.gettempdir(), "kin_selftest.kin")
+ 114:     for kind in ("cpu", "gpu"):
+ 115:         a = make(kind, p)                 # the uninterrupted run: 60 steps
+ 116:         for _ in range(60):
+ 117:             a.step()
+ 118:         b = make(kind, p)                 # the saved run: 30 steps, save
+ 119:         for _ in range(30):
+ 120:             b.step()
+ 121:         save(b, path, [(1, 2, 3, 4, 5, 6, 7, 0.0)])
+ 122:         for kind2 in ("cpu", "gpu"):      # load into both kinds, run the other 30 steps
+ 123:             c, hist = load(path, kind2)
+ 124:             for _ in range(30):
+ 125:                 c.step()
+ 126:             if (c.t != a.t or len(hist) != 1
+ 127:                     or not np.array_equal(c.get_parts(), a.get_parts())
+ 128:                     or not np.array_equal(c.get_field(), a.get_field())):
+ 129:                 print(f"SAVEGAME FAIL exact continue {kind} -> {kind2}")
+ 130:                 return 1
+ 131:     bad = path + ".bad"
+ 132:     with open(bad, "wb") as fh:
+ 133:         fh.write(b"not a save file")
+ 134:     try:
+ 135:         load(bad, "cpu")
+ 136:         print("SAVEGAME FAIL a bad file was accepted")
+ 137:         return 1
+ 138:     except ValueError:
+ 139:         pass
+ 140:     print("SAVEGAME OK exact continue cpu/gpu, cross load gpu<->cpu, bad file refused")
+ 141:     return 0
+ 142: 
+ 143: 
+ 144: if __name__ == "__main__":
+ 145:     raise SystemExit(_selftest())
+
+=== CODE gpu/forest_world.py ForestWorld class (lines 1-127) ===
+   1: # forest_world.py -- host code for the forest ENERGY pass (job FC-CODE).
+   2: # Imports: os, sys, numpy as np, wgpu, forest_ref as fr, forest_gpu as fg.
+   3: import os
+   4: import sys
+   5: import numpy as np
+   6: import wgpu
+   7: import forest_ref as fr
+   8: import forest_gpu as fg
+   9: 
+  10: DQ_DEN = 4                 # fruit = about 1/4 of the store per day
+  11: TICK_STEPS = fr.TICK_STEPS # 43 sim steps per forest tick
+  12: U32MAX = 4294967295
+  13: 
+  14: 
+  15: class ForestWorld:
+  16:     def __init__(self, device, p, geom, fld):
+  17:         S = int(p.S)
+  18:         smax = getattr(p, "forest_store_max", 2 ** 30)
+  19:         if not (0.0 <= float(p.forest_share) <= 1.0) or not (1 <= smax <= 2 ** 31):
+  20:             raise ValueError("forest_share must be in [0, 1]")
+  21:         if p.forest_spinup < 0:
+  22:             raise ValueError("forest_spinup must be >= 0")
+  23:         if p.F < 2:
+  24:             raise ValueError("F must be >= 2")
+  25:         if (S + 63) // 64 > 65535:
+  26:             raise ValueError("too many workgroups for one dispatch")
+  27:         self.device = device
+  28:         self.queue = device.queue
+  29:         self.p = p
+  30:         self.S = S
+  31:         self.share16 = round(p.forest_share * 65536)
+  32:         self.dq32 = (2 ** 32) // (DQ_DEN * p.day_steps)
+  33:         self.smax = int(smax)
+  34:         self.n_spin = round(p.forest_spinup * 100)
+  35:         self.rig = fg.ForestRig(device, np.asarray(geom["nbr"]).astype(np.int64).reshape(S, 4),
+  36:                                 fr.light16(geom["centre"]))
+  37:         self.store = device.create_buffer(
+  38:             size=4 * S, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
+  39:             | wgpu.BufferUsage.COPY_DST)
+  40:         self.params = device.create_buffer(
+  41:             size=16, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+  42:         self.totals = device.create_buffer(
+  43:             size=40, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
+  44:             | wgpu.BufferUsage.COPY_DST)
+  45:         code = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+  46:                                   "forest_energy.wgsl")).read()
+  47:         module = device.create_shader_module(code=code)
+  48:         self.pipe = device.create_compute_pipeline(
+  49:             layout="auto", compute=dict(module=module, entry_point="forest_energy"))
+  50: 
+  51:         def e(b, buf, sz):
+  52:             return dict(binding=b, resource=dict(buffer=buf, offset=0, size=sz))
+  53: 
+  54:         size = 4 * S
+  55:         fsize = 4 * p.F * S
+  56:         self.bg = []
+  57:         for c in range(2):
+  58:             grp = []
+  59:             for r in range(2):
+  60:                 grp.append(device.create_bind_group(
+  61:                     layout=self.pipe.get_bind_group_layout(0),
+  62:                     entries=[e(0, self.params, 16), e(1, fld.fields[c], fsize),
+  63:                              e(2, fld.light_buf, size), e(3, self.rig.cover[r], size),
+  64:                              e(4, self.store, size), e(5, self.totals, 40)]))
+  65:             self.bg.append(grp)
+  66:         self.tick_no = 0
+  67: 
+  68:     def reset(self):
+  69:         cover, soil, kq = fr.init_state(self.p.seed, self.S)
+  70:         self.rig.cur = 0
+  71:         self.rig.upload(cover, soil, kq)
+  72:         self.queue.write_buffer(self.store, 0, np.zeros(self.S, np.uint32))
+  73:         for t in range(self.n_spin):
+  74:             self.rig.tick(self.p.seed, t)
+  75:         self.tick_no = self.n_spin
+  76: 
+  77:     def _prepare(self):
+  78:         self.queue.write_buffer(self.params, 0,
+  79:                                 np.array([self.S, self.share16, self.dq32, self.smax], np.uint32))
+  80:         self.queue.write_buffer(self.totals, 0, np.zeros(5, np.uint64))
+  81: 
+  82:     def encode(self, cp, c, t):
+  83:         if t % TICK_STEPS == 0:
+  84:             self.rig.tick(self.p.seed, self.tick_no)
+  85:             self.tick_no += 1
+  86:         self._prepare()
+  87:         cp.set_pipeline(self.pipe)
+  88:         cp.set_bind_group(0, self.bg[c][self.rig.cur])
+  89:         cp.dispatch_workgroups((self.S + 63) // 64, 1, 1)
+  90: 
+  91:     def energy_step(self, c):
+  92:         self._prepare()
+  93:         enc = self.device.create_command_encoder()
+  94:         cp = enc.begin_compute_pass()
+  95:         cp.set_pipeline(self.pipe)
+  96:         cp.set_bind_group(0, self.bg[c][self.rig.cur])
+  97:         cp.dispatch_workgroups((self.S + 63) // 64, 1, 1)
+  98:         cp.end()
+  99:         self.queue.submit([enc.finish()])
+ 100:         return self.read_totals()
+ 101: 
+ 102:     def read_totals(self):
+ 103:         raw = np.frombuffer(self.device.queue.read_buffer(self.totals),
+ 104:                             dtype=np.uint64).copy()
+ 105:         return dict(store=int(raw[0]), captured=int(raw[1]), drip=int(raw[2]),
+ 106:                     dumped=int(raw[3]), overflow=bool(raw[4] != 0))
+ 107: 
+ 108:     def store_total(self):
+ 109:         raw = np.frombuffer(self.device.queue.read_buffer(self.store),
+ 110:                             dtype=np.uint32).copy()
+ 111:         return int(raw.astype(np.uint64).sum())
+ 112: 
+ 113:     def get_store(self):
+ 114:         return np.frombuffer(self.device.queue.read_buffer(self.store),
+ 115:                              dtype=np.uint32).copy()
+ 116: 
+ 117:     def set_store(self, arr):
+ 118:         arr = np.asarray(arr)
+ 119:         if arr.shape != (self.S,):
+ 120:             raise ValueError("arr must have shape (S,)")
+ 121:         if int(arr.min()) < 0 or int(arr.max()) > U32MAX:
+ 122:             raise ValueError("values must be 0 .. 2**32 - 1")
+ 123:         self.queue.write_buffer(self.store, 0, arr.astype(np.uint32))
+ 124: 
+ 125:     def cover_soil(self):
+ 126:         return self.rig.read()
+ 127: 
+
+=== CODE gpu/forest_gpu.py ForestRig upload/tick/read (lines 70-118) ===
+  70:                          e(6, self.cover[1 - c], size), e(7, self.soil[1 - c], size)]))
+  71:         self.S = S
+  72:         self.cur = 0
+  73: 
+  74:     def upload(self, cover, soil, kq32):
+  75:         cover = np.asarray(cover)
+  76:         soil = np.asarray(soil)
+  77:         kq32 = np.asarray(kq32)
+  78:         for x in (cover, soil, kq32):
+  79:             if x.shape != (self.S,):
+  80:                 raise ValueError("input must have shape (S,)")
+  81:         if not np.all((cover == 0) | (cover == 255)):
+  82:             raise ValueError("cover values must be 0 or 255")
+  83:         if int(cover.max()) not in (0, 255):
+  84:             raise ValueError("cover values must be 0 or 255")
+  85:         if int(soil.max()) > 65536:
+  86:             raise ValueError("soil values must be <= 65536")
+  87:         if int(kq32.max()) >= 2 ** 32:
+  88:             raise ValueError("kq32 values must be < 2**32")
+  89:         c = self.cur
+  90:         self.queue.write_buffer(self.cover[c], 0, cover.astype(np.uint32))
+  91:         self.queue.write_buffer(self.soil[c], 0, soil.astype(np.uint32))
+  92:         self.queue.write_buffer(self.kq, 0, kq32.astype(np.uint32))
+  93: 
+  94:     def tick(self, seed, t):
+  95:         self.queue.write_buffer(
+  96:             self.params, 0,
+  97:             np.array([self.S, int(fr.tick_key(seed, t)), 0, 0], dtype=np.uint32))
+  98:         enc = self.device.create_command_encoder()
+  99:         cp = enc.begin_compute_pass()
+ 100:         cp.set_pipeline(self.pipe)
+ 101:         cp.set_bind_group(0, self.bg[self.cur])
+ 102:         cp.dispatch_workgroups((self.S + 63) // 64, 1, 1)
+ 103:         cp.end()
+ 104:         self.device.queue.submit([enc.finish()])
+ 105:         self.cur = 1 - self.cur
+ 106: 
+ 107:     def run(self, seed, t0, n_ticks):
+ 108:         for t in range(t0, t0 + n_ticks):
+ 109:             self.tick(seed, t)
+ 110: 
+ 111:     def read(self):
+ 112:         cover = np.frombuffer(
+ 113:             self.device.queue.read_buffer(self.cover[self.cur]),
+ 114:             dtype=np.uint32).copy()
+ 115:         soil = np.frombuffer(
+ 116:             self.device.queue.read_buffer(self.soil[self.cur]),
+ 117:             dtype=np.uint32).copy()
+ 118:         return cover, soil
+
+=== CODE gpu/globe_gpu.py GpuGlobe reset/set_parts/set_field/_recompute_total (lines 410-472) ===
+ 410:         assert arr.nbytes == self.pparams_size
+ 411:         self.queue.write_buffer(self.pparams_buf, 0, arr)
+ 412: 
+ 413:     def _write_pstep(self, key, t):
+ 414:         self.queue.write_buffer(self.pstep_buf, 0,
+ 415:                                  np.array([key, t, 0, 0], dtype=np.uint32))
+ 416: 
+ 417:     def _recompute_total(self):
+ 418:         raw = self.device.queue.read_buffer(self.parts_buf)
+ 419:         P = np.frombuffer(raw, dtype=np.uint32).reshape(self.p.NROWS, self.p.capacity)
+ 420:         a = P[wc.ROW_ALIVE] == 1
+ 421:         store = self.forest.store_total() if self.forest is not None else 0   # spec FC
+ 422:         return (int(self.fld.get_field().sum(dtype=np.uint64))
+ 423:                 + int(P[wc.ROW_E][a].sum(dtype=np.uint64))
+ 424:                 + store)
+ 425: 
+ 426:     # ---------------------------------------------------------------- interface
+ 427: 
+ 428:     def reset(self, keep_brains=False):
+ 429:         # spec v0.5 V5D2c3: keep_brains=True keeps the SAME brain object, weights and memories untouched
+ 430:         f0 = np.zeros((self.p.F, self.p.S), dtype=np.uint32)
+ 431:         f0[0] = self.geom["init_q"].astype(np.uint32)
+ 432:         self.fld.cur = 0
+ 433:         self.fld.set_field(f0)
+ 434:         parts0 = gc.make_initial_parts(self.p)
+ 435:         cw.apply_preset(parts0, self.p)   # spec CH1 (no change when the preset is off)
+ 436:         self.queue.write_buffer(self.parts_buf, 0, np.ascontiguousarray(parts0))
+ 437:         if self.chem_on:   # spec CH1: founder genomes, every other slot 0
+ 438:             g = np.zeros((self.p.capacity, self.gwords), dtype=np.uint32)
+ 439:             g[:self.p.n0] = cw.founder_genome(self.p)
+ 440:             self.queue.write_buffer(self.gene_buf, 0, g)
+ 441:         if not keep_brains and self.brains is not None:   # spec v0.5 D5: a new world = empty brains, random ones for the first creatures
+ 442:             self.brains.clear()
+ 443:             self.brains.randomize(np.arange(self.p.n0), key=gc.BRAIN_KEY)
+ 444:         fam = np.full(self.p.capacity, NO_FAMILY, dtype=np.uint32)   # spec LS1 F1: founder k = family k
+ 445:         fam[:self.p.n0] = np.arange(self.p.n0, dtype=np.uint32)
+ 446:         self.queue.write_buffer(self.fam_buf, 0, fam)
+ 447:         enc = self.device.create_command_encoder()
+ 448:         enc.clear_buffer(self.demand_buf)
+ 449:         self.device.queue.submit([enc.finish()])
+ 450:         self.t = 0
+ 451:         self.overflow_at = None   # spec CF1 G1: step of the FIRST overflow since reset / load (a load calls reset)
+ 452:         if self.forest is not None:   # spec FC
+ 453:             self.forest.reset()
+ 454:         self._total = self._recompute_total()
+ 455: 
+ 456:     def set_parts(self, arr):
+ 457:         data = np.ascontiguousarray(np.asarray(arr), dtype=np.uint32)
+ 458:         self.queue.write_buffer(self.parts_buf, 0, data)
+ 459:         self._total = self._recompute_total()
+ 460: 
+ 461:     def get_parts(self):
+ 462:         raw = self.device.queue.read_buffer(self.parts_buf)
+ 463:         return np.frombuffer(raw, dtype=np.uint32).reshape(
+ 464:             self.p.NROWS, self.p.capacity).copy()
+ 465: 
+ 466:     def set_field(self, arr):
+ 467:         self.fld.set_field(arr)
+ 468:         self._total = self._recompute_total()
+ 469: 
+ 470:     def get_field(self):
+ 471:         return self.fld.get_field()
+ 472: 
+
+=== CODE gpu/globe_gpu.py GpuGlobe light accessors (lines 478-496) ===
+ 478:         self.follow = int(tenths)
+ 479:         self._write_pparams()
+ 480: 
+ 481:     def light(self):
+ 482:         """Spec FP1 S3: the sunlight each square got in the last step (after the weather multiplier), uint32 (S,)."""
+ 483:         return np.frombuffer(self.queue.read_buffer(self.fld.light_buf), np.uint32).copy()
+ 484: 
+ 485:     def light_mult(self):
+ 486:         """Spec FP1 D9: the per-square sun multiplier, 16.16 fixed point (65536 = 1.0), uint32 (S,)."""
+ 487:         return np.frombuffer(self.queue.read_buffer(self.fld.mult_buf), np.uint32).copy()
+ 488: 
+ 489:     def set_light_mult(self, arr):
+ 490:         """Spec FP1 D9 weather hook: sun on square k is multiplied by arr[k] / 65536 (0..16x). Experiment hook
+ 491:         until weather is a world option: NOT saved; a new or loaded world starts at all 65536 (today)."""
+ 492:         a = np.asarray(arr)
+ 493:         assert a.shape == (self.p.S,) and a.dtype.kind in "ui", "light multiplier: one whole number per square"
+ 494:         assert int(a.min()) >= 0 and int(a.max()) <= 16 * 65536, "light multiplier must be 0..16x (0..1048576)"
+ 495:         self.queue.write_buffer(self.fld.mult_buf, 0, np.ascontiguousarray(a, np.uint32))
+ 496: 
+
+=== END ===

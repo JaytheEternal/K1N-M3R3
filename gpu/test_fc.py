@@ -486,7 +486,7 @@ def c9():
         savegame.save(w, path)
 
     e = caught(save_it)
-    check('C9-save', isinstance(e, ValueError), 'savegame.save gave ' + repr(e))
+    check('C9-save', e is None, 'savegame.save of a forests world raised ' + repr(e) + ' (spec FE-a saves them)')
     if os.path.exists(path):
         os.remove(path)
 
