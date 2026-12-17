@@ -1,0 +1,119 @@
+{
+ "table": [
+  {
+   "version": "A",
+   "guild": 0,
+   "D1": "base",
+   "D2": "base"
+  },
+  {
+   "version": "A",
+   "guild": 1,
+   "growth_1": 0.9616538249214073,
+   "growth_2": 0.019145597346184325,
+   "starved_growth_2": 0.20276567656765676,
+   "rare": 16.55726630002884,
+   "common": 7.962824406878287,
+   "share_end": 0.3394630334115245,
+   "D1": "PASS",
+   "D2": "PASS",
+   "a_day1_x": 25.30089306159835,
+   "b_day2_over_day1": 1.0218733156423296,
+   "c_inv_over_starved": 9.67641399339934
+  },
+  {
+   "version": "A",
+   "guild": 2,
+   "growth_1": 0.7849550026804889,
+   "growth_2": 0.01226663691684408,
+   "starved_growth_2": -Infinity,
+   "rare": 14.23501288024705,
+   "common": 5.2432906519096605,
+   "share_end": 0.09878968379697105,
+   "D1": "PASS",
+   "D2": "no test",
+   "a_day1_x": 5.511394712853236,
+   "b_day2_over_day1": 1.0236327127499278,
+   "c_inv_over_starved": Infinity
+  },
+  {
+   "version": "A",
+   "guild": 3,
+   "growth_1": 0.464960693653315,
+   "growth_2": 0.01527574946249645,
+   "starved_growth_2": -Infinity,
+   "rare": 12.889873994605463,
+   "common": 4.8177166431103835,
+   "share_end": 0.03713174662420618,
+   "D1": "PASS",
+   "D2": "no test",
+   "a_day1_x": 2.0129494420719105,
+   "b_day2_over_day1": 0.9976223960177663,
+   "c_inv_over_starved": Infinity
+  },
+  {
+   "version": "B",
+   "guild": 0,
+   "share_day4_B02": 0.4996619613501581,
+   "mutual_invasion_growth_2": -3.6585837762916734e-05,
+   "D1": "PASS",
+   "D2": "sun-guild rule",
+   "mi_a_day1_x": 50.016780045351474,
+   "mi_b_day2_over_day1": 1.0207526966604066,
+   "mi_D1": "PASS"
+  },
+  {
+   "version": "B",
+   "guild": 2,
+   "share_day4_B02": 0.5003380386498418,
+   "mutual_invasion_growth_2": -0.0017653877749183359,
+   "D1": "PASS",
+   "D2": "sun-guild rule",
+   "mi_a_day1_x": 49.935235507246375,
+   "mi_b_day2_over_day1": 1.019631334776258,
+   "mi_D1": "PASS"
+  },
+  {
+   "version": "B",
+   "guild": 1,
+   "growth_1": 0.9256013663426391,
+   "growth_2": 0.02015940429194185,
+   "starved_growth_2": -0.06899363611344231,
+   "rare": 20.94666175083862,
+   "common": 12.24559541939059,
+   "share_end": 0.20949084042799881,
+   "D1": "PASS",
+   "D2": "PASS",
+   "a_day1_x": 14.155172413793103,
+   "b_day2_over_day1": 1.0237801082219988,
+   "c_inv_over_starved": 5.666029485214922
+  },
+  {
+   "version": "B",
+   "guild": 3,
+   "growth_1": 0.8654830092894069,
+   "growth_2": -0.0009629122536216402,
+   "starved_growth_2": -Infinity,
+   "rare": 12.338699495157341,
+   "common": 3.6260224484179187,
+   "share_end": 0.13562488227902644,
+   "D1": "PASS",
+   "D2": "PASS",
+   "a_day1_x": 8.767102865661753,
+   "b_day2_over_day1": 1.015938619922832,
+   "c_inv_over_starved": Infinity
+  }
+ ],
+ "invalid": [],
+ "D3": "B",
+ "DAY": 4300,
+ "EVERY": 179,
+ "capacity": 2000000,
+ "cap_reached": [
+  "A_INV_1",
+  "B_MI_0",
+  "B_MI_2"
+ ],
+ "D3_v11": "A",
+ "D1_rule": "v1.2 (Owner 12/17, CS consult 12): day-1 doubling, day-2 mean >= half day-1 mean, >= 3x starved"
+}

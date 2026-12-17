@@ -1,0 +1,9 @@
+1. **track(): MAJ/MIN/EM cadence is self-contradictory.** "At every row" lab/tile/na/cw/MAJ/MIN/EM are defined, but "after every w.step(): expo_maj += EM[v]" would add the same row-level map ~179 times. Fix: state that lab/tile are refreshed from get_parts() and MAJ/MIN/EM/EN recomputed after EVERY step (rows only emit CSV), and exposure/birth accumulators are per step.
+
+2. **Tile maths uses p.N but the world bounds positions by p.L.** bp_detect's add_guild puts pu/pv in [0, p.L), so (pu >> 19) can exceed TPE-1 if p.N != p.L and tiles silently collide/wrap. Fix: compute TPE from p.L (or assert p.N == p.L) before use.
+
+3. **NaN handling of the verdicts is underspecified.** P1/P2/P3 compare arm values against z; the task only says "nan anywhere [in z] = FAIL" and does not say what happens when an arm's own measure (rate/gap/share/cons/mean_n/harm_ratio) is nan. Fix: add "nan on either side ⇒ that P is FAIL" and apply it to z and each arm.
+
+4. **day_rows must read the module-level DAY at call time.** bp_ladder's selftest mutates bd.DAY (2*EVERY) after import, so any default-arg or module-load-time capture of DAY breaks both bp_detect.day_mean/day_stats and bp_ladder's day-4 window. Fix: specify day_rows/day_stats/day_mean use `DAY` as a live global read (no default arg, no cached copy).
+
+5. **Default capacity rise is untested for the bp_detect selftest.** EDIT 1 raises the default to 1000000 (gr default is 450000), so `main --selftest` now builds 16 worlds 2.2x larger with DAY=4*EVERY; the task gives no note that this is intended or what runtime is acceptable. Fix: state that the selftest passes the same --capacity and that the larger world is expected (or pin a smaller capacity for the selftest).

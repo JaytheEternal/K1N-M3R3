@@ -1,4 +1,4 @@
-# bp_detect.py -- detect-first runner (spec BP-1 v1.1 DETECT FIRST: D1 invasion, D2 niche, D3 pick).
+# bp_detect.py -- detect-first runner (spec BP-1 v1.2 DETECT FIRST: D1 invasion, D2 niche, D3 pick).
 # Imports: argparse, dataclasses, json, os, sys, numpy as np, globe_cpu as gc, globe_gpu as gg,
 # gate1_run as gr, savegame.
 import argparse
@@ -92,7 +92,7 @@ def remove_writers(w, c):
 
 
 def run(w, name, days, outdir):
-    """Run days * DAY steps; CSV row at step 0, every EVERY steps and at the end; returns the rows."""
+    """Run days * DAY steps; CSV row at step 0, every EVERY steps and at the end; returns (rows, n_max)."""
     lab = np.full(w.p.capacity, -1, np.int64)
     since = np.zeros(G + 1, np.int64)   # births since the previous row per label (4 = generalist)
     bad = [False]
@@ -118,9 +118,11 @@ def run(w, name, days, outdir):
         rows.append(row)
 
     emit()
+    n_max = 0
     steps = days * DAY
     for i in range(steps):
         r = w.step()
+        n_max = max(n_max, r["n_alive"])
         for child, parent in w.last_births:
             p = int(parent)
             if lab[p] < 0:   # skip a parent the tracker lost
@@ -137,14 +139,31 @@ def run(w, name, days, outdir):
         fh.write(",".join(COLS) + "\n")
         for row in rows:
             fh.write(",".join(str(row[c]) for c in COLS) + "\n")
-    return rows
+    return rows, n_max
+
+
+def day_rows(rows, t0, d):
+    """Rows of day d: end(k) = index of the LAST row with t - t0 <= k * DAY (k >= 1), end(0) = 0 (the first
+    row); both ends included, so the row that ends day d - 1 starts day d (Owner 12/17). Reads global DAY."""
+    times = [r["t"] - t0 for r in rows]
+
+    def end(k):
+        if k <= 0:
+            return 0
+        i = -1
+        for j, dt in enumerate(times):
+            if dt <= k * DAY:
+                i = j
+            else:
+                break
+        return i
+
+    return rows[end(d - 1):end(d) + 1]
 
 
 def day_stats(rows, t0, d, g):
     """Per-day numbers of guild g (4 = generalist) on day d: n_start, n_end, nbar, growth, births_d."""
-    lo = t0 + (d - 1) * DAY
-    hi = t0 + d * DAY
-    win = [r for r in rows if lo <= r["t"] <= hi]
+    win = day_rows(rows, t0, d)
     key = "n_g" + str(g) if g < G else "n_gen"
     bkey = "b_g" + str(g) if g < G else "b_gen"
     n_start = win[0][key]
@@ -157,10 +176,10 @@ def day_stats(rows, t0, d, g):
     return n_start, n_end, nbar, growth, births
 
 
-def world_params(version, selftest):
+def world_params(version, selftest, capacity=1000000):
     split = 0 if version == "A" else 32768
     # Claude 12/17: the selftest uses the real world with short days (a small globe fills any capacity)
-    p = gr.world_params(0, 0, 0, 1, 30.0, 415, 75368)
+    p = gr.world_params(0, 0, 0, 1, 30.0, 415, 75368, capacity=capacity)
     return dataclasses.replace(p, bp_on=1, bp_link=1, bp_hz16=0, energy_cap=4.0,
                                mut_sigma=0.0, sun_split16=split)
 
@@ -176,8 +195,8 @@ def fmt(x):
 # the local agent's API connection dropped after turn 29; everything above is the local agent's)
 
 
-def new_world(version, guilds, selftest):
-    w = gg.GpuGlobe(world_params(version, selftest))
+def new_world(version, guilds, selftest, capacity=1000000):
+    w = gg.GpuGlobe(world_params(version, selftest, capacity))
     set_founders(w, guilds)
     return w
 
@@ -186,27 +205,29 @@ def load(path):
     return savegame.load(path)[0]
 
 
-def run_all(version, outdir, selftest):
-    """Every run of one version; returns {name: (rows, t0)} and the list of INVALID run names."""
+def run_all(version, outdir, selftest, capacity=1000000):
+    """Every run of one version; returns ({name: (rows, t0)}, the INVALID run names, nmax {name: n_max})."""
     os.makedirs(outdir, exist_ok=True)
     res = {}
     saves = {}
+    nmax = {}
 
     def go(name, w, days, save=None):
         t0 = int(w.t)
-        rows = run(w, name, days, outdir)
+        rows, nm = run(w, name, days, outdir)
         res[name] = (rows, t0)
+        nmax[name] = nm
         if save:
             saves[save] = os.path.join(outdir, save + ".npz")
             savegame.save(w, saves[save])
-        print("RUN %s days %d n_end %d invalid %d" % (name, days, rows[-1]["n_alive"], rows[-1]["invalid"]),
-              flush=True)
+        print("RUN %s days %d n_end %d n_max %d invalid %d"
+              % (name, days, rows[-1]["n_alive"], nm, rows[-1]["invalid"]), flush=True)
 
     def rng(name):
         return np.random.default_rng(1000 + RUNS.index(name))
 
     if version == "A":
-        go("A0", new_world("A", [0], selftest), 4, "baseA0")
+        go("A0", new_world("A", [0], selftest, capacity), 4, "baseA0")
         base = "baseA0"
         for g in (1, 2, 3):
             w = load(saves[base]); add_guild(w, g, 0.02, rng("A_INV_%d" % g))
@@ -215,9 +236,9 @@ def run_all(version, outdir, selftest):
             go("A_STV_%d" % g, w, 2)
             base = "baseA%d" % g
     else:
-        go("B02", new_world("B", [0, 2], selftest), 4, "baseB02")
-        go("B0", new_world("B", [0], selftest), 4, "baseB0")
-        go("B2", new_world("B", [2], selftest), 4, "baseB2")
+        go("B02", new_world("B", [0, 2], selftest, capacity), 4, "baseB02")
+        go("B0", new_world("B", [0], selftest, capacity), 4, "baseB0")
+        go("B2", new_world("B", [2], selftest, capacity), 4, "baseB2")
         w = load(saves["baseB2"]); add_guild(w, 0, 0.02, rng("B_MI_0")); go("B_MI_0", w, 2)
         w = load(saves["baseB0"]); add_guild(w, 2, 0.02, rng("B_MI_2")); go("B_MI_2", w, 2)
         w = load(saves["baseB02"]); add_guild(w, 1, 0.02, rng("B_INV_1")); go("B_INV_1", w, 4, "baseB1")
@@ -227,7 +248,7 @@ def run_all(version, outdir, selftest):
         w = load(saves["baseB1"]); add_guild(w, 3, 0.02, rng("B_STV_3")); remove_writers(w, 3)
         go("B_STV_3", w, 2)
     invalid = [n for n, (rows, _) in res.items() if any(r["invalid"] for r in rows)]
-    return res, invalid
+    return res, invalid, nmax
 
 
 def growth(res, name, d, g):
@@ -289,16 +310,19 @@ def pick(passB, invalid):
     return "A"
 
 
-def main_run(versions, outdir, selftest):
+def main_run(versions, outdir, selftest, capacity=1000000):
     table, invalid, passB = [], [], None
+    nmax = {}
     for v in versions:
-        res, bad = run_all(v, os.path.join(outdir, v), selftest)
+        res, bad, nm = run_all(v, os.path.join(outdir, v), selftest, capacity)
         invalid += bad
+        nmax.update(nm)
         rows, passes = verdicts(v, res)
         table += rows
         if v == "B":
             passB = passes
     d3 = pick(passB, invalid)
+    cap_reached = [n for n, m in nmax.items() if m >= capacity]
     keys = ["version", "guild", "growth_1", "growth_2", "starved_growth_2", "rare", "common", "share_end", "D1", "D2"]
     print(" | ".join(keys))
     for r in table:
@@ -306,8 +330,11 @@ def main_run(versions, outdir, selftest):
               + ("" if "share_day4_B02" not in r else "  (B02 day-4 share %s, mutual invasion growth_2 %s)"
                  % (fmt(r["share_day4_B02"]), fmt(r["mutual_invasion_growth_2"]))))
     with open(os.path.join(outdir, "detect.json"), "w") as fh:
-        json.dump(dict(table=table, invalid=invalid, D3=d3, DAY=DAY, EVERY=EVERY), fh, indent=1,
+        json.dump(dict(table=table, invalid=invalid, D3=d3, DAY=DAY, EVERY=EVERY,
+                       capacity=capacity, cap_reached=cap_reached), fh, indent=1,
                   default=lambda x: None if x != x else x)
+    if cap_reached:
+        print("CAPACITY REACHED " + " ".join(cap_reached), flush=True)
     print("BP DETECT DONE " + d3, flush=True)
     return d3, invalid
 
@@ -317,13 +344,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=os.path.join("..", "runs", "bp-detect"))
     ap.add_argument("--version", default="both", choices=["A", "B", "both"])
+    ap.add_argument("--capacity", type=int, default=1000000)
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     versions = ["A", "B"] if a.version == "both" else [a.version]
     if a.selftest:
         DAY = 4 * EVERY   # each day holds 5 rows
         out = tempfile.mkdtemp(prefix="bpdetect_")
-        d3, invalid = main_run(["A", "B"], out, True)
+        d3, invalid = main_run(["A", "B"], out, True, a.capacity)
         need = [os.path.join(out, "detect.json")] + [os.path.join(out, n[0], n + ".csv") for n in RUNS]
         missing = [p for p in need if not os.path.exists(p)]
         if missing or invalid:
@@ -332,7 +360,7 @@ def main():
         print("BP DETECT SELFTEST OK")
         return
     os.makedirs(a.out, exist_ok=True)
-    main_run(versions, a.out, False)
+    main_run(versions, a.out, False, a.capacity)
 
 
 if __name__ == "__main__" and "--rescore" not in sys.argv:
@@ -348,9 +376,9 @@ def read_rows(path):
 
 
 def day_mean(rows, d, key):
-    """Mean of key over the rows with (d - 1) * DAY < t - t0 <= d * DAY (day means, v1.2)."""
+    """Mean of key over the rows of day d: day d starts at the row where day d - 1 ends (Owner 12/17)."""
     t0 = rows[0]["t"]
-    w = [r[key] for r in rows if (d - 1) * DAY < r["t"] - t0 <= d * DAY]
+    w = [r[key] for r in day_rows(rows, t0, d)]
     return float(np.mean(w)) if w else 0.0
 
 

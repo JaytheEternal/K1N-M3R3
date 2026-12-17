@@ -38,8 +38,12 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   2M = 152 MB, 475 steps/s; Claude's pick 1M, 2M if 1M binds) -> rerun detect-first at the new cap, rescore v1.2;
   (2) ACCEPT g1 as facultative dependent (noted in spec-BP1); (3) day-2 window fix (day d starts at the last row of
   day d-1; 4300 % 179 != 0) goes into the NEXT local batch.
-- NEXT (fresh thread): one local batch = D4 runner (hz ladder on version B, per-tile births via w.last_births) + the
-  day-2 window fix + capacity in bp_detect.world_params; then rerun detect at the new cap, then D4.
+- DONE 12/17 PM (BP-D4): batch wrote bp_detect capacity + day_rows (day d starts at the row ending day d-1) and NEW
+  gpu/bp_ladder.py. Detect rerun at 2M (1M selftest hit 1M): D3 = B confirmed (runs/bp-detect-2m); 2M still clipped
+  by a flash boom-bust in the first 179 steps (invader on an uneaten food pile), counts after it match 450k to 0.1%.
+  D4 (runs/bp-d4): random-founder spin-up went to 8 days, still 0% consumers, 97% generalists -> NO PICK. Harm drives
+  sun-guild specialisation (web A 41% at hz 1/2). Report + 3 options: PROJECTS/BP-D4-results.md.
+- NEXT: Owner picks the D4 start (Claude's pick: seeded web spin-up), CS consult first; then rerun D4.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - PARKED brain v2 (spec-BV2). OPEN: track proofwork specs in git? (proofwork/ is ignored today)

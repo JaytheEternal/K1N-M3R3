@@ -1,0 +1,311 @@
+# bp_ladder.py -- D4 hz ladder runner (spec BP-1 v1.2 D4): version B, slow mutation, the hz16 ladder.
+# Imports: argparse, dataclasses, json, os, sys, tempfile, numpy as np, globe_cpu as gc, globe_gpu as gg,
+# savegame, bp_detect as bd. bd.DAY and bd.EVERY are always read through the module (selftest sets bd.DAY).
+import argparse
+import dataclasses
+import json
+import os
+import sys
+import tempfile
+
+import numpy as np
+
+import globe_cpu as gc
+import globe_gpu as gg
+import savegame
+import bp_detect as bd
+
+# hz16 arms: 0, 1/64, 1/16, 1/4, 1/2 of 65536. MUT = the SLOW mutation of the study arms.
+LADDER = [0, 1024, 4096, 16384, 32768]
+MUT = 0.005
+# web of a label (labels 0, 1 = web A = 0; 2, 3 = web B = 1; 4 generalist = no web)
+WEB = [0, 0, 1, 1, -1]
+
+
+# ---------------------------------------------------------------- tracked run
+
+
+def track(w, name, days, outdir):
+    """Run days * bd.DAY steps on w, tracking web-majority / web-minority tiles and births into them.
+    CSV row at step 0, every bd.EVERY steps and at the end (same rhythm as bd.run). lab/tile/MAJ/MIN/EM/EN
+    are computed ONLY at rows (get_parts is slow) and held until the next row; between rows a newborn
+    takes its parent's label and tile. Returns the run dict (see module docstring in main)."""
+    cap = w.p.capacity
+    TPE = w.p.N // 8            # tiles per face edge (p.L = p.N * 65536, so pu >> 19 < TPE)
+    NT = 6 * TPE * TPE
+    COLS = ["t", "n_alive", "n_g0", "n_g1", "n_g2", "n_g3", "n_gen",
+            "births", "harm", "food", "maj_A", "min_A", "maj_B", "min_B", "invalid"]
+    lab = np.full(cap, -1, np.int64)
+    tile = np.zeros(cap, np.int64)
+    CW = [np.zeros(NT, np.int64), np.zeros(NT, np.int64)]
+    MAJ = [np.zeros(NT, bool), np.zeros(NT, bool)]
+    MIN = [np.zeros(NT, bool), np.zeros(NT, bool)]
+    EM = [0, 0]
+    EN = [0, 0]
+    bmaj = [0, 0]
+    bmin = [0, 0]
+    expo_maj = [0, 0]
+    expo_min = [0, 0]
+    births_all = 0
+    expo_all = 0
+    harm = 0
+    food = 0
+    n_max = 0
+    invalid = False
+    rows = []
+    acc = [0, 0, 0]   # births, harm, food since the previous CSV row
+
+    def refresh():
+        P = w.get_parts()
+        alive = np.flatnonzero(P[gc.ROW_ALIVE] == 1)
+        lab[:] = -1
+        if alive.size:
+            lab[alive] = bd.guild_label(P, alive)
+            pu = P[gc.ROW_PU][alive].astype(np.int64)
+            pv = P[gc.ROW_PV][alive].astype(np.int64)
+            face = P[gc.ROW_FACE][alive].astype(np.int64)
+            tile[alive] = face * (TPE * TPE) + (pu >> 19) * TPE + (pv >> 19)
+        tv = tile[alive]
+        lv = lab[alive]
+        na = np.bincount(tv, minlength=NT)
+        wl = np.array(WEB)[lv]
+        for v in (0, 1):
+            cwv = np.bincount(tv[wl == v], minlength=NT)
+            CW[v][:] = cwv
+            MAJ[v] = (na > 0) & (cwv > 0.5 * na)
+            MIN[v] = (na > 0) & (cwv < 0.2 * na)
+            EM[v] = int(cwv[MAJ[v]].sum())
+            EN[v] = int(cwv[MIN[v]].sum())
+
+    def emit():
+        counts = [int((lab == g).sum()) for g in range(bd.G + 1)]
+        row = dict()
+        row["t"] = int(w.t)
+        row["n_alive"] = sum(counts)
+        row["invalid"] = 1 if invalid else 0
+        for g in range(bd.G):
+            row["n_g%d" % g] = counts[g]
+        row["n_gen"] = counts[bd.G]
+        row["births"] = acc[0]
+        row["harm"] = acc[1]
+        row["food"] = acc[2]
+        row["maj_A"] = int(MAJ[0].sum())
+        row["min_A"] = int(MIN[0].sum())
+        row["maj_B"] = int(MAJ[1].sum())
+        row["min_B"] = int(MIN[1].sum())
+        acc[0] = 0
+        acc[1] = 0
+        acc[2] = 0
+        rows.append(row)
+
+    refresh()
+    emit()
+    steps = days * bd.DAY
+    for i in range(steps):
+        r = w.step()
+        births_all += r["births"]
+        expo_all += r["n_alive"]
+        harm += r["harm_out"]
+        food += r["absorbed"]
+        acc[0] += r["births"]
+        acc[1] += r["harm_out"]
+        acc[2] += r["absorbed"]
+        n_max = max(n_max, r["n_alive"])
+        if r["error"] != 0 or r["overflow"]:   # spec B8
+            invalid = True
+        for v in (0, 1):
+            expo_maj[v] += EM[v]
+            expo_min[v] += EN[v]
+        lb = w.last_births
+        if lb.size:
+            ch = lb[:, 0]
+            pa = lb[:, 1]
+            lp = lab[pa]
+            okp = lp >= 0
+            ch = ch[okp]
+            pa = pa[okp]
+            lp = lp[okp]
+            if ch.size:
+                wl = np.array(WEB)[lp]
+                tp = tile[pa]
+                for v in (0, 1):
+                    m = wl == v
+                    if m.any():
+                        bmaj[v] += int(MAJ[v][tp[m]].sum())
+                        bmin[v] += int(MIN[v][tp[m]].sum())
+                lab[ch] = lp
+                tile[ch] = tile[pa]
+        if (i + 1) % bd.EVERY == 0 or i + 1 == steps:
+            refresh()
+            emit()
+
+    path = os.path.join(outdir, name + ".csv")
+    with open(path, "w") as fh:
+        fh.write(",".join(COLS) + "\n")
+        for row in rows:
+            fh.write(",".join(str(row[c]) for c in COLS) + "\n")
+    return dict(rows=rows, bmaj=bmaj, bmin=bmin, expo_maj=expo_maj, expo_min=expo_min,
+                births_all=births_all, expo_all=expo_all, harm=harm, food=food,
+                n_max=n_max, invalid=invalid)
+
+
+# ---------------------------------------------------------------- measures and verdicts
+
+
+def mean_key(key, rs):
+    vals = [r[key] for r in rs]
+    return float(np.mean(vals)) if vals else float("nan")
+
+
+def ratio(a, b):
+    return a / b if b else float("nan")
+
+
+def measures(s):
+    """The D4 measures of one tracked run: rate, gap, day-4 shares / cons, mean_n, harm_ratio."""
+    rows = s["rows"]
+    t0 = rows[0]["t"]
+    d4 = bd.day_rows(rows, t0, 4)
+    rate = ratio(s["births_all"], s["expo_all"])
+    den_m = s["expo_maj"][0] + s["expo_maj"][1]
+    den_n = s["expo_min"][0] + s["expo_min"][1]
+    if den_m == 0 or den_n == 0:
+        gap = float("nan")
+    else:
+        gap = ((s["bmaj"][0] + s["bmaj"][1]) / den_m
+               - (s["bmin"][0] + s["bmin"][1]) / den_n)
+    na = mean_key("n_alive", d4)
+    g0 = mean_key("n_g0", d4)
+    g1 = mean_key("n_g1", d4)
+    g2 = mean_key("n_g2", d4)
+    g3 = mean_key("n_g3", d4)
+    return dict(rate=rate, gap=gap,
+                share_A=ratio(g0 + g1, na), share_B=ratio(g2 + g3, na),
+                cons_A=ratio(g1, g0 + g1), cons_B=ratio(g3, g2 + g3),
+                mean_n=mean_key("n_alive", rows[1:]), harm_ratio=ratio(s["harm"], s["food"]))
+
+
+def ge(a, b):
+    """a >= b with a nan on either side = False (that P FAILS)."""
+    if a != a or b != b:
+        return False
+    return a >= b
+
+
+def verdict(m, z):
+    """P1, P2, P3 of one hz16 arm against z = the measures of hz16 0."""
+    p1 = ge(m["gap"] - z["gap"], 0.05 * z["rate"])
+    p2 = (ge(m["share_A"], 0.20) and ge(m["share_B"], 0.20)
+          and ge(m["cons_A"], 0.5 * z["cons_A"]) and ge(m["cons_B"], 0.5 * z["cons_B"])
+          and ge(m["mean_n"], 0.70 * z["mean_n"]))
+    p3 = ge(m["harm_ratio"], 0.10)
+    return p1, p2, p3
+
+
+# ---------------------------------------------------------------- main
+
+
+def main(out, capacity):
+    os.makedirs(out, exist_ok=True)
+    p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=MUT)
+    w = gg.GpuGlobe(p)   # no set_founders: the founders keep the random recipes the world gives them
+    s = track(w, "spinup", 4, out)
+    s1 = s
+    spin_days = 4
+    last = s["rows"][-1]
+    n = last["n_alive"]
+    consumers = ratio(last["n_g1"] + last["n_g3"], n)
+    if consumers < 0.02:
+        s = track(w, "spinup2", 4, out)   # the same world goes on
+        spin_days = 8
+        last = s["rows"][-1]
+        n = last["n_alive"]
+    shares = dict()
+    for k in ("n_g0", "n_g1", "n_g2", "n_g3", "n_gen"):
+        shares[k] = last[k] / n if n else 0.0
+    branch = os.path.join(out, "branch.npz")
+    savegame.save(w, branch)
+    del w
+
+    ms = {}
+    runs = {}
+    for hz16 in LADDER:
+        w = bd.load(branch)
+        w.set_bp_dials(bp_hz16=hz16)   # no other dial of a loaded world changes
+        r = track(w, "hz%d" % hz16, 4, out)
+        del w
+        ms[hz16] = measures(r)
+        runs["hz%d" % hz16] = r
+    runs["spinup"] = s1
+    if spin_days == 8:
+        runs["spinup2"] = s
+
+    z = ms[0]
+    ladder = []
+    for hz16 in LADDER:
+        m = ms[hz16]
+        r = runs["hz%d" % hz16]
+        p1, p2, p3 = verdict(m, z)
+        ladder.append(dict(hz16=hz16, rate=m["rate"], gap=m["gap"], share_A=m["share_A"],
+                           share_B=m["share_B"], cons_A=m["cons_A"], cons_B=m["cons_B"],
+                           mean_n=m["mean_n"], harm_ratio=m["harm_ratio"],
+                           n_max=r["n_max"], invalid=bool(r["invalid"]),
+                           P1="PASS" if p1 else "FAIL", P2="PASS" if p2 else "FAIL",
+                           P3="PASS" if p3 else "FAIL",
+                           bmaj=r["bmaj"], bmin=r["bmin"],
+                           expo_maj=r["expo_maj"], expo_min=r["expo_min"]))
+
+    invalid = [name for name, r in runs.items() if r["invalid"]]
+    cap_reached = [name for name, r in runs.items() if r["n_max"] >= capacity]
+    hz_mid = None
+    if not invalid:
+        for hz16, e in zip(LADDER, ladder):
+            if hz16 > 0 and e["P1"] == "PASS" and e["P2"] == "PASS" and e["P3"] == "PASS":
+                hz_mid = hz16
+                break
+
+    with open(os.path.join(out, "d4.json"), "w") as fh:
+        json.dump(dict(capacity=capacity, spin_days=spin_days, day0_shares=shares, ladder=ladder,
+                       hz_mid=hz_mid, cap_reached=cap_reached, invalid=invalid), fh, indent=1,
+                  default=lambda x: None if x != x else x)
+    for e in ladder:
+        print("hz16 %d rate %s gap %s share_A %s share_B %s cons_A %s cons_B %s mean_n %s "
+              "harm_ratio %s n_max %d invalid %d P1 %s P2 %s P3 %s"
+              % (e["hz16"], bd.fmt(e["rate"]), bd.fmt(e["gap"]), bd.fmt(e["share_A"]),
+                 bd.fmt(e["share_B"]), bd.fmt(e["cons_A"]), bd.fmt(e["cons_B"]),
+                 bd.fmt(e["mean_n"]), bd.fmt(e["harm_ratio"]), e["n_max"], e["invalid"],
+                 e["P1"], e["P2"], e["P3"]), flush=True)
+    if cap_reached:
+        print("CAPACITY REACHED " + " ".join(cap_reached), flush=True)
+    print("BP D4 DONE " + ("hz_mid %d/65536" % hz_mid if hz_mid is not None else "NO PICK"), flush=True)
+
+
+def selftest(capacity):
+    bd.DAY = 2 * bd.EVERY   # short days; bd.DAY is read through the module everywhere
+    out = tempfile.mkdtemp(prefix="bpd4_")
+    main(out, capacity)
+    need = [os.path.join(out, "spinup.csv"), os.path.join(out, "branch.npz"), os.path.join(out, "d4.json")]
+    need += [os.path.join(out, "hz%d.csv" % h) for h in LADDER]
+    missing = [q for q in need if not os.path.exists(q)]
+    bad = ["d4.json unreadable"]
+    try:
+        with open(os.path.join(out, "d4.json")) as fh:
+            bad = json.load(fh).get("invalid", [])
+    except Exception:
+        pass
+    if missing or bad:
+        print("BP D4 SELFTEST FAIL missing %s invalid %s" % (missing, bad))
+        sys.exit(1)
+    print("BP D4 SELFTEST OK")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=os.path.join("..", "runs", "bp-d4"))
+    ap.add_argument("--capacity", type=int, default=1000000)
+    ap.add_argument("--selftest", action="store_true")
+    a = ap.parse_args()
+    if a.selftest:
+        selftest(a.capacity)
+    else:
+        main(a.out, a.capacity)

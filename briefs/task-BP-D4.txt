@@ -1,0 +1,87 @@
+RUNNER job BP-D4 (spec BP-1 v1.2: capacity raise + day-window fix in the detect runner, NEW D4 hz-ladder runner).
+Edit ONLY bp_detect.py in this folder and write the NEW file bp_ladder.py. Do not edit any other file. bp_detect.py works
+today: make exactly the CHANGES below, change nothing else, read the parts you change first (grep -n the anchor), use
+the Edit tool. Keep lines under 120 characters. The simulation itself does not change.
+
+PART 1 - bp_detect.py (three changes).
+EDIT 1 CAPACITY. world_params(version, selftest) becomes world_params(version, selftest, capacity=1000000) and passes
+  capacity=capacity to gr.world_params (it already has a capacity keyword; today it is the default 450000).
+  new_world(version, guilds, selftest) gets the same capacity=1000000 keyword and passes it on. run_all and main_run
+  get a capacity argument they pass down; main() gets  --capacity  (int, default 1000000) and passes a.capacity
+  (the selftest passes it too: a 1,000,000-slot selftest world is intended). In run(): keep n_max = the largest r["n_alive"] of any step and make run() return
+  (rows, n_max); update its caller go() in run_all, which keeps a dict nmax[name] and returns it as a third value
+  (res, invalid, nmax); update main_run for that. main_run writes into detect.json: "capacity": the capacity,
+  "cap_reached": the names of runs whose n_max >= capacity (a list, often empty), and prints the line
+  "CAPACITY REACHED <names>" when that list is not empty. The "RUN ..." print line also shows "n_max %d".
+EDIT 2 DAY WINDOW (Owner 12/17: day d starts at the row where day d - 1 ends; 4300 is not a multiple of 179, so today
+  day 2 misses the row that ends day 1). Add a helper
+    def day_rows(rows, t0, d):
+        end(k) = index of the LAST row with rows[i]["t"] - t0 <= k * DAY, for k >= 1; end(0) = 0 (the first row).
+        return rows[end(d - 1) : end(d) + 1]   (both ends included, so the row that ends day d - 1 starts day d)
+  (day_rows, day_stats and day_mean read the module global DAY when called: no default argument, no copy, so a
+  caller that sets bd.DAY changes them) and use it in two places: (a) day_stats: win = day_rows(rows, t0, d) replaces the lo/hi filter (keep everything
+  else of day_stats as it is); (b) day_mean (near the end of the file): t0 = rows[0]["t"], w = the key values of
+  day_rows(rows, t0, d); keep "return mean if w else 0.0". Update day_mean's docstring to say "day d starts at the row
+  where day d - 1 ends (Owner 12/17)". d1_v12 stays as it is.
+EDIT 3 the first comment line of the file says "spec BP-1 v1.2" instead of "spec BP-1 v1.1".
+
+PART 2 - NEW FILE bp_ladder.py (spec BP-1 D4 hz ladder on version B). Imports: argparse, dataclasses, json, os, sys,
+tempfile, numpy as np, globe_cpu as gc, globe_gpu as gg, savegame, bp_detect as bd. Always use bd.DAY and bd.EVERY
+through the module (the selftest changes bd.DAY). bd.G = 4 guilds, label 4 = generalist.
+  CONSTANTS: LADDER = [0, 1024, 4096, 16384, 32768] (hz16 = 0, 1/64, 1/16, 1/4, 1/2 of 65536). MUT = 0.005 (the SLOW
+    mutation of the study arms). WEB = [0, 0, 1, 1, -1]: web of a label (labels 0, 1 = web A = 0; 2, 3 = web B = 1;
+    4 generalist = no web).
+  WORLD: p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=MUT). w = gg.GpuGlobe(p). Do NOT call
+    set_founders: the founders keep the random recipes the world gives them.
+  TILES: TPE = p.N // 8 (tiles per face edge); a slot's tile = face * TPE * TPE + (pu >> 19) * TPE + (pv >> 19) with
+    (p.L = p.N * 65536, so pu >> 19 < TPE.) face = row gc.ROW_FACE, pu = row gc.ROW_PU, pv = row gc.ROW_PV (positions are 16.16 fixed point: pu >> 16 is the
+    square, a tile is 8 x 8 squares). NT = 6 * TPE * TPE. Use int64 numpy maths.
+  track(w, name, days, outdir): runs days * bd.DAY steps. State: lab (slot labels, -1 dead) and tile (slot tiles),
+    both int64 arrays of length capacity; at every ROW they are refreshed from P = w.get_parts() (alive slots: label
+    bd.guild_label(P, alive), tile as above; dead: lab -1).
+    At every row also: na = np.bincount(tile of alive, minlength=NT); for web v in 0, 1: cw[v] = np.bincount(tiles of
+    alive slots whose WEB[lab] == v, minlength=NT); MAJ[v] = (na > 0) & (cw[v] > 0.5 * na); MIN[v] = (na > 0) &
+    (cw[v] < 0.2 * na); EM[v] = cw[v][MAJ[v]].sum(); EN[v] = cw[v][MIN[v]].sum().
+    lab/tile/MAJ/MIN/EM/EN are computed ONLY at rows (get_parts is slow) and held until the next row; between rows a
+    newborn takes its parent's label and tile (below). After every w.step() (r = its result):
+      expo_maj[v] += EM[v] and expo_min[v] += EN[v] for v = 0, 1 (creature-steps in majority / minority tiles);
+      births_all += r["births"]; expo_all += r["n_alive"]; harm += r["harm_out"]; food += r["absorbed"];
+      n_max = max(n_max, r["n_alive"]); if r["error"] != 0 or r["overflow"]: invalid = True (spec B8);
+      for each (child, parent) in w.last_births (vectorise with numpy is fine): lp = lab[parent]; skip when lp < 0;
+        v = WEB[lp]; if v >= 0: tp = tile[parent]; bmaj[v] += 1 if MAJ[v][tp], else bmin[v] += 1 if MIN[v][tp];
+        then lab[child] = lp, tile[child] = tile[parent].
+    CSV rows at step 0, every bd.EVERY steps and at the end (same rhythm as bd.run): t, n_alive, n_g0, n_g1, n_g2, n_g3,
+      n_gen, births, harm, food (the last three: summed since the previous row), maj_A, min_A, maj_B, min_B (number of
+      tiles with MAJ[v] / MIN[v] true AND cw[v] > 0), invalid (0/1). Write outdir/<name>.csv.
+    Return a dict: rows, bmaj, bmin, expo_maj, expo_min (lists of 2), births_all, expo_all, harm, food, n_max, invalid.
+  MEASURES of one tracked run s (t0 = rows[0]["t"]; day-4 rows = bd.day_rows(rows, t0, 4)):
+    rate = births_all / expo_all (mean per-capita birth rate per step);
+    gap = (bmaj[0] + bmaj[1]) / (expo_maj[0] + expo_maj[1]) - (bmin[0] + bmin[1]) / (expo_min[0] + expo_min[1])
+      (nan when a denominator is 0);
+    from MEANS over the day-4 rows: share_A = mean(n_g0 + n_g1) / mean(n_alive), share_B = mean(n_g2 + n_g3) /
+      mean(n_alive), cons_A = mean(n_g1) / (mean(n_g0) + mean(n_g1)), cons_B = mean(n_g3) / (mean(n_g2) + mean(n_g3))
+      (nan on a zero denominator);
+    mean_n = mean n_alive over every row after the first; harm_ratio = harm / food (nan if food == 0).
+  VERDICTS for every hz16 of LADDER against z = the measures of hz16 0 (a nan on EITHER side of a comparison = that P FAILS):
+    P1 harm reshapes interaction: gap - z.gap >= 0.05 * z.rate;
+    P2 no collapse: share_A >= 0.20 and share_B >= 0.20 and cons_A >= 0.5 * z.cons_A and cons_B >= 0.5 * z.cons_B
+       and mean_n >= 0.70 * z.mean_n;
+    P3 harm is real: harm_ratio >= 0.10.
+    hz_mid = the SMALLEST hz16 > 0 of LADDER passing P1, P2 and P3; None when none passes. Any invalid run: hz_mid None.
+  main(out, capacity):
+    1 SPIN-UP: w = new world; s = track(w, "spinup", 4, out); last = s rows[-1]; consumers = (n_g1 + n_g3) / n_alive.
+      If consumers < 0.02: s2 = track(w, "spinup2", 4, out) (the same world goes on) and spin_days = 8, else 4.
+      Day-0 shares = n_g0..n_g3, n_gen of the last spin-up row / its n_alive. savegame.save(w, out/branch.npz).
+    2 LADDER: for hz16 in LADDER: w = bd.load(branch path); w.set_bp_dials(bp_hz16=hz16); s = track(w, "hz%d" % hz16,
+      4, out). Free the world before the next one (del w).
+    3 Write out/d4.json: capacity, spin_days, day0_shares, ladder (per hz16: hz16, rate, gap, share_A, share_B,
+      cons_A, cons_B, mean_n, harm_ratio, n_max, invalid, P1, P2, P3 as "PASS"/"FAIL", bmaj, bmin, expo_maj,
+      expo_min), hz_mid, cap_reached (names of tracked runs whose n_max >= capacity), invalid (names). Print one table
+      line per hz16 with those numbers, "CAPACITY REACHED <names>" when any, and as the LAST line
+      "BP D4 DONE hz_mid <hz16>/65536" or "BP D4 DONE NO PICK".
+  Command line: --out DIR (default ../runs/bp-d4), --capacity (int, default 1000000), --selftest.
+  --selftest: bd.DAY = 2 * bd.EVERY; run main into tempfile.mkdtemp(prefix="bpd4_") with the same capacity; check that
+    spinup.csv, branch.npz, d4.json and hz<h>.csv for every h of LADDER exist and no run is invalid; print
+    "BP D4 SELFTEST OK" and exit 0, else print what is missing / invalid and exit 1.
+
+Use no other randomness than the world's own. Do not change any dial of a loaded world except bp_hz16 via set_bp_dials.
