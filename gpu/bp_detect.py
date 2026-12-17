@@ -335,5 +335,79 @@ def main():
     main_run(versions, a.out, False)
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and "--rescore" not in sys.argv:
     main()
+
+
+# ---------------------------------------------------------------- spec BP-1 v1.2 D1 (Owner 12/17 after CS consult 12)
+
+def read_rows(path):
+    import csv
+    with open(path) as fh:
+        return [dict((k, int(v)) for k, v in r.items()) for r in csv.DictReader(fh)]
+
+
+def day_mean(rows, d, key):
+    """Mean of key over the rows with (d - 1) * DAY < t - t0 <= d * DAY (day means, v1.2)."""
+    t0 = rows[0]["t"]
+    w = [r[key] for r in rows if (d - 1) * DAY < r["t"] - t0 <= d * DAY]
+    return float(np.mean(w)) if w else 0.0
+
+
+def d1_v12(inv, stv, g):
+    """(a) end of day 1 >= 2 x start; (b) day-2 mean >= 0.5 x day-1 mean; (c) day-2 mean >= 3 x STV day-2 mean
+    (or STV extinct on day 2). stv None = sun-guild mutual invasion (a) and (b) only."""
+    k = "n_g%d" % g
+    t0 = inv[0]["t"]
+    end1 = [r for r in inv if r["t"] - t0 <= DAY][-1][k]
+    a = end1 / inv[0][k] if inv[0][k] else 0.0
+    m1, m2 = day_mean(inv, 1, k), day_mean(inv, 2, k)
+    b = m2 / m1 if m1 else 0.0
+    out = dict(a_day1_x=a, b_day2_over_day1=b)
+    ok = a >= 2.0 and b >= 0.5
+    if stv is not None:
+        s2 = day_mean(stv, 2, k)
+        out["c_inv_over_starved"] = (m2 / s2) if s2 else float("inf")
+        ok = ok and (s2 == 0 or m2 >= 3.0 * s2)
+    out["D1"] = "PASS" if ok else "FAIL"
+    return out
+
+
+def rescore(outdir):
+    """Rescore detect.json with the v1.2 D1 (and v1.2 sun-guild mutual invasion); D2 and shares as before."""
+    path = os.path.join(outdir, "detect.json")
+    with open(path) as fh:
+        det = json.load(fh)
+    R = lambda v, n: read_rows(os.path.join(outdir, v, n + ".csv"))
+    passB = {}
+    for row in det["table"]:
+        v, g = row["version"], row["guild"]
+        if v == "A" and g == 0:
+            continue
+        if v == "B" and g in (0, 2):
+            mi = d1_v12(R("B", "B_MI_%d" % g), None, g)
+            row.update(("mi_" + k, x) for k, x in mi.items())
+            row["D1"] = "PASS" if (row["share_day4_B02"] >= 0.20 and mi["D1"] == "PASS") else "FAIL"
+            passB[g] = row["D1"] == "PASS"
+            continue
+        r = d1_v12(R(v, "%s_INV_%d" % (v, g)), R(v, "%s_STV_%d" % (v, g)), g)
+        row.update(r)
+        if row["share_end"] < 0.10:
+            row["D2"] = "no test"
+        else:
+            row["D2"] = "PASS" if (r["D1"] == "PASS" and row["rare"] > row["common"]) else "FAIL"
+        if v == "B":
+            passB[g] = r["D1"] == "PASS" and row["D2"] == "PASS"
+    det["D3_v11"] = det.get("D3")
+    det["D3"] = pick(passB, det.get("invalid", []))
+    det["D1_rule"] = "v1.2 (Owner 12/17, CS consult 12): day-1 doubling, day-2 mean >= half day-1 mean, >= 3x starved"
+    with open(path, "w") as fh:
+        json.dump(det, fh, indent=1)
+    for row in det["table"]:
+        print(row["version"], row["guild"], {k: (round(x, 3) if isinstance(x, float) else x) for k, x in row.items()
+                                             if k[:2] in ("a_", "b_", "c_", "mi", "D1", "D2", "sh")})
+    print("BP DETECT RESCORED v1.2 D3 " + det["D3"])
+
+
+if __name__ == "__main__" and "--rescore" in sys.argv:
+    rescore(sys.argv[sys.argv.index("--rescore") + 1])

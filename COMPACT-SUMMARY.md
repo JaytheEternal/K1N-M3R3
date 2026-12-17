@@ -30,8 +30,11 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   + gpu/bp_detect.py (D1/D2/D3, seed 1, cap 4). 16 runs valid. Coded D3 = B-shallow, BUT D1's 'growth > 0 on day 2'
   is noise: invasion finishes in day 1 (10-25x), then overshoot. Report + options: PROJECTS/BP-RUN-D-results.md.
   Python is now 3.15 only (pymanager; MSI blocked by policy). ONE Qwen4 request at a time (concurrency crashed driver).
-- NEXT: Owner picks the D1 reading (Claude's pick: judge on day 1 + beats starved control -> D3 = B full), then D4 hz
-  ladder on version B (needs per-tile births: tracker + w.last_births) in a FRESH thread.
+- DONE 12/17 2 PM: Owner picked D1 v1.2 (CS consult 12, PROJECTS/consults/12-...): spec-BP1 v1.2 written; detect.json
+  rescored (bp_detect.py --rescore): ALL guilds pass D1, D2 pass A g1, B g1, B g3 (A g2/g3 no test) -> D3 = B (full).
+  OPEN for Owner (CS 12): 450k agent cap binds at step 179 in INV/MI runs; g1's starved control survives on another
+  food; day-2 window starts one row late (4300 not a multiple of 179).
+- NEXT: Owner on the 3 open items, then D4 hz ladder on version B (per-tile births via w.last_births) in a FRESH thread.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - PARKED brain v2 (spec-BV2). OPEN: track proofwork specs in git? (proofwork/ is ignored today)

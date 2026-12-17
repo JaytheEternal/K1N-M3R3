@@ -15,8 +15,11 @@
    "rare": 9.362834820318028,
    "common": 7.671492979606803,
    "share_end": 0.3394775587025485,
-   "D1": "FAIL",
-   "D2": "FAIL"
+   "D1": "PASS",
+   "D2": "PASS",
+   "a_day1_x": 25.332722692924204,
+   "b_day2_over_day1": 0.9378327987321887,
+   "c_inv_over_starved": 9.728671681444403
   },
   {
    "version": "A",
@@ -28,7 +31,10 @@
    "common": 5.016573229987144,
    "share_end": 0.09944040367931144,
    "D1": "PASS",
-   "D2": "no test"
+   "D2": "no test",
+   "a_day1_x": 5.519884638737098,
+   "b_day2_over_day1": 0.9075448162591753,
+   "c_inv_over_starved": Infinity
   },
   {
    "version": "A",
@@ -40,7 +46,10 @@
    "common": 4.648808326067497,
    "share_end": 0.037152096360270455,
    "D1": "PASS",
-   "D2": "no test"
+   "D2": "no test",
+   "a_day1_x": 2.022274164718823,
+   "b_day2_over_day1": 0.898701980863327,
+   "c_inv_over_starved": Infinity
   },
   {
    "version": "B",
@@ -48,7 +57,10 @@
    "share_day4_B02": 0.4996619613501581,
    "mutual_invasion_growth_2": 0.010657278747574897,
    "D1": "PASS",
-   "D2": "sun-guild rule"
+   "D2": "sun-guild rule",
+   "mi_a_day1_x": 50.02857142857143,
+   "mi_b_day2_over_day1": 0.902397754633133,
+   "mi_D1": "PASS"
   },
   {
    "version": "B",
@@ -56,7 +68,10 @@
    "share_day4_B02": 0.5003380386498418,
    "mutual_invasion_growth_2": 0.009849097559289373,
    "D1": "PASS",
-   "D2": "sun-guild rule"
+   "D2": "sun-guild rule",
+   "mi_a_day1_x": 50.033514492753625,
+   "mi_b_day2_over_day1": 0.9027575559940229,
+   "mi_D1": "PASS"
   },
   {
    "version": "B",
@@ -68,7 +83,10 @@
    "common": 11.775786544370817,
    "share_end": 0.21000380184141362,
    "D1": "PASS",
-   "D2": "PASS"
+   "D2": "PASS",
+   "a_day1_x": 14.056261343012704,
+   "b_day2_over_day1": 0.9344691083464851,
+   "c_inv_over_starved": 5.486651737961061
   },
   {
    "version": "B",
@@ -79,12 +97,17 @@
    "rare": 4.708611527658346,
    "common": 3.4676837516075705,
    "share_end": 0.13571775376541806,
-   "D1": "FAIL",
-   "D2": "FAIL"
+   "D1": "PASS",
+   "D2": "PASS",
+   "a_day1_x": 8.765619834710744,
+   "b_day2_over_day1": 0.9416712753683225,
+   "c_inv_over_starved": Infinity
   }
  ],
  "invalid": [],
- "D3": "B-shallow",
+ "D3": "B",
  "DAY": 4300,
- "EVERY": 179
+ "EVERY": 179,
+ "D3_v11": "B-shallow",
+ "D1_rule": "v1.2 (Owner 12/17, CS consult 12): day-1 doubling, day-2 mean >= half day-1 mean, >= 3x starved"
 }
