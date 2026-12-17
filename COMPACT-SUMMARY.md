@@ -26,8 +26,12 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   BP-CODE2 (diet-linked waste, harm + immunity in the fair-share demand, set_bp_dials, bp_world.branch). One review each,
   no findings. BP SMOKE OK 8/8; FC selftest, SA/FE smoke OK; suite all pass except test_timelapse (imageio_ffmpeg
   missing in the Projects thread's Python) and flaky headless_gpu.
-- NEXT: BP-RUN detect-first (D1 invasion, D2 niche, D3 pick version, D4 hz ladder). BP-PROOF DONE 12/17 (11/11 bugs caught;
-  gpu/test_bp.py). Spec-BP1 B8 = energy_cap 4 in every BP world (Owner OK 12/17).
+- DONE 12/17 AM: BP-RUN-D (5fe9128): births log for bp_on worlds (w.last_births; bp_smoke check_9 = world unchanged)
+  + gpu/bp_detect.py (D1/D2/D3, seed 1, cap 4). 16 runs valid. Coded D3 = B-shallow, BUT D1's 'growth > 0 on day 2'
+  is noise: invasion finishes in day 1 (10-25x), then overshoot. Report + options: PROJECTS/BP-RUN-D-results.md.
+  Python is now 3.15 only (pymanager; MSI blocked by policy). ONE Qwen4 request at a time (concurrency crashed driver).
+- NEXT: Owner picks the D1 reading (Claude's pick: judge on day 1 + beats starved control -> D3 = B full), then D4 hz
+  ladder on version B (needs per-tile births: tracker + w.last_births) in a FRESH thread.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - PARKED brain v2 (spec-BV2). OPEN: track proofwork specs in git? (proofwork/ is ignored today)
