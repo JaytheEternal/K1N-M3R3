@@ -52,9 +52,13 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   Owner: spec v1.5 B4 HARM IS EXPOSURE (debit only, field untouched, toxused 0); local batch CODE3 + PROOF2, mutants
   13/13; bp_ladder --branch, per-web a1/a3 + gap_A/B (report only); e0e3d04. D4 v1.5 from the v1.4 save: NO PICK;
   low hz keeps consumers (P2 ok, P3 < 10%), 1/4 passes P3 but g3 gone. Tables: PROJECTS/BP-D4-results.md.
-- NEXT: OWNER picked option 1 (12/17 4:47 PM): register 'linked harm big enough to matter strips consumers' as the D4
-  finding after CS consult 16 checks the wording (PROJECTS/consults/16-bp-d4-finding-wording.md); then spec v1.6.
-  Owner: 'our world has choices'; early trends expected to change once brains are involved.
+- DONE 12/17 night (thread 'Register the D4 finding'): CS consult 16 corrected the draft; Owner picked 'corrected
+  finding + F1-F5'. Spec BP-1 v1.6 (proofwork, v1.5 kept): D4 FINDING = NO PICK; at 1/4 (harm 29% of food) web B's
+  specialist consumer g3 is gone and n is 0.60 x hz 0; waste eating persists in mixed diets (web-B ch3 absorb 0.127 vs
+  0.152); hz 0 itself loses 78% of g3 in 4 days. Seed 1 only. Block + F1-F5 also in PROJECTS/BP-D4-results.md.
+- NEXT: OWNER decides what BP-1 does next (no hz_mid, so arms cannot run as registered). Registered options in F1-F5:
+  F3 mechanism columns (next code batch), F4 replicate hz 0 vs 1/4 on seeds 7-9, F5 brain-era rerun. Owner: 'our world
+  has choices'; early trends expected to change once brains are involved.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - PARKED brain v2 (spec-BV2). OPEN: track proofwork specs in git? (proofwork/ is ignored today)
