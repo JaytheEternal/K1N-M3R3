@@ -78,6 +78,11 @@ class GlobeParams:
     chem_mut16: int = 0        # spec SA M6: chance per chemistry gene byte to change at a birth /65536 (0 = today)
     chem_size: int = 0         # spec SA M6: largest step of a changed byte
     chem_jump16: int = 0       # spec SA M6: chance per byte to be redrawn at a birth /65536
+    sun_split16: int = 0       # spec BP-1 B0: share of sunlight (and forest capture + fruit) put on ch2 /65536
+    bp_on: int = 0             # spec BP-1 B1: 1 = waste kind from the diet (eat ch i, write ch i+1); 0 = today
+    bp_link: int = 1           # spec BP-1 B1: 1 = linked; 0 = UNLINKED (write shares from the write recipe)
+    bp_hz16: int = 0           # spec BP-1 B3: harm strength /65536 (0 = harmless)
+    bp_noimm: int = 0          # spec BP-1 NO-IMMUN arm: 1 = immunity forced 0
 
     def __post_init__(self):
         assert self.brain_senses in (0, 1, 2), "brain_senses must be 0, 1 or 2"
@@ -137,6 +142,12 @@ class GlobeParams:
         assert 0 <= self.chem_mut16 <= 65536 and 0 <= self.chem_size <= 127 and 0 <= self.chem_jump16 <= 65536
         if self.tox_on:
             assert self.F == 4 and self.poison_f16 == 0, "tox_on needs F == 4 and poison_f16 0"
+        assert 0 <= self.sun_split16 <= 65536 and 0 <= self.bp_hz16 <= 65536
+        assert self.bp_on in (0, 1) and self.bp_link in (0, 1) and self.bp_noimm in (0, 1)
+        if self.sun_split16:
+            assert self.F == 4, "sun_split16 needs F == 4"
+        if self.bp_on:
+            assert self.F == 4 and self.tox_on == 0 and self.poison_f16 == 0, "bp_on needs F == 4, tox_on 0, poison_f16 0"
         if self.chem_preset != 0:
             assert self.F >= 4 and self.mut_sigma == 0.0, "chem_preset needs F >= 4 and mut_sigma 0"
         assert 1 <= self.capacity <= 16000000
@@ -265,7 +276,7 @@ class CpuGlobe:
     def __init__(self, p, geom=None):
         if (p.brain_senses != 0 or p.brain_noise != 127 or p.brain_round != 0 or p.brain_const != 0
                 or p.sense_shift != 10 or p.brain_table != ""
-                or p.energy_cap != 0.0 or p.forests != 0 or p.chem_k != 0 or p.chem_preset != 0 or p.chem_scramble != 0 or p.poison_f16 != 0 or p.tox_on != 0 or p.chem_mut16 != 0 or p.chem_jump16 != 0):   # spec LS1 P1; spec FP1 S1, E1
+                or p.energy_cap != 0.0 or p.forests != 0 or p.chem_k != 0 or p.chem_preset != 0 or p.chem_scramble != 0 or p.poison_f16 != 0 or p.tox_on != 0 or p.chem_mut16 != 0 or p.chem_jump16 != 0 or p.sun_split16 != 0 or p.bp_on != 0):   # spec LS1 P1; spec FP1 S1, E1
             raise ValueError("brain settings (senses S1/S2, noise, rounding, constant input, sense shift, sense "
                              "table, energy cap, forests, chemistry) are "
                              "GPU-only: the CPU world thinks with S0 senses")

@@ -92,9 +92,13 @@ struct CHParams {
     cmut16: u32,  // spec SA M6: chance per gene byte /65536
     csize: u32,   // spec SA M6: largest step
     cjump16: u32, // spec SA M6: chance of a redraw /65536
+    bp: u32,      // spec BP-1 B1: 1 = waste kind from the diet
+    link: u32,    // spec BP-1 B1: 1 = linked, 0 = UNLINKED (write recipe genes)
+    bhz16: u32,   // spec BP-1 B3: harm strength /65536
+    noimm: u32,   // spec BP-1 NO-IMMUN: 1 = immunity forced 0
+    hmask: u32,   // spec BP-1 B2: bit c set = channel c harms (host: 14 = ch 1,2,3; 10 = ch 1,3 when the sun is split)
     pad1: u32,
     pad2: u32,
-    pad3: u32,
 }
 @group(0) @binding(16) var<uniform> CH: CHParams;
 @group(0) @binding(17) var<storage, read_write> gene: array<u32>;   // genome word w of slot i at i * CH.words + w
@@ -391,7 +395,7 @@ fn p_demand(@builtin(global_invocation_id) gid: vec3<u32>) {
     for (var c = 0u; c < PP.f; c += 1u) {
         let k = c * PP.gg + cell;
         let fv = u64(atomicLoad(&fld[k]));
-        let req = req_of(i, c, fv);
+        let req = req_of(i, c, fv) + bp_harm(i, c, fv);   // spec BP-1 B4: one demand = food + harm
         if (req != 0lu) {
             atomicAdd(&demand[k], req);
         }
@@ -407,6 +411,7 @@ fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
     var pz: u64 = 0lu;
     var hl: u64 = 0lu;
     var tu: u64 = 0lu;
+    var hs: u64 = 0lu;   // spec BP-1 B3: harm granted (all channels)
     if (is_alive(i)) {
         let cell = cell_of(i);
         let rgr = ROW_A + 2u * PP.f;
@@ -419,10 +424,13 @@ fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
             let k = c * PP.gg + cell;
             let fv = u64(atomicLoad(&fld[k]));
             let req = req_of(i, c, fv);
+            let rh = bp_harm(i, c, fv);   // spec BP-1 B4: the harm part of this channel's demand
             let d = atomicLoad(&demand[k]);
             var gr = req;
+            var gh = rh;
             if (d > fv) {
                 gr = (req * fv) / d;
+                gh = (rh * fv) / d;
             }
             if (PP.ecap_q != 0u && !(CH.tox != 0u && c == 3u)) {   // spec FP1 E1: trim to the room under the cap, channel 0 first; the rest stays put (never for toxin, spec SA M2)
                 if (gr > room) {
@@ -430,7 +438,9 @@ fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
                 }
                 room = room - gr;
             }
-            parts[ix(rgr + c, i)] = u32(gr);   // the FULL grant: p_apply still takes all of it out of the field
+            // the FULL grant (+ harm, spec BP-1 B4): p_apply still takes all of it out of the field
+            parts[ix(rgr + c, i)] = u32(gr + gh);
+            hs = hs + gh;
             if (CH.tox != 0u && c == 3u) {   // spec SA M2: toxin is used up and HURTS; ch3 is the last channel
                 var loss = gr;
                 if (loss > e0 + tot) {
@@ -446,6 +456,14 @@ fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
             }
             tot = tot + gr - dz;
             pz = pz + dz;
+        }
+        if (CH.bp != 0u && hs != 0lu) {   // spec BP-1 B3: harm is destroyed: the field loses hs, the creature
+            var loss = hs;                // loses hs too but never more than it has
+            if (loss > e0 + tot) {
+                loss = e0 + tot;
+            }
+            hl = loss;
+            tu = hs;
         }
         let en = u64(parts[ix(ROW_E, i)]) + tot - hl;
         if (en > M64) {
@@ -504,7 +522,7 @@ fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
         let e = u64(parts[ix(ROW_E, i)]);
         let amount = (e * u64(PP.wf16)) >> 16u;
         for (var c = 0u; c < PP.f; c += 1u) {
-            let wr = (amount * u64(parts[ix(rw + c, i)])) >> 16u;
+            let wr = (amount * wshare(i, c)) >> 16u;   // spec BP-1 B1 (bp off or UNLINKED: the write recipe, as today)
             if (wr != 0lu) {
                 let old = atomicAdd(&fld[c * PP.gg + cell], u32(wr));
                 if (u64(old) + wr > M64) {
@@ -582,6 +600,27 @@ fn req_of(i: u32, c: u32, fv: u64) -> u64 {
         return (((((fv * u64(PP.ar16)) >> 16u) * u64(CH.hz16)) >> 16u) * (127lu - tau)) / 127lu;
     }
     return (fv * (u64(parts[ix(ROW_A + c, i)]) * u64(PP.ar16))) >> 32u;
+}
+
+// spec BP-1 B1: creature i's write share on channel c /65536 (linked: its absorb weight on the ring source)
+fn wshare(i: u32, c: u32) -> u64 {
+    if (CH.bp != 0u && CH.link != 0u) {
+        return u64(parts[ix(ROW_A + (c + 3u) % 4u, i)]);
+    }
+    return u64(parts[ix(ROW_A + PP.f + c, i)]);
+}
+
+// spec BP-1 B3: the HARM request of creature i on channel c of a square holding fv (0 unless c harms).
+// immunity = min(1, make share + eat share); same scale as food; floor at each shift, in this order.
+fn bp_harm(i: u32, c: u32, fv: u64) -> u64 {
+    if (CH.bp == 0u || ((CH.hmask >> c) & 1u) == 0u) {
+        return 0lu;
+    }
+    var imm = min(65536lu, u64(parts[ix(ROW_A + c, i)]) + wshare(i, c));
+    if (CH.noimm != 0u) {
+        imm = 0lu;
+    }
+    return (((((fv * u64(PP.ar16)) >> 16u) * u64(CH.bhz16)) >> 16u) * (65536lu - imm)) >> 16u;
 }
 
 // spec SA M6: mutate the chemistry genes of child j in place: gains bytes 0..F-1 (words 0..) and the tolerance

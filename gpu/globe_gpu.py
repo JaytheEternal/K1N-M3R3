@@ -1,6 +1,7 @@
 # globe_gpu.py -- the globe on the graphics card (SPEC-G1-globe.md 7a): field_globe.wgsl + particles_globe.wgsl.
 # Assembled by Claude 12/9 from two proven pieces (FieldRig from test_field_globe.py, GpuWorld from world_gpu.py);
 # adapted to the globe by the local team (Qwen4).
+import dataclasses
 import os
 
 import numpy as np
@@ -189,8 +190,10 @@ class FieldRig:
 
     def _step_bytes(self, sx, sy, sz, key, K):
         # 32 bytes = 3 int32 then 5 uint32; K can exceed 32 bits in general.
+        # word 6 = sun_split16 (spec BP-1 B0)
         return (np.array([sx, sy, sz], np.int32).tobytes()
-                + np.array([key, K & 0xFFFFFFFF, K >> 32, 0, 0], np.uint32).tobytes())
+                + np.array([key, K & 0xFFFFFFFF, K >> 32, getattr(self.p, "sun_split16", 0), 0],
+                           np.uint32).tobytes())
 
     def step(self, t, K):
         sx, sy, sz = gc.sun_vector(self.p, t)
@@ -330,11 +333,8 @@ class GpuGlobe:
         # spec CH1: chemistry params (always) + genome buffer (real when chemistry is on, else a 16-byte stand-in)
         self.chem_on = p.chem_k != 0 or p.chem_preset != 0 or p.tox_on != 0   # spec SA: toxin worlds need the genome
         self.gwords = cw.genome_words(p.F) if self.chem_on else 0
-        self.ch_buf = d.create_buffer(size=64, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
-        self.queue.write_buffer(self.ch_buf, 0, np.array([
-            p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, p.poison_f16,
-            p.tox_on, p.tox_hz16, p.tox_mk16, p.tox_tc16, p.chem_mut16, p.chem_size, p.chem_jump16, 0, 0, 0],
-            dtype=np.uint32))
+        self.ch_buf = d.create_buffer(size=80, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self._write_ch()
         self.gene_size = 4 * self.gwords * cap if self.chem_on else 16
         self.gene_buf = d.create_buffer(size=self.gene_size, usage=st)
         self._write_pparams()
@@ -387,7 +387,7 @@ class GpuGlobe:
                 e(13, self.bbufs[2], self.bbufs[2].size),
                 e(14, self.fam_buf, self.fam_size),
                 e(15, self.fld.light_buf, self.fld.light_size),
-                e(16, self.ch_buf, 64),
+                e(16, self.ch_buf, 80),
                 e(17, self.gene_buf, self.gene_size),
             ]))
 
@@ -513,6 +513,23 @@ class GpuGlobe:
         if a.shape != (self.p.capacity,):
             raise ValueError(f"family IDs need shape ({self.p.capacity},), got {a.shape}")
         self.queue.write_buffer(self.fam_buf, 0, np.ascontiguousarray(a, dtype=np.uint32))
+
+    def _write_ch(self):
+        """Spec CH1 + SA + BP-1: the 20-number chemistry uniform from self.p (also after set_bp_dials)."""
+        p = self.p
+        hmask = 10 if p.sun_split16 else 14   # spec BP-1 B2: sun channels never harm
+        self.queue.write_buffer(self.ch_buf, 0, np.array([
+            p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, p.poison_f16,
+            p.tox_on, p.tox_hz16, p.tox_mk16, p.tox_tc16, p.chem_mut16, p.chem_size, p.chem_jump16,
+            p.bp_on, p.bp_link, p.bp_hz16, p.bp_noimm, hmask, 0, 0], dtype=np.uint32))
+
+    def set_bp_dials(self, **kw):
+        """Spec BP-1 B7: change bp_link / bp_hz16 / bp_noimm of a running bp_on world (the day-0 branch)."""
+        bad = set(kw) - { "bp_link", "bp_hz16", "bp_noimm"}
+        if bad or self.p.bp_on != 1:
+            raise ValueError(f"set_bp_dials: only bp_link, bp_hz16, bp_noimm on a bp_on world (got {sorted(kw)})")
+        self.p = dataclasses.replace(self.p, **kw)   # GlobeParams checks the new values
+        self._write_ch()
 
     def genome(self):
         """Spec CH1: raw chemistry genome, uint32 (capacity, genome_words(F)); ValueError when chemistry is off."""

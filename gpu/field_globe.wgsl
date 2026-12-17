@@ -23,7 +23,7 @@ struct GStep {
     key: u32,       // per-step random key (fc.step_key)
     k_lo: u32,      // low 32 bits of K
     k_hi: u32,      // high 32 bits of K (K = k_lo | k_hi << 32)
-    pad0: u32,
+    ss16: u32,      // spec BP-1 B0: sun share put on channel 2 /65536
     pad1: u32,
 }
 
@@ -83,11 +83,23 @@ fn sun_planet(@builtin(global_invocation_id) gid: vec3<u32>,
             light = (light * u64(lm[sq])) >> 16u;   // spec FP1 D9: exact when lm = 65536 (light < 2^48)
         }
         lt[sq] = u32(min(light, U32_MAX));   // spec FP1 S3 (sense only; the field gets the full value)
-        let v = u64(src[sq]) + light;
+        var part: u64 = 0lu;
+        if (S.ss16 != 0u) {   // spec BP-1 B0: one sun, its light split between ch0 and ch2
+            part = (light * u64(S.ss16)) >> 16u;
+        }
+        let v = u64(src[sq]) + light - part;
         if (v > U32_MAX) {
             atomicOr(&T.overflow, 1lu);
         }
         src[sq] = u32(v & U32_MAX);
+        if (part != 0lu) {
+            let k2 = 2u * P.s + sq;
+            let v2 = u64(src[k2]) + part;
+            if (v2 > U32_MAX) {
+                atomicOr(&T.overflow, 1lu);
+            }
+            src[k2] = u32(v2 & U32_MAX);
+        }
     }
     wsum[li] = light;
     workgroupBarrier();

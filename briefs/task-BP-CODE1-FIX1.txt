@@ -1,0 +1,24 @@
+TASK (spec BP-1 v1.1, job BP-CODE1-FIX1): the job BP-CODE1 ran out of turns. Its five code edits (globe_cpu.py,
+field_globe.wgsl, globe_gpu.py, forest_energy.wgsl, forest_world.py) are DONE and Claude checked them line by line: do
+NOT change any of them. bp_smoke.py check_1, check_2 and check_4 PASS and stay exactly as they are. Only check_3 is
+left: it FAILS because its own expectation was wrong, not the sim. Edit ONLY bp_smoke.py, and in it ONLY the function
+check_3 (lines from  def check_3():  up to the line before  def check_4():). Use the Edit tool.
+
+WHY (Claude review + Claude Science, Jay approved 12/17): in FOREST with sun_split16=65536 and no energy cap, one
+creature's 32-bit energy grows past 2^32 near step 211; that step reports overflow True and error -4294967296 (the
+wrap). Energy is exact on every other step. This is the creature-energy limit, not a sun-split bug. BP worlds will run
+with energy_cap=4 (spec FP1 E1, already built), which keeps every creature at most w.ecap_q quanta, far below 2^32.
+
+FIX - replace the whole body of check_3 so that it does exactly these three runs, 300 steps each, with run() and
+make_world() as they are today (no DEBUG printing, no aggr(), no extra diagnostic runs, no other prints):
+  a. FOREST, sun_split16=32768: every result has error == 0 and overflow False (as today).
+  b. FOREST, sun_split16=65536, no cap: every result whose overflow is False has error == 0. Also find the first step
+     index whose overflow is True (or None). An overflow step is NOT a failure here.
+  c. FOREST, sun_split16=65536, energy_cap=4: every result has error == 0 and overflow False, AND after the 300 steps
+     int(np.ascontiguousarray(w.get_parts())[wc.ROW_E].max()) <= w.ecap_q  (w = this capped world).
+  check_3 returns / prints like the other checks: ONE line, starting  check_3 PASS  or  check_3 FAIL , then the
+  numbers: the count of bad steps in a, b and c, the first overflow step of b, and the capped maxE and w.ecap_q.
+  Example:  check_3 PASS a bad 0 | b bad 0 first overflow 211 | c bad 0 maxE 8100000 cap 8388608
+  Keep the docstring line. Look at how check_2 reports its line and do the same (same return/print pattern).
+
+Keep lines under 120 characters. When done, run: python -B bp_smoke.py  (all 4 lines PASS, last line BP SMOKE OK).

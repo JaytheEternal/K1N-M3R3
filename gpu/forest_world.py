@@ -38,7 +38,7 @@ class ForestWorld:
             size=4 * S, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
             | wgpu.BufferUsage.COPY_DST)
         self.params = device.create_buffer(
-            size=16, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+            size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
         self.totals = device.create_buffer(
             size=40, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
             | wgpu.BufferUsage.COPY_DST)
@@ -59,7 +59,7 @@ class ForestWorld:
             for r in range(2):
                 grp.append(device.create_bind_group(
                     layout=self.pipe.get_bind_group_layout(0),
-                    entries=[e(0, self.params, 16), e(1, fld.fields[c], fsize),
+                    entries=[e(0, self.params, 32), e(1, fld.fields[c], fsize),
                              e(2, fld.light_buf, size), e(3, self.rig.cover[r], size),
                              e(4, self.store, size), e(5, self.totals, 40)]))
             self.bg.append(grp)
@@ -76,7 +76,8 @@ class ForestWorld:
 
     def _prepare(self):
         self.queue.write_buffer(self.params, 0,
-                                np.array([self.S, self.share16, self.dq32, self.smax], np.uint32))
+                                np.array([self.S, self.share16, self.dq32, self.smax,
+                                          getattr(self.p, "sun_split16", 0), 0, 0, 0], np.uint32))
         self.queue.write_buffer(self.totals, 0, np.zeros(5, np.uint64))
 
     def encode(self, cp, c, t):

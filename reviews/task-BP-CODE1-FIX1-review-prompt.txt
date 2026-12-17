@@ -1,0 +1,227 @@
+You review ONE task text before a local model implements it: briefs/task-BP-CODE1-FIX1.txt (rewrite check_3 of bp_smoke.py only). Check ONLY: is every name it uses (run, make_world, FOREST, wc.ROW_E, w.ecap_q, energy_cap, the result keys error/overflow) present in the CODE below; can the new check_3 pass on correct code and fail on a plausible bug; is anything impossible or ambiguous for a model that cannot see the spec. Facts checked by Claude: the capped world (c) ran 300 steps with 0 bad steps, maxE 8294283, ecap_q 8388608. AT MOST 3 findings, numbered, each with the fix in one line. Else reply exactly TASKS OK.
+DO NOT THINK TOO LONG: MAKE A PLAN, CHECK EACH ITEM ONCE, DECIDE, WRITE.
+
+=== TASK briefs/task-BP-CODE1-FIX1.txt
+TASK (spec BP-1 v1.1, job BP-CODE1-FIX1): the job BP-CODE1 ran out of turns. Its five code edits (globe_cpu.py,
+field_globe.wgsl, globe_gpu.py, forest_energy.wgsl, forest_world.py) are DONE and Claude checked them line by line: do
+NOT change any of them. bp_smoke.py check_1, check_2 and check_4 PASS and stay exactly as they are. Only check_3 is
+left: it FAILS because its own expectation was wrong, not the sim. Edit ONLY bp_smoke.py, and in it ONLY the function
+check_3 (lines from  def check_3():  up to the line before  def check_4():). Use the Edit tool.
+
+WHY (Claude review + Claude Science, Jay approved 12/17): in FOREST with sun_split16=65536 and no energy cap, one
+creature's 32-bit energy grows past 2^32 near step 211; that step reports overflow True and error -4294967296 (the
+wrap). Energy is exact on every other step. This is the creature-energy limit, not a sun-split bug. BP worlds will run
+with energy_cap=4 (spec FP1 E1, already built), which keeps every creature at most w.ecap_q quanta, far below 2^32.
+
+FIX - replace the whole body of check_3 so that it does exactly these three runs, 300 steps each, with run() and
+make_world() as they are today (no DEBUG printing, no aggr(), no extra diagnostic runs, no other prints):
+  a. FOREST, sun_split16=32768: every result has error == 0 and overflow False (as today).
+  b. FOREST, sun_split16=65536, no cap: every result whose overflow is False has error == 0. Also find the first step
+     index whose overflow is True (or None). An overflow step is NOT a failure here.
+  c. FOREST, sun_split16=65536, energy_cap=4: every result has error == 0 and overflow False, AND after the 300 steps
+     int(np.ascontiguousarray(w.get_parts())[wc.ROW_E].max()) <= w.ecap_q  (w = this capped world).
+  check_3 returns / prints like the other checks: ONE line, starting  check_3 PASS  or  check_3 FAIL , then the
+  numbers: the count of bad steps in a, b and c, the first overflow step of b, and the capped maxE and w.ecap_q.
+  Example:  check_3 PASS a bad 0 | b bad 0 first overflow 211 | c bad 0 maxE 8100000 cap 8388608
+  Keep the docstring line. Look at how check_2 reports its line and do the same (same return/print pattern).
+
+Keep lines under 120 characters. When done, run: python -B bp_smoke.py  (all 4 lines PASS, last line BP SMOKE OK).
+
+=== CODE proofwork/bp/bp_smoke.py
+# bp_smoke.py -- smoke test for job BP-CODE1 (spec BP-1 v1.1 rule B0): the BP-1 world OPTIONS in
+# GlobeParams and the SUN SPLIT in the Kinmere GPU sim. With every new option at its default the sim is
+# unchanged from the code before this job; with sun_split16 > 0 a share of each square's sunlight goes
+# into field channel 2 instead of channel 0, and on forest squares the trees capture light from, and
+# drip fruit back into, channels 0 and 2 in the same shares.
+# Imports: hashlib, sys, numpy as np, globe_cpu as gc, globe_gpu as gg.
+import hashlib
+import sys
+
+import numpy as np
+import globe_cpu as gc
+import world_cpu as wc
+import globe_gpu as gg
+
+BASE = dict(N=16, F=4, n0=200, capacity=800, seed=3)
+FOREST = dict(forests=1, forest_share=0.5, forest_spinup=1.0)
+
+
+def make_world(**kw):
+    return gg.GpuGlobe(gc.GlobeParams(**dict(BASE, **kw)))
+
+
+def fingerprint(w):
+    h = hashlib.md5()
+    h.update(np.ascontiguousarray(w.get_field()).tobytes())
+    h.update(np.ascontiguousarray(w.get_parts()).tobytes())
+    if w.chem_on:
+        h.update(np.ascontiguousarray(w.genome()).tobytes())
+    return h.hexdigest()
+
+
+def run(w, n):
+    return [w.step() for _ in range(n)]
+
+
+def check_1():
+    """The new options at their defaults leave today's sim bit for bit alone."""
+    bad = []
+    cases = [
+        ("plain", {}, "13dad52322219492c9e0f2dfd0aa0584"),
+        ("chem_k=1024", dict(chem_k=1024), "ebcb316daeca9807d79d1088c4ce62df"),
+        ("forest", dict(FOREST), "0cb27a72523b28d76f2df0a7dd55a1ab"),
+        ("tox", dict(tox_on=1, tox_hz16=2048, tox_mk16=65536, tox_tc16=16384),
+         "13b9c9b575e8aeb1dcd56903382da3dd"),
+        ("explicit defaults", dict(sun_split16=0, bp_on=0, bp_link=1, bp_hz16=0, bp_noimm=0),
+         "13dad52322219492c9e0f2dfd0aa0584"),
+    ]
+    out = []
+    for label, kw, want in cases:
+        w = make_world(**kw)
+        run(w, 100)
+        fp = fingerprint(w)
+        out.append(label + " " + fp)
+        if fp != want:
+            bad.append(label + " fingerprint " + fp + " expected " + want)
+    return bad, "; ".join(out)
+
+
+def check_2():
+    """Sun split, no forests: half the sunlight lands on channel 2, the sun itself is untouched."""
+    bad = []
+    wa = make_world()
+    A = run(wa, 100)
+    wb = make_world(sun_split16=32768)
+    B = run(wb, 100)
+    for i, (a, b) in enumerate(zip(A, B)):
+        if b["error"] != 0:
+            bad.append("step " + str(i) + " sun_split16=32768 error " + str(b["error"]))
+        if b["overflow"]:
+            bad.append("step " + str(i) + " sun_split16=32768 overflow")
+        if a["sun_in"] != b["sun_in"]:
+            bad.append("step " + str(i) + " sun_in " + str(a["sun_in"]) + " != " + str(b["sun_in"]))
+    fa = np.ascontiguousarray(wa.get_field()).astype(np.uint64)
+    fb = np.ascontiguousarray(wb.get_field()).astype(np.uint64)
+    ch = [int(f.sum(dtype=np.uint64)) for f in fb]
+    cha = [int(f.sum(dtype=np.uint64)) for f in fa]
+    if ch[2] <= cha[2]:
+        bad.append("B channel 2 total " + str(ch[2]) + " not above A's " + str(cha[2]))
+    if ch[0] >= cha[0]:
+        bad.append("B channel 0 total " + str(ch[0]) + " not below A's " + str(cha[0]))
+    return bad, ("A ch0 " + str(cha[0]) + " A ch2 " + str(cha[2]) +
+                 " | B ch0 " + str(ch[0]) + " B ch2 " + str(ch[2]))
+
+
+def check_3():
+    """Sun split with forests: trees take and drip light from channels 0 and 2 in the same shares."""
+    bad = []
+    r32 = run(make_world(**dict(FOREST, sun_split16=32768)), 300)
+    for i, r in enumerate(r32):
+        if r["error"] != 0:
+            bad.append("ss16=32768 step " + str(i) + " error " + str(r["error"]))
+        if r["overflow"]:
+            bad.append("ss16=32768 step " + str(i) + " overflow")
+    r65 = run(make_world(**dict(FOREST, sun_split16=65536)), 300)
+    for i, r in enumerate(r65):
+        if r["error"] != 0:
+            bad.append("ss16=65536 step " + str(i) + " error " + str(r["error"]))
+    if bad:
+        print("DEBUG 65536")
+        for i, r in enumerate(r65):
+            if r["error"] != 0:
+                print("  step", i, "err", r["error"], "sun_in", r["sun_in"], "decay", r["decay_out"],
+                      "metab", r["metabolism_out"], "absorbed", r["absorbed"], "written", r["written"],
+                      "detritus", r["detritus"], "before", r["total_before"], "after", r["total_after"])
+    w65 = make_world(**dict(FOREST, sun_split16=65536))
+
+    def aggr():
+        f = np.ascontiguousarray(w65.get_field()).astype(np.uint64)
+        P = np.ascontiguousarray(w65.get_parts())
+        return (int(f.sum(dtype=np.uint64)), int(f.max()), int(P[wc.ROW_E].max()),
+                int(w65.forest.store_total()))
+
+    rows = []
+    for i in range(300):
+        a = aggr()
+        r = w65.step()
+        b = aggr()
+        rows.append((i, a, b, r["error"], r["sun_in"], r["decay_out"], r["metabolism_out"],
+                     r["absorbed"], r["written"], r["overflow"]))
+    for k in range(209, 214):
+        i, a, b, err, sin, dec, met, ab, wr, ov = rows[k]
+        print("  D", i, "err", err, "ov", ov)
+        print("     dfield", b[0] - a[0], "vs sun-dec+wr-ab", sin - dec + wr - ab,
+              "| dparts", b[2] - a[2], "vs ab-met", ab - met,
+              "| maxE", b[2], "maxF", b[1], "store", b[3])
+    for tag, kw in (("no split", {}), ("ss16=32768", dict(sun_split16=32768)),
+                    ("ss16=65536", dict(sun_split16=65536))):
+        w0 = make_world(**kw)
+        first = None
+        mx = 0
+        for i in range(300):
+            r = w0.step()
+            mx = max(mx, int(np.ascontiguousarray(w0.get_parts())[wc.ROW_E].max()))
+            if r["error"] != 0 and first is None:
+                first = (i, r["error"], r["overflow"])
+                break
+        print("  E plain", tag, "first err", first, "maxE", mx)
+    return bad, ("32768 last err " + str(r32[-1]["error"]) + ", 65536 last err " + str(r65[-1]["error"]))
+
+
+def check_4():
+    """Guards: bad option values raise, and the CPU sim refuses the new GPU-only options."""
+    bad = []
+    params = [("sun_split16=65537", dict(sun_split16=65537)),
+              ("F=3 sun_split16=100", dict(F=3, sun_split16=100)),
+              ("bp_on=2", dict(bp_on=2)),
+              ("bp_link=2", dict(bp_link=2)),
+              ("bp_noimm=2", dict(bp_noimm=2)),
+              ("bp_hz16=65537", dict(bp_hz16=65537)),
+              ("bp_on=1 tox_on=1", dict(bp_on=1, tox_on=1)),
+              ("bp_on=1 F=3", dict(bp_on=1, F=3)),
+              ("bp_on=1 poison_f16=4096", dict(bp_on=1, poison_f16=4096))]
+    for label, kw in params:
+        try:
+            gc.GlobeParams(**kw)
+            bad.append("no raise for " + label)
+        except (AssertionError, ValueError):
+            pass
+    for extra in (dict(sun_split16=100), dict(bp_on=1)):
+        try:
+            gc.CpuGlobe(gc.GlobeParams(N=16, F=4, n0=10, capacity=40, **extra))
+            bad.append("no ValueError for CpuGlobe " + repr(extra))
+        except ValueError:
+            pass
+    return bad, str(len(params) + 2) + " guards raised"
+
+
+def main():
+    ok = True
+    for name, fn in (("check_1", check_1), ("check_2", check_2), ("check_3", check_3),
+                     ("check_4", check_4)):
+        bad, note = fn()
+        if bad:
+            ok = False
+            for b in bad[:6]:
+                print("FAIL", name, b)
+        print(name, ("PASS " if not bad else "FAIL ") + note)
+    if ok:
+        print(" BP SMOKE OK")
+    else:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
+=== CODE globe_gpu.py energy_cap lines
+        st = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST
+
+        self.pparams_size = 640   # spec LS1 B5: 28 u32; spec FP1 S1: + n_rows, 3 pad, 32 sense rows x vec4<u32>
+        self.sense_rows, self.n_sense = senses.rows(p)   # spec FP1 S1 (a bad table raises ValueError here)
+        if p.energy_cap != 0.0 and not 1.0 <= p.energy_cap <= 64.0:   # spec FP1 E1
+            raise ValueError("energy_cap must be 0 (off) or 1..64 times split_at")
+        self.ecap_q = round(p.energy_cap * p.split_q)
+        if self.ecap_q >= 2 ** 32:
+            raise ValueError("energy_cap x split_at is too large for a creature's 32-bit energy")
+        self.pparams_buf = d.create_buffer(
+            size=self.pparams_size,
