@@ -1,0 +1,178 @@
+You review ONE small code change (already written by Claude) for spec BP-1 v1.4 B7: the seeded spin-up runs with mutation OFF (mut_sigma 0), and each D4 arm loads the day-0 save and switches mutation SLOW (0.005) on with its hz; each arm's CSV also logs mean and 10/50/90% of the max absorb share. The diff is below, then the context you need.
+Facts checked by Claude: GlobeParams is a dataclass whose __post_init__ recomputes ms16 = round(mut_sigma * 65536) (via WorldParams), so dataclasses.replace(p, mut_sigma=x) gives a new ms16; ms16 reaches the GPU ONLY through _write_pparams() (particle params buffer, written at init and now after a mut_sigma change); _write_ch() writes the chemistry/bp buffer. Absorb rows are renormalised to sum 65536 by mutate16 -> renorm16, so max row / 65536 is the max absorb share. The savegame stores GlobeParams, so a save made with mut_sigma 0 loads with ms16 0. Selftest (short days, 1M cap) passed: spin-up CSV abs share 1.0/1.0/1.0 (no mutation), arms 0.96/0.99/1.0 at their end (mutation on).
+Check ONLY: (1) does the GPU really use the new ms16 after set_bp_dials(mut_sigma=...) with nothing else in pparams changing wrongly (follow, n_sense, ecap_q, sense_rows are read from self); (2) is the absorb-share code right (rows ROW_A .. ROW_A+G, alive slots, nan when none alive, held between rows like the other refresh values); (3) does anything in the D4 main path still run the spin-up or an arm with the wrong mut_sigma (random start keeps MUT throughout, which is fine); (4) any crash risk (np.percentile on empty, string formatting of nan). AT MOST 5 findings, numbered, most serious first, each with the fix in one line. Else reply exactly: NO FINDINGS.
+
+=== DIFF ===
+diff --git a/gpu/bp_ladder.py b/gpu/bp_ladder.py
+index b048584..0d53127 100644
+--- a/gpu/bp_ladder.py
++++ b/gpu/bp_ladder.py
+@@ -1,4 +1,4 @@
+-# bp_ladder.py -- D4 hz ladder runner (spec BP-1 v1.2 D4): version B, slow mutation, the hz16 ladder.
++# bp_ladder.py -- D4 hz ladder runner (spec BP-1 v1.4 D4/B7): version B, spin-up mutation OFF, arms SLOW, the hz16 ladder.
+ # Imports: argparse, dataclasses, json, os, sys, tempfile, numpy as np, globe_cpu as gc, globe_gpu as gg,
+ # savegame, bp_detect as bd. bd.DAY and bd.EVERY are always read through the module (selftest sets bd.DAY).
+ import argparse
+@@ -34,7 +34,8 @@ def track(w, name, days, outdir):
+     TPE = w.p.N // 8            # tiles per face edge (p.L = p.N * 65536, so pu >> 19 < TPE)
+     NT = 6 * TPE * TPE
+     COLS = ["t", "n_alive", "n_g0", "n_g1", "n_g2", "n_g3", "n_gen",
+-            "births", "harm", "food", "maj_A", "min_A", "maj_B", "min_B", "invalid"]
++            "births", "harm", "food", "maj_A", "min_A", "maj_B", "min_B",
++            "abs_mean", "abs_p10", "abs_p50", "abs_p90", "invalid"]   # abs_*: max absorb share (v1.4 B7)
+     lab = np.full(cap, -1, np.int64)
+     tile = np.zeros(cap, np.int64)
+     CW = [np.zeros(NT, np.int64), np.zeros(NT, np.int64)]
+@@ -54,6 +55,7 @@ def track(w, name, days, outdir):
+     invalid = False
+     rows = []
+     acc = [0, 0, 0]   # births, harm, food since the previous CSV row
++    absq = [0.0, 0.0, 0.0, 0.0]   # mean, p10, p50, p90 of the max absorb share at the last refresh
+ 
+     def refresh():
+         P = w.get_parts()
+@@ -65,6 +67,12 @@ def track(w, name, days, outdir):
+             pv = P[gc.ROW_PV][alive].astype(np.int64)
+             face = P[gc.ROW_FACE][alive].astype(np.int64)
+             tile[alive] = face * (TPE * TPE) + (pu >> 19) * TPE + (pv >> 19)
++            # absorb rows renormalise to 65536 (mutate16 -> renorm16), so max row / 65536 = max share
++            mx = P[gc.ROW_A:gc.ROW_A + bd.G][:, alive].max(axis=0).astype(np.float64) / 65536.0
++            absq[0] = float(mx.mean())
++            absq[1], absq[2], absq[3] = (float(x) for x in np.percentile(mx, [10, 50, 90]))
++        else:
++            absq[:] = [float("nan")] * 4
+         tv = tile[alive]
+         lv = lab[alive]
+         na = np.bincount(tv, minlength=NT)
+@@ -93,6 +101,7 @@ def track(w, name, days, outdir):
+         row["min_A"] = int(MIN[0].sum())
+         row["maj_B"] = int(MAJ[1].sum())
+         row["min_B"] = int(MIN[1].sum())
++        row["abs_mean"], row["abs_p10"], row["abs_p50"], row["abs_p90"] = ("%.4f" % x for x in absq)
+         acc[0] = 0
+         acc[1] = 0
+         acc[2] = 0
+@@ -206,9 +215,10 @@ def verdict(m, z):
+ 
+ 
+ def seeded_spinup(out, capacity):
+-    """Spec BP-1 v1.3 B7 (Claude 12/17): the detect-first B web with mutation SLOW on, hz 0: founders g0 + g2,
+-    4 days; add g1 at 2%, 4 days; add g3 at 2%, then the 4-day spin-up counted from that last add."""
+-    p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=MUT)
++    """Spec BP-1 v1.4 B7 (Owner pick 12/17, CS consult 14): the detect-first B web with mutation OFF (mut_sigma 0),
++    hz 0: founders g0 + g2, 4 days; add g1 at 2%, 4 days; add g3 at 2%, then the 4-day spin-up counted from that
++    last add. Each arm turns mutation SLOW on at day 0 (main)."""
++    p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=0.0)
+     w = gg.GpuGlobe(p)
+     bd.set_founders(w, [0, 2])
+     track(w, "seed02", 4, out)
+@@ -257,7 +267,7 @@ def main(out, capacity, start="seeded"):
+     runs = {}
+     for hz16 in LADDER:
+         w = bd.load(branch)
+-        w.set_bp_dials(bp_hz16=hz16)   # no other dial of a loaded world changes
++        w.set_bp_dials(bp_hz16=hz16, mut_sigma=MUT)   # v1.4 B7: arms mutate SLOW from day 0; no other dial changes
+         r = track(w, "hz%d" % hz16, 4, out)
+         del w
+         ms[hz16] = measures(r)
+diff --git a/gpu/globe_gpu.py b/gpu/globe_gpu.py
+index 6208e1c..5d5a32f 100644
+--- a/gpu/globe_gpu.py
++++ b/gpu/globe_gpu.py
+@@ -532,12 +532,15 @@ class GpuGlobe:
+             p.bp_on, p.bp_link, p.bp_hz16, p.bp_noimm, hmask, self.blog, 0], dtype=np.uint32))
+ 
+     def set_bp_dials(self, **kw):
+-        """Spec BP-1 B7: change bp_link / bp_hz16 / bp_noimm of a running bp_on world (the day-0 branch)."""
+-        bad = set(kw) - { "bp_link", "bp_hz16", "bp_noimm"}
++        """Spec BP-1 B7: change bp_link / bp_hz16 / bp_noimm of a running bp_on world (the day-0 branch).
++        v1.4 B7: also mut_sigma (spin-up at 0, each arm sets SLOW at day 0); ms16 is recomputed by GlobeParams."""
++        bad = set(kw) - {"bp_link", "bp_hz16", "bp_noimm", "mut_sigma"}
+         if bad or self.p.bp_on != 1:
+-            raise ValueError(f"set_bp_dials: only bp_link, bp_hz16, bp_noimm on a bp_on world (got {sorted(kw)})")
++            raise ValueError(f"set_bp_dials: only bp_link, bp_hz16, bp_noimm, mut_sigma on a bp_on world (got {sorted(kw)})")
+         self.p = dataclasses.replace(self.p, **kw)   # GlobeParams checks the new values
+         self._write_ch()
++        if "mut_sigma" in kw:
++            self._write_pparams()   # ms16 lives in the particle params buffer
+ 
+     def genome(self):
+         """Spec CH1: raw chemistry genome, uint32 (capacity, genome_words(F)); ValueError when chemistry is off."""
+
+=== globe_gpu.py _write_pparams ===
+    def _write_pparams(self):
+        p = self.p
+        arr = np.array([p.N, p.F, p.capacity, p.S, self.n_blocks, self.pgx,
+                        self.n_cells, self.cgx, p.L, p.ar16, p.wf16, p.tg16, p.vd16,
+                        p.n16, p.vmax16, p.cm16, p.cb_q, p.death_q, p.split_q, p.ms16,
+                        p.so16, 1 if p.brains else 0, p.push_q, int(p.brain_senses),
+                        int(p.brain_noise), int(p.brain_const), int(p.sense_shift),   # spec LS1 B2/B4/B5
+                        int(self.follow),   # spec CT1
+                        self.n_sense, self.ecap_q, 0, 0],   # spec FP1 S1, E1
+                       dtype=np.uint32)
+        arr = np.concatenate([arr, self.sense_rows.ravel()])
+        assert arr.nbytes == self.pparams_size
+        self.queue.write_buffer(self.pparams_buf, 0, arr)
+
+=== bp_ladder.py main (arms) ===
+
+
+def seeded_spinup(out, capacity):
+    """Spec BP-1 v1.4 B7 (Owner pick 12/17, CS consult 14): the detect-first B web with mutation OFF (mut_sigma 0),
+    hz 0: founders g0 + g2, 4 days; add g1 at 2%, 4 days; add g3 at 2%, then the 4-day spin-up counted from that
+    last add. Each arm turns mutation SLOW on at day 0 (main)."""
+    p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=0.0)
+    w = gg.GpuGlobe(p)
+    bd.set_founders(w, [0, 2])
+    track(w, "seed02", 4, out)
+    bd.add_guild(w, 1, 0.02, np.random.default_rng(2001))
+    track(w, "seed1", 4, out)
+    bd.add_guild(w, 3, 0.02, np.random.default_rng(2003))
+    return w, track(w, "spinup", 4, out)
+
+
+def main(out, capacity, start="seeded"):
+    os.makedirs(out, exist_ok=True)
+    if start == "seeded":
+        w, s = seeded_spinup(out, capacity)
+    else:
+        p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=MUT)
+        w = gg.GpuGlobe(p)   # v1.2: no set_founders, the founders keep the random recipes the world gives them
+        s = track(w, "spinup", 4, out)
+    s1 = s
+    spin_days = 4
+    last = s["rows"][-1]
+    n = last["n_alive"]
+    consumers = ratio(last["n_g1"] + last["n_g3"], n)
+    if start == "seeded":
+        low = [g for g in range(4) if ratio(last["n_g%d" % g], n) < 0.02]
+        if low:   # v1.3 day-0 guard: NO STUDY RUN, report, Owner decides
+            savegame.save(w, os.path.join(out, "branch.npz"))
+            with open(os.path.join(out, "d4.json"), "w") as fh:
+                json.dump(dict(start=start, capacity=capacity, day0_low_guilds=low,
+                               day0_shares={k: last[k] / n if n else 0.0
+                                            for k in ("n_g0", "n_g1", "n_g2", "n_g3", "n_gen")}), fh, indent=1)
+            print("BP D4 DONE NO STUDY RUN day-0 guilds below 2%%: %s" % low, flush=True)
+            return
+    elif consumers < 0.02:
+        s = track(w, "spinup2", 4, out)   # the same world goes on
+        spin_days = 8
+        last = s["rows"][-1]
+        n = last["n_alive"]
+    shares = dict()
+    for k in ("n_g0", "n_g1", "n_g2", "n_g3", "n_gen"):
+        shares[k] = last[k] / n if n else 0.0
+    branch = os.path.join(out, "branch.npz")
+    savegame.save(w, branch)
+    del w
+
+    ms = {}
+    runs = {}
+    for hz16 in LADDER:
+        w = bd.load(branch)
+        w.set_bp_dials(bp_hz16=hz16, mut_sigma=MUT)   # v1.4 B7: arms mutate SLOW from day 0; no other dial changes
+        r = track(w, "hz%d" % hz16, 4, out)
+        del w
+        ms[hz16] = measures(r)
+        runs["hz%d" % hz16] = r
+    runs["spinup"] = s1

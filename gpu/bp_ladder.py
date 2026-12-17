@@ -1,4 +1,4 @@
-# bp_ladder.py -- D4 hz ladder runner (spec BP-1 v1.2 D4): version B, slow mutation, the hz16 ladder.
+# bp_ladder.py -- D4 hz ladder runner (spec BP-1 v1.4 D4/B7): version B, spin-up mutation OFF, arms SLOW, the hz16 ladder.
 # Imports: argparse, dataclasses, json, os, sys, tempfile, numpy as np, globe_cpu as gc, globe_gpu as gg,
 # savegame, bp_detect as bd. bd.DAY and bd.EVERY are always read through the module (selftest sets bd.DAY).
 import argparse
@@ -34,7 +34,8 @@ def track(w, name, days, outdir):
     TPE = w.p.N // 8            # tiles per face edge (p.L = p.N * 65536, so pu >> 19 < TPE)
     NT = 6 * TPE * TPE
     COLS = ["t", "n_alive", "n_g0", "n_g1", "n_g2", "n_g3", "n_gen",
-            "births", "harm", "food", "maj_A", "min_A", "maj_B", "min_B", "invalid"]
+            "births", "harm", "food", "maj_A", "min_A", "maj_B", "min_B",
+            "abs_mean", "abs_p10", "abs_p50", "abs_p90", "invalid"]   # abs_*: max absorb share (v1.4 B7)
     lab = np.full(cap, -1, np.int64)
     tile = np.zeros(cap, np.int64)
     CW = [np.zeros(NT, np.int64), np.zeros(NT, np.int64)]
@@ -54,6 +55,7 @@ def track(w, name, days, outdir):
     invalid = False
     rows = []
     acc = [0, 0, 0]   # births, harm, food since the previous CSV row
+    absq = [0.0, 0.0, 0.0, 0.0]   # mean, p10, p50, p90 of the max absorb share at the last refresh
 
     def refresh():
         P = w.get_parts()
@@ -65,6 +67,12 @@ def track(w, name, days, outdir):
             pv = P[gc.ROW_PV][alive].astype(np.int64)
             face = P[gc.ROW_FACE][alive].astype(np.int64)
             tile[alive] = face * (TPE * TPE) + (pu >> 19) * TPE + (pv >> 19)
+            # absorb rows renormalise to 65536 (mutate16 -> renorm16), so max row / 65536 = max share
+            mx = P[gc.ROW_A:gc.ROW_A + bd.G][:, alive].max(axis=0).astype(np.float64) / 65536.0
+            absq[0] = float(mx.mean())
+            absq[1], absq[2], absq[3] = (float(x) for x in np.percentile(mx, [10, 50, 90]))
+        else:
+            absq[:] = [float("nan")] * 4
         tv = tile[alive]
         lv = lab[alive]
         na = np.bincount(tv, minlength=NT)
@@ -93,6 +101,7 @@ def track(w, name, days, outdir):
         row["min_A"] = int(MIN[0].sum())
         row["maj_B"] = int(MAJ[1].sum())
         row["min_B"] = int(MIN[1].sum())
+        row["abs_mean"], row["abs_p10"], row["abs_p50"], row["abs_p90"] = ("%.4f" % x for x in absq)
         acc[0] = 0
         acc[1] = 0
         acc[2] = 0
@@ -206,9 +215,10 @@ def verdict(m, z):
 
 
 def seeded_spinup(out, capacity):
-    """Spec BP-1 v1.3 B7 (Claude 12/17): the detect-first B web with mutation SLOW on, hz 0: founders g0 + g2,
-    4 days; add g1 at 2%, 4 days; add g3 at 2%, then the 4-day spin-up counted from that last add."""
-    p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=MUT)
+    """Spec BP-1 v1.4 B7 (Owner pick 12/17, CS consult 14): the detect-first B web with mutation OFF (mut_sigma 0),
+    hz 0: founders g0 + g2, 4 days; add g1 at 2%, 4 days; add g3 at 2%, then the 4-day spin-up counted from that
+    last add. Each arm turns mutation SLOW on at day 0 (main)."""
+    p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=0.0)
     w = gg.GpuGlobe(p)
     bd.set_founders(w, [0, 2])
     track(w, "seed02", 4, out)
@@ -257,7 +267,7 @@ def main(out, capacity, start="seeded"):
     runs = {}
     for hz16 in LADDER:
         w = bd.load(branch)
-        w.set_bp_dials(bp_hz16=hz16)   # no other dial of a loaded world changes
+        w.set_bp_dials(bp_hz16=hz16, mut_sigma=MUT)   # v1.4 B7: arms mutate SLOW from day 0; no other dial changes
         r = track(w, "hz%d" % hz16, 4, out)
         del w
         ms[hz16] = measures(r)

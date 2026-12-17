@@ -532,12 +532,15 @@ class GpuGlobe:
             p.bp_on, p.bp_link, p.bp_hz16, p.bp_noimm, hmask, self.blog, 0], dtype=np.uint32))
 
     def set_bp_dials(self, **kw):
-        """Spec BP-1 B7: change bp_link / bp_hz16 / bp_noimm of a running bp_on world (the day-0 branch)."""
-        bad = set(kw) - { "bp_link", "bp_hz16", "bp_noimm"}
+        """Spec BP-1 B7: change bp_link / bp_hz16 / bp_noimm of a running bp_on world (the day-0 branch).
+        v1.4 B7: also mut_sigma (spin-up at 0, each arm sets SLOW at day 0); ms16 is recomputed by GlobeParams."""
+        bad = set(kw) - {"bp_link", "bp_hz16", "bp_noimm", "mut_sigma"}
         if bad or self.p.bp_on != 1:
-            raise ValueError(f"set_bp_dials: only bp_link, bp_hz16, bp_noimm on a bp_on world (got {sorted(kw)})")
+            raise ValueError(f"set_bp_dials: only bp_link, bp_hz16, bp_noimm, mut_sigma on a bp_on world (got {sorted(kw)})")
         self.p = dataclasses.replace(self.p, **kw)   # GlobeParams checks the new values
         self._write_ch()
+        if "mut_sigma" in kw:
+            self._write_pparams()   # ms16 lives in the particle params buffer
 
     def genome(self):
         """Spec CH1: raw chemistry genome, uint32 (capacity, genome_words(F)); ValueError when chemistry is off."""
