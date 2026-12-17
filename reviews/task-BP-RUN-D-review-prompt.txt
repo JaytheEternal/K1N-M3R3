@@ -1,0 +1,310 @@
+You review ONE task text before a local model implements it: briefs/task-BP-RUN-D.txt (a small sim change: a births log for bp_on worlds, plus a NEW runner bp_detect.py). Check ONLY: do EDIT 1-3 match the CODE (read particles_globe.wgsl struct CHParams and s_birth around blist; globe_gpu.py __init__ bbufs / _write_ch / step; bp_smoke.py make_world, fingerprint, main); does every name the task uses exist (gr.world_params signature, GlobeParams fields bp_on bp_link bp_hz16 energy_cap mut_sigma sun_split16, p.e_init_q, p.L, savegame.save/load, ch_buf byte offset 72 = index 18); can the births log change the simulation; are the runner rules unambiguous for a model that cannot see the spec (pure diets, add_guild, remove_writers, tracker, per-day numbers, verdicts). Facts checked by Claude: free slots are rebuilt every step from row 5, so set_parts can add or remove creatures; blist is written only for born children, k < births. AT MOST 5 findings, numbered, most serious first, each with the fix in one line. Else reply exactly TASKS OK.
+DO NOT THINK TOO LONG: MAKE A PLAN, CHECK EACH ITEM ONCE, DECIDE, WRITE.
+
+=== TASK
+SIM + RUNNER job BP-RUN-D (spec BP-1 v1.1 DETECT FIRST, D1 invasion + D2 niche + D3 pick). Edit ONLY these files in
+this folder: particles_globe.wgsl, globe_gpu.py, bp_smoke.py, and write the NEW file bp_detect.py. Do not edit any other
+file. The first three work today: make exactly the CHANGES below, change nothing else, read the parts you change first
+(grep -n the anchor), use the Edit tool. Keep lines under 120 characters.
+
+PART 1 - BIRTHS LOG (bp_on worlds record (child, parent) slot pairs; the simulation itself does not change).
+EDIT 1 particles_globe.wgsl, struct CHParams: rename the field  pad1: u32,  to
+    blog: u32,    // spec BP-RUN: 1 = write (child, parent) pairs into blist (bp_on worlds without brains)
+  and in s_birth replace the line  if (PP.brains != 0u) {   // spec v0.5 D6: ...  (the one guarding blist[2u * k] = j;)
+  by  if (PP.brains != 0u || CH.blog != 0u) {   // spec v0.5 D6 + spec BP-RUN births log
+  (keep the two blist lines inside it unchanged).
+EDIT 2 globe_gpu.py.
+  a. In __init__, in the  else:  branch where brains are off (self.bbufs = tuple(... size=16 ...)): when p.bp_on == 1,
+     make the third stand-in buffer real: size 8 * cap bytes, usage wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
+     (the other two stay 16-byte stand-ins). Set self.blog = 1 in that case, else self.blog = 0 (also 0 with brains).
+     Set self.last_births = np.zeros((0, 2), np.int64) there too.
+  b. In _write_ch, the 19th number of the array (index 18, today the literal 0 after hmask) becomes self.blog.
+     _write_ch must run after self.blog is set (move the self.blog line above the first _write_ch call if needed).
+  c. In step(), right after the line that unpacks pt: if self.blog and births > 0: read the first 2 * births u32 of
+     self.bbufs[2] (self.device.queue.read_buffer(self.bbufs[2], 0, 8 * births)) and set self.last_births to an
+     int64 array of shape (births, 2): column 0 child slot, column 1 parent slot; elif self.blog: self.last_births =
+     np.zeros((0, 2), np.int64). Nothing else in step() changes.
+EDIT 3 bp_smoke.py: ADD check_9 and call it from main like the others (same PASS/FAIL print style).
+  check_9 births log: w = make_world(bp_on=1, mut_sigma=0.0); 200 steps one by one; after each step r: P = w.get_parts();
+  len(w.last_births) == r["births"]; for every pair: P[5, child] == 1, and rows 7..10 of child == rows 7..10 of parent.
+  Require the summed births > 0. Then twins: X = make_world(bp_on=1), Y = make_world(bp_on=1); switch Y's log off on the
+  GPU only: Y.queue.write_buffer(Y.ch_buf, 72, np.array([0], np.uint32)); 200 steps each: fingerprint(X) ==
+  fingerprint(Y) (the log does not change the world). Also make_world() (bp_on 0): w.blog == 0.
+
+PART 2 - NEW FILE bp_detect.py (the detect-first runner). Imports: argparse, dataclasses, json, os, sys, numpy as np,
+globe_cpu as gc, globe_gpu as gg, gate1_run as gr, savegame. Command line: --out DIR (default ../runs/bp-detect),
+--version A|B|both (default both), --selftest.
+  CONSTANTS: DAY = 4300 steps, EVERY = 179. G = 4 guilds + label 4 = generalist.
+  WORLD (seed 1): p = gr.world_params(0, 0, 0, 1, 30.0, 415, 75368) then dataclasses.replace(p, bp_on=1, bp_link=1,
+    bp_hz16=0, energy_cap=4.0, mut_sigma=0.0, sun_split16=0 for version A or 32768 for version B). w = gg.GpuGlobe(p).
+  SELFTEST world instead: gc.GlobeParams(N=16, F=4, n0=200, capacity=3000, seed=1, bp_on=1, bp_link=1, energy_cap=4.0,
+    mut_sigma=0.0, sun_split16 as above) and DAY = 200; --selftest runs both versions into a temp folder, checks that
+    every expected CSV and detect.json exist and every run is valid, prints "BP DETECT SELFTEST OK", exit 0 (else 1).
+  PURE DIET of guild g for slot i: absorb rows 7..10 = 0 except row 7 + g = 65536; write rows 11..14 = 0 except
+    row 11 + (g + 1) % 4 = 65536 (the linked ring). LABEL of a creature: argmax of rows 7..10 if that value >= 32768,
+    else 4 (generalist).
+  set_founders(w, guilds): P = w.get_parts(); the alive slots in slot order get pure diets cycling through the list
+    guilds (e.g. [0] or [0, 2]); w.set_parts(P). Done once, before step 0.
+  add_guild(w, g, frac, rng): n = alive count; k = max(1, round(frac * n)); the k lowest dead slots (row 5 == 0) get:
+    row 5 = 1, row 4 = w.p.e_init_q (the founder energy), row 6 = rng.integers(0, 6), rows 0
+    and 1 = rng.integers(0, w.p.L) each, rows 2, 3 = 0, rows 15..18 = 0, pure diet g. w.set_parts(P). Return k.
+  remove_writers(w, c): every alive creature with row 7 + (c + 3) % 4 > 0 (it writes channel c, linked ring) gets
+    row 5 = 0 and row 4 = 0. w.set_parts(P). Return how many.
+  TRACKER: lab = int array over slots (refreshed from get_parts at every row: label of alive slots, -1 dead). After
+    every w.step(): for each (child, parent) in w.last_births: births[lab[parent]] += 1 (skip lab -1), lab[child] =
+    lab[parent]. Every step also: if r["error"] != 0 or r["overflow"]: the run is INVALID (spec B8); remember it.
+  run(w, name, days, outdir): steps days * DAY; a CSV row at step 0 and every EVERY steps and at the end:
+    t, n_alive, n_g0..n_g3, n_gen, b_g0..b_g3, b_gen (births since the previous row), invalid (0/1). Write
+    outdir/<name>.csv. Return the list of rows (dicts).
+  Per-day numbers of guild g on day d (rows with t in [(d - 1) * DAY, d * DAY] counted from the run's own start):
+    n_start, n_end = n_g at the first and last of those rows; nbar = mean n_g over them;
+    growth_d = (n_end - n_start) / nbar (nan if nbar == 0); births_d = sum of b_g over the rows after the first / nbar.
+
+  RUNS (rng = np.random.default_rng(1000 + run index); every base is saved with savegame.save and the next runs load
+  it with savegame.load(path)[0]; "2%" = frac 0.02):
+   VERSION A (sun_split16 0):
+    A0  founders [0], 4 days -> save baseA0.
+    for g in 1, 2, 3 (base = baseA0, then baseA1, baseA2):
+      INV_g:  load base, add_guild g 2%, 4 days -> save baseAg.
+      STV_g:  load base, add_guild g 2%, remove_writers(g), 2 days (STARVED control).
+   VERSION B (sun_split16 32768):
+    B02 founders [0, 2], 4 days -> save baseB02.   B0 founders [0], 4 days -> save.   B2 founders [2], 4 days -> save.
+    MI_0: load B2's save, add_guild 0 2%, 2 days.  MI_2: load B0's save, add_guild 2 2%, 2 days.
+    INV_1: load baseB02, add_guild 1 2%, 4 days -> save baseB1.  STV_1: load baseB02, add 1 2%, remove_writers(1), 2 days.
+    INV_3: load baseB1, add_guild 3 2%, 4 days.                 STV_3: load baseB1, add 3 2%, remove_writers(3), 2 days.
+
+  VERDICTS (write detect.json and print one line per item with the numbers):
+    D1 for an added guild g: PASS when growth_2(INV_g) > 0 AND growth_2(INV_g) > growth_2(STV_g).
+    D2 for an added guild g: share_end = n_g / n_alive at the last row of INV_g; rare = mean of births_1, births_2;
+       common = mean of births_3, births_4 (INV_g); PASS when D1 passes, share_end >= 0.10 and rare > common;
+       "no test" when share_end < 0.10.
+    SUN GUILDS (B): g0 and g2 PASS when each >= 0.20 of n_alive at the last row of B02 AND growth_2(MI_0) > 0 AND
+       growth_2(MI_2) > 0. Version A: g0 counts as passing (it is the base).
+    A guild passes = D1 and D2 pass (sun guilds by the SUN GUILDS rule).
+    D3: "B" if B's g0, g1, g2, g3 all pass; else "B-shallow" if B's g0, g2 pass and g1 or g3 passes; else "A".
+       Any INVALID run -> D3 = "INVALID RUN <names>" instead.
+    Also print a table: version, guild, growth_1, growth_2, starved growth_2, rare, common, share_end, D1, D2.
+  The last printed line is "BP DETECT DONE <D3>".
+
+Use no other randomness than rng and the world's own. Do not change the dials of a loaded world except as listed.
+
+=== CODE gpu/particles_globe.wgsl (CHParams + s_birth)
+@group(0) @binding(15) var<storage, read> lt: array<u32>;   // spec FP1 S3: this step's sunlight per square
+struct CHParams {
+    k: u32,       // spec CH1: chemistry force strength (0 = off)
+    scale: u32,   // rel_sense scale
+    flr: u32,     // rel_sense floor
+    words: u32,   // GENOME words per creature (2*ceil(F/4)+1); 0 when chemistry is off
+    scr: u32,     // spec CH1b: 1 = scrambled sign (control)
+    pf16: u32,    // spec PZ: poison share destroyed /65536 (0 = off)
+    tox: u32,     // spec SA: 1 = channel 3 is toxin
+    hz16: u32,    // spec SA M2: harm strength /65536
+    mk16: u32,    // spec SA M4: make cost /65536
+    tc16: u32,    // spec SA M5: tolerance cost /65536 of cb_q
+    cmut16: u32,  // spec SA M6: chance per gene byte /65536
+    csize: u32,   // spec SA M6: largest step
+    cjump16: u32, // spec SA M6: chance of a redraw /65536
+    bp: u32,      // spec BP-1 B1: 1 = waste kind from the diet
+    link: u32,    // spec BP-1 B1: 1 = linked, 0 = UNLINKED (write recipe genes)
+    bhz16: u32,   // spec BP-1 B3: harm strength /65536
+    noimm: u32,   // spec BP-1 NO-IMMUN: 1 = immunity forced 0
+    hmask: u32,   // spec BP-1 B2: bit c set = channel c harms (host: 14 = ch 1,2,3; 10 = ch 1,3 when the sun is split)
+    pad1: u32,
+    pad2: u32,
+}
+@group(0) @binding(16) var<uniform> CH: CHParams;
+@group(0) @binding(17) var<storage, read_write> gene: array<u32>;   // genome word w of slot i at i * CH.words + w
+// 9. The k-th splitter (slot order) fills free_list[k] if k < n_free. Uses ONLY the scan flags (never another
+// slot's live alive/e), and a child slot is never a parent, so no two threads touch the same slot.
+@compute @workgroup_size(256)
+fn s_birth(@builtin(global_invocation_id) gid: vec3<u32>,
+           @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var born: u64 = 0lu;
+    if (i < PP.cap) {
+        let sc = scan[i].x;
+        if ((sc & FLAG) != 0u) {
+            let k = (sc & LOW31) + blocks[i >> 8u].x;
+            if (k < blocks[PP.n_blocks].y) {
+                let j = free_list[k];
+                let e = parts[ix(ROW_E, i)];
+                let ce = e >> 1u;
+                parts[ix(ROW_E, i)] = e - ce;
+                parts[ix(ROW_E, j)] = ce;
+                parts[ix(ROW_ALIVE, j)] = 1u;
+                fam[j] = fam[i];   // spec LS1 F1: the child joins its parent's family (always)
+                parts[ix(ROW_VX, j)] = 0u;
+                parts[ix(ROW_VY, j)] = 0u;
+                let so = u2i(PP.so16);
+                let cr = cross(parts[ix(ROW_FACE, i)], u2i(parts[ix(ROW_PX, i)]) + ((gauss(i, 5u) * so) >> 16u),
+                               u2i(parts[ix(ROW_PY, i)]) + ((gauss(i, 7u) * so) >> 16u), 0li, 0li);
+                parts[ix(ROW_FACE, j)] = cr.f;
+                parts[ix(ROW_PX, j)] = u32(cr.a);
+                parts[ix(ROW_PY, j)] = u32(cr.b);
+                mutate_into(i, j, ROW_A, 16u);
+                mutate_into(i, j, ROW_A + PP.f, 144u);
+                for (var w = 0u; w < CH.words; w++) {   // spec CH1: the child copies the WHOLE chemistry genome
+                    gene[j * CH.words + w] = gene[i * CH.words + w];
+                }
+                if (CH.words != 0u && (CH.cmut16 != 0u || CH.cjump16 != 0u)) {   // spec SA M6
+                    mutate_genes(j);
+                }
+                if (CH.words != 0u && PP.f > 2u) {   // spec PZ P6: births per family, by the child's gain g2
+                    let g2 = gain(j, 2u);
+                    if (g2 > 0li) {
+                        atomicAdd(&T.births_a, 1lu);
+                    } else if (g2 < 0li) {
+                        atomicAdd(&T.births_b, 1lu);
+                    }
+                }
+                born = 1lu;
+                if (PP.brains != 0u) {   // spec v0.5 D6: the brain copy happens after the step
+                    blist[2u * k] = j;
+                    blist[2u * k + 1u] = i;
+                }
+            }
+        }
+    }
+    let s = reduce_add(li, born);
+    if (li == 0u) {
+=== CODE gpu/globe_gpu.py (excerpts: __init__ 300-340, _write_ch, step unpack)
+        self.parts_buf = d.create_buffer(size=self.parts_size, usage=st)
+
+        self.demand_size = 8 * self.n_cells
+        self.demand_buf = d.create_buffer(size=self.demand_size, usage=st)
+
+        self.ptot_size = 152   # spec PZ P5 + spec SA M8: + harm, toxused, made, tolcost
+        self.ptot_buf = d.create_buffer(size=self.ptot_size, usage=st)
+
+        self.scan_size = 8 * cap
+        self.scan_buf = d.create_buffer(size=self.scan_size, usage=st)
+
+        self.blocks_size = 8 * (self.n_blocks + 1)
+        self.blocks_buf = d.create_buffer(size=self.blocks_size, usage=st)
+
+        self.free_list_size = 4 * cap
+        self.free_list_buf = d.create_buffer(size=self.free_list_size, usage=st)
+
+        self.fam_size = 4 * cap   # spec LS1 F1: family ID per slot (always on; observation only)
+        self.fam_buf = d.create_buffer(size=self.fam_size, usage=st)
+
+        self.em_data = np.ascontiguousarray(self.geom["EM"], dtype=np.int32).ravel()   # 6*4*7 = 168 int32
+        self.em_size = 4 * self.em_data.size
+        self.em_buf = d.create_buffer_with_data(data=self.em_data, usage=wgpu.BufferUsage.STORAGE)
+        # brains (spec v0.5): one i8 brain per slot on THIS device; small stand-in buffers when brains are off
+        if p.brains:
+            self.brains = brain.GpuBrains(p.brain_H, cap, p.seed, device=d, gain100=p.brain_gain,
+                                          rnd=p.brain_round)   # spec LS1 B3
+            self.bbufs = (self.brains.X, self.brains.OUT, self.brains.LIST)
+        else:
+            self.brains = None
+            self.bbufs = tuple(d.create_buffer(size=16, usage=st) for _ in range(3))
+        self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
+        self.follow = 0    # spec CT1 experiment hook (NOT a world option, NOT saved): see set_follow()
+        # spec CH1: chemistry params (always) + genome buffer (real when chemistry is on, else a 16-byte stand-in)
+        self.chem_on = p.chem_k != 0 or p.chem_preset != 0 or p.tox_on != 0   # spec SA: toxin worlds need the genome
+        self.gwords = cw.genome_words(p.F) if self.chem_on else 0
+        self.ch_buf = d.create_buffer(size=80, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self._write_ch()
+        self.gene_size = 4 * self.gwords * cap if self.chem_on else 16
+        self.gene_buf = d.create_buffer(size=self.gene_size, usage=st)
+        self._write_pparams()
+    def _write_ch(self):
+        """Spec CH1 + SA + BP-1: the 20-number chemistry uniform from self.p (also after set_bp_dials)."""
+        p = self.p
+        hmask = 10 if p.sun_split16 else 14   # spec BP-1 B2: sun channels never harm
+        self.queue.write_buffer(self.ch_buf, 0, np.array([
+            p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, p.poison_f16,
+            p.tox_on, p.tox_hz16, p.tox_mk16, p.tox_tc16, p.chem_mut16, p.chem_size, p.chem_jump16,
+            p.bp_on, p.bp_link, p.bp_hz16, p.bp_noimm, hmask, 0, 0], dtype=np.uint32))
+
+    def set_bp_dials(self, **kw):
+        """Spec BP-1 B7: change bp_link / bp_hz16 / bp_noimm of a running bp_on world (the day-0 branch)."""
+        bad = set(kw) - { "bp_link", "bp_hz16", "bp_noimm"}
+        if bad or self.p.bp_on != 1:
+            raise ValueError(f"set_bp_dials: only bp_link, bp_hz16, bp_noimm on a bp_on world (got {sorted(kw)})")
+        self.p = dataclasses.replace(self.p, **kw)   # GlobeParams checks the new values
+        self._write_ch()
+
+        cp.end()
+        self.device.queue.submit([enc.finish()])
+
+        pt = np.frombuffer(self.device.queue.read_buffer(self.ptot_buf), dtype=np.uint64)
+        absorbed, written, metabolism, detritus, deaths, births, field_sum, parts_sum, \
+            n_alive, ov, _ns, _nf, poisoned, births_a, births_b, harm, toxused, made, tolcost = [int(x) for x in pt]
+
+        if self.brains is not None and births > 0:   # spec v0.5 D6: children get their parent's brain, mutated
+            if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite
+=== CODE gpu/bp_smoke.py (head + main)
+# bp_smoke.py -- smoke test for job BP-CODE1 (spec BP-1 v1.1 rule B0): the BP-1 world OPTIONS in
+# GlobeParams and the SUN SPLIT in the Kinmere GPU sim. With every new option at its default the sim is
+# unchanged from the code before this job; with sun_split16 > 0 a share of each square's sunlight goes
+# into field channel 2 instead of channel 0, and on forest squares the trees capture light from, and
+# drip fruit back into, channels 0 and 2 in the same shares.
+# Imports: hashlib, sys, numpy as np, globe_cpu as gc, globe_gpu as gg.
+import hashlib
+import sys
+
+import numpy as np
+import globe_cpu as gc
+import world_cpu as wc
+import globe_gpu as gg
+import bp_world
+
+_MEM = {}   # job BP-CODE2: sums a check leaves for a later check (check 6 -> check 7)
+
+BASE = dict(N=16, F=4, n0=200, capacity=800, seed=3)
+FOREST = dict(forests=1, forest_share=0.5, forest_spinup=1.0)
+
+
+def make_world(**kw):
+    return gg.GpuGlobe(gc.GlobeParams(**dict(BASE, **kw)))
+
+
+def fingerprint(w):
+    h = hashlib.md5()
+    h.update(np.ascontiguousarray(w.get_field()).tobytes())
+    h.update(np.ascontiguousarray(w.get_parts()).tobytes())
+    if w.chem_on:
+        h.update(np.ascontiguousarray(w.genome()).tobytes())
+    return h.hexdigest()
+
+
+def run(w, n):
+    return [w.step() for _ in range(n)]
+
+
+def main():
+    ok = True
+    for name, fn in (("check_1", check_1), ("check_2", check_2), ("check_3", check_3),
+                     ("check_4", check_4), ("check_5", check_5), ("check_6", check_6),
+                     ("check_7", check_7), ("check_8", check_8)):
+        bad, note = fn()
+        if bad:
+            ok = False
+            for b in bad[:6]:
+                print("FAIL", name, b)
+        print(name, ("PASS " if not bad else "FAIL ") + note)
+    if ok:
+        print(" BP SMOKE OK")
+    else:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
+=== CODE gpu/gate1_run.py world_params
+def world_params(preset, k, scr, seed, spinup, scale, flr,
+                 N=128, n0=1000, capacity=450000, sun=6000.0):
+    """The exact Gate 1 world (spec G1). N, capacity and sun_total are passed
+    here because their GlobeParams defaults are wrong for this study."""
+    return gc.GlobeParams(N=N, F=4, n0=n0, capacity=capacity, seed=seed,
+                          sun_total=sun, taxis_gain=0.0, mut_sigma=0.0,
+                          forests=1, forest_share=0.5, forest_spinup=spinup,
+                          chem_k=k, chem_scale=scale, chem_floor=flr,
+                          chem_preset=preset, chem_preset_gain=64, chem_scramble=scr)
+=== CODE gpu/savegame.py save/load signatures
+def save(world, path, history=()):
+    """Write world (+ the viewer's graph history rows) to path."""
+def load(path, kind="gpu"):
+    """Read path -> (world, history rows). A bad file raises ValueError with a plain message."""

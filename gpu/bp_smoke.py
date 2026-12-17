@@ -256,11 +256,48 @@ def check_8():
     return bad, "link " + str(X.p.bp_link) + " hz " + str(X.p.bp_hz16) + " X==Y " + str(fingerprint(X) == fingerprint(Y))
 
 
+def check_9():
+    """Spec BP-RUN births log: bp_on worlds without brains get (child, parent) pairs each step, and the log
+    does not change the world (switching it off on the GPU keeps the fingerprints equal)."""
+    bad = []
+    w = make_world(bp_on=1, mut_sigma=0.0)
+    total = 0
+    for i in range(200):
+        r = w.step()
+        P = w.get_parts()
+        if len(w.last_births) != r["births"]:
+            bad.append("step " + str(i) + " last_births " + str(len(w.last_births))
+                       + " != births " + str(r["births"]))
+        for child, parent in w.last_births:
+            c = int(child)
+            p = int(parent)
+            if P[gc.ROW_ALIVE, c] != 1:
+                bad.append("step " + str(i) + " child slot " + str(c) + " not alive")
+            if not np.array_equal(P[gc.ROW_A:gc.ROW_A + 4, c], P[gc.ROW_A:gc.ROW_A + 4, p]):
+                bad.append("step " + str(i) + " child " + str(c) + " rows 7..10 != parent " + str(p))
+        total += r["births"]
+    if total <= 0:
+        bad.append("summed births " + str(total) + " not above 0")
+    X = make_world(bp_on=1)
+    Y = make_world(bp_on=1)
+    Y.queue.write_buffer(Y.ch_buf, 72, np.array([0], np.uint32))   # blog off on the GPU only
+    run(X, 200)
+    run(Y, 200)
+    fx = fingerprint(X)
+    fy = fingerprint(Y)
+    if fx != fy:
+        bad.append("X fingerprint " + fx + " != Y " + fy)
+    w0 = make_world()
+    if w0.blog != 0:
+        bad.append("bp_on 0 world blog " + str(w0.blog) + " != 0")
+    return bad, ("births " + str(total) + " X==Y " + str(fx == fy) + " blog0 " + str(w0.blog))
+
+
 def main():
     ok = True
     for name, fn in (("check_1", check_1), ("check_2", check_2), ("check_3", check_3),
                      ("check_4", check_4), ("check_5", check_5), ("check_6", check_6),
-                     ("check_7", check_7), ("check_8", check_8)):
+                     ("check_7", check_7), ("check_8", check_8), ("check_9", check_9)):
         bad, note = fn()
         if bad:
             ok = False

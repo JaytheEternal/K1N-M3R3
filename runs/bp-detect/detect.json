@@ -1,0 +1,90 @@
+{
+ "table": [
+  {
+   "version": "A",
+   "guild": 0,
+   "D1": "base",
+   "D2": "base"
+  },
+  {
+   "version": "A",
+   "guild": 1,
+   "growth_1": 0.9182199179088356,
+   "growth_2": 0.0008947383185711354,
+   "starved_growth_2": 0.19529364718211778,
+   "rare": 9.362834820318028,
+   "common": 7.671492979606803,
+   "share_end": 0.3394775587025485,
+   "D1": "FAIL",
+   "D2": "FAIL"
+  },
+  {
+   "version": "A",
+   "guild": 2,
+   "growth_1": 0.7197101533344935,
+   "growth_2": 0.014100528448180666,
+   "starved_growth_2": -Infinity,
+   "rare": 6.910724276969887,
+   "common": 5.016573229987144,
+   "share_end": 0.09944040367931144,
+   "D1": "PASS",
+   "D2": "no test"
+  },
+  {
+   "version": "A",
+   "guild": 3,
+   "growth_1": 0.4323508956379952,
+   "growth_2": 0.07323256922157487,
+   "starved_growth_2": -Infinity,
+   "rare": 6.560020515553967,
+   "common": 4.648808326067497,
+   "share_end": 0.037152096360270455,
+   "D1": "PASS",
+   "D2": "no test"
+  },
+  {
+   "version": "B",
+   "guild": 0,
+   "share_day4_B02": 0.4996619613501581,
+   "mutual_invasion_growth_2": 0.010657278747574897,
+   "D1": "PASS",
+   "D2": "sun-guild rule"
+  },
+  {
+   "version": "B",
+   "guild": 2,
+   "share_day4_B02": 0.5003380386498418,
+   "mutual_invasion_growth_2": 0.009849097559289373,
+   "D1": "PASS",
+   "D2": "sun-guild rule"
+  },
+  {
+   "version": "B",
+   "guild": 1,
+   "growth_1": 0.8700295149712439,
+   "growth_2": 0.016786407370136,
+   "starved_growth_2": -0.2429830527010078,
+   "rare": 13.856957745702069,
+   "common": 11.775786544370817,
+   "share_end": 0.21000380184141362,
+   "D1": "PASS",
+   "D2": "PASS"
+  },
+  {
+   "version": "B",
+   "guild": 3,
+   "growth_1": 0.8324232229459795,
+   "growth_2": -0.0031383172512210863,
+   "starved_growth_2": -Infinity,
+   "rare": 4.708611527658346,
+   "common": 3.4676837516075705,
+   "share_end": 0.13571775376541806,
+   "D1": "FAIL",
+   "D2": "FAIL"
+  }
+ ],
+ "invalid": [],
+ "D3": "B-shallow",
+ "DAY": 4300,
+ "EVERY": 179
+}

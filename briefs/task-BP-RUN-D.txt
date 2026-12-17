@@ -1,0 +1,88 @@
+SIM + RUNNER job BP-RUN-D (spec BP-1 v1.1 DETECT FIRST, D1 invasion + D2 niche + D3 pick). Edit ONLY these files in
+this folder: particles_globe.wgsl, globe_gpu.py, bp_smoke.py, and write the NEW file bp_detect.py. Do not edit any other
+file. The first three work today: make exactly the CHANGES below, change nothing else, read the parts you change first
+(grep -n the anchor), use the Edit tool. Keep lines under 120 characters.
+
+PART 1 - BIRTHS LOG (bp_on worlds record (child, parent) slot pairs; the simulation itself does not change).
+EDIT 1 particles_globe.wgsl, struct CHParams: rename the field  pad1: u32,  to
+    blog: u32,    // spec BP-RUN: 1 = write (child, parent) pairs into blist (bp_on worlds without brains)
+  and in s_birth replace the line  if (PP.brains != 0u) {   // spec v0.5 D6: ...  (the one guarding blist[2u * k] = j;)
+  by  if (PP.brains != 0u || CH.blog != 0u) {   // spec v0.5 D6 + spec BP-RUN births log
+  (keep the two blist lines inside it unchanged).
+EDIT 2 globe_gpu.py.
+  a. In __init__, in the  else:  branch where brains are off (self.bbufs = tuple(... size=16 ...)): when p.bp_on == 1,
+     make the third stand-in buffer real: size 8 * cap bytes, usage wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
+     (the other two stay 16-byte stand-ins). Set self.blog = 1 in that case, else self.blog = 0 (also 0 with brains).
+     Set self.last_births = np.zeros((0, 2), np.int64) there too.
+  b. In _write_ch, the 19th number of the array (index 18, today the literal 0 after hmask) becomes self.blog.
+     _write_ch must run after self.blog is set (move the self.blog line above the first _write_ch call if needed).
+  c. In step(), right after the line that unpacks pt: if self.blog and births > 0: read the first 2 * births u32 of
+     self.bbufs[2] (self.device.queue.read_buffer(self.bbufs[2], 0, 8 * births)) and set self.last_births to an
+     int64 array of shape (births, 2): column 0 child slot, column 1 parent slot; elif self.blog: self.last_births =
+     np.zeros((0, 2), np.int64). Nothing else in step() changes.
+EDIT 3 bp_smoke.py: ADD check_9 and call it from main like the others (same PASS/FAIL print style).
+  check_9 births log: w = make_world(bp_on=1, mut_sigma=0.0); 200 steps one by one; after each step r: P = w.get_parts();
+  len(w.last_births) == r["births"]; for every pair: P[5, child] == 1, and rows 7..10 of child == rows 7..10 of parent.
+  Require the summed births > 0. Then twins: X = make_world(bp_on=1), Y = make_world(bp_on=1); switch Y's log off on the
+  GPU only: Y.queue.write_buffer(Y.ch_buf, 72, np.array([0], np.uint32)); 200 steps each: fingerprint(X) ==
+  fingerprint(Y) (the log does not change the world). Also make_world() (bp_on 0): w.blog == 0.
+
+PART 2 - NEW FILE bp_detect.py (the detect-first runner). Imports: argparse, dataclasses, json, os, sys, numpy as np,
+globe_cpu as gc, globe_gpu as gg, gate1_run as gr, savegame. Command line: --out DIR (default ../runs/bp-detect),
+--version A|B|both (default both), --selftest.
+  CONSTANTS: DAY = 4300 steps, EVERY = 179. G = 4 guilds + label 4 = generalist.
+  WORLD (seed 1): p = gr.world_params(0, 0, 0, 1, 30.0, 415, 75368) then dataclasses.replace(p, bp_on=1, bp_link=1,
+    bp_hz16=0, energy_cap=4.0, mut_sigma=0.0, sun_split16=0 for version A or 32768 for version B). w = gg.GpuGlobe(p).
+  SELFTEST world instead: gc.GlobeParams(N=16, F=4, n0=200, capacity=3000, seed=1, bp_on=1, bp_link=1, energy_cap=4.0,
+    mut_sigma=0.0, sun_split16 as above) and DAY = 200; --selftest runs both versions into a temp folder, checks that
+    every expected CSV and detect.json exist and every run is valid, prints "BP DETECT SELFTEST OK", exit 0 (else 1).
+  PURE DIET of guild g for slot i: absorb rows 7..10 = 0 except row 7 + g = 65536; write rows 11..14 = 0 except
+    row 11 + (g + 1) % 4 = 65536 (the linked ring). LABEL of a creature: argmax of rows 7..10 if that value >= 32768,
+    else 4 (generalist).
+  set_founders(w, guilds): P = w.get_parts(); the alive slots in slot order get pure diets cycling through the list
+    guilds (e.g. [0] or [0, 2]); w.set_parts(P). Done once, before step 0.
+  add_guild(w, g, frac, rng): n = alive count; k = max(1, round(frac * n)); the k lowest dead slots (row 5 == 0) get:
+    row 5 = 1, row 4 = w.p.e_init_q (the founder energy), row 6 = rng.integers(0, 6), rows 0
+    and 1 = rng.integers(0, w.p.L) each, rows 2, 3 = 0, rows 15..18 = 0, pure diet g. w.set_parts(P). Return k.
+  remove_writers(w, c): c is a CHANNEL. Every alive creature with row 7 + (c + 3) % 4 > 0 (it eats channel c - 1, so
+    on the linked ring it WRITES channel c, the food of guild c) gets row 5 = 0 and row 4 = 0. w.set_parts(P). Return
+    how many. So remove_writers(w, g) removes guild g - 1 (the food source of guild g), NOT guild g: on purpose.
+    (Rows 7..14 act in every world: chemistry being off does not matter for absorb/write recipes.)
+  TRACKER: lab = int array over slots (refreshed from get_parts at every row: label of alive slots, -1 dead). After
+    every w.step(): for each (child, parent) in w.last_births: births[lab[parent]] += 1 (skip lab -1), lab[child] =
+    lab[parent]. Every step also: if r["error"] != 0 or r["overflow"]: the run is INVALID (spec B8); remember it.
+  run(w, name, days, outdir): steps days * DAY; a CSV row at step 0 and every EVERY steps and at the end:
+    t, n_alive, n_g0..n_g3, n_gen, b_g0..b_g3, b_gen (births since the previous row), invalid (0/1). Write
+    outdir/<name>.csv. Return the list of rows (dicts).
+  Per-day numbers of guild g on day d, d = 1, 2, 3, 4 counted from 1 (rows with t - t_run_start in
+    [(d - 1) * DAY, d * DAY], both ends included: day d starts at the row where day d - 1 ends, on purpose):
+    n_start, n_end = n_g at the first and last of those rows; nbar = mean n_g over them;
+    growth_d = (n_end - n_start) / nbar (nan if nbar == 0); births_d = sum of b_g over the rows after the first / nbar.
+
+  RUNS (rng = np.random.default_rng(1000 + run index); every base is saved with savegame.save and the next runs load
+  it with savegame.load(path)[0]; "2%" = frac 0.02):
+   VERSION A (sun_split16 0):
+    A0  founders [0], 4 days -> save baseA0.
+    for g in 1, 2, 3 (base = baseA0, then baseA1, baseA2):
+      INV_g:  load base, add_guild g 2%, 4 days -> save baseAg.
+      STV_g:  load base, add_guild g 2%, remove_writers(g), 2 days (STARVED control).
+   VERSION B (sun_split16 32768):
+    B02 founders [0, 2], 4 days -> save baseB02.   B0 founders [0], 4 days -> save.   B2 founders [2], 4 days -> save.
+    MI_0: load B2's save, add_guild 0 2%, 2 days.  MI_2: load B0's save, add_guild 2 2%, 2 days.
+    INV_1: load baseB02, add_guild 1 2%, 4 days -> save baseB1.  STV_1: load baseB02, add 1 2%, remove_writers(1), 2 days.
+    INV_3: load baseB1, add_guild 3 2%, 4 days.                 STV_3: load baseB1, add 3 2%, remove_writers(3), 2 days.
+
+  VERDICTS (write detect.json and print one line per item with the numbers):
+    D1 for an added guild g: PASS when growth_2(INV_g) > 0 AND growth_2(INV_g) > growth_2(STV_g).
+    D2 for an added guild g: share_end = n_g / n_alive at the last row of INV_g; rare = (births_1 + births_2) / 2 and
+       common = (births_3 + births_4) / 2, where births_d is guild g's own births per capita on DAY d of INV_g; PASS when D1 passes, share_end >= 0.10 and rare > common;
+       "no test" when share_end < 0.10.
+    SUN GUILDS (B): g0 and g2 PASS when each >= 0.20 of n_alive at the last row of B02 AND growth_2(MI_0) > 0 AND
+       growth_2(MI_2) > 0. Version A: g0 counts as passing (it is the base).
+    A guild passes = D1 and D2 pass (sun guilds by the SUN GUILDS rule).
+    D3: "B" if B's g0, g1, g2, g3 all pass; else "B-shallow" if B's g0, g2 pass and g1 or g3 passes; else "A".
+       Any INVALID run -> D3 = "INVALID RUN <names>" instead.
+    Also print a table: version, guild, growth_1, growth_2, starved growth_2, rare, common, share_end, D1, D2.
+  The last printed line is "BP DETECT DONE <D3>".
+
+Use no other randomness than rng and the world's own. Do not change the dials of a loaded world except as listed.

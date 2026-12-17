@@ -325,9 +325,17 @@ class GpuGlobe:
             self.brains = brain.GpuBrains(p.brain_H, cap, p.seed, device=d, gain100=p.brain_gain,
                                           rnd=p.brain_round)   # spec LS1 B3
             self.bbufs = (self.brains.X, self.brains.OUT, self.brains.LIST)
+            self.blog = 0   # spec BP-RUN: with brains the births list is already live (spec v0.5 D6)
         else:
             self.brains = None
-            self.bbufs = tuple(d.create_buffer(size=16, usage=st) for _ in range(3))
+            self.blog = 1 if p.bp_on else 0   # spec BP-RUN: births log for bp_on worlds without brains
+            if self.blog:
+                self.bbufs = (d.create_buffer(size=16, usage=st), d.create_buffer(size=16, usage=st),
+                              d.create_buffer(size=8 * cap,
+                                              usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC))
+            else:
+                self.bbufs = tuple(d.create_buffer(size=16, usage=st) for _ in range(3))
+            self.last_births = np.zeros((0, 2), np.int64)
         self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
         self.follow = 0    # spec CT1 experiment hook (NOT a world option, NOT saved): see set_follow()
         # spec CH1: chemistry params (always) + genome buffer (real when chemistry is on, else a 16-byte stand-in)
@@ -521,7 +529,7 @@ class GpuGlobe:
         self.queue.write_buffer(self.ch_buf, 0, np.array([
             p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, p.poison_f16,
             p.tox_on, p.tox_hz16, p.tox_mk16, p.tox_tc16, p.chem_mut16, p.chem_size, p.chem_jump16,
-            p.bp_on, p.bp_link, p.bp_hz16, p.bp_noimm, hmask, 0, 0], dtype=np.uint32))
+            p.bp_on, p.bp_link, p.bp_hz16, p.bp_noimm, hmask, self.blog, 0], dtype=np.uint32))
 
     def set_bp_dials(self, **kw):
         """Spec BP-1 B7: change bp_link / bp_hz16 / bp_noimm of a running bp_on world (the day-0 branch)."""
@@ -619,6 +627,12 @@ class GpuGlobe:
         pt = np.frombuffer(self.device.queue.read_buffer(self.ptot_buf), dtype=np.uint64)
         absorbed, written, metabolism, detritus, deaths, births, field_sum, parts_sum, \
             n_alive, ov, _ns, _nf, poisoned, births_a, births_b, harm, toxused, made, tolcost = [int(x) for x in pt]
+
+        if self.blog and births > 0:   # spec BP-RUN: this step's (child, parent) slot pairs
+            braw = self.device.queue.read_buffer(self.bbufs[2], 0, 8 * births)
+            self.last_births = np.frombuffer(braw, np.uint32).reshape(births, 2).astype(np.int64)
+        elif self.blog:
+            self.last_births = np.zeros((0, 2), np.int64)
 
         if self.brains is not None and births > 0:   # spec v0.5 D6: children get their parent's brain, mutated
             if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite

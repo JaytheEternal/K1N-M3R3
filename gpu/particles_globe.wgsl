@@ -97,7 +97,7 @@ struct CHParams {
     bhz16: u32,   // spec BP-1 B3: harm strength /65536
     noimm: u32,   // spec BP-1 NO-IMMUN: 1 = immunity forced 0
     hmask: u32,   // spec BP-1 B2: bit c set = channel c harms (host: 14 = ch 1,2,3; 10 = ch 1,3 when the sun is split)
-    pad1: u32,
+    blog: u32,    // spec BP-RUN: 1 = write (child, parent) pairs into blist (bp_on worlds without brains)
     pad2: u32,
 }
 @group(0) @binding(16) var<uniform> CH: CHParams;
@@ -959,7 +959,7 @@ fn s_birth(@builtin(global_invocation_id) gid: vec3<u32>,
                     }
                 }
                 born = 1lu;
-                if (PP.brains != 0u) {   // spec v0.5 D6: the brain copy happens after the step
+                if (PP.brains != 0u || CH.blog != 0u) {   // spec v0.5 D6 + spec BP-RUN births log
                     blist[2u * k] = j;
                     blist[2u * k + 1u] = i;
                 }
