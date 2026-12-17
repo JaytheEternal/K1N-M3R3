@@ -18,7 +18,7 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   A Projects Remote Control thread has no claude.cmd on PATH: launch batches with PROJECTS/run-batch-rc.ps1 (shim
   PROJECTS/bin/claude.cmd -> the desktop app's bundled claude.exe). UNSLOTH_API_KEY is the Owner's user variable again.
 - START: PREFLIGHT.md + TRACKS.md. WHERE: MAIN checkout <KINMERE>, branch main.
-- REPO: main = 97f1deb pushed 12/17 2:38 AM (BP-1 code), private (anon API 404).
+- REPO: main = e0e3d04 + this NOW commit (BP v1.5), private (anon API 404).
 - DONE 12/17: BP-1 CODE INSTALLED in gpu/ (backups proofwork/bp/before-install). BP-CODE1 hit 50 turns: check_3 failed on
   a creature u32 energy WRAP in the uncapped FOREST sun_split16=65536 world (step ~211; ledger exact otherwise; not a
   split bug). CS consult 11 (PROJECTS/11-...): OWNER: ALL BP WORLDS RUN WITH energy_cap = 4; any overflow = run invalid.
@@ -47,8 +47,14 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   registered: NO-IMMUN check 59.8% > BP 34.1% = food side effect). Seeded D4 (631834d, runs/bp-d4-v13): day-0 guard
   fired, NO STUDY RUN: consumers die in a day under mutation SLOW, 97% generalists. Suspect clamp-then-renorm recipe
   mutation (mutate_into) drifts diets to the middle.
-- NEXT: CS consult 14 (PROJECTS/consults/14-bp-mutation-drift.md) -> Owner decides (fix operator sim-wide / absorb
-  mutation off / smaller sigma); then rerun seeded D4.
+- DONE 12/17 night (thread 'mutation off in spin-up'): CS 14 -> Owner: spec v1.4 B7 (spin-up mutation OFF, arms SLOW
+  on at day 0, abs-share columns); a656c63. D4 v1.4: guard passed, NO PICK (harm destroyed consumer food). CS 15 ->
+  Owner: spec v1.5 B4 HARM IS EXPOSURE (debit only, field untouched, toxused 0); local batch CODE3 + PROOF2, mutants
+  13/13; bp_ladder --branch, per-web a1/a3 + gap_A/B (report only); e0e3d04. D4 v1.5 from the v1.4 save: NO PICK;
+  low hz keeps consumers (P2 ok, P3 < 10%), 1/4 passes P3 but g3 gone. Tables: PROJECTS/BP-D4-results.md.
+- NEXT: OWNER picked option 1 (12/17 4:47 PM): register 'linked harm big enough to matter strips consumers' as the D4
+  finding after CS consult 16 checks the wording (PROJECTS/consults/16-bp-d4-finding-wording.md); then spec v1.6.
+  Owner: 'our world has choices'; early trends expected to change once brains are involved.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - PARKED brain v2 (spec-BV2). OPEN: track proofwork specs in git? (proofwork/ is ignored today)
