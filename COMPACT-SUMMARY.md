@@ -26,8 +26,8 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   BP-CODE2 (diet-linked waste, harm + immunity in the fair-share demand, set_bp_dials, bp_world.branch). One review each,
   no findings. BP SMOKE OK 8/8; FC selftest, SA/FE smoke OK; suite all pass except test_timelapse (imageio_ffmpeg
   missing in the Projects thread's Python) and flaky headless_gpu.
-- NEXT: BP-PROOF (spec-BP1: ledger exact, harm recompute, immunity, save -> load -> same run, two loads with identical
-  dials identical) -> BP-RUN detect-first. Spec-BP1 needs the energy_cap = 4 note (Owner OK 12/17).
+- NEXT: BP-RUN detect-first (D1 invasion, D2 niche, D3 pick version, D4 hz ladder). BP-PROOF DONE 12/17 (11/11 bugs caught;
+  gpu/test_bp.py). Spec-BP1 B8 = energy_cap 4 in every BP world (Owner OK 12/17).
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - PARKED brain v2 (spec-BV2). OPEN: track proofwork specs in git? (proofwork/ is ignored today)

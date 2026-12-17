@@ -1,0 +1,113 @@
+SIM proof job BP-PROOF. Write ONE new file, test_bp.py, in this folder. Do not edit any other file.
+If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.
+Do not open ANY code file: everything you need is in this brief. Plan and write ONE part at a time, starting with part 1 right away.
+
+TASK (spec BP-1 v1.1, job BP-PROOF): write ONE NEW file test_bp.py in this folder: the proof of the BP-1 options.
+Do NOT edit any other file. Open ONLY test_bp.py for writing (the proof stays independent of the code it checks);
+everything you need about the rules is in this brief. Run it with: python -B test_bp.py (needs the GPU). Print one line
+per check (PASS/FAIL with the numbers that decided it); the last line is "BP PROOF OK" only when every check passes, else
+exit code 1.
+
+THE RULES BEING CHECKED (spec BP-1). All integers; "//" is floor division; F = 4 channels; fractions are /65536.
+  Creature columns of w.get_parts() (uint32, shape (rows, capacity)): row 4 energy E, 5 alive (1 = alive), 6 face,
+  0 px, 1 py, 7..10 absorb recipe a_c (c = 0..3), 11..14 write recipe, 15..18 grants (row 15 + c = channel c).
+  The square of creature i: cell = face * N * N + (px >> 16) * N + (py >> 16). w.get_field() is uint32 shape
+  (4, 6 * N * N): field[c, cell]. Parameters p = w.p: ar16 = p.ar16, wf16 = p.wf16, and the BP fields sun_split16,
+  bp_on, bp_link, bp_hz16 (hz), bp_noimm, energy_cap.
+  WRITE SHARE s_c(i): bp_on 1 and bp_link 1 (LINKED): s_c = row 7 + ((c + 3) % 4) (the absorb weight of the ring source:
+    eat channel j, excrete j + 1). Otherwise (bp_on 0, or bp_link 0 = UNLINKED): s_c = row 11 + c (the write recipe).
+  HARM CHANNELS: 1, 2, 3; when sun_split16 > 0 only 1 and 3 (sun channels 0 and 2 never harm).
+  IMMUNITY on harm channel c: imm = min(65536, a_c + s_c); with bp_noimm 1, imm = 0.
+  Each step, for every creature i alive at the step's start, on the field AFTER the field step (F0), per channel c with
+  fv = F0[c, cell]:
+    FOOD  req = (fv * (a_c * ar16)) >> 32.
+    HARM  rh = ((((fv * ar16) >> 16) * hz) >> 16) * (65536 - imm) >> 16 on a harm channel with bp_on 1, else 0
+          (u64, this order, floor at each shift).
+    SHARE d = sum over the creatures on that cell of (req + rh). If d <= fv: gr = req, gh = rh. Else gr = req * fv // d,
+          gh = rh * fv // d.  The grant row 15 + c holds gr + gh; all of it leaves the field.
+    ENERGY (energy_cap 0, poison 0, tox 0 in exact worlds): tot = sum over c of gr; hs = sum over c of gh;
+          loss = min(hs, E0 + tot) (E0 = energy at the step's start); energy after eating = E0 + tot - loss.
+          Totals: harm = sum of loss, toxused = sum of hs.
+    WRITE (after eating, E = energy after eating): amount = (E * wf16) >> 16; wr_c = (amount * s_c) >> 16;
+          energy after writing = E - sum of wr_c; written total = sum of all wr_c.
+  w.step() returns a dict with "error" (energy ledger, must be 0), "overflow", "sun_in", "harm_out", "toxused_out".
+  The totals buffer, read with np.frombuffer(w.device.queue.read_buffer(w.ptot_buf), dtype=np.uint64), holds index
+  1 written, 15 harm, 16 toxused.
+  ENERGY CAP (Owner 12/17, every BP world): energy_cap = 4 keeps every creature's energy <= w.ecap_q.
+
+HOW TO BUILD A TEST WORLD (copy exactly)
+  import dataclasses, hashlib, os, sys, tempfile, numpy as np
+  import globe_cpu as gc, globe_gpu as gg, field_cpu as fc, savegame, bp_world
+  BASE = dict(N=16, F=4, n0=200, capacity=800, seed=3)
+  FOREST = dict(forests=1, forest_share=0.5, forest_spinup=1.0)
+  def world(**kw): return gg.GpuGlobe(gc.GlobeParams(**dict(BASE, **kw)))
+  def fp(w): return hashlib.md5(np.ascontiguousarray(w.get_field()).tobytes()
+                                + np.ascontiguousarray(w.get_parts()).tobytes()).hexdigest()
+  PARTIAL STEPS (for exact checks; a world used this way is thrown away afterwards, never stepped again):
+  def stage(w, names, field_step=True):
+      F0 = None
+      if field_step:
+          t = w.t
+          w.fld.step(t, w.K)
+          F0 = w.get_field()
+          w._write_pstep(fc.step_key(w.p.seed, t), t)
+      enc = w.device.create_command_encoder()
+      enc.clear_buffer(w.ptot_buf)
+      cp = enc.begin_compute_pass()
+      for name in names:
+          cp.set_pipeline(w.pipe[name])
+          cp.set_bind_group(0, w.bg[w.fld.cur])
+          cp.dispatch_workgroups(w.pgx, w.pgy, 1)
+      cp.end()
+      w.device.queue.submit([enc.finish()])
+      return F0, np.frombuffer(w.device.queue.read_buffer(w.ptot_buf), dtype=np.uint64).copy()
+  Exact checks use forests off (the default) and energy_cap 0. Use Python ints (products can pass 2**64 only if you
+  multiply out of order: follow the order above).
+
+CHECKS (each must be able to fail)
+  P1 off = today: run  python -B test_sa.py  and  python -B fe_smoke.py  as subprocesses (sys.executable, cwd = this
+     folder): their last output lines are "SA PROOF OK" and "FE SMOKE OK".
+  P2 ledger: for each arm of (bp_on=1, bp_hz16=16384), (bp_on=1, bp_hz16=16384, sun_split16=32768),
+     (bp_on=1, bp_hz16=16384, bp_link=0), (bp_on=1, bp_hz16=16384, bp_noimm=1), each also with **FOREST and
+     energy_cap=4: 300 full steps, every step error == 0 and overflow False; harm_out and toxused_out summed > 0.
+  P3 exact harm + food: for each arm of (bp_hz16=16384), (bp_hz16=16384, sun_split16=32768), (bp_hz16=16384,
+     bp_link=0), (bp_hz16=16384, bp_noimm=1), all with bp_on=1, and n in (50, 150): a fresh world, n full steps, then
+     P0 = get_parts(), F0, tot = stage(w, ["p_demand", "p_grant", "p_apply"]), P1 = get_parts(), F1 = get_field().
+     For every creature alive in P0 compute gr, gh, loss by the rules and check: P1[15 + c] == gr + gh per channel;
+     P1[4] == E0 + tot - loss; tot[15] == sum loss; tot[16] == sum hs; F1[c] == F0[c] - per-cell sum of (gr + gh) for
+     every channel and cell. Require sum hs > 0 in every arm. In the sun_split16 arm also: gh == 0 on channels 0 and 2
+     for every creature. Print the counts of creatures with hs > 0 and with loss < hs.
+  P4 immunity min rule: a fresh world(bp_on=1, bp_hz16=16384, bp_link=0), 100 full steps; P = get_parts(); for every
+     slot set row 7 + 1 (a_1) to 40000, row 11 + 1 (s_1) to 40000, and rows 7 + 0, 7 + 2, 7 + 3 to (65536 - 40000)
+     split as 8512, 8512, 8512 (sum 65536); set row 11 + 0, 11 + 2, 11 + 3 to 8512 each likewise; set_parts(P). Then
+     P0 = get_parts(); stage as in P3: every alive creature's gh on channel 1 == 0 (imm = min(65536, 80000) = 65536),
+     and the P3 equalities hold. Then the same with bp_noimm=1 in a fresh world (same edits): some gh on channel 1 > 0.
+  P5 write shares (link switch): for (bp_link=1) and (bp_link=0), each with bp_on=1, bp_hz16=0, and also bp_on=0:
+     a fresh world, 100 full steps; stage(w, ["p_demand", "p_grant", "p_apply"]); P1 = get_parts(); then
+     _, tot2 = stage(w, ["p_write"], field_step=False); P2 = get_parts(). For every creature alive in P1: P2[4] ==
+     E - sum wr_c with s_c by the rules; tot2[1] == sum of all wr_c. In the LINKED world also require some creature
+     whose rows 11..14 differ from its ring-source rows (so the two rules are told apart).
+  P6 sun split sums: fresh worlds A = world(), B = world(sun_split16=32768), C = world(sun_split16=65536), forests off;
+     for each: Fs = get_field() as int64; w.fld.step(w.t, w.K); Fe = get_field() as int64; gain_c = (Fe[c] - Fs[c]).sum().
+     PASS when: the starting fields of A, B, C are equal; channels 1 and 3 of Fe are equal across A, B, C;
+     |(B gain_0 + B gain_2) - (A gain_0 + A gain_2)| <= 1e-4 * A gain_0, and the same for C (one sun: diffusion
+     rounding makes this not exact per square); C gain_0 <= 0 (no light on ch0); B gain_2 > A gain_2.
+     Also: fresh A and B, 100 full steps each: sun_in equal step by step.
+  P7 branch = same state: S = world(bp_on=1, bp_hz16=0, sun_split16=32768, energy_cap=4, **FOREST); 100 full steps;
+     save it (savegame.save(S, path), path in tempfile.mkdtemp()). (a) X = savegame.load(path)[0], S itself: both run
+     50 more steps: fp(X) == fp(S). (b) two loads X1, X2, each bp_world.branch(x, bp_link=0, bp_hz16=16384), 100 steps
+     each, error 0 and overflow False every step: fp(X1) == fp(X2). (c) a third load X3 branched with bp_hz16=16384
+     only (still linked), 100 steps: fp(X3) != fp(X1) (the dials change the run). (d) after branch(x, bp_link=0) and
+     before any step, every alive creature's rows 11 + j == rows 7 + (j + 3) % 4, j = 0..3.
+  P8 cap: world(bp_on=1, bp_hz16=16384, sun_split16=65536, energy_cap=4, **FOREST), 300 full steps: error == 0 and
+     overflow False every step, and after every 50 steps max of row 4 over alive creatures <= w.ecap_q.
+
+Keep lines under 120 characters. The planted-bug test (mutate.py) runs after you finish: every check must be able to
+catch a wrong rule, so compute expected values from THE RULES above, never by reading the code under test.
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > test_bp.py <<'EOF' , next parts cat >> test_bp.py <<'EOF' . Never write { and " together. No backslashes in the file.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_bp.py
+Done = it prints BP PROOF OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BP PROOF OK: one line.
