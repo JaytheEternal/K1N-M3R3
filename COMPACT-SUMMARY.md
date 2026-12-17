@@ -8,40 +8,36 @@ TIMESTAMPS: never typed by hand -- use <CODER-BENCH>/prompts/stamp.py INSIDE the
 the placeholder NOW in double curly braces + stamp.py --fill <file>; never write that placeholder literally in rule text).
 
 ## 1. NOW (replace this whole section at every checkpoint)
-Rewritten 12/16 4:37 AM, refreshed 12/16 10:47 PM (previous NOW: archive/COMPACT-SUMMARY.before-NOW-1216.md). LEAN until the
-Sun 12/20 11 PM weekly reset (Owner screenshot 12/16 10:12 PM: 5-hour <n>%, weekly <n>%; the bars are SHARED with the
-Owner's other windows: most of 12/16's use was the Fine-Tune window, Kinmere ~6 %).
+Rewritten 12/17 2:40 AM by the Projects BP thread (previous NOW: archive/COMPACT-SUMMARY.before-NOW-1217.md). LEAN until
+the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
 - OWNER DIRECTION (in force): ONE TRACK = world groundwork (chemistry -> poison -> Study A -> BP-1); brain v2 PARKED. Owner
   watches live, plain English before/after, decision tables with my pick first, he decides. Local team writes all code;
-  one review per change; DETECT FIRST; CS reviews specs with a science question (Owner 12/16: NOT routine engineering
-  specs like FE-a). Design value: EVOLUTIONARY FREEDOM.
-- START: PREFLIGHT.md + TRACKS.md. WHERE: MAIN checkout <KINMERE>, branch main, no
-  worktrees. GPU: Kinmere has priority; FINETUNE's work moved to Kaggle (Owner 12/16).
-- REPO: main = 0feca6f pushed 12/16 ~10:15 PM, anonymous web + API 404 (private). Uncommitted: FE-A (below).
-- DONE 12/16 night: FE-a FOREST SAVES installed (spec-FE FE-a v1; GPU probes proofwork/fe/*probe*.py; Qwen4 task review 2
-  real findings applied; batch-1216-fe-a ~6 min, FE SMOKE OK first run, diff = exactly the task). gpu/: savegame.py
-  (fcover/fsoil/fstore/ftick keys), ForestWorld.set_state, GpuGlobe.set_forest_state, new fe_smoke.py; test_fc C9-save
-  flipped (CLAUDE-SMALL). Suite after install: all pass except flaky headless_gpu. Backups proofwork/fe/before-install.
-  Weather multiplier stays unsaved BY DESIGN. BP tasks quote none of the changed lines (anchors still valid).
-- BP-1 (spec proofwork/spec-BP1.txt v1.1): BP-CODE1 (options + sun split, forest capture AND fruit split = Owner B) and
-  BP-CODE2 (diet-linked waste, harm + immunity in the fair-share demand, set_bp_dials + bp_world.branch) = tasks + briefs
-  (briefs/task|brief-BP-CODE1|2.txt, lint OK), task review TASKS OK. Fingerprints of the step code in task 1 check 1
-  (unchanged by FE-a: fe_smoke check 1).
-- NEXT (in order): (1) Owner commits FE-A, Claude pushes + 404 check. (2) BP-CODE1+2 batch: copy gpu/ -> workdir
-  proofwork/bp FIRST (it does not exist yet), batch file like proofwork/batch-1216-fe-a.batch; launch run-batch.ps1 with
-  NO output redirect. After: Claude runs forest_world.py --selftest + sa_smoke.py + fe_smoke.py + run_checks.py.
-  (3) BP-PROOF (incl. save -> load -> same run, now possible) -> BP-RUN detect-first.
-- HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Old tracked
-  gpu/*.TW.py copies give 8 code_lint findings (12/08-09 files, not new).
-- PARKED brain v2 (spec-BV2). OPEN for the Owner: track proofwork specs in git? (proofwork/ is ignored today, so
-  spec-FE.txt, the probes and the batch file are NOT in commits)
+  one review per change; DETECT FIRST; CS reviews specs with a science question. Design value: EVOLUTIONARY FREEDOM.
+- PROJECTS (Owner 12/16-17): work runs in claude.ai Projects threads. Reports/helpers in Kinmere/PROJECTS. CLAUDE NOW
+  COMMITS AND PUSHES (main, both trailers, anonymous API 404 check); commit commands go in chat, never only a file.
+  A Projects Remote Control thread has no claude.cmd on PATH: launch batches with PROJECTS/run-batch-rc.ps1 (shim
+  PROJECTS/bin/claude.cmd -> the desktop app's bundled claude.exe). UNSLOTH_API_KEY is the Owner's user variable again.
+- START: PREFLIGHT.md + TRACKS.md. WHERE: MAIN checkout <KINMERE>, branch main.
+- REPO: main = 97f1deb pushed 12/17 2:38 AM (BP-1 code), private (anon API 404).
+- DONE 12/17: BP-1 CODE INSTALLED in gpu/ (backups proofwork/bp/before-install). BP-CODE1 hit 50 turns: check_3 failed on
+  a creature u32 energy WRAP in the uncapped FOREST sun_split16=65536 world (step ~211; ledger exact otherwise; not a
+  split bug). CS consult 11 (PROJECTS/11-...): OWNER: ALL BP WORLDS RUN WITH energy_cap = 4; any overflow = run invalid.
+  FIX1 rewrote check_3 (uncapped tolerates flagged overflow; capped run clean, maxE 8294283 <= ecap_q 8388608), then
+  BP-CODE2 (diet-linked waste, harm + immunity in the fair-share demand, set_bp_dials, bp_world.branch). One review each,
+  no findings. BP SMOKE OK 8/8; FC selftest, SA/FE smoke OK; suite all pass except test_timelapse (imageio_ffmpeg
+  missing in the Projects thread's Python) and flaky headless_gpu.
+- NEXT: BP-PROOF (spec-BP1: ledger exact, harm recompute, immunity, save -> load -> same run, two loads with identical
+  dials identical) -> BP-RUN detect-first. Spec-BP1 needs the energy_cap = 4 note (Owner OK 12/17).
+- HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
+  eventually working files (NOW etc.) leave GitHub; for now commit them.
+- PARKED brain v2 (spec-BV2). OPEN: track proofwork specs in git? (proofwork/ is ignored today)
 
 ## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)
 - PLACE: work ONLY in the Kinmere folder. Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared
   bot memory folder.
 - CLAUDE SCIENCE + CLOUD COUNCIL: every rule lives in PARTNERS.md (the one place, Owner 12/14). Their answers are
   advice, never Owner approval. The Owner presses usage resets, never Claude. tools/ = Claude-Project's own tools.
-- OWNER DECIDES + COMMITS (Claude never commits): paste-ready commit command ending with -m "Co-Authored-By: Claude
+- OWNER DECIDES; CLAUDE COMMITS + PUSHES (Owner 12/17, was: Owner commits): commit message ending with "Co-Authored-By: Claude
   Opus 5.5 <noreply@anthropic.com>" + (when the commit holds LOCAL-TEAM work: code, proofs, reviews by local models)
   -m "Co-Authored-By: Team Sylas <368143261+teamsylas-local@users.noreply.github.com>" (account teamsylas-local, Owner
   12/12; names of the models go in the message/CREDITS). BOTH trailers in ONE last -m, joined by PowerShell `n (git reads
