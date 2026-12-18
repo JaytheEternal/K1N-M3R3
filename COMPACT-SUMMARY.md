@@ -69,8 +69,9 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   OK. Seed 8 by the registered rule: SLOW EXTINCTION (g3 0 at 1/4 by day 8). F2 fires: hz 0 loses g3 below 2% at
   day 3.7, extinct day 7 (g1 too by day 8) -> 'no test' past day 4; g3 outlasts hz 0 under harm. F3: g3 eats MORE per
   head at 1/4, harm 31% -> 18-22% of its food; deaths > births on all days but one. PROJECTS/BP-F3-results.md.
-- NEXT: Owner picks the seed 8 wording (rule verdict + F2 'no test', or rule verdict only); then brain v2 / F5.
-  Owner: 'our world has choices'; early trends expected to change once brains are involved.
+- DONE 12/18: Owner OK seed 8 wording (spec v1.7 F3-LITE RESULT): slow extinction by the rule; F2 no test
+  after day 4; g3 outlasts hz 0 under harm (CONTINGENT, 1 seed). Owner OK merge F4 + v1.7 + F3 into main (done).
+- NEXT: brain v2 / F5. Owner: 'our world has choices'; early trends expected to change once brains are involved.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - PARKED brain v2 (spec-BV2). OPEN: track proofwork specs in git? (proofwork/ is ignored today)
