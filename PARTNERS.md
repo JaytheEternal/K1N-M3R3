@@ -51,3 +51,11 @@ HANDOFF-DEEP (#science THIRD PARTNER, CS consult 15) and reviews/inbox/README.md
 - REPORT ONCE: silent during the meeting (no per-seat reports); ONE combined report at the end = every seat side by
   side + the synthesis + what it changes (Owner 12/14 ~5:05 AM: "I like to read it all at once").
 - RECORDS: reviews/council/NN-topic/ = raw answer per seat + synthesis.
+
+## 4. AGY = Google Antigravity (Gemini) coding partner (Owner 12/18, set up by the Projects AGY thread)
+- CODE, not advice: takes briefs we write, like the local team; candidate to take over coding jobs from it.
+- RULES + FORMATS: PROJECTS/agy/README.md (mailbox inbox/ + outbox/, brief and result-note formats, trailers).
+- WHERE: its own worktree ../Kinmere-agy, branches agy/*; never our checkout, never main. We review, then merge.
+- GPU: one job at a time; it books GPU-BOOKING.md and runs PROJECTS/agy/gpu-free.ps1 (FREE/BUSY) first.
+- WATCH (our side): `python -B tools/watch_file.py "PROJECTS/agy/outbox/*.done.md" --new-only --timeout 14400`
+  in the background (also *.blocked.md); never poll. One review per change still applies to its work.
