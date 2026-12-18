@@ -1,0 +1,143 @@
+TASK (spec BV2 v2 block V1 + V2, job BV2-SENSE2, Track B brain v2 CPU work). bv2_sense.py in THIS folder (proofwork/bp)
+is a copy of the 12/14 sense-table file. Change it so that (1) the sense table has 20 rows (slots 0-19, V2 table) and
+(2) it can calibrate from a saved BP world, loaded EXACTLY AS SAVED (--from-save). Every sense row is still computed on
+the CPU from GPU world snapshots. Edit ONLY bv2_sense.py; every other file in this folder stays exactly as it is
+(globe_gpu.py, savegame.py and the rest are the BP world code: import them, never edit them). Use the Edit tool for
+every change (grep -n the anchor first). Keep lines under 120 characters. Use int64 for every sum or product.
+
+THE 20 ROWS (V2 table; slots 0-12 keep their meaning; channel 2 is a sun channel in a BP world):
+  0 noise -> stored 0 | 1, 2 ch0 slope u, v | 3 const 64 | 4 cover | 5 light | 6 energy | 7 ch0 here | 8 crowd |
+  9, 10 crowd slope u, v | 11, 12 ch2 slope u, v | 13, 14 ch1 slope u, v | 15, 16 ch3 slope u, v | 17 ch1 here |
+  18 ch2 here | 19 ch3 here.
+  Slope rows use rel_sense (the SLOPE rule, unchanged). Level rows 4-8 and 17-19 use level_value (CENTRED, unchanged).
+
+EDIT 1 - names and keys. Replace the NAMES list and the KEYS tuple with:
+NAMES = ['noise', 'food_u', 'food_v', 'const', 'cover', 'light', 'energy', 'food_here', 'crowd',
+         'crowd_u', 'crowd_v', 'ch2_u', 'ch2_v', 'ch1_u', 'ch1_v', 'ch3_u', 'ch3_v', 'ch1_here', 'ch2_here',
+         'ch3_here']
+NROWS = 20   # spec BV2 v2 V2: input slots 0-19 (slots 20-31 of a brain input stay 0)
+KEYS = ('food_du', 'food_dv', 'food_here', 'cover', 'light', 'energy', 'crowd_others',
+        'crowd_du', 'crowd_dv', 'crowd_here', 'ch2_du', 'ch2_dv', 'ch2_here',
+        'ch1_du', 'ch1_dv', 'ch1_here', 'ch3_du', 'ch3_dv', 'ch3_here')
+  Also add  import savegame  after  import globe_geom  (savegame.load(path) -> (world, history); kind 'gpu').
+
+EDIT 2 - raw_rows: the docstring says 19 raw inputs. After  f2 = field[2].astype(np.int64)  add
+    f1 = field[1].astype(np.int64)
+    f3 = field[3].astype(np.int64)
+  and after the line  'ch2_here': f2[sq],  add the six entries
+        'ch1_du': f1[ch[:, 0]] - f1[ch[:, 1]],
+        'ch1_dv': f1[ch[:, 2]] - f1[ch[:, 3]],
+        'ch1_here': f1[sq],
+        'ch3_du': f3[ch[:, 0]] - f3[ch[:, 1]],
+        'ch3_dv': f3[ch[:, 2]] - f3[ch[:, 3]],
+        'ch3_here': f3[sq],
+
+EDIT 3 - calibrate: the slope tuple gets two more entries after the ch2 one:
+                              ('ch1', 'ch1_du', 'ch1_dv', 'ch1_here'),
+                              ('ch3', 'ch3_du', 'ch3_dv', 'ch3_here')):
+  (the ch2 entry then ends with a comma, not with ')):'). The level tuple gets three more entries after
+  ('crowd', 'crowd_others'):   ('ch1_here', 'ch1_here'), ('ch2_here', 'ch2_here'), ('ch3_here', 'ch3_here').
+  So cal has keys food, crowd_slope, ch2, ch1, ch3, cover, light, energy, food_here, crowd, ch1_here, ch2_here,
+  ch3_here, flags.
+
+EDIT 4 - sense_rows: rows = np.zeros((NROWS, n), dtype=np.int16); docstring: the 20 input rows (slots 0-19).
+  Before  return rows.T  add:
+    for key, a, b in (('ch1', 13, 14), ('ch3', 15, 16)):
+        cs, cf = cal[key]
+        rows[a] = rel_sense(raw[key + '_du'], raw[key + '_here'], cs, cf)
+        rows[b] = rel_sense(raw[key + '_dv'], raw[key + '_here'], cs, cf)
+    for key, k in (('ch1_here', 17), ('ch2_here', 18), ('ch3_here', 19)):
+        rows[k] = level_value(raw[key], *cal[key])
+
+EDIT 5 - run(). New signature (one extra argument at the end):
+def run(p, out, settle, hours, hour_steps, window_hours, win_len, track, sample, seed, world=None):
+  docstring adds: world = an already-built world (from a save); None builds gg.GpuGlobe(p).
+  The first line  world = gg.GpuGlobe(p)  becomes
+    if world is None:
+        world = gg.GpuGlobe(p)
+  In run() every 13 that is a row count becomes NROWS: np.zeros((0, 13) ...) for bank_rows,
+  np.zeros((0, win_len, 13) ...) for rows_all, and  for k in range(13):  in the calib.txt loop.
+  calib.npz gets ten more keys after crowd_med=cal['crowd'][0]:
+    ch1_cs=cal['ch1'][0], ch1_cf=cal['ch1'][1], ch3_cs=cal['ch3'][0], ch3_cf=cal['ch3'][1],
+    ch1_here_med=cal['ch1_here'][0], ch1_here_div=cal['ch1_here'][1], ch2_here_med=cal['ch2_here'][0],
+    ch2_here_div=cal['ch2_here'][1], ch3_here_med=cal['ch3_here'][0], ch3_here_div=cal['ch3_here'][1]
+  calib.txt, one line per row k = 0..19, same format. Replace the if/elif chain that sets rule, X, Y, F with:
+        if k in (0, 3):
+            rule, X, Y, F = 'exempt', 0, 0, '-'
+        elif k in (1, 2, 9, 10, 11, 12, 13, 14, 15, 16):
+            key = {1: 'food', 2: 'food', 9: 'crowd_slope', 10: 'crowd_slope', 11: 'ch2', 12: 'ch2',
+                   13: 'ch1', 14: 'ch1', 15: 'ch3', 16: 'ch3'}[k]
+            rule, X, Y, F = 'slope', cal[key][0], cal[key][1], fl[key]
+        else:
+            key = {4: 'cover', 5: 'light', 6: 'energy', 7: 'food_here', 8: 'crowd', 17: 'ch1_here',
+                   18: 'ch2_here', 19: 'ch3_here'}[k]
+            rule, X, Y, F = 'level', cal[key][1], cal[key][0], fl[key]
+        if k >= 11:
+            F = 'REPORTED ' + F   # spec BV2 v2 V2: rows 11-19 are reported per row, outside every pass bar
+  (fl = cal['flags'] must be set BEFORE this chain; level rows still print scale DIV floor MED.)
+  The returned dict also gets  t0=t0  where  t0 = int(world.t)  is read right after the settle loop (the world time
+  of snapshot 0).
+
+EDIT 6 - a new function from_save, right after run():
+def from_save(path, out, settle=0, hours=24, hour_steps=179, window_hours=(4, 12, 20), win_len=128, track=667,
+              sample=20000, seed=1):
+    """spec BV2 v2 V1: calibrate from a saved world, loaded EXACTLY AS SAVED (its own settings and capacity;
+    settle 0 because the save IS the spin-up). Writes out/source.txt: the save path, its t and its settings."""
+    world, _ = savegame.load(path)
+    p = world.p
+    t_save = int(world.t)
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, 'source.txt'), 'w') as fh:
+        fh.write('save %s\nt %d\ncapacity %d\nsettings %r\n' % (path, t_save, p.capacity, vars(p)))
+    res = run(p, out, settle, hours, hour_steps, window_hours, win_len, track, sample, seed, world=world)
+    res['t_save'] = t_save
+    res['capacity'] = int(p.capacity)
+    return res
+  (If vars(p) fails because GlobeParams has no __dict__, use dataclasses.asdict(p) and import dataclasses.)
+
+EDIT 7 - main(): add  ap.add_argument('--from-save', default=None, help='spec BV2 v2 V1: calibrate from this save')
+  and, before  if a.run:,  add
+    if a.from_save:
+        print(from_save(a.from_save, a.out, seed=a.seed))
+        return
+  (--out keeps its default bv2_data; the old --run path stays as it is.)
+
+SELFTEST (python -B bv2_sense.py --selftest). Update the checks; one PASS/FAIL line each; last line BV2 SENSE OK
+only if all 6 pass, else exit 1.
+  1 HAND WORLD: in _hand_world add, after the field[2, ...] line:
+    field[1, [9, 1, 6, 4, 5]] = [600, 200, 100, 900, 300]
+    field[3, [9, 1, 6, 4, 5]] = [0, 50, 400, 100, 20]
+    _test_hand's want dict gets  'ch1_du': 400, 'ch1_dv': -800, 'ch1_here': 300, 'ch3_du': -50, 'ch3_dv': 300,
+    'ch3_here': 20  (the 13 old values stay).
+  2 ROWS: the cal dict gets  'ch1': (64, 1024), 'ch3': (32, 16), 'ch1_here': (0, 300), 'ch2_here': (0, 50),
+    'ch3_here': (100, 10). Each wanted row gets 7 more values at its end:  19, -38, -44, 127, 32, 32, -127
+    (both columns sit on square 5, so the 7 values are the same for both).
+  3 CALIBRATION: unchanged, except the cal keys list `need` = ['food', 'crowd_slope', 'ch2', 'ch1', 'ch3', 'cover',
+    'light', 'energy', 'food_here', 'crowd', 'ch1_here', 'ch2_here', 'ch3_here', 'flags'].
+  4 SMALL GPU RUN: unchanged run call; calib.txt has 20 lines; bank rows shape[1] == 20; traces rows shape[2] == 20;
+    every calib.txt line with row number >= 11 contains REPORTED.
+  5 RELOAD: the cd dict gets  'ch1': (int(cal['ch1_cs']), int(cal['ch1_cf'])), 'ch3': (int(cal['ch3_cs']),
+    int(cal['ch3_cf'])), 'ch1_here': (int(cal['ch1_here_med']), int(cal['ch1_here_div'])), and the same for
+    ch2_here and ch3_here. The rest unchanged.
+  6 FROM SAVE (a new function _test_from_save(d2), with d2 a second temp dir): build a small BP world
+    p = gc.GlobeParams(N=16, F=4, n0=200, capacity=800, seed=3, forests=1, forest_share=0.5, forest_spinup=1.0,
+                       taxis_gain=0.0, bp_on=1, bp_link=1, sun_split16=32768, energy_cap=4.0)
+    w = gg.GpuGlobe(p); step it 60 times (each step error 0, overflow False); savegame.save(w, d2/s.npz).
+    Then res = from_save(d2/s.npz, d2/out, settle=0, hours=2, hour_steps=10, window_hours=(0, 1), win_len=8,
+    track=10, sample=200, seed=1). PASS when: res['t_save'] == 60 and res['t0'] == 60 (settle 0: snapshot 0 is
+    the saved state); res['capacity'] == 800; out has snap_00.npz, snap_01.npz, bank.npz, traces.npz, calib.npz,
+    calib.txt and source.txt; snap_00.npz's t == 60; calib.txt has 20 lines; bank rows shape (K, 20) with K > 0,
+    all in -127..127, row 0 all 0, row 3 all 64; and np.array_equal(np.load(snap_00)['field'], the field of a
+    second savegame.load of s.npz) (the world was not changed by loading).
+  selftest() runs the 6 checks and removes both temp dirs at the end (as it removes d today).
+SELFTEST COVERAGE: the selftest must CALL EVERY function this file defines at least once (from_save included).
+The REAL run is NOT part of this job: Claude runs it after the model is unloaded (it books the GPU):
+  python -B bv2_sense.py --from-save ../../runs/bp-d4-v14/branch.npz --out ../../runs/bv2-v2/sense
+If a test crashes inside a file you may not edit, stop and reply SPEC PROBLEM: one line naming the file and line.
+
+HOW TO WORK: change the file with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B bv2_sense.py --selftest
+Done = it prints BV2 SENSE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BV2 SENSE OK: one line.

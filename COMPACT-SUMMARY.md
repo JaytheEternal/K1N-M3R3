@@ -78,7 +78,7 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   Also: mutation per birth (28 + 28, pinned to I32 H32), brain-era capacity 1M. spec-BV2 'BV2 v2' block V1-V8 (proofwork,
   v1 kept), one review (PROJECTS/reviews/review-BV2-v2.md, R1-R9 + N1-N4 folded in, no Owner choice).
 - NEXT: brain v2 per spec-BV2 V8: CPU jobs BV2-SENSE2 + BV2-REF2 (local team, RC thread) -> V1 diagnostic + EVO rerun
-  -> GPU jobs (a)-(h) -> smoke -> recalibrate -> F5. Viewer: only the F-d forest tint (side, paused) - not ordered after brain v2.
+  -> GPU jobs (a)-(h) -> smoke -> recalibrate -> F5. Viewer: Owner 12/18 - viewer update is NEXT after brain v2 is completed and tested (TRACKS row V; F-d tint folds in).
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - OPEN: track proofwork specs in git? (proofwork/ is ignored today)

@@ -1,0 +1,129 @@
+TASK (spec BV2 v2 block V2 + V4, job BV2-REF2, Track B brain v2 CPU work). In THIS folder (proofwork/bv2):
+(1) brain_v2_ref.py gets PER-BIRTH mutation (fixed draw counts over one weight pool) next to today's per-weight rule,
+chosen by a switch; the reflex rows grow to the 20-row sense table; (2) bv2_evo.py runs either rule, reads 20-row
+sense files, and reports three mutation counts. Edit ONLY brain_v2_ref.py, bv2_evo.py and ONE line of test_bv2_ref.py
+(EDIT 3). Use the Edit tool for every change (grep -n the anchor first). Keep lines under 120 characters. Do all maths
+in np.int64.
+
+EDIT 1 - brain_v2_ref.py constants. Replace the REFLEX_ROWS line with
+REFLEX_ROWS = (1, 2) + tuple(range(4, 20))   # spec BV2 v2 V2: informative rows 1-2, 4-19; rows 0, 3, 20+ stay 0
+  and after the SALTS line add
+LIVE_ROWS = 20        # spec BV2 v2 V4: input rows 0..19 carry an input; W_in rows 20+ (reserved) see input 0
+TESTED = 2816         # the tested I32 H32 int8 count: per birth = (rate16 * TESTED + 32768) >> 16 (655 -> 28)
+BSALTS = dict(pick=0x42500000, step=0x42530000, jpick=0x424A0000, jstep=0x424B0000)   # W8: per-birth draws
+
+
+def birth_count(rate16):
+    """spec BV2 v2 V4: FIXED draws per birth (not Binomial), pinned to the tested I32 H32 rule: 655 -> 28."""
+    return (int(rate16) * TESTED + 32768) >> 16
+
+
+def pool_size(I, H):
+    """spec V4 POOL: W_in (I*H) + W_hh (H*H) + W_out (H*O) + W_r on REFLEX_ROWS only. I32 H32 -> 2704."""
+    return I * H + H * H + H * O + len([r for r in REFLEX_ROWS if r < I]) * R
+
+EDIT 2 - class V2Brains.
+  a. __init__ gets a last argument  mut='weight'  ; add  assert mut in ('weight', 'birth'), "v2 mut must be weight
+     or birth"  and keep it:  self.mut = mut ; and  self.last_mut = dict(draws=0.0, live=0.0)  next to last_sat.
+  b. subset() and widen() pass  mut=self.mut  to the V2Brains they build.
+  c. A new method _pool_live(self) -> bool array of pool_size(I, H): pool order is win flat (row-major, index
+     i * H + h), then whh flat, then wout flat, then wr rows REF_IN = [r for r in REFLEX_ROWS if r < self.I] in that
+     order, each row's R values. True = a weight with a live input: a win weight is live when its row i < LIVE_ROWS;
+     every whh, wout and pool wr weight is live.
+  d. copy_mutate(self, children, parents, key, rate16=655, size=4, jump16=0, jump=32): keep the parent reads and the
+     bias step exactly as today. If self.mut == 'weight': today's int8 code runs unchanged, and then
+     self.last_mut = dict(draws=..., live=...) where draws = the mean over children of the number of small hits plus
+     jump hits that landed on POOL weights (hits on wr rows outside REFLEX_ROWS do not count), and live = the same
+     mean counting only hits on live pool weights. Count from the hit masks: give _mutate a last optional argument
+     counts=None; when counts is a list, _mutate appends  hit.astype(np.int64) + hitj.astype(np.int64)  (just
+     hit.astype(np.int64) when jumps is False), shape (m, positions), and changes nothing else. In weight mode pass
+     one list to the four int8 _mutate calls (win, whh, wout, wr; NOT the biases), then
+       pc = np.concatenate([cw, ch, co, cr.reshape(m, self.I, R)[:, REF_IN, :].reshape(m, -1)], axis=1)
+     (cw, ch, co, cr = the four appended arrays in that order), draws = pc.sum(1).mean(),
+     live = pc[:, self._pool_live()].sum(1).mean() (both 0.0 when m == 0).
+     If self.mut == 'birth': the int8 blocks change ONLY by per-birth draws (no per-weight pass):
+       flat = np.concatenate([pw.reshape(m, -1), ph.reshape(m, -1), po.reshape(m, -1),
+                              pr[:, REF_IN, :].reshape(m, -1)], axis=1).astype(np.int64)
+       P = flat.shape[1] (== pool_size(I, H)); c = children as a uint64 column (m, 1); rows = np.arange(m);
+       live = self._pool_live(); nlive = np.zeros(m, np.int64)
+       for (ps, ss, cnt, half) in (('pick', 'step', birth_count(rate16), size),
+                                    ('jpick', 'jstep', birth_count(jump16), jump)):
+           for k in range(cnt):
+               kk = np.full((1, 1), k, np.uint64)
+               pos = (brain.hash3((key ^ BSALTS[ps]) & M, c, kk) % np.uint64(P)).astype(np.int64)[:, 0]
+               g = brain.hash3((key ^ BSALTS[ss]) & M, c, kk)
+               d = ((g % np.uint64(2 * half + 1)).astype(np.int64) - half)[:, 0]
+               flat[rows, pos] = np.clip(flat[rows, pos] + d, -127, 127)
+               nlive += live[pos]
+       (draws are applied in order, small draws first, then jump draws; with replacement: a weight may be drawn twice
+       and each draw applies.) Then unpack: win = flat[:, 0:I*H] reshaped (m, I, H); whh the next H*H as (m, H, H);
+       wout the next H*O as (m, H, O); wr = zeros (m, I, R) int64 with wr[:, REF_IN, :] = the last part reshaped
+       (m, len(REF_IN), R). Write the four blocks to the children as int8.
+       self.last_mut = dict(draws=float(birth_count(rate16) + birth_count(jump16)), live=float(nlive.mean()))
+       (m == 0: draws as above, live 0.0.)
+     In both modes the children's HS = 0, as today.
+  e. SELFTEST: the docstring/printout stays; add check 10 BIRTH MUTATION (and the last line needs all 10):
+     - birth_count(655) == 28, birth_count(0) == 0, birth_count(6554) == 282; pool_size(32, 32) == 2704,
+       pool_size(64, 32) == 3728, pool_size(32, 16) == 1168; _pool_live() of I 32 H 32 has 2320 True.
+     - b = V2Brains(2100, I=32, H=32, seed=21, mut='birth'); b.randomize(np.arange(2100), 2); pars and kids as
+       check 8; copy_mutate(kids, pars, key=200, rate16=0, size=4, jump16=0, jump=32) -> int8 blocks of the
+       children equal the parents' exactly and last_mut['draws'] == 0.0.
+     - fresh b (seed 22, mut 'birth'), rate16 655 jump16 0, key 201: per child the number of changed int8 numbers
+       (win, whh, wout, wr) is <= 28 for EVERY child and its mean is in 23.0..27.0; last_mut['draws'] == 28.0;
+       last_mut['live'] in 22.5..25.5; wr rows outside REFLEX_ROWS all 0; children's HS all 0. The same call again
+       on a fresh copy made with the same seed, randomize key, pars, kids and key gives identical blocks.
+     - fresh b (seed 23, mut 'birth'), rate16 655 jump16 655 jump 32, key 202: changed <= 56 for every child, mean
+       in 48.0..55.0; last_mut['draws'] == 56.0.
+     - b = V2Brains(2000, I=64, H=32, seed=24, mut='birth'), randomize, copy_mutate(np.arange(2000),
+       np.arange(2000), key=203, rate16=655, size=4, jump16=0, jump=32): last_mut['live'] in 16.0..19.0.
+     - b.subset([0, 1]).mut == 'birth' and b.widen(64).mut == 'birth' for an I 32 birth brain.
+     - weight mode: a V2Brains(2100, I=32, H=32, seed=25) (mut default 'weight'), rate16 655 jump16 0, key 204:
+       last_mut['draws'] in 22.0..30.0 (about 2704 * 655 / 65536 = 27.0) and last_mut['live'] < last_mut['draws'].
+     Checks 1-9 stay as they are (they use the default mut 'weight').
+
+EDIT 3 - test_bv2_ref.py line 7: replace  REFLEX = set((1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12))  with
+REFLEX = set((1, 2) + tuple(range(4, 20)))   # spec BV2 v2 V2 (job BV2-REF2): informative rows 1-2, 4-19
+  Nothing else in test_bv2_ref.py changes.
+
+EDIT 4 - bv2_evo.py.
+  a. GROUPS: after ('crowd', (8,)) add  ('ch1', (13, 14)), ('ch3', (15, 16)), ('ch1here', (17,)),
+     ('ch2here', (18,)), ('ch3here', (19,))  ('chem' (11, 12) is the ch2 slope; only food, cover, nbr are in the
+     read rule: STUDY1 does not change).
+  b. Stream.next: K = self.traces.shape[2]; X[:, 0:K] = the track rows (instead of 0:13); docstring says 0:K.
+     loop_gain: X[:, 0:bank.shape[1]] = bank[...] (instead of 0:13).
+  c. measure(design, traces, alive, bank, n, m, kids, groups, noise, speed_n, mut='birth', fseed=1): every
+     v2.V2Brains(...) in measure gets  seed=fseed, mut=mut  (F, Fs, F64). After
+     changed = changed_count(C, P)  add  draws = C.last_mut['draws']  and  live = C.last_mut['live']. The returned
+     dict gets  draws=draws, live=live, mut=mut.
+  d. table1_line ends  ..., fmt(d['ratio']), d['changed']))  -> add two columns after changed:
+     '| ... | %.2f | %.2f | %.2f |' with d['changed'], d['draws'], d['live']. BOTH table-1 headers (in run, and in
+     the I64 CHECK) end  ' think ms | think ms I64 | x today | changed per birth | draws per birth |'
+     ' live draws per birth |'  and their separator rows get 17 cells ('|---' * 17 + '|').
+     Selftest check 9 counts design rows with  ln.count('|') == 16 : make it 18.
+  e. run(data, n, m, kids, I, gsel, dsel, noise, speed_n, out, mut='birth', fseed=1) passes mut and fseed to every
+     measure(...) call (the I64 CHECK too). The heading becomes
+     '## BV2 EVO (I %d, n %d, m %d, kids %d, mutation %s, founder seed %d)' % (I, n, m, kids, mut, fseed).
+     After the TRACKS line add one line:  'MUTATION: %s (birth = fixed 28 small draws per birth, + 28 jumps when J1,
+     over W_in + W_hh + W_out + W_r informative rows; weight = per-weight rate 655/65536)' % mut.
+  f. main: ap.add_argument('--mut', default='birth', choices=['birth', 'weight']) and
+     ap.add_argument('--fseed', type=int, default=1)  (founder seed; the V1b rerun uses 2);
+     run(..., a.out, a.mut, a.fseed).
+  g. selftest check 7: after C2's copy_mutate also build C3 = v2.V2Brains(20, I=32, H=16, seed=1, mut='birth'),
+     randomized like F7, P3 = C3.subset(par), C4 = C3.subset(par), C4.copy_mutate(np.arange(12), np.arange(12), MUT,
+     655, 4, 0, 32); check 7 also needs  C4.last_mut['draws'] == 28.0  and every changed_count(C4, P3) <= 28.
+     Check 9's main(...) call adds  '--mut', 'birth'  and must also find a line starting 'MUTATION: birth'.
+     Selftest traces and bank stay 13 wide (the stream copies whatever width the file has).
+
+When done, run the three tests below; each must print its OK line.
+SELFTEST COVERAGE: every function and method this job adds (birth_count, pool_size, _pool_live, both copy_mutate
+modes) must be called by a selftest check. If a test crashes inside a file you may not edit, stop and reply
+SPEC PROBLEM: one line naming the file and line.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY commands you may run are exactly:  python -B brain_v2_ref.py --selftest  and  python -B test_bv2_ref.py
+and  python -B bv2_evo.py --selftest
+Done = they print BV2 REF SELFTEST OK, then test_bv2_ref.py passes, then BV2 EVO OK. Rerunning an unchanged test is
+not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS all three pass: one line.
