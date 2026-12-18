@@ -81,8 +81,13 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   (runs/bv2-v2/sense-v9): every slope row clean (ch0 CS 77 floor 20451 sat 0.13). V1a cover diagnostic: no encoding
   reaches M/V 0.03 (best mean-centred 0.026), cover NO PICK. V1b EVO rerun (per birth, founders seed 2): NO PICK; food 4/48,
   nbr 7/48, cover 0/48 (cover M/V again the failing bar). PROJECTS/BV2-V1ab-results.md.
-- NEXT: brain v2: NO PICK per spec V1(b) -> CS consult, then the Owner decides (cover bar / centred cover / H16 J1).
-  -> GPU jobs (a)-(h) -> smoke -> recalibrate -> F5. Viewer: Owner 12/18 - viewer update is NEXT after brain v2 is completed and tested (TRACKS row V; F-d tint folds in).
+- DONE 12/18: Owner picked (a) on consult 20 -> spec V10: cover row 4 centred on the bank mean (19), W7 bars unchanged.
+  V1b rerun (founders seed 3, bank runs/bv2-v2/sense-v9-c19): per birth PICK H16 L0 R0 J1, I64 PASS (cover M/V 0.0378 I32,
+  0.0332 I64); no H32 passes. Prediction HELD on every clause. Per weight (secondary) NO PICK (nbr 6, food 0, cover 0).
+  PROJECTS/BV2-V10-results.md. Owner idea (12/18, parked): brain size that can grow by evolution if useful -> CS consult
+  after brain v2 lands (cost of a bigger brain, how size mutates).
+- NEXT: brain v2 design H16 L0 R0 J1 picked -> GPU jobs (a)-(h) -> smoke -> recalibrate -> F5. Viewer: Owner 12/18 - viewer
+  update is NEXT after brain v2 is completed and tested (TRACKS row V; F-d tint folds in).
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - OPEN: track proofwork specs in git? (proofwork/ is ignored today)
