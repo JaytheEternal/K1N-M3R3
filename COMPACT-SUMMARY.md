@@ -64,9 +64,13 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   g3 holds ~5-6.5k, censored at day 4). Owner picked: spec BP-1 v1.7 (proofwork, v1.6 kept) = F4 REPLICATE RESULT
   (ROBUST vs CONTINGENT; D4 stays 'seed 1') + F3-LITE + F6 SEEDS AS UNIVERSES (ROBUST / TYPICAL N>=8 with exact CI /
   CONTINGENT). Owner: seed variation fits the many-universes goal. Block also in PROJECTS/BP-D4-results.md.
-- NEXT: F3-LITE code batch (local team, report only): F3 columns + per-guild births/deaths; rerun seeds 8 and 9 (hz 0,
-  1/4) from saves, rows byte-identical to F4; seed 8 both arms to day 8; persists if g3 >= 1,000 every row of day 7-8.
-  Then brain v2 / F5. Owner: 'our world has choices'; early trends expected to change once brains are involved.
+- DONE 12/17 night (F3-LITE): local job BP-F3 (GPU per-guild food/harm/deaths by label, child inherits; bp_ladder
+  +23 report-only columns, --days). Seeds 8 (8 days) and 9 rerun from saves: old 23 columns byte-identical to F4, sums
+  OK. Seed 8 by the registered rule: SLOW EXTINCTION (g3 0 at 1/4 by day 8). F2 fires: hz 0 loses g3 below 2% at
+  day 3.7, extinct day 7 (g1 too by day 8) -> 'no test' past day 4; g3 outlasts hz 0 under harm. F3: g3 eats MORE per
+  head at 1/4, harm 31% -> 18-22% of its food; deaths > births on all days but one. PROJECTS/BP-F3-results.md.
+- NEXT: Owner picks the seed 8 wording (rule verdict + F2 'no test', or rule verdict only); then brain v2 / F5.
+  Owner: 'our world has choices'; early trends expected to change once brains are involved.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - PARKED brain v2 (spec-BV2). OPEN: track proofwork specs in git? (proofwork/ is ignored today)

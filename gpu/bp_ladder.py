@@ -37,6 +37,8 @@ def track(w, name, days, outdir):
             "births", "harm", "food", "maj_A", "min_A", "maj_B", "min_B",
             "abs_mean", "abs_p10", "abs_p50", "abs_p90",   # abs_*: max absorb share (v1.4 B7)
             "a1_A", "a3_A", "a1_B", "a3_B", "invalid"]   # mean absorb weight on ch1 / ch3 per web (v1.5, report only)
+    COLS += (["deaths"] + [k + s for k in ("food_", "harm_", "births_", "deaths_")   # F3-lite (v1.7, report only)
+                           for s in ("g0", "g1", "g2", "g3", "gen")] + ["stock1", "stock3"])
     lab = np.full(cap, -1, np.int64)
     tile = np.zeros(cap, np.int64)
     CW = [np.zeros(NT, np.int64), np.zeros(NT, np.int64)]
@@ -58,6 +60,9 @@ def track(w, name, days, outdir):
     acc = [0, 0, 0]   # births, harm, food since the previous CSV row
     absq = [0.0, 0.0, 0.0, 0.0]   # mean, p10, p50, p90 of the max absorb share at the last refresh
     aweb = [float("nan")] * 4     # a1_A, a3_A, a1_B, a3_B at the last refresh (v1.5 report only)
+    accd = [0]                          # F3-lite: deaths since the previous row
+    accb = np.zeros(5, np.int64)        # F3-lite: births per parent label (0-3 guilds, 4 generalist)
+    stock = [0, 0]                      # F3-lite: field stock of channels 1 and 3 at the last refresh
 
     def refresh():
         P = w.get_parts()
@@ -93,6 +98,10 @@ def track(w, name, days, outdir):
             MIN[v] = (na > 0) & (cwv < 0.2 * na)
             EM[v] = int(cwv[MAJ[v]].sum())
             EN[v] = int(cwv[MIN[v]].sum())
+        w.set_guild_labels(np.where(lab >= 0, lab, 5))   # F3-lite: the GPU sums food / harm / deaths per label
+        F = w.get_field()
+        stock[0] = int(F[1].astype(np.int64).sum())
+        stock[1] = int(F[3].astype(np.int64).sum())
 
     def emit():
         counts = [int((lab == g).sum()) for g in range(bd.G + 1)]
@@ -112,6 +121,17 @@ def track(w, name, days, outdir):
         row["min_B"] = int(MIN[1].sum())
         row["abs_mean"], row["abs_p10"], row["abs_p50"], row["abs_p90"] = ("%.4f" % x for x in absq)
         row["a1_A"], row["a3_A"], row["a1_B"], row["a3_B"] = ("%.4f" % x for x in aweb)
+        food_g, harm_g, deaths_g = w.read_guild_totals()
+        row["deaths"] = accd[0]
+        for g, s in enumerate(("g0", "g1", "g2", "g3", "gen")):
+            row["food_" + s] = int(food_g[g])
+            row["harm_" + s] = int(harm_g[g])
+            row["births_" + s] = int(accb[g])
+            row["deaths_" + s] = int(deaths_g[g])
+        row["stock1"] = stock[0]
+        row["stock3"] = stock[1]
+        accd[0] = 0
+        accb[:] = 0
         acc[0] = 0
         acc[1] = 0
         acc[2] = 0
@@ -129,6 +149,7 @@ def track(w, name, days, outdir):
         acc[0] += r["births"]
         acc[1] += r["harm_out"]
         acc[2] += r["absorbed"]
+        accd[0] += r["deaths"]
         n_max = max(n_max, r["n_alive"])
         if r["error"] != 0 or r["overflow"]:   # spec B8
             invalid = True
@@ -145,6 +166,7 @@ def track(w, name, days, outdir):
             pa = pa[okp]
             lp = lp[okp]
             if ch.size:
+                accb += np.bincount(lp, minlength=5)[:5]
                 wl = np.array(WEB)[lp]
                 tp = tile[pa]
                 for v in (0, 1):
@@ -252,13 +274,13 @@ def day0_shares(branch):
     return {k: (int((lab == g).sum()) / n if n else 0.0) for g, k in enumerate(keys)}
 
 
-def main(out, capacity, start="seeded", branch_from=None, seed=1, ladder=None):
+def main(out, capacity, start="seeded", branch_from=None, seed=1, ladder=None, days=4):
     global LADDER
     if ladder is not None:   # F4 (v1.6): run only these rungs (hz 0 must be one: verdicts compare with it)
         LADDER = list(ladder)
     os.makedirs(out, exist_ok=True)
     if branch_from is not None:   # spec v1.5: rerun the ladder from an existing day-0 save (same branch)
-        arms(out, capacity, start, branch_from, day0_shares(branch_from), None, 0, None)
+        arms(out, capacity, start, branch_from, day0_shares(branch_from), None, 0, None, days=days)
         return
     if start == "seeded":
         w, s = seeded_spinup(out, capacity, seed)
@@ -292,17 +314,17 @@ def main(out, capacity, start="seeded", branch_from=None, seed=1, ladder=None):
     branch = os.path.join(out, "branch.npz")
     savegame.save(w, branch)
     del w
-    arms(out, capacity, start, branch, shares, s1, spin_days, s)
+    arms(out, capacity, start, branch, shares, s1, spin_days, s, days=days)
 
 
-def arms(out, capacity, start, branch, shares, s1, spin_days, s):
+def arms(out, capacity, start, branch, shares, s1, spin_days, s, days=4):
     """The hz16 ladder from the day-0 save branch; s1 / s = the spin-up runs (None when rerun from a save)."""
     ms = {}
     runs = {}
     for hz16 in LADDER:
         w = bd.load(branch)
         w.set_bp_dials(bp_hz16=hz16, mut_sigma=MUT)   # v1.4 B7: arms mutate SLOW from day 0; no other dial changes
-        r = track(w, "hz%d" % hz16, 4, out)
+        r = track(w, "hz%d" % hz16, days, out)
         del w
         ms[hz16] = measures(r)
         runs["hz%d" % hz16] = r
@@ -336,7 +358,7 @@ def arms(out, capacity, start, branch, shares, s1, spin_days, s):
                 break
 
     with open(os.path.join(out, "d4.json"), "w") as fh:
-        json.dump(dict(start=start, capacity=capacity, branch=branch, spin_days=spin_days, day0_shares=shares, ladder=ladder,
+        json.dump(dict(start=start, capacity=capacity, branch=branch, spin_days=spin_days, days=days, day0_shares=shares, ladder=ladder,
                        hz_mid=hz_mid, cap_reached=cap_reached, invalid=invalid), fh, indent=1,
                   default=lambda x: None if x != x else x)
     for e in ladder:
@@ -379,6 +401,7 @@ if __name__ == "__main__":
     ap.add_argument("--branch", default=None, help="v1.5: run only the ladder from this day-0 save")
     ap.add_argument("--seed", type=int, default=1, help="F4 (v1.6): world seed of the seeded spin-up (1 = registered run)")
     ap.add_argument("--ladder", default=None, help="F4 (v1.6): comma list of hz16 rungs, e.g. 0,16384")
+    ap.add_argument("--days", type=int, default=4, help="F3-lite (v1.7): days per arm (4 = registered)")
     a = ap.parse_args()
     lad = None if a.ladder is None else [int(x) for x in a.ladder.split(",")]
     if lad is not None and lad[0] != 0:
@@ -386,4 +409,4 @@ if __name__ == "__main__":
     if a.selftest:
         selftest(a.capacity, a.start)
     else:
-        main(a.out, a.capacity, a.start, a.branch, a.seed, lad)
+        main(a.out, a.capacity, a.start, a.branch, a.seed, lad, a.days)

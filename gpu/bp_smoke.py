@@ -291,11 +291,61 @@ def check_9():
     return bad, ("births " + str(total) + " X==Y " + str(fx == fy) + " blog0 " + str(w0.blog))
 
 
+def check_10():
+    """F3-lite (spec BP-1 v1.7): labels on never change the world; food, harm and deaths per label sum to the step
+    totals; a child takes its parent's label; a second read is zero; a bp_on 0 world refuses labels."""
+    bad = []
+    X = make_world(bp_on=1, bp_hz16=16384)
+    Y = make_world(bp_on=1, bp_hz16=16384)
+    X.set_guild_labels((np.arange(X.p.capacity) % 5).astype(np.uint32))
+    sf = 0
+    sh = 0
+    sd = 0
+    kids = 0
+    for i in range(200):
+        r = X.step()
+        sf += r["absorbed"]
+        sh += r["harm_out"]
+        sd += r["deaths"]
+        gl = np.frombuffer(X.device.queue.read_buffer(X.glab_buf), np.uint32)
+        for child, parent in X.last_births:
+            kids += 1
+            if gl[int(child)] != gl[int(parent)]:
+                bad.append("step " + str(i) + " child " + str(int(child)) + " label != parent's")
+    run(Y, 200)
+    food, harm, deaths = X.read_guild_totals()
+    if int(food.sum()) != sf:
+        bad.append("food per label sums to " + str(int(food.sum())) + " not " + str(sf))
+    if int(harm.sum()) != sh:
+        bad.append("harm per label sums to " + str(int(harm.sum())) + " not " + str(sh))
+    if int(deaths.sum()) != sd:
+        bad.append("deaths per label sum to " + str(int(deaths.sum())) + " not " + str(sd))
+    if sh <= 0:
+        bad.append("summed harm_out " + str(sh) + " not above 0")
+    if int((food > 0).sum()) < 2:
+        bad.append("food > 0 on fewer than 2 labels")
+    if kids <= 0:
+        bad.append("no births in 200 steps")
+    same = fingerprint(X) == fingerprint(Y)
+    if not same:
+        bad.append("labels on changed the world: X fingerprint != Y")
+    f2, h2, d2 = X.read_guild_totals()
+    if f2.any() or h2.any() or d2.any():
+        bad.append("second read not zero")
+    try:
+        make_world().set_guild_labels(np.zeros(800, np.uint32))
+        bad.append("no ValueError for a bp_on 0 world's set_guild_labels")
+    except ValueError:
+        pass
+    return bad, ("food " + str(sf) + " harm " + str(sh) + " deaths " + str(sd) + " kids " + str(kids)
+                 + " X==Y " + str(same))
+
+
 def main():
     ok = True
     for name, fn in (("check_1", check_1), ("check_2", check_2), ("check_3", check_3),
                      ("check_4", check_4), ("check_5", check_5), ("check_6", check_6),
-                     ("check_7", check_7), ("check_8", check_8), ("check_9", check_9)):
+                     ("check_7", check_7), ("check_8", check_8), ("check_9", check_9), ("check_10", check_10)):
         bad, note = fn()
         if bad:
             ok = False

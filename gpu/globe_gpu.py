@@ -338,6 +338,11 @@ class GpuGlobe:
             self.last_births = np.zeros((0, 2), np.int64)
         self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
         self.follow = 0    # spec CT1 experiment hook (NOT a world option, NOT saved): see set_follow()
+        # F3-lite (spec BP-1 v1.7, report only): guild label per slot + food / harm / deaths totals per label
+        self.glog = 0
+        self.glab_size = 4 * cap if self.blog else 16
+        self.glab_buf = d.create_buffer(size=self.glab_size, usage=st)
+        self.gt_buf = d.create_buffer(size=120, usage=st)
         # spec CH1: chemistry params (always) + genome buffer (real when chemistry is on, else a 16-byte stand-in)
         self.chem_on = p.chem_k != 0 or p.chem_preset != 0 or p.tox_on != 0   # spec SA: toxin worlds need the genome
         self.gwords = cw.genome_words(p.F) if self.chem_on else 0
@@ -353,10 +358,10 @@ class GpuGlobe:
             module = d.create_shader_module(code=f.read())
 
         entries = []
-        need = 15   # spec CH1: storage bindings 2-8, 9-15 and 17 (16 is a uniform)
+        need = 17   # spec CH1: storage bindings 2-8, 9-15, 17; F3-lite: + 18, 19
         lim = self.device.limits["max-storage-buffers-per-shader-stage"]
-        assert lim >= need, "this GPU allows only " + str(lim) + " storage buffers per stage; chemistry needs 15"
-        for b in range(18):   # spec LS1 F1: + binding 14 (family IDs); spec FP1 S3: + 15 (sunlight per square)
+        assert lim >= need, "this GPU allows only " + str(lim) + " storage buffers per stage; this sim needs " + str(need)
+        for b in range(20):   # spec LS1 F1: + binding 14 (family IDs); spec FP1 S3: + 15 (sunlight per square)
             if b < 2 or b == 16:
                 bt = wgpu.BufferBindingType.uniform
             elif b in (9, 10, 15):
@@ -397,6 +402,8 @@ class GpuGlobe:
                 e(15, self.fld.light_buf, self.fld.light_size),
                 e(16, self.ch_buf, 80),
                 e(17, self.gene_buf, self.gene_size),
+                e(18, self.glab_buf, self.glab_size),
+                e(19, self.gt_buf, 120),
             ]))
 
         self._total = 0
@@ -529,7 +536,7 @@ class GpuGlobe:
         self.queue.write_buffer(self.ch_buf, 0, np.array([
             p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, p.poison_f16,
             p.tox_on, p.tox_hz16, p.tox_mk16, p.tox_tc16, p.chem_mut16, p.chem_size, p.chem_jump16,
-            p.bp_on, p.bp_link, p.bp_hz16, p.bp_noimm, hmask, self.blog, 0], dtype=np.uint32))
+            p.bp_on, p.bp_link, p.bp_hz16, p.bp_noimm, hmask, self.blog, self.glog], dtype=np.uint32))
 
     def set_bp_dials(self, **kw):
         """Spec BP-1 B7: change bp_link / bp_hz16 / bp_noimm of a running bp_on world (the day-0 branch).
@@ -541,6 +548,27 @@ class GpuGlobe:
         self._write_ch()
         if "mut_sigma" in kw:
             self._write_pparams()   # ms16 lives in the particle params buffer
+
+    def set_guild_labels(self, lab):
+        """F3-lite (spec BP-1 v1.7, report only): upload the guild label of every slot (0-3 guilds, 4 generalist,
+        5 = none) and switch the per-guild totals on. A child takes its parent's label on the GPU. Only the label
+        and totals buffers are written: the world never changes."""
+        if not self.blog:
+            raise ValueError("set_guild_labels: only bp_on worlds without brains")
+        a = np.ascontiguousarray(lab, dtype=np.uint32)
+        if a.shape != (self.p.capacity,) or int(a.max(initial=0)) > 5:
+            raise ValueError("set_guild_labels: need one label in 0..5 per slot")
+        self.queue.write_buffer(self.glab_buf, 0, a)
+        if not self.glog:
+            self.glog = 1
+            self._write_ch()
+
+    def read_guild_totals(self):
+        """F3-lite: (food, harm, deaths) per label 0..4 since the last call, three int64 arrays of 5; zeroes them."""
+        raw = self.device.queue.read_buffer(self.gt_buf)
+        t = np.frombuffer(raw, dtype=np.uint64).astype(np.int64)
+        self.queue.write_buffer(self.gt_buf, 0, np.zeros(15, np.uint64))
+        return t[0:5].copy(), t[5:10].copy(), t[10:15].copy()
 
     def genome(self):
         """Spec CH1: raw chemistry genome, uint32 (capacity, genome_words(F)); ValueError when chemistry is off."""

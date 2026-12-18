@@ -98,10 +98,12 @@ struct CHParams {
     noimm: u32,   // spec BP-1 NO-IMMUN: 1 = immunity forced 0
     hmask: u32,   // spec BP-1 B2: bit c set = channel c harms (host: 14 = ch 1,2,3; 10 = ch 1,3 when the sun is split)
     blog: u32,    // spec BP-RUN: 1 = write (child, parent) pairs into blist (bp_on worlds without brains)
-    pad2: u32,
+    glog: u32,    // F3-lite (spec BP-1 v1.7): 1 = sum food / harm / deaths per guild label into GT (report only)
 }
 @group(0) @binding(16) var<uniform> CH: CHParams;
 @group(0) @binding(17) var<storage, read_write> gene: array<u32>;   // genome word w of slot i at i * CH.words + w
+@group(0) @binding(18) var<storage, read_write> glab: array<u32>;          // F3-lite: guild label per slot (5 = none)
+@group(0) @binding(19) var<storage, read_write> GT: array<atomic<u64>>;    // F3-lite: food[5], harm[5], deaths[5]
 @group(0) @binding(0) var<uniform> PP: PParams;
 @group(0) @binding(1) var<uniform> PS: PStep;
 @group(0) @binding(2) var<storage, read_write> fld: array<atomic<u32>>;       // CURRENT field buffer
@@ -484,6 +486,22 @@ fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
     if (li == 0u && su != 0lu) {
         atomicAdd(&T.toxused, su);
     }
+    if (CH.glog != 0u) {   // F3-lite (spec BP-1 v1.7, report only): food and harm received per guild label
+        var gl = 5u;
+        if (i < PP.cap) {
+            gl = glab[i];
+        }
+        for (var g = 0u; g < 5u; g += 1u) {
+            let fg = reduce_add(li, select(0lu, tot, gl == g));
+            let hg = reduce_add(li, select(0lu, hl, gl == g));
+            if (li == 0u && fg != 0lu) {
+                atomicAdd(&GT[g], fg);
+            }
+            if (li == 0u && hg != 0lu) {
+                atomicAdd(&GT[5u + g], hg);
+            }
+        }
+    }
 }
 
 // 4c. Take the grants out of the field; reset demand to zero for the next step.
@@ -843,6 +861,18 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
         atomicAdd(&T.detritus, s_det);
         atomicAdd(&T.deaths, s_dead);
     }
+    if (CH.glog != 0u) {   // F3-lite (spec BP-1 v1.7, report only): deaths per guild label
+        var gl = 5u;
+        if (i < PP.cap) {
+            gl = glab[i];
+        }
+        for (var g = 0u; g < 5u; g += 1u) {
+            let dg = reduce_add(li, select(0lu, dead, gl == g));
+            if (li == 0u && dg != 0lu) {
+                atomicAdd(&GT[10u + g], dg);
+            }
+        }
+    }
 }
 
 // ------------------------------------------------------------------ 8-9. SPLIT FLAGS + BIRTHS (prefix sum)
@@ -931,6 +961,9 @@ fn s_birth(@builtin(global_invocation_id) gid: vec3<u32>,
                 parts[ix(ROW_E, j)] = ce;
                 parts[ix(ROW_ALIVE, j)] = 1u;
                 fam[j] = fam[i];   // spec LS1 F1: the child joins its parent's family (always)
+                if (CH.glog != 0u) {   // F3-lite (spec BP-1 v1.7): the child takes its parent's guild label
+                    glab[j] = glab[i];
+                }
                 parts[ix(ROW_VX, j)] = 0u;
                 parts[ix(ROW_VY, j)] = 0u;
                 let so = u2i(PP.so16);
