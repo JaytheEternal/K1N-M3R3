@@ -71,10 +71,17 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   head at 1/4, harm 31% -> 18-22% of its food; deaths > births on all days but one. PROJECTS/BP-F3-results.md.
 - DONE 12/18: Owner OK seed 8 wording (spec v1.7 F3-LITE RESULT): slow extinction by the rule; F2 no test
   after day 4; g3 outlasts hz 0 under harm (CONTINGENT, 1 seed). Owner OK merge F4 + v1.7 + F3 into main (done).
-- NEXT: brain v2 / F5. Owner: 'our world has choices'; early trends expected to change once brains are involved.
+- DONE 12/18 (thread 'Prepare brain v2 for building'): CS consult 18 (PROJECTS/consults/18-...answer): spec-BV2 was the
+  12/14 CPU prototype for the pre-BP world (NO PICK, CS 23 diagnostic never run). Owner ADOPTED all 4 picks: C1 recalibrate
+  in BP version B (seed-1 v1.4 day-0 save) then CS 23 diagnostic + UNCHANGED W7 rule on fresh founders; C2 slope rows for
+  ch0-ch3; C3 brains mutate in the seeded spin-up, recipes stay off; C4 F5 on seeds 1, 7, 8, 9 + scrambled-senses arm.
+  Also: mutation per birth (28 + 28, pinned to I32 H32), brain-era capacity 1M. spec-BV2 'BV2 v2' block V1-V8 (proofwork,
+  v1 kept), one review (PROJECTS/reviews/review-BV2-v2.md, R1-R9 + N1-N4 folded in, no Owner choice).
+- NEXT: brain v2 per spec-BV2 V8: CPU jobs BV2-SENSE2 + BV2-REF2 (local team, RC thread) -> V1 diagnostic + EVO rerun
+  -> GPU jobs (a)-(h) -> smoke -> recalibrate -> F5. Viewer: only the F-d forest tint (side, paused) - not ordered after brain v2.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
-- PARKED brain v2 (spec-BV2). OPEN: track proofwork specs in git? (proofwork/ is ignored today)
+- OPEN: track proofwork specs in git? (proofwork/ is ignored today)
 
 ## 2. HARD RULES (Owner; trimmed 12/11 - old full text + history: archive/COMPACT-SUMMARY.HARD-RULES.ARCHIVE-2026-12-11.md)
 - PLACE: work ONLY in the Kinmere folder. Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared

@@ -4,7 +4,7 @@
 | track | state | last step | next step | waiting on |
 |---|---|---|---|---|
 | G guards (memory + scripts) | DONE | 12/14 12:46 PM - 4 tools installed + proven on real files; lints 0 | - | - |
-| A chemistry (Gate 1 -> poison -> Study A -> BP-1) | ACTIVE | 12/16 10:47 PM - FE-a forest saves INSTALLED (Qwen4 batch, FE SMOKE OK, suite OK except flaky headless_gpu); Owner: no CS review for routine engineering specs | Owner commit FE-A -> BP-CODE1+2 batch (workdir proofwork/bp) -> BP-PROOF | Owner commit; Claude (BP batch) |
-| B brain v2 CPU prototype | PARKED (Owner 12/15: one track) | 12/15 6:05 AM - NO PICK (CS 23); keep: jumps ON, mutation per birth; brain senses must be calibrated in the chemistry world | after groundwork | - |
-| side: F-d viewer tint | PAUSED | 12/14 3:47 AM - spec-FD written | review + jobs | track A |
+| A chemistry (Gate 1 -> poison -> Study A -> BP-1) | DONE | 12/18 - BP-1 wrapped (spec v1.7, main 532736d) | F5 rerun belongs to track B | - |
+| B brain v2 | ACTIVE (BP-1 done 12/18) | 12/18 - spec-BV2 v2 block (Owner adopted CS 18 picks C1-C4), one review folded in | CPU jobs BV2-SENSE2 + BV2-REF2 (local team) | local team (RC thread) |
+| side: F-d viewer tint | PAUSED (track A done, can run any time) | 12/14 3:47 AM - spec-FD written | review + jobs | Owner's call |
 | M memory consolidation | DONE | 12/14 2:52 PM - runbook 1A + PARTNERS.md; Owner: no more tooling (scatter-lint idea shelved) | - | - |
