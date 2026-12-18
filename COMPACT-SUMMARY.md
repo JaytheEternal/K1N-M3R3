@@ -77,7 +77,11 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   ch0-ch3; C3 brains mutate in the seeded spin-up, recipes stay off; C4 F5 on seeds 1, 7, 8, 9 + scrambled-senses arm.
   Also: mutation per birth (28 + 28, pinned to I32 H32), brain-era capacity 1M. spec-BV2 'BV2 v2' block V1-V8 (proofwork,
   v1 kept), one review (PROJECTS/reviews/review-BV2-v2.md, R1-R9 + N1-N4 folded in, no Owner choice).
-- NEXT: brain v2 per spec-BV2 V8: SENSE2 + REF2 DONE 12/18 (tests pass; code in proofwork/bp, proofwork/bv2). V1 calib run (runs/bv2-v2/sense): ch0 food slope rows 1-2 saturate (CH floor = 5th pct = 1 in the BP world), PROJECTS/BV2-V1-calib-results.md. HELD for Owner: slope floor rule -> then V1a diagnostic + V1b EVO rerun (--mut birth --fseed 2)
+- DONE 12/18: Owner picked V9 CH RULE v2 (median slope floor + DEGENERATE guard; consult 19). bv2_sense recalibrated V1
+  (runs/bv2-v2/sense-v9): every slope row clean (ch0 CS 77 floor 20451 sat 0.13). V1a cover diagnostic: no encoding
+  reaches M/V 0.03 (best mean-centred 0.026), cover NO PICK. V1b EVO rerun (per birth, founders seed 2): NO PICK; food 4/48,
+  nbr 7/48, cover 0/48 (cover M/V again the failing bar). PROJECTS/BV2-V1ab-results.md.
+- NEXT: brain v2: NO PICK per spec V1(b) -> CS consult, then the Owner decides (cover bar / centred cover / H16 J1).
   -> GPU jobs (a)-(h) -> smoke -> recalibrate -> F5. Viewer: Owner 12/18 - viewer update is NEXT after brain v2 is completed and tested (TRACKS row V; F-d tint folds in).
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
