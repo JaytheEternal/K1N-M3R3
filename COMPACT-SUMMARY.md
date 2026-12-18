@@ -84,9 +84,12 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
 - DONE 12/18: Owner picked (a) on consult 20 -> spec V10: cover row 4 centred on the bank mean (19), W7 bars unchanged.
   V1b rerun (founders seed 3, bank runs/bv2-v2/sense-v9-c19): per birth PICK H16 L0 R0 J1, I64 PASS (cover M/V 0.0378 I32,
   0.0332 I64); no H32 passes. Prediction HELD on every clause. Per weight (secondary) NO PICK (nbr 6, food 0, cover 0).
-  PROJECTS/BV2-V10-results.md. Owner idea (12/18, parked): brain size that can grow by evolution if useful -> CS consult
-  after brain v2 lands (cost of a bigger brain, how size mutates).
-- NEXT: brain v2 design H16 L0 R0 J1 picked -> GPU jobs (a)-(h) -> smoke -> recalibrate -> F5. Viewer: Owner 12/18 - viewer
+  PROJECTS/BV2-V10-results.md.
+- DONE 12/18 3 AM: Owner picked consult 21 option B -> spec V11 EVOLVABLE BRAIN SIZE, built in, OFF for F5: size gene
+  h 4..32 step 4 (founders 16, HMAX 32), grow/shrink 1/256 each way at birth (new units random in, zero out), upkeep
+  cb_q + u*(h-16)/4 (bc16 819). F5 stays fixed H16 (grow16 0, bc16 0); BV2-S size study later. AGY CPU answer key
+  (bv2size/, BV2-SIZE-REF) reviewed and merged to main f81e60e.
+- NEXT: brain v2 design H16 L0 R0 J1 picked -> GPU jobs (a)-(h) + (i) upkeep (HMAX 32 layout, V11) -> HOLD for Owner go -> smoke -> recalibrate -> F5. Viewer: Owner 12/18 - viewer
   update is NEXT after brain v2 is completed and tested (TRACKS row V; F-d tint folds in).
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
