@@ -61,6 +61,8 @@ class GlobeParams:
     brain_table: str = ""     # spec FP1 S1: sense rows (gpu/senses.py); "" = rows from the four knobs above (today)
     brain_v2: int = 0        # spec BV2 v2: 1 = brain v2 (GpuBrainsV2: I 64, HMAX 32, O 16); needs brains 1 (brain_H is then unused)
     brain_scramble: int = 0  # spec BV2 v2 V6: 1 = the scrambled-senses control arm (needs brain_v2 1)
+    brain_pull: int = 0     # consult 22: 1 = keep the food-slope pull, ignore the brain push (needs brains 1)
+    brain_nogate: int = 0   # consult 22: 1 = split at split_q whatever brain output 2 says (needs brains 1)
     brain_h0: int = 16       # spec BV2 v2: founders' width (V11), 4..32 step 4
     brain_leak: int = 0      # spec BV2 v2: leak 0..7
     brain_rmul: int = 0      # spec BV2 v2: reflex multiplier, >= 0
@@ -172,6 +174,12 @@ class GlobeParams:
         assert self.brain_scramble in (0, 1), "brain_scramble must be 0 or 1"
         if self.brain_scramble:
             assert self.brain_v2 == 1, "brain_scramble needs brain_v2 1 (spec BV2 v2 V6)"
+        assert self.brain_pull in (0, 1), "brain_pull must be 0 or 1"
+        assert self.brain_nogate in (0, 1), "brain_nogate must be 0 or 1"
+        if self.brain_pull:
+            assert self.brains == 1, "brain_pull needs brains 1"
+        if self.brain_nogate:
+            assert self.brains == 1, "brain_nogate needs brains 1"
         assert 4 <= self.brain_h0 <= 32 and self.brain_h0 % 4 == 0, "brain_h0 must be 4..32 step 4"
         assert 0 <= self.brain_leak <= 7, "brain_leak must be 0..7"
         assert self.brain_rmul >= 0, "brain_rmul must be >= 0"
@@ -301,7 +309,7 @@ class CpuGlobe:
         if (p.brain_senses != 0 or p.brain_noise != 127 or p.brain_round != 0 or p.brain_const != 0
                 or p.sense_shift != 10 or p.brain_table != "" or p.brain_v2 != 0
                 or p.energy_cap != 0.0 or p.forests != 0 or p.chem_k != 0 or p.chem_preset != 0 or p.chem_scramble != 0 or p.poison_f16 != 0 or p.tox_on != 0 or p.chem_mut16 != 0 or p.chem_jump16 != 0 or p.sun_split16 != 0 or p.bp_on != 0
-                or p.brain_scramble != 0):   # spec LS1 P1; spec FP1 S1, E1; spec BV2 v2 (V6: scrambled senses)
+                or p.brain_scramble != 0 or p.brain_pull != 0 or p.brain_nogate != 0):
             raise ValueError("brain settings (senses S1/S2, noise, rounding, constant input, sense shift, sense "
                              "table, brain v2, energy cap, forests, chemistry) are "
                              "GPU-only: the CPU world thinks with S0 senses")

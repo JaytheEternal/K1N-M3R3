@@ -42,8 +42,8 @@ struct PParams {
     bo_n: u32,     // spec BV2 v2: stride of bout (16 = v2 brains, 8 = today)
     bc_u: u32,     // spec BV2 v2 (V11): upkeep of a 4-unit block per step = (cb_q * brain_bc16) >> 16 (0 otherwise)
     scr: u32,      // spec BV2 v2 V6: 1 = the scrambled-senses control arm (needs brain_v2 1); 0 = today
-    pad0: u32,     // spec BV2 v2 V6: 16-byte alignment pad (rows must start on a 16-byte boundary)
-    pad1: u32,
+    bpull: u32,    // consult 22: 1 = pull, push ignored
+    bngate: u32,   // consult 22: 1 = split ignores output 2
     pad2: u32,
     rows: array<vec4<u32>, 32>,   // x = slot | kind << 8 | layer << 16 | flags << 24, y = a, z = b, w = rel salt
 }
@@ -919,7 +919,7 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
             tx = 0li;
             ty = 0li;
         }
-        if (PP.brains != 0u) {   // spec v0.5 D4: the brain's push replaces the pull up the food slope
+        if (PP.brains != 0u && PP.bpull == 0u) {   // spec v0.5 D4: the brain's push replaces the pull up the food slope
             tx = i64(bitcast<i32>(bout[i * PP.bo_n])) * u2i(PP.push_q);       // spec BV2 v2: stride 16 for v2
             ty = i64(bitcast<i32>(bout[i * PP.bo_n + 1u])) * u2i(PP.push_q);
         }
@@ -1063,7 +1063,7 @@ fn s_local(@builtin(global_invocation_id) gid: vec3<u32>,
     if (i < PP.cap) {
         let al = parts[ix(ROW_ALIVE, i)];
         if (al == 1u && parts[ix(ROW_E, i)] >= PP.split_q
-            && (PP.brains == 0u || bitcast<i32>(bout[i * PP.bo_n + 2u]) > 0)) {   // spec BV2 v2: stride
+            && (PP.brains == 0u || PP.bngate != 0u || bitcast<i32>(bout[i * PP.bo_n + 2u]) > 0)) {
             fl.x = 1u;
         }
         if (al == 0u) {

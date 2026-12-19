@@ -299,7 +299,8 @@ class GpuGlobe:
             raise ValueError("energy_cap x split_at is too large for a creature's 32-bit energy")
         self.pparams_buf = d.create_buffer(
             size=self.pparams_size,
-            usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+            usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST
+                  | wgpu.BufferUsage.COPY_SRC)   # consult 22: read-back of the dial words
 
         self.pstep_size = 16
         self.pstep_buf = d.create_buffer(
@@ -465,7 +466,8 @@ class GpuGlobe:
                         int(p.brain_noise), int(p.brain_const), int(p.sense_shift),   # spec LS1 B2/B4/B5
                         int(self.follow),   # spec CT1
                         self.n_sense, self.ecap_q, bo_n, bc_u,   # spec FP1 S1, E1; spec BV2 v2
-                        int(p.brain_scramble) if self.scr_ok else 0, 0, 0, 0],   # spec BV2 v2 V6: scr + 3 pads
+                        int(p.brain_scramble) if self.scr_ok else 0, int(p.brain_pull),
+                        int(p.brain_nogate), 0],   # consult 22: scr, bpull, bngate, pad
                        dtype=np.uint32)
         arr = np.concatenate([arr, self.sense_rows.ravel()])
         assert arr.nbytes == self.pparams_size
@@ -667,6 +669,16 @@ class GpuGlobe:
             raise ValueError("set_brain_scramble(1) needs a brain_v2 world")
         self.p = dataclasses.replace(self.p, brain_scramble=on)
         self.scr = bool(self.scr_ok and self.p.brain_scramble)
+        self._write_pparams()
+
+    def set_brain_dials(self, pull, nogate):
+        """Consult 22: switch the F5 brain dials of a RUNNING world. Writes the params (GlobeParams
+        checks them) and the shader uniform; the world itself is untouched. A 1 needs brains 1."""
+        pull = int(bool(pull))
+        nogate = int(bool(nogate))
+        if (pull or nogate) and not self.p.brains:
+            raise ValueError("set_brain_dials(1, ...) needs a brains world")
+        self.p = dataclasses.replace(self.p, brain_pull=pull, brain_nogate=nogate)
         self._write_pparams()
 
     def read_senses(self, scrambled=False):
