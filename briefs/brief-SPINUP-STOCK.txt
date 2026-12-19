@@ -1,0 +1,48 @@
+TASK (consult 22 Q3b, the spin-up protocol fix; Track B). In THIS folder (proofwork/f5d, a copy of gpu/; the job
+F5-DIALS is done here) make the seeded spin-up add each consumer once its food channel has built up, instead of after a
+fixed 4 days, and add an energy check to add_guild. Edit ONLY bp_detect.py and bp_ladder.py; create
+test_spinup_stock.py. Use the Edit tool (grep -n the anchor first). Lines under 120 chars.
+ZERO = IDENTICAL: with the new options left at their defaults every function behaves exactly as today.
+CONTEXT IS TIGHT: never read a whole big file. grep -n the anchors and read only what you need.
+
+1. bp_detect.add_guild (grep -n 'def add_guild'): record before = w.total() BEFORE w.set_parts(P); after set_parts,
+   assert w.total() - before == k_added * w.p.e_init_q, message 'add_guild energy check: ...' with both numbers
+   (k_added = len(slots)). w.total() is GpuGlobe.total(): field + alive energy + forest store, recomputed by set_parts.
+   (A dead slot's old energy is not counted, so reviving it adds exactly e_init_q.) Keep the existing RuntimeError
+   for a full world, and keep it AFTER the brains randomize as now.
+2. bp_ladder.track (grep -n '^def track'): new keyword stop=None. When given, it is called with each CSV row dict right
+   after the row is appended (rows every bd.EVERY steps, as now; NOT the step-0 row); if it returns True, track ends
+   early: it writes the CSV and returns the run dict exactly as at a normal end (the final row is the row that
+   stopped it; do not add another). stop=None = today, byte-identical. Rows carry 'stock1' and 'stock3' (ints).
+   Also allow days to be a float: steps = int(round(days * bd.DAY)) (an int days gives the same steps as today).
+3. bp_ladder.seeded_spinup (grep -n 'def seeded_spinup'): new keywords add_stock=None, wait_days=4, spin_days=4.
+   add_stock None = today exactly (the three 4-day tracks; spin_days still sets the last one: 4 = today).
+   add_stock = a number S: phase seed02 runs track(w, 'seed02', wait_days, out, stop=lambda r: r['stock1'] >= S)
+   then add g1; phase seed1 runs track(w, 'seed1', wait_days, out, stop=lambda r: r['stock3'] >= S) then add g3;
+   then track(w, 'spinup', spin_days, out) as now. Print one line per add:
+   'ADD g<g> at t <w.t> stock<c> <value> (threshold S)' or '... (wait_days cap)' when the stop never fired.
+   main() and its argparse: --add-stock (float, default None) passed through to seeded_spinup (only for the seeded
+   start); help text: 'consult 22 Q3b: add each consumer once its channel stock >= this (None = after 4 days)'.
+4. test_spinup_stock.py (GPU), prints 'SPINUP STOCK OK' only if all pass. Use a SMALL world: p =
+   dataclasses.replace(bd.world_params('B', False, 60000), mut_sigma=0.0, seed=3) -- if world_params has no small
+   size, also replace N with 32 and n0 with 4000 (check GlobeParams fields first). Seeds and rngs fixed.
+   a. ENERGY: build the world, bd.set_founders(w, [0, 2]), 300 steps, then add_guild(w, 1, 0.02, rng) passes and
+      w.total() rose by exactly k * e_init_q; a monkeypatched w.total that returns before+1 after set_parts makes it
+      raise AssertionError (restore it after).
+   b. STOP: track(w, 'stoptest', 1, tmpdir, stop=lambda r: True) returns after exactly one non-zero row: the CSV
+      has 2 data rows (t = 0 and t = bd.EVERY); track with stop=None on a copy of the same world (savegame
+      save/load into tmpdir) for days=bd.EVERY / bd.DAY gives the same 2 rows (compare t, n_alive, stock1, stock3).
+   c. SPINUP: seeded_spinup with a monkeypatched bd.world_params (return the small p above for any args), out =
+      tmpdir, add_stock=1 (fires at the first row), wait_days=1, spin_days=bd.EVERY * 2 / bd.DAY: the output prints
+      two ADD lines with t == bd.EVERY and t == 2 * bd.EVERY, and spinup.csv exists with 3 data rows. Capture stdout.
+   Also run python -B test_f5_dials.py (F5 DIALS OK unchanged). Claude runs the other gates.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change (a new file: Write it once, then Edit).
+Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Resolve uncertainty using the simplest
+reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects, deliver.
+The ONLY commands you may run are exactly: python -B test_spinup_stock.py  and  python -B test_f5_dials.py
+(they use the GPU; one at a time).
+Done = test_spinup_stock.py prints SPINUP STOCK OK and test_f5_dials.py prints F5 DIALS OK.
+Rerunning an unchanged test is not a try. If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM:
+one line. Reply AS SOON AS it passes: one line.

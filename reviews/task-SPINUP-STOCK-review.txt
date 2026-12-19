@@ -1,0 +1,2 @@
+TASKS OK (Claude check 12/19, consult 22 Q3b: add_guild energy assert, track stop hook, stock-triggered adds;
+defaults keep today. Gemini reviews the code diff after the job.)

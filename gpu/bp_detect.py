@@ -76,7 +76,11 @@ def add_guild(w, g, frac, rng):
         P[gc.ROW_VV, s] = 0
         P[gc.ROW_A + 2 * G:gc.ROW_A + 3 * G, s] = 0
         pure_diet(P, s, g)
+    before = w.total()
     w.set_parts(P)
+    rose = w.total() - before
+    assert rose == len(slots) * w.p.e_init_q, \
+        "add_guild energy check: total rose by %d, want %d" % (rose, len(slots) * w.p.e_init_q)
     if getattr(w, "brains", None) is not None and len(slots):
         # Claude 12/19 (Gemini review Q1): a revived slot kept the dead creature's brain (or an empty width-0
         # row). Newcomers are founders of their guild: fresh random founder brains, memories 0 (spec BV2 v2 V3,

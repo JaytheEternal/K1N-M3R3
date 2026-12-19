@@ -47,11 +47,13 @@ def birth_pairs(w, births):
     return np.frombuffer(raw, np.uint32).reshape(n, 2).astype(np.int64)
 
 
-def track(w, name, days, outdir):
+def track(w, name, days, outdir, stop=None):
     """Run days * bd.DAY steps on w, tracking web-majority / web-minority tiles and births into them.
     CSV row at step 0, every bd.EVERY steps and at the end (same rhythm as bd.run). lab/tile/MAJ/MIN/EM/EN
     are computed ONLY at rows (get_parts is slow) and held until the next row; between rows a newborn
-    takes its parent's label and tile. Returns the run dict (see module docstring in main)."""
+    takes its parent's label and tile. Returns the run dict (see module docstring in main). days may be a
+    float (steps = int(round(days * bd.DAY))); stop, when given, is called with each non-step-0 row right
+    after it is appended, and a True ends the run there (the CSV and run dict are as at a normal end)."""
     cap = w.p.capacity
     TPE = w.p.N // 8            # tiles per face edge (p.L = p.N * 65536, so pu >> 19 < TPE)
     NT = 6 * TPE * TPE
@@ -161,7 +163,7 @@ def track(w, name, days, outdir):
 
     refresh()
     emit()
-    steps = days * bd.DAY
+    steps = int(round(days * bd.DAY))
     for i in range(steps):
         r = w.step()
         births_all += r["births"]
@@ -201,6 +203,8 @@ def track(w, name, days, outdir):
         if (i + 1) % bd.EVERY == 0 or i + 1 == steps:
             refresh()
             emit()
+            if stop is not None and stop(rows[-1]):
+                break
 
     path = os.path.join(outdir, name + ".csv")
     with open(path, "w") as fh:
@@ -291,23 +295,44 @@ def brain_params(p, brain_h0=16):
 # ---------------------------------------------------------------- main
 
 
-def seeded_spinup(out, capacity, seed=1, brains=False, brain_h0=16):
+def seeded_spinup(out, capacity, seed=1, brains=False, brain_h0=16,
+                  add_stock=None, wait_days=4, spin_days=4):
     """Spec BP-1 v1.4 B7 (Owner pick 12/17, CS consult 14): the detect-first B web with mutation OFF (mut_sigma 0),
     hz 0: founders g0 + g2, 4 days; add g1 at 2%, 4 days; add g3 at 2%, then the 4-day spin-up counted from that
     last add. Each arm turns mutation SLOW on at day 0 (main). F4 (v1.6): seed sets the world seed and the add_guild
     placements (2001 / 2003 + 1000 * (seed - 1)); seed 1 is the registered D4 run, unchanged. Spec BV2 v2 V8 (h):
-    brains builds this world from brain_params (recipe mutation stays OFF, as today)."""
+    brains builds this world from brain_params (recipe mutation stays OFF, as today). Consult 22 Q3b: add_stock S
+    adds each consumer once its food channel stock reaches S (seed02 waits on stock1, seed1 on stock3), capped at
+    wait_days, instead of after a fixed 4 days; None is today exactly, spin_days still sets the last track."""
     p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=0.0, seed=seed)
     if brains:
         p = brain_params(p, brain_h0)
     k = 1000 * (seed - 1)
     w = gg.GpuGlobe(p)
     bd.set_founders(w, [0, 2])
-    track(w, "seed02", 4, out)
-    bd.add_guild(w, 1, 0.02, np.random.default_rng(2001 + k))
-    track(w, "seed1", 4, out)
-    bd.add_guild(w, 3, 0.02, np.random.default_rng(2003 + k))
-    return w, track(w, "spinup", 4, out)
+
+    def add_line(g, ch, last):
+        """One ADD line (consult 22 Q3b): the threshold fired, or the wait_days cap."""
+        value = last["stock%d" % ch]
+        if value >= add_stock:
+            tag = "(threshold %s)" % (add_stock,)
+        else:
+            tag = "(wait_days cap)"
+        return "ADD g%d at t %d stock%d %d %s" % (g, w.t, ch, value, tag)
+
+    if add_stock is None:
+        track(w, "seed02", 4, out)
+        bd.add_guild(w, 1, 0.02, np.random.default_rng(2001 + k))
+        track(w, "seed1", 4, out)
+        bd.add_guild(w, 3, 0.02, np.random.default_rng(2003 + k))
+    else:
+        s = track(w, "seed02", wait_days, out, stop=lambda r: r["stock1"] >= add_stock)
+        bd.add_guild(w, 1, 0.02, np.random.default_rng(2001 + k))
+        print(add_line(1, 1, s["rows"][-1]), flush=True)
+        s = track(w, "seed1", wait_days, out, stop=lambda r: r["stock3"] >= add_stock)
+        bd.add_guild(w, 3, 0.02, np.random.default_rng(2003 + k))
+        print(add_line(3, 3, s["rows"][-1]), flush=True)
+    return w, track(w, "spinup", spin_days, out)
 
 
 def day0_shares(w):
@@ -332,7 +357,7 @@ def share_line(label, shares):
 
 
 def main(out, capacity, start="seeded", branch_from=None, seed=1, ladder=None, days=4,
-         brains=False, prebrain=None, brain_h0=16):
+         brains=False, prebrain=None, brain_h0=16, add_stock=None):
     global LADDER
     if ladder is not None:   # F4 (v1.6): run only these rungs (hz 0 must be one: verdicts compare with it)
         LADDER = list(ladder)
@@ -351,7 +376,7 @@ def main(out, capacity, start="seeded", branch_from=None, seed=1, ladder=None, d
              brains=brains, prebrain=prebrain)
         return
     if start == "seeded":
-        w, s = seeded_spinup(out, capacity, seed, brains, brain_h0)
+        w, s = seeded_spinup(out, capacity, seed, brains, brain_h0, add_stock=add_stock)
     else:
         p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=MUT)
         if brains:
@@ -511,6 +536,9 @@ if __name__ == "__main__":
                     help="spec BV2 v2 V3: a pre-brain d4.json; report the day-0 shares beside it")
     ap.add_argument("--brain-h0", type=int, default=16,
                     help="spec BV2 v2 V6 / V11 F5: the founders' width, the only value F5 uses")
+    ap.add_argument("--add-stock", type=float, default=None,
+                    help="consult 22 Q3b: add each consumer once its channel stock >= this "
+                         "(None = after 4 days)")
     a = ap.parse_args()
     lad = None if a.ladder is None else [int(x) for x in a.ladder.split(",")]
     if lad is not None and lad[0] != 0:
@@ -519,4 +547,4 @@ if __name__ == "__main__":
         selftest(a.capacity, a.start)
     else:
         main(a.out, a.capacity, a.start, a.branch, a.seed, lad, a.days,
-             brains=a.brains, prebrain=a.prebrain, brain_h0=a.brain_h0)
+             brains=a.brains, prebrain=a.prebrain, brain_h0=a.brain_h0, add_stock=a.add_stock)
