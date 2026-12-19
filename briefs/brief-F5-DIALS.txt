@@ -1,0 +1,55 @@
+TASK (consult 22 Q2, the F5 attribution diagnostic; Track B brain v2 GPU work). In THIS folder (proofwork/f5d, a copy
+of gpu/) add two brain dials that a RUNNING world can switch after load, plus the run script for the diagnostic.
+Edit ONLY globe_cpu.py, particles_globe.wgsl, globe_gpu.py; create test_f5_dials.py and bp_f5diag.py.
+Use the Edit tool (grep -n the anchor first). Lines under 120 chars. ZERO = IDENTICAL: both dials 0 runs exactly as today.
+CONTEXT IS TIGHT: never read a whole big file. grep -n the anchors and read only what you need.
+
+1. GlobeParams (globe_cpu.py, next to brain_scramble):
+     brain_pull: int = 0     # consult 22: 1 = keep the food-slope pull, ignore the brain push (needs brains 1)
+     brain_nogate: int = 0   # consult 22: 1 = split at split_q whatever brain output 2 says (needs brains 1)
+   Check each is 0 or 1, and brains 1 when 1. CpuGlobe: add both to the GPU-only list (the `or p.brain_scramble != 0`
+   condition).
+2. particles_globe.wgsl, struct PParams: rename pad0 -> bpull and pad1 -> bngate (same positions, u32, comments
+   'consult 22: 1 = pull, push ignored' / 'consult 22: 1 = split ignores output 2'); keep pad2. Then:
+   - the line `if (PP.brains != 0u) {   // spec v0.5 D4: the brain's push replaces the pull` (grep 'push replaces'):
+     the push applies only when PP.bpull == 0u.
+   - the split test (grep 'bout\[i \* PP.bo_n + 2u\]'): output 2 is ignored when PP.bngate != 0u.
+3. globe_gpu.py: in the PParams array (grep 'scr + 3 pads') the two zeros after the scr value become
+   int(p.brain_pull) and int(p.brain_nogate) (the third pad stays 0). Add a method next to set_brain_scramble:
+     def set_brain_dials(self, pull, nogate): writes both params (dataclasses.replace; ValueError if a 1 is asked of a
+     world without brains) and calls self._write_pparams(). The world itself is untouched.
+4. test_f5_dials.py (GPU), prints 'F5 DIALS OK' only if all pass. World A = make_ref_scr.world_a() (import it; do NOT
+   run make_ref_scr.py). ref_f5d0.npz in this folder ALREADY EXISTS: world A, 200 steps, by the code BEFORE your edits,
+   in make_ref_scr.py's format (keys s<t>_<name>, forest keys as there, and 'parts').
+   a. ZERO: world A (dials 0) 200 steps: every step dict + the final parts byte-identical to ref_f5d0.npz.
+   b. SET AFTER LOAD: a world A at step 0, set_brain_dials(1, 1); read back the PParams uniform buffer (u32 words):
+      word 33 == 1 and word 34 == 1 (count the fields of the struct to confirm the indices; if they are not 33/34,
+      assert the indices you counted and say so in a comment); set_brain_dials(0, 0) puts both back to 0.
+   c. RUNS: world A with (pull, nogate) = (1,0), (0,1), (1,1): 100 steps each, error 0 every step, and the final
+      parts of each differ from the dials-0 parts at step 100 (run world A 100 steps with dials 0 for that).
+   d. NOGATE: world A with capacity 400000 (dataclasses.replace) 100 steps, dials (0,0) vs (0,1): total births with
+      nogate > total births with the gate.
+   e. GUARD: a brains-0 world (world A with brains 0, brain_v2 0, brain_table '') -> GlobeParams(brain_pull=1, ...)
+      raises AssertionError or ValueError; set_brain_dials(1, 0) on a brains-0 GpuGlobe raises ValueError.
+5. bp_f5diag.py (the diagnostic runner, consult 22 Q2 step 1; no test, Claude runs it):
+     python -B bp_f5diag.py --branch ../runs/f5-s1/branch.npz --out ../runs/f5diag-s1 [--days 4] [--cells a,b]
+   Cells (name: hz16, pull, nogate), all with scrambled senses ON (set_brain_scramble(1)):
+     pull_gate: 16384,1,0   push_nogate: 16384,0,1   pull_nogate: 16384,1,1   pull_nogate_hz0: 0,1,1
+   Default = all four, in that order. For each cell: w = bp_detect.load(branch); w.set_bp_dials(bp_hz16=hz16,
+   mut_sigma=bp_ladder.MUT); w.set_brain_scramble(1); w.set_brain_dials(pull, nogate);
+   r = bp_ladder.track(w, name, days, out) (it writes <out>/<name>.csv); del w. Then from that CSV (columns t, n_g0..n_g3;
+   rows are every bp_detect.EVERY steps) print one line per cell:
+     CELL <name> g3_day0 <n> g3_day4 <n> share <pct of day 0, 1 decimal> READ <RETAINED if >= 12, LOST if <= 5, else
+     AMBIGUOUS> g0 <n> g1 <n> g2 <n> g3 <n> (the last row's counts)
+   and write <out>/f5diag.json with the same numbers per cell. Mirror bp_ladder.py's imports and its os.makedirs.
+   Read bp_ladder.arms() (grep -n 'def arms') for the load / dials / track pattern; do not change bp_ladder.py.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change (a new file: Write it once, then Edit).
+Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Resolve uncertainty using the simplest
+reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects, deliver.
+The ONLY commands you may run are exactly: python -B test_f5_dials.py (it uses the GPU) and
+python -B -m py_compile bp_f5diag.py
+Done = test_f5_dials.py prints F5 DIALS OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it passes: one line.

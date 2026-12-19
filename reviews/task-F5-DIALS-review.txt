@@ -1,0 +1,2 @@
+TASKS OK (Claude check 12/19, consult 22 Q2: two-line shader change + param plumbing + runner; struct word indices
+33/34 counted against globe_gpu's PParams array. Gemini reviews the code diff after the job, one review per change.)
