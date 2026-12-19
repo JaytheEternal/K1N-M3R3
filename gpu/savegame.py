@@ -8,11 +8,18 @@ import json
 import numpy as np
 
 import brain
+import brain_v2
 import globe_cpu as gc
 
 FORMAT = 1            # worlds without brains (unchanged since v0.4)
 FORMAT_BRAINS = 2     # worlds with brains: + the living creatures' brains and memories (spec v0.5 V5D1)
+FORMAT_BRAINS_V2 = 3  # worlds with brain v2 (spec BV2 v2 (4)(a))
 FOREST_KEYS = ("fcover", "fsoil", "fstore", "ftick")   # spec FE-a: forest state (forest worlds only)
+
+
+def _bv2_header():
+    """Expected [I, HMAX, O, R, BW] header for format 3 brain v2 saves."""
+    return np.array([brain_v2.I, brain_v2.HMAX, brain_v2.O, brain_v2.R, brain_v2.layout_v2()["BW"]], dtype=np.int32)
 
 
 def make(kind, p):
@@ -35,14 +42,23 @@ def save(world, path, history=()):
     extra = dict()
     fmt = FORMAT
     if p.brains:
-        fmt = FORMAT_BRAINS
         slots = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
         W, HS = world.brains.get_rows(slots)
         assert int(np.abs(HS).max(initial=0)) <= 127, "a memory value does not fit one byte"
-        order, data = brain.pack_rows(W)
-        del W
-        extra = dict(bslots=slots[order].astype(np.int32), bpack=np.frombuffer(data, np.uint8),
-                     bmem=HS[order].astype(np.int8))
+        if getattr(p, "brain_v2", 0):
+            fmt = FORMAT_BRAINS_V2
+            extra = dict(
+                bslots=slots.astype(np.int32),
+                bw2=np.ascontiguousarray(W, dtype=np.uint32),
+                bmem=HS.astype(np.int8),
+                bv2hdr=_bv2_header(),
+            )
+        else:
+            fmt = FORMAT_BRAINS
+            order, data = brain.pack_rows(W)
+            del W
+            extra = dict(bslots=slots[order].astype(np.int32), bpack=np.frombuffer(data, np.uint8),
+                         bmem=HS[order].astype(np.int8))
     if hasattr(world, "family"):   # spec LS1 F2: family IDs of the living creatures, slots ascending
         extra["fam"] = world.family()[np.flatnonzero(parts[gc.ROW_ALIVE] == 1)].astype(np.uint32)
     if getattr(p, "forests", 0):   # spec FE-a
@@ -70,10 +86,14 @@ def load(path, kind="gpu"):
             fst = dict((k, z[k]) for k in FOREST_KEYS if k in z.files)   # spec FE-a
             if fmt == FORMAT_BRAINS:
                 bslots, bpack, bmem = z["bslots"], z["bpack"], z["bmem"]
+            elif fmt == FORMAT_BRAINS_V2:
+                bslots, bw2, bmem, bv2hdr = z["bslots"], z["bw2"], z["bmem"], z["bv2hdr"]
     except Exception as e:
         raise ValueError(f"not a Kinmere save file ({type(e).__name__}: {e})")
-    if fmt not in (FORMAT, FORMAT_BRAINS):
-        raise ValueError(f"save file format {fmt}, this viewer reads formats {FORMAT} and {FORMAT_BRAINS}")
+    if fmt not in (FORMAT, FORMAT_BRAINS, FORMAT_BRAINS_V2):
+        raise ValueError(
+            f"save file format {fmt}, this viewer reads formats {FORMAT}, {FORMAT_BRAINS}, and {FORMAT_BRAINS_V2}"
+        )
     try:
         p = gc.GlobeParams(**settings)
     except Exception as e:
@@ -87,16 +107,35 @@ def load(path, kind="gpu"):
             raise ValueError("save file forest state does not match its settings")
     elif fst:
         raise ValueError("save file holds forest state but its settings have forests switched off")
-    if p.brains and fmt != FORMAT_BRAINS:
+    if p.brains and fmt == FORMAT:
         raise ValueError("this save has brains switched on but holds no brains (made before v0.5 V5D)")
     if fmt == FORMAT_BRAINS:
         if not p.brains:
             raise ValueError("save file holds brains but its settings have brains switched off")
+        if getattr(p, "brain_v2", 0):
+            raise ValueError("save file has brain_v2 switched on but holds format 2 v1 brains")
         alive = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
         if (bslots.ndim != 1 or bmem.shape != (bslots.size, p.brain_H)
                 or not np.array_equal(np.sort(bslots.astype(np.int64)), alive)):
             raise ValueError("save file brains do not match its living creatures")
         W = brain.unpack_rows(bpack, bslots.size, brain.layout(p.brain_H)["BW"])
+    elif fmt == FORMAT_BRAINS_V2:
+        if not (p.brains and getattr(p, "brain_v2", 0)):
+            raise ValueError("save file holds brain v2 rows but its settings have brains or brain_v2 switched off")
+        want_hdr = _bv2_header()
+        if bv2hdr.shape != (5,) or not np.array_equal(bv2hdr.astype(np.int64), want_hdr.astype(np.int64)):
+            raise ValueError(
+                f"save file brain v2 header {bv2hdr.tolist()} does not match running {want_hdr.tolist()}"
+            )
+        alive = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
+        BW = int(want_hdr[4])
+        HMAX = int(want_hdr[1])
+        if (bslots.ndim != 1 or bslots.size != alive.size
+                or not np.array_equal(np.sort(bslots.astype(np.int64)), alive)
+                or bw2.shape != (bslots.size, BW) or bmem.shape != (bslots.size, HMAX)):
+            raise ValueError("save file brain v2 rows do not match its living creatures")
+    if kind == "cpu" and getattr(p, "brain_v2", 0):
+        raise ValueError("brain v2 worlds load on the GPU only")
     world = make(kind, p)
     world.reset()
     if fst:   # spec FE-a: before set_field / set_parts (they recompute the energy total, which includes the store)
@@ -106,6 +145,8 @@ def load(path, kind="gpu"):
     world.t = t
     if fmt == FORMAT_BRAINS:
         world.brains.load_rows(bslots, W, bmem.astype(np.int32))
+    elif fmt == FORMAT_BRAINS_V2:
+        world.brains.load_rows(bslots, bw2.astype(np.uint32), bmem.astype(np.int32))
     if hasattr(world, "family"):   # spec LS1 F2 (CPU worlds have no family IDs: the key is ignored)
         import globe_gpu
         alive = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
@@ -142,6 +183,7 @@ def _selftest():
                     or not np.array_equal(c.get_field(), a.get_field())):
                 print(f"SAVEGAME FAIL exact continue {kind} -> {kind2}")
                 return 1
+    print("SAVEGAME PASS exact continue cpu/gpu and cross load gpu<->cpu")
     bad = path + ".bad"
     with open(bad, "wb") as fh:
         fh.write(b"not a save file")
@@ -151,7 +193,67 @@ def _selftest():
         return 1
     except ValueError:
         pass
-    print("SAVEGAME OK exact continue cpu/gpu, cross load gpu<->cpu, bad file refused")
+    print("SAVEGAME PASS bad file refused")
+
+    path2 = os.path.join(tempfile.gettempdir(), "kin_selftest_v2.kin")
+    for scramble in (0, 1):
+        p2 = gc.GlobeParams(
+            N=16, F=4, n0=2000, capacity=8000, seed=3, sun_total=6000.0,
+            brains=1, brain_v2=1, brain_h0=16, brain_grow16=6554, brain_bc16=4096,
+            brain_scramble=scramble,
+        )
+        orig = make("gpu", p2)
+        for _ in range(60):
+            orig.step()
+        save(orig, path2, [(1, 2, 3, 4, 5, 6, 7, float(scramble))])
+        for _ in range(40):
+            orig.step()
+        copy, hist2 = load(path2, "gpu")
+        loaded_alive = np.flatnonzero(copy.get_parts()[gc.ROW_ALIVE] == 1)
+        sizes = copy.brains.get_sizes(loaded_alive)
+        if sizes.size == 0 or np.all(sizes == 16):
+            print(f"SAVEGAME FAIL brain v2 (scramble={scramble}) widths stayed all 16")
+            return 1
+        for _ in range(40):
+            copy.step()
+        parts_o = orig.get_parts()
+        parts_c = copy.get_parts()
+        alive_end = np.flatnonzero(parts_o[gc.ROW_ALIVE] == 1)
+        wo, hso = orig.brains.get_rows(alive_end)
+        wc, hsc = copy.brains.get_rows(alive_end)
+        if (copy.t != orig.t or len(hist2) != 1
+                or not np.array_equal(parts_c, parts_o)
+                or not np.array_equal(copy.get_field(), orig.get_field())
+                or not np.array_equal(wc, wo) or not np.array_equal(hsc, hso)):
+            print(f"SAVEGAME FAIL brain v2 exact continue (scramble={scramble})")
+            return 1
+        print(f"SAVEGAME PASS brain v2 round trip (scramble={scramble}, widths={sorted(set(sizes.tolist()))})")
+
+    bad_hdr = os.path.join(tempfile.gettempdir(), "kin_selftest_v2_badhdr.kin")
+    with np.load(path2, allow_pickle=False) as z:
+        payload = {k: z[k] for k in z.files}
+    payload["bv2hdr"] = payload["bv2hdr"] + 1
+    with open(bad_hdr, "wb") as fh:
+        np.savez_compressed(fh, **payload)
+    try:
+        load(bad_hdr, "gpu")
+        print("SAVEGAME FAIL wrong bv2hdr was accepted")
+        return 1
+    except ValueError:
+        pass
+    print("SAVEGAME PASS wrong bv2hdr refused")
+
+    try:
+        load(path2, "cpu")
+        print("SAVEGAME FAIL cpu load of brain v2 world was accepted")
+        return 1
+    except ValueError as e:
+        if "brain v2 worlds load on the GPU only" not in str(e):
+            print(f"SAVEGAME FAIL cpu load wrong message: {e}")
+            return 1
+    print("SAVEGAME PASS cpu load of brain v2 refused")
+
+    print("SAVEGAME OK exact continue cpu/gpu, cross load gpu<->cpu, bad file refused, brain v2")
     return 0
 
 
