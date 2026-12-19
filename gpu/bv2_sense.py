@@ -311,7 +311,11 @@ def run(p, out, settle, hours, hour_steps, window_hours, win_len, track, sample,
                         slots=np.concatenate(win_slots),
                         start=np.asarray(win_start, dtype=np.int64))
 
+    # spec BV2 v2 V10 (Gemini finding 4, GPU job (6)): row 4's centre = round(bank mean of row 4), recomputed at
+    # every recalibration and saved with the calibration (round half up; the bank's row 4 is never negative here).
+    cover_centre = int(np.floor(float(bank_rows[:, 4].astype(np.int64).mean()) + 0.5)) if len(bank_rows) else 0
     np.savez_compressed(os.path.join(out, 'calib.npz'), food_cs=cal['food'][0], food_cf=cal['food'][1],
+                        cover_centre=cover_centre,
                         crowd_cs=cal['crowd_slope'][0], crowd_cf=cal['crowd_slope'][1],
                         ch2_cs=cal['ch2'][0], ch2_cf=cal['ch2'][1],
                         cover_div=cal['cover'][1], light_div=cal['light'][1], energy_div=cal['energy'][1],
@@ -343,7 +347,8 @@ def run(p, out, settle, hours, hour_steps, window_hours, win_len, track, sample,
         if k >= 11:
             F = 'REPORTED ' + F   # spec BV2 v2 V2: rows 11-19 are reported per row, outside every pass bar
         lines.append('row %d %s %s scale %d floor %d median %d sat %.3f zero %.3f flags %s'
-                     % (k, NAMES[k], rule, X, Y, M, Z, Z0, F))
+                     % (k, NAMES[k], rule, X, Y, M, Z, Z0, F)
+                     + (' centre %d' % cover_centre if k == 4 else ''))
     txt = '\n'.join(lines) + '\n'
     with open(os.path.join(out, 'calib.txt'), 'w') as fh:
         fh.write(txt)
@@ -498,6 +503,25 @@ def _test_calib():
     return True
 
 
+def _centre_ok(d, rows):
+    """spec V10: calib.npz carries cover_centre = round half up of the bank mean of row 4, and calib.txt row 4
+    names it."""
+    cal = np.load(os.path.join(d, 'calib.npz'))
+    if 'cover_centre' not in cal.files:
+        print('calib.npz has no cover_centre')
+        return False
+    want = int(np.floor(float(rows[:, 4].astype(np.int64).mean()) + 0.5))
+    if int(cal['cover_centre']) != want:
+        print('cover_centre %d, bank mean rounds to %d' % (int(cal['cover_centre']), want))
+        return False
+    with open(os.path.join(d, 'calib.txt')) as fh:
+        r4 = [l for l in fh.read().splitlines() if l.startswith('row 4 ')]
+    if len(r4) != 1 or not r4[0].endswith(' centre %d' % want):
+        print('calib.txt row 4 does not name centre %d' % want)
+        return False
+    return True
+
+
 def _test_gpu(d):
     p = gc.GlobeParams(N=16, F=4, n0=200, capacity=800, seed=3, forests=1, forest_spinup=1.0,
                        taxis_gain=0.0)
@@ -528,6 +552,8 @@ def _test_gpu(d):
         return False
     if not (np.all(rows[:, 0] == 0) and np.all(rows[:, 3] == 64)):
         print('bank rows 0/3 wrong')
+        return False
+    if not _centre_ok(d, rows):
         return False
     if len(np.unique(rows[:, 4])) > 2:
         print('bank row 4 has %d values' % len(np.unique(rows[:, 4])))
@@ -625,6 +651,8 @@ def _test_from_save(d2):
         return False
     if not (np.all(rows[:, 0] == 0) and np.all(rows[:, 3] == 64)):
         print('bank rows 0/3 wrong')
+        return False
+    if not _centre_ok(out, rows):
         return False
     w2, _ = savegame.load(path)
     if not np.array_equal(np.load(os.path.join(out, 'snap_00.npz'))['field'], w2.get_field()):
