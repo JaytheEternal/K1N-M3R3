@@ -95,10 +95,14 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   get fresh founder brains in brain worlds; sense-layer flag mask; 'energy' clevel only). Gates in gpu/: BRAIN V2
   SELFTEST, BV2 WIRE/SENSEG/SCRAMBLE/LADDER, SAVEGAME, BP SMOKE, SENSES S1, BRAIN SETTINGS OK. NOT merged to main.
   SMOKE V8 (5) done (PROJECTS/BV2-smoke-results.md, runs/bv2-smoke, supports no claim): ~23 min for spin-up + 2 days.
-- OPEN (Gemini finding 4, for step (6)): bv2_sense.py does not compute or save the V10 cover centre in calib.npz;
-  bp_ladder.brain_params hard-codes senses.bv2_table(cal, 19). Recalibration must write cover_centre and use it.
-- NEXT: HOLD for Owner -> (6) recalibrate from the smoke's full-brain run -> F5 (fresh thread). Viewer: Owner 12/18 - viewer
-  update is NEXT after brain v2 is completed and tested (TRACKS row V; F-d tint folds in).
+- DONE 12/19 (thread 'brain v2 step 6 + F5', branch claude/project-thread-hlbrrk, 9414f29): (6) cover_centre saved in
+  calib.npz (Gemini finding 4 closed); recalibrated from runs/bv2-smoke/branch.npz -> runs/bv2-v2/sense-brain (no
+  DEGENERATE row, centre 19, food CS 77 -> 65). Owner predicted g3 BETTER at 1/4 (spec-BP1 F5). F5 run, seeds 1/7/8/9:
+  ROBUST g3 survives 4 days at 1/4 with brains (8.9-11.9k; pre-brain extinct on 3 of 4) but the scrambled arm survives
+  too; full-brain g3 eats 7-14% more than scrambled on every seed. Owner prediction HELD, Claude's failed. NO PICK on
+  every seed (P1-P3 as before). PROJECTS/F5-results.md. 'CAPACITY REACHED spinup' flag: likely counter reading, unconfirmed.
+- NEXT: Owner reads F5 -> what credits the brain-era g3 survival (scrambled arm survives too: reflex/leak/spin-up?).
+  Viewer update is NEXT after brain v2 (Owner 12/18; TRACKS row V; F-d tint folds in).
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - OPEN: track proofwork specs in git? (proofwork/ is ignored today)
