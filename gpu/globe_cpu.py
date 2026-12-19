@@ -59,6 +59,16 @@ class GlobeParams:
     brain_const: int = 0      # spec LS1 B4: constant input in slot 3, 0..127 (0 = today)
     sense_shift: int = 10     # spec LS1 B5: slope sense = |d| >> sense_shift (10 = today)
     brain_table: str = ""     # spec FP1 S1: sense rows (gpu/senses.py); "" = rows from the four knobs above (today)
+    brain_v2: int = 0        # spec BV2 v2: 1 = brain v2 (GpuBrainsV2: I 64, HMAX 32, O 16); needs brains 1 (brain_H is then unused)
+    brain_scramble: int = 0  # spec BV2 v2 V6: 1 = the scrambled-senses control arm (needs brain_v2 1)
+    brain_h0: int = 16       # spec BV2 v2: founders' width (V11), 4..32 step 4
+    brain_leak: int = 0      # spec BV2 v2: leak 0..7
+    brain_rmul: int = 0      # spec BV2 v2: reflex multiplier, >= 0
+    brain_r0: int = 64       # spec BV2 v2: reflex founder range 1..127
+    brain_jump16: int = 0    # spec BV2 v2: big-jump draws per birth = birth_count(jump16) (655 -> 28)
+    brain_jump: int = 32     # spec BV2 v2: largest big jump
+    brain_grow16: int = 0    # spec BV2 v2: V11 size step chance each way, 0..65536 (0 = fixed width)
+    brain_bc16: int = 0      # spec BV2 v2: V11 upkeep: a 4-unit block costs (cb_q * bc16) >> 16 per step; 0..16384
     energy_cap: float = 0.0   # spec FP1 E1 (D10): most energy a creature holds, x split_at (0 = no cap = today)
     forests: int = 0           # spec FC: 1 = forests on (gpu/forest_world.py); 0 = today
     forest_share: float = 0.5  # spec FC (D2): share of the sunlight a forest square banks in its tree store
@@ -156,6 +166,20 @@ class GlobeParams:
         assert self.brains in (0, 1)
         assert 0 <= self.push_q * 127 <= 65536
         assert 0 <= self.brain_rate16 <= 65536 and 0 <= self.brain_size <= 127
+        assert self.brain_v2 in (0, 1), "brain_v2 must be 0 or 1"
+        if self.brain_v2:
+            assert self.brains == 1, "brain_v2 needs brains 1"
+        assert self.brain_scramble in (0, 1), "brain_scramble must be 0 or 1"
+        if self.brain_scramble:
+            assert self.brain_v2 == 1, "brain_scramble needs brain_v2 1 (spec BV2 v2 V6)"
+        assert 4 <= self.brain_h0 <= 32 and self.brain_h0 % 4 == 0, "brain_h0 must be 4..32 step 4"
+        assert 0 <= self.brain_leak <= 7, "brain_leak must be 0..7"
+        assert self.brain_rmul >= 0, "brain_rmul must be >= 0"
+        assert 1 <= self.brain_r0 <= 127, "brain_r0 must be 1..127"
+        assert 0 <= self.brain_jump16 <= 65536, "brain_jump16 must be 0..65536"
+        assert self.brain_jump >= 0, "brain_jump must be >= 0"
+        assert 0 <= self.brain_grow16 <= 65536, "brain_grow16 must be 0..65536"
+        assert 0 <= self.brain_bc16 <= 16384, "brain_bc16 must be 0..16384"
 
 
 ROW_PU = 0
@@ -275,10 +299,11 @@ def make_initial_parts(p):
 class CpuGlobe:
     def __init__(self, p, geom=None):
         if (p.brain_senses != 0 or p.brain_noise != 127 or p.brain_round != 0 or p.brain_const != 0
-                or p.sense_shift != 10 or p.brain_table != ""
-                or p.energy_cap != 0.0 or p.forests != 0 or p.chem_k != 0 or p.chem_preset != 0 or p.chem_scramble != 0 or p.poison_f16 != 0 or p.tox_on != 0 or p.chem_mut16 != 0 or p.chem_jump16 != 0 or p.sun_split16 != 0 or p.bp_on != 0):   # spec LS1 P1; spec FP1 S1, E1
+                or p.sense_shift != 10 or p.brain_table != "" or p.brain_v2 != 0
+                or p.energy_cap != 0.0 or p.forests != 0 or p.chem_k != 0 or p.chem_preset != 0 or p.chem_scramble != 0 or p.poison_f16 != 0 or p.tox_on != 0 or p.chem_mut16 != 0 or p.chem_jump16 != 0 or p.sun_split16 != 0 or p.bp_on != 0
+                or p.brain_scramble != 0):   # spec LS1 P1; spec FP1 S1, E1; spec BV2 v2 (V6: scrambled senses)
             raise ValueError("brain settings (senses S1/S2, noise, rounding, constant input, sense shift, sense "
-                             "table, energy cap, forests, chemistry) are "
+                             "table, brain v2, energy cap, forests, chemistry) are "
                              "GPU-only: the CPU world thinks with S0 senses")
         self.p = p
         self.t = 0

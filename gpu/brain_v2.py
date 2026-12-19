@@ -132,7 +132,7 @@ class GpuBrainsV2:
             adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance")
             need = ["max-buffer-size", "max-storage-buffer-binding-size", "max-storage-buffers-per-shader-stage"]
             limits = dict((k, adapter.limits[k]) for k in need)
-            limits[need[2]] = max(8, limits[need[2]])
+            limits[need[2]] = max(9, limits[need[2]])   # 9 storage buffers (W0-W3, X, HS, OUT, LIST, HV)
             device = adapter.request_device_sync(required_limits=limits)
         self.device = device
         lim = min(device.limits["max-buffer-size"], device.limits["max-storage-buffer-binding-size"])
@@ -465,9 +465,12 @@ def check_layout():
                   wout=rng.integers(-127, 128, size=(n, HMAX, O)), wr=rng.integers(-127, 128, size=(n, I, R)),
                   bh=rng.integers(-32767, 32768, size=(n, HMAX)), bo=rng.integers(-32767, 32768, size=(n, O)),
                   h=h)
-    for a, width in (("win", HMAX), ("whh", HMAX), ("wout", O), ("wr", R), ("bh", HMAX)):
-        for k in range(n):
-            blocks[a][k, h[k]:] = 0
+    for k in range(n):   # units j >= h are 0 in and out (review 12/18: was sliced on the wrong axis)
+        blocks["win"][k, :, h[k]:] = 0
+        blocks["whh"][k, h[k]:, :] = 0
+        blocks["whh"][k, :, h[k]:] = 0
+        blocks["wout"][k, h[k]:, :] = 0
+        blocks["bh"][k, h[k]:] = 0
     cast = dict(win=np.int8, whh=np.int8, wout=np.int8, wr=np.int8, bh=np.int32, bo=np.int32, h=np.int32)
     for a in blocks:
         blocks[a] = np.ascontiguousarray(blocks[a], cast[a])

@@ -39,8 +39,12 @@ struct PParams {
                    // families with fam % 10 < follow follow it, the rest wander (no pull). Brainless worlds only matter.
     n_rows: u32,   // spec FP1 S1: sense rows used (gpu/senses.py)
     ecap_q: u32,   // spec FP1 E1: energy cap in quanta (0 = no cap = today)
-    pad_r1: u32,
-    pad_r2: u32,
+    bo_n: u32,     // spec BV2 v2: stride of bout (16 = v2 brains, 8 = today)
+    bc_u: u32,     // spec BV2 v2 (V11): upkeep of a 4-unit block per step = (cb_q * brain_bc16) >> 16 (0 otherwise)
+    scr: u32,      // spec BV2 v2 V6: 1 = the scrambled-senses control arm (needs brain_v2 1); 0 = today
+    pad0: u32,     // spec BV2 v2 V6: 16-byte alignment pad (rows must start on a 16-byte boundary)
+    pad1: u32,
+    pad2: u32,
     rows: array<vec4<u32>, 32>,   // x = slot | kind << 8 | layer << 16 | flags << 24, y = a, z = b, w = rel salt
 }
 
@@ -71,6 +75,7 @@ struct PTot {
     toxused: atomic<u64>,    // spec SA M2: toxin taken out of the field as it hurt (destroyed)
     made: atomic<u64>,       // spec SA M4: extra energy paid for writing toxin (destroyed)
     tolcost: atomic<u64>,    // spec SA M5: tolerance running cost (REPORT ONLY: already inside metabolism)
+    brainup: atomic<u64>,    // spec BV2 v2 (V11): upkeep bc_u * h / 4 summed over payers (REPORT ONLY: inside metabolism)
 }
 
 @group(0) @binding(11) var<storage, read_write> bx: array<u32>;     // brain senses (cap, 64) i32 (spec v0.5)
@@ -115,6 +120,12 @@ struct CHParams {
 @group(0) @binding(8) var<storage, read_write> free_list: array<u32>;        // free slots, lowest first
 @group(0) @binding(9) var<storage, read> nbr: array<u32>;    // (S, 4): neighbour square of sq in direction d, index sq*4+d (+u, -u, +v, -v)
 @group(0) @binding(10) var<storage, read> em: array<i32>;    // edge map (6, 4, 7): em[(f*4+d)*7 + k], k = nf, d', rev, R00, R01, R10, R11
+@group(0) @binding(20) var<storage, read> bhv: array<u32>;   // spec BV2 v2: h per slot (written by think before p_move_death)
+@group(0) @binding(21) var<storage, read_write> crowd: array<atomic<u32>>;  // spec BV2 v2: living creatures per square
+@group(0) @binding(22) var<storage, read> trees: array<u32>;        // spec BV2 v2: this step's forest cover per square (0 or 255)
+@group(0) @binding(23) var<storage, read_write> slist: array<u32>;  // spec BV2 v2 V6: the living slots, ascending (lowest first)
+@group(0) @binding(24) var<storage, read_write> slistn: array<u32>; // spec BV2 v2 V6: [0] = n_alive of that list
+@group(0) @binding(25) var<storage, read_write> sx: array<u32>;     // spec BV2 v2 V6: the X scratch (cap, 64) of the scrambled read
 
 const M64: u64 = 4294967295lu;      // u32 max as u64
 const VLIM: i64 = 1073741824li;     // 2^30 velocity clip
@@ -156,6 +167,21 @@ fn gauss(slot: u32, stream: u32) -> i64 {
 
 fn ix(r: u32, i: u32) -> u32 {
     return r * PP.cap + i;
+}
+
+// brain.wgsl's mix32 / hash3, bit for bit (spec BV2 v2 V6: the donor of the scrambled senses).
+fn mix32(x0: u32) -> u32 {
+    var x = x0;
+    x = x ^ (x >> 16u);
+    x = x * 0x7feb352du;
+    x = x ^ (x >> 15u);
+    x = x * 0x846ca68bu;
+    x = x ^ (x >> 16u);
+    return x;
+}
+
+fn hash3(a: u32, b: u32, c: u32) -> u32 {
+    return mix32(a ^ mix32(b ^ mix32(c)));
 }
 
 fn u2i(x: u32) -> i64 {
@@ -574,9 +600,17 @@ fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
 // S1: slot 1 = food slope along u, slot 2 along v. LS1: S2 scramble, noise, const, shift. Since FP1 these are
 // the DEFAULT ROWS of the sense table (gpu/senses.py); PP.senses/noise/konst/shift are no longer read here.
 // spec FP1 S1: the value of LAYER on square sq: field channel 0..F-1, or 32 = this step's sunlight
+// (spec BV2 v2: 34 = the copied forest cover, 35 = the living-creature count per square; 33 'energy' is NOT a
+// square value -- b_senses reads parts ROW_E of the creature itself for it)
 fn layer_at(layer: u32, sq: u32) -> i64 {
     if (layer == 32u) {
         return u2i(lt[sq]);
+    }
+    if (layer == 34u) {
+        return u2i(trees[sq]);
+    }
+    if (layer == 35u) {
+        return u2i(atomicLoad(&crowd[sq]));
     }
     return u2i(atomicLoad(&fld[layer * PP.gg + sq]));
 }
@@ -683,6 +717,16 @@ fn scramble(v: i32, flags: u32, salt: u32, i: u32) -> i32 {
     return s;
 }
 
+// spec BV2 v2 (job e): the per-square count of LIVING creatures, layer 35. The host clears crowd before this
+// dispatch; every living slot adds 1 at cell_of(i) (atomics: the sum never depends on thread order).
+@compute @workgroup_size(256)
+fn p_crowd(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (i < PP.cap && is_alive(i)) {
+        atomicAdd(&crowd[cell_of(i)], 1u);
+    }
+}
+
 // spec FP1 S1: senses from the TABLE (PP.rows). Every slot < cap: all 64 inputs 0, then noise and constant rows;
 // the sensing rows only for living creatures. Default rows (gpu/senses.py default_text) = spec v0.6 C1 + LS1, bit for bit.
 @compute @workgroup_size(256)
@@ -722,10 +766,129 @@ fn b_senses(@builtin(global_invocation_id) gid: vec3<u32>) {
                     v = i32(min(u64(layer_at(layer, sq)) >> row.y, 127lu));
                 } else if (kind == 6u) {   // own energy: at_split at the split threshold, capped 127
                     v = i32(min(u64(parts[ix(ROW_E, i)]) * u64(row.y) / u64(PP.split_q), 127lu));
+                } else if (kind == 7u) {   // spec BV2 v2 clevel: centred level of the layer (i64 math)
+                    var raw = i64(parts[ix(ROW_E, i)]);   // layer 33 energy: the creature's OWN energy
+                    if (layer != 33u) {
+                        raw = layer_at(layer, sq);
+                    }
+                    if ((flags & 4u) != 0u) {   // others: the raw layer value minus 1
+                        raw = raw - 1li;
+                    }
+                    var c = (raw - i64(row.y)) * 32li;
+                    var lv = c / i64(row.z);   // i64 division cuts toward zero, as level_value
+                    if (lv > 127li) {
+                        lv = 127li;
+                    }
+                    if (lv < -127li) {
+                        lv = -127li;
+                    }
+                    lv = lv - i64(bitcast<i32>(row.w));   // centre (w lane: i32 two's complement)
+                    if (lv > 127li) {
+                        lv = 127li;
+                    }
+                    if (lv < -127li) {
+                        lv = -127li;
+                    }
+                    v = i32(lv);
                 }
             }
             bx[i * 64u + slot] = bitcast<u32>(v);
         }
+    }
+}
+
+// --------------------------------------------------- 6b. SPEC BV2 v2 V6: THE SCRAMBLED-SENSES CONTROL ARM
+// Every LIVING slot i reads its INFORMATIVE rows (slots 1, 2 and 4..19, its own energy row 6 included) from ONE
+// donor d = LIST[hash3(SCR_SALT, PS.t, i) % n_alive], the other rows (0 noise, 3 const, 20..63) its own; dead
+// slots stay theirs. LIST is the living slots in ascending slot order, built below in the style of the births
+// free_list (ranks + block sums + a scatter: a deterministic order, no atomic append). This is NOT the LS1 B1
+// sign scramble of the fn scramble() above (the rel 'scramble' key), which stays as it is.
+const SCR_SALT: u32 = 0x53435200u;   // spec BV2 v2 V6 donor salt
+
+fn scr_row(r: u32) -> bool {   // the informative rows: 1, 2 and 4..19 (3 = the constant row is not informative)
+    return r == 1u || r == 2u || (r >= 4u && r <= 19u);
+}
+
+// 6b-1. Ranks of the living slots: scan[i] = (exclusive rank in the block, flag << 31), blocks[b] = its sum.
+@compute @workgroup_size(256)
+fn sl_local(@builtin(global_invocation_id) gid: vec3<u32>,
+            @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var fl = vec2<u32>(0u, 0u);
+    if (i < PP.cap && is_alive(i)) {
+        fl.x = 1u;
+    }
+    let inc = scan256(li, fl);
+    let exc = inc - fl;
+    if (i < PP.cap) {
+        scan[i] = vec2<u32>(exc.x | (fl.x << 31u), 0u);
+    }
+    let b = i >> 8u;
+    if (li == 255u && b < PP.n_blocks) {
+        blocks[b] = vec2<u32>(inc.x, 0u);
+    }
+}
+
+// 6b-2. ONE workgroup: the block sums become exclusive offsets; blocks[n_blocks].x and slistn[0] = n_alive.
+@compute @workgroup_size(256)
+fn sl_blocks(@builtin(local_invocation_index) li: u32) {
+    let nb = PP.n_blocks;
+    let ch = (nb + 255u) / 256u;
+    let j0 = li * ch;
+    let j1 = min(j0 + ch, nb);
+    var acc = vec2<u32>(0u, 0u);
+    for (var j = j0; j < j1; j += 1u) {
+        acc = acc + blocks[j];
+    }
+    let inc = scan256(li, acc);
+    var run = inc - acc;
+    for (var j = j0; j < j1; j += 1u) {
+        let v = blocks[j];
+        blocks[j] = vec2<u32>(run.x, 0u);
+        run = run + v;
+    }
+    if (li == 255u) {
+        blocks[nb] = vec2<u32>(inc.x, 0u);
+        slistn[0] = inc.x;
+    }
+}
+
+// 6b-3. slist[k] = the k-th living slot, lowest first: the donor list of the step.
+@compute @workgroup_size(256)
+fn sl_scatter(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (i >= PP.cap) {
+        return;
+    }
+    let sc = scan[i].x;
+    if ((sc & FLAG) != 0u) {
+        slist[(sc & LOW31) + blocks[i >> 8u].x] = i;
+    }
+}
+
+// 6b-4. The scratch: X'[i] = the DONOR's informative rows, every other row the slot's own (dead slots too).
+// The host then copies sx over bx, so EVERY donor is read from its own UNSCRAMBLED X of this very step.
+@compute @workgroup_size(256)
+fn b_scr_fill(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (i >= PP.cap) {
+        return;
+    }
+    let na = slistn[0];
+    var d = i;
+    var take = false;
+    if (is_alive(i) && na > 0u) {
+        d = slist[hash3(SCR_SALT, PS.t, i) % na];
+        take = true;
+    }
+    let dbase = d * 64u;
+    let base = i * 64u;
+    for (var r = 0u; r < 64u; r += 1u) {
+        var v = bx[base + r];
+        if (take && scr_row(r)) {
+            v = bx[dbase + r];
+        }
+        sx[base + r] = v;
     }
 }
 
@@ -737,6 +900,8 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
     var tcs: u64 = 0lu;
     var det: u64 = 0lu;
     var dead: u64 = 0lu;
+    var upi: i64 = 0li;   // spec BV2 v2 (V11): this slot's upkeep bc_u * h / 4 - 4 * bc_u (report: upu)
+    var upu: u64 = 0lu;   // spec BV2 v2 (V11): this slot's reported upkeep bc_u * h / 4
     if (is_alive(i)) {
         let g = PP.g;
         let px = parts[ix(ROW_PX, i)];
@@ -755,8 +920,8 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
             ty = 0li;
         }
         if (PP.brains != 0u) {   // spec v0.5 D4: the brain's push replaces the pull up the food slope
-            tx = i64(bitcast<i32>(bout[i * 8u])) * u2i(PP.push_q);
-            ty = i64(bitcast<i32>(bout[i * 8u + 1u])) * u2i(PP.push_q);
+            tx = i64(bitcast<i32>(bout[i * PP.bo_n])) * u2i(PP.push_q);       // spec BV2 v2: stride 16 for v2
+            ty = i64(bitcast<i32>(bout[i * PP.bo_n + 1u])) * u2i(PP.push_q);
         }
         // spec CH1 PUSH ORDER (fixed; later layers slot in here): smell pull or brain push, + chem push,
         // (+ the bond spring force when bonds exist), THEN the VLIM / vmax clamps, THEN the speed^2 cost.
@@ -825,7 +990,15 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
             tc = (((u64(PP.cb_q) * u64(CH.tc16)) >> 16u) * sens(i, 3u)) / 127lu;
         }
         tcs = tc;
-        let cost = u64(PP.cb_q) + ((s2c * u64(PP.cm16)) >> 28u) + tc;
+        if (PP.bc_u != 0u) {   // spec BV2 v2 (V11): upkeep, paid like the basal cost; h is a multiple of 4
+            upi = (u2i(PP.bc_u) * u2i(bhv[i])) / 4li - 4li * u2i(PP.bc_u);
+            upu = u64((u2i(PP.bc_u) * u2i(bhv[i])) / 4li);   // the whole brain's upkeep, every payer (report)
+        }
+        var c64 = i64(u64(PP.cb_q)) + i64((s2c * u64(PP.cm16)) >> 28u) + i64(tc) + upi;
+        if (c64 < 0li) {
+            c64 = 0li;
+        }
+        let cost = u64(c64);
         var e = u64(parts[ix(ROW_E, i)]);
         var pay = cost;
         if (e < pay) {
@@ -855,6 +1028,10 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
     let s_tc = reduce_add(li, tcs);   // spec SA M5 (report only)
     if (li == 0u && s_tc != 0lu) {
         atomicAdd(&T.tolcost, s_tc);
+    }
+    let s_upu = reduce_add(li, upu);   // spec BV2 v2 (V11): upkeep sum over payers (report only)
+    if (li == 0u && PP.bc_u != 0u && s_upu != 0lu) {
+        atomicAdd(&T.brainup, s_upu);
     }
     if (li == 0u) {
         atomicAdd(&T.metabolism, s_paid);
@@ -886,7 +1063,7 @@ fn s_local(@builtin(global_invocation_id) gid: vec3<u32>,
     if (i < PP.cap) {
         let al = parts[ix(ROW_ALIVE, i)];
         if (al == 1u && parts[ix(ROW_E, i)] >= PP.split_q
-            && (PP.brains == 0u || bitcast<i32>(bout[i * 8u + 2u]) > 0)) {
+            && (PP.brains == 0u || bitcast<i32>(bout[i * PP.bo_n + 2u]) > 0)) {   // spec BV2 v2: stride
             fl.x = 1u;
         }
         if (al == 0u) {
