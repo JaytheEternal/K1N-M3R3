@@ -1,0 +1,64 @@
+TASK (spec BV2 v2 block, GPU job (d) per-birth mutation + jumps (V4 pool) with the V11 size step; Track B brain v2).
+In THIS folder (proofwork/bv2gpu), brain_v2.py + brain_v2.wgsl already hold GpuBrainsV2 (layout v2, randomize,
+think; job BV2-GPU1, its selftest passes). ADD copy_mutate + mutate_listed. Edit ONLY brain_v2.py and brain_v2.wgsl;
+use the Edit tool (grep -n the anchor first); keep checks 1-6 of the selftest as they are. Keep lines under 120
+characters. The CPU ANSWER KEY is SizedBrains.copy_mutate in <DEV-ROOT>\Documents\deepseek-harness\Kinmere\
+bv2size\bv2_size_ref.py (with birth_count, pool_size, BSALTS from ...\Kinmere\proofwork\bv2\brain_v2_ref.py): every
+GPU number must equal it exactly. Read them; never edit them.
+
+NEW CONSTANTS (brain_v2.py): TESTED = 2816; BSALTS = dict(pick=0x42500000, step=0x42530000, jpick=0x424A0000,
+jstep=0x424B0000); SIZE_SALTS = dict(grow=0x535A4700, shrink=0x535A5300, new=0x535A4E00);
+birth_count(rate16) = (rate16 * TESTED + 32768) >> 16  (655 -> 28); REF_IN = REFLEX_ROWS (all < 64: 18 rows).
+pool_size(h) = I*h + h*h + h*O + 18*R  (I 64, O 16, R 8): h 4 -> 480, h 16 -> 1680, h 32 -> 3728 (= the key's
+pool_size(64, h)).
+
+METHODS: copy_mutate(children, parents, key, rate16=655, size=4, jump16=655, jump=32) writes (child, parent) pairs to
+LIST and runs the kernels; mutate_listed(count, key, rate16, size, jump16, jump) is the world path (LIST already
+holds the pairs, written by the world's birth kernel; same kernels). grow16 is the constructor's (shrink uses the
+same value: the spec's p is the same both ways). Children never equal any parent in one call (world births).
+
+KERNEL A copy_rows: one thread per (pair, word): child word = parent word (all BW words, h included); child memory 0.
+KERNEL B birth (a second dispatch AFTER A; one thread per child, serial inside the thread; c = the child slot):
+  1. SIZE STEP: hg = (hash3(key ^ SIZE_SALTS.grow, c, 0) & 0xFFFF) < grow16; hs = the same with .shrink.
+     h = the child's OFF_H word. GROW if hg and not hs and h < HMAX; SHRINK if hs and not hg and h > HMIN.
+     GROW (new units j = h..h+3, base_new = seed ^ key):
+       W_in[i][h + t] = hash3(base_new ^ (SIZE_SALTS.new + 0), c, i*4 + t) % 255 - 127      (i < 64, t < 4)
+       W_hh[k][h + t] = v = hash3(base_new ^ (SIZE_SALTS.new + 1), c, k*4 + t) % 255 - 127, then
+                        sign(v) * ((|v| * fair + 128) >> 8)                                  (k < h, t < 4)
+       b_h[h + t]     = hash3(base_new ^ (SIZE_SALTS.new + 2), c, t) % 129 - 64
+       outgoing weights of the new units (W_out rows h..h+3, W_hh rows h..h+3) stay 0 (they already are); h += 4.
+     SHRINK: units h-4..h-1: W_in columns, W_hh rows AND columns, W_out rows, b_h -> 0; h -= 4.
+  2. DRAWS over the ACTIVE POOL of size P = pool_size(h) (h AFTER the size step). Flat order of an H = h brain:
+       p < 64*h            -> W_in[p / h][p % h]
+       next h*h            -> W_hh[p' / h][p' % h]
+       next h*16           -> W_out[p'' / 16][p'' % 16]
+       last 18*8           -> W_r[REF_IN[p''' / 8]][p''' % 8]
+     for k in 0 .. birth_count(rate16)-1 (small, half = size), THEN for k in 0 .. birth_count(jump16)-1 (jumps,
+     half = jump), using salts (pick, step) for small and (jpick, jstep) for jumps:
+       pos = hash3(key ^ BSALTS[pick], c, k) % P;  d = hash3(key ^ BSALTS[step], c, k) % (2*half + 1) - half;
+       that weight = clamp(weight + d, -127, 127)  (in order; the same weight may be drawn again and each draw applies).
+  3. BIAS STEP (per weight, as _mutate_block): for j < h: g = hash3(key ^ salt('mut','bh'), c, j); if (g & 0xFFFF) <
+     rate16: b_h[j] = clamp(b_h[j] + ((g >> 16) % (2*size + 1)) - size, -32767, 32767). For o < 16 the same with
+     salt('mut','bo') (0x6D750005) and b_o[o]. (salt('mut','bh') = 0x6D750004.)
+  4. write h; memory stays 0. All hashes take key and the salt XORed as u32, exactly as the key's (key ^ salt) & M.
+  P.count = number of pairs; the uniform fields rate16, size, jump16, jump, grow16, fair, seed are set per call.
+
+SELFTEST: add checks 7-10 (the last line 'BRAIN V2 SELFTEST OK' now needs all 10):
+  7. NO SIZE STEP: capacity 4000, per 1500, seed 9, h0 16, grow16 0: randomize slots 0..1999 (key 3); 8 rounds of
+     copy_mutate alternating (parents 0..1999 -> children 2000..3999, then back), keys 100.., rate16 655 size 4
+     jump16 655 jump 32: after every round all rows + memories == SizedBrains(4000, I=64, h0=16, seed=9) doing the same.
+  8. SIZE STEP: as 7 but grow16 16384 (shrink the same), 12 rounds, and h0 in (16, 4, 32) (h0 4 tests the HMIN edge,
+     32 the HMAX edge): rows, h and memories == the key every round; report the h histogram; grew and shrunk, each summed over all
+     3 groups and all 12 rounds (key's last_mut), are both > 0 (h0 32 cannot grow, h0 4 cannot shrink: fine).
+  9. ZERO = OFF: rate16 0, jump16 0, grow16 0: children's rows equal the parents' rows exactly; bias unchanged.
+  10. WORLD PATH: write the pairs of one round into LIST yourself, call mutate_listed(count, ...): same rows as
+     copy_mutate with the same pairs and key; then think_all on all slots == SizedBrains.think (rnd 1, leak 0, rmul 0).
+  Every new function and method must be called by a check.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change (a new file: Write it once, then Edit).
+Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B brain_v2.py --selftest   (it uses the GPU; one run at a time).
+Done = it prints BRAIN V2 SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it passes: one line.

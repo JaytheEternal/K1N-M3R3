@@ -121,9 +121,10 @@ class SizedBrains:
     def _apply_grow(self, grow_idx, pw, ph, pb, ch, c, key):
         """Populate 4 new incoming-only units j = h..h+3 for growing children."""
         base_new = (self.seed ^ int(key)) & M
-        for h_old in np.unique(ch[grow_idx]):
+        ch0 = ch.copy()   # group by the width BEFORE this step: a child grows at most once (fix 12/18)
+        for h_old in np.unique(ch0[grow_idx]):
             h_old = int(h_old)
-            sub = grow_idx[ch[grow_idx] == h_old]
+            sub = grow_idx[ch0[grow_idx] == h_old]
             cs = c[sub]
             ms = sub.size
 
@@ -146,10 +147,11 @@ class SizedBrains:
 
     def _apply_shrink(self, shrink_idx, pw, ph, po, pb, ch):
         """Zero top 4 active units (in and out) and decrement h by 4."""
-        for h_old in np.unique(ch[shrink_idx]):
+        ch0 = ch.copy()   # group by the width BEFORE this step: a child shrinks at most once (fix 12/18)
+        for h_old in np.unique(ch0[shrink_idx]):
             h_old = int(h_old)
             h_new = h_old - HSTEP
-            sub = shrink_idx[ch[shrink_idx] == h_old]
+            sub = shrink_idx[ch0[shrink_idx] == h_old]
             pw[sub, :, h_new:h_old] = 0
             ph[sub, h_new:h_old, :] = 0
             ph[sub, :, h_new:h_old] = 0

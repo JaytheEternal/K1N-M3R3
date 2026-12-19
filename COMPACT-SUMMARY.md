@@ -89,7 +89,15 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   h 4..32 step 4 (founders 16, HMAX 32), grow/shrink 1/256 each way at birth (new units random in, zero out), upkeep
   cb_q + u*(h-16)/4 (bc16 819). F5 stays fixed H16 (grow16 0, bc16 0); BV2-S size study later. AGY CPU answer key
   (bv2size/, BV2-SIZE-REF) reviewed and merged to main f81e60e.
-- NEXT: brain v2 design H16 L0 R0 J1 picked -> GPU jobs (a)-(h) + (i) upkeep (HMAX 32 layout, V11) -> HOLD for Owner go -> smoke -> recalibrate -> F5. Viewer: Owner 12/18 - viewer
+- DONE 12/19 (thread 'build brain v2', branch claude/project-thread-j8n83r, all Verified): brain v2 GPU jobs (a)-(i)
+  7bbd982 (part 1) + fa77f11 (world: wire, upkeep, senses, scramble) + 8fe0d20 (AGY savegame FORMAT 3) + 85685ed
+  (bp_ladder --brains / --prebrain / scr16384 arm / --branch capacity fix) + caeb8db (Gemini fixes: add_guild newcomers
+  get fresh founder brains in brain worlds; sense-layer flag mask; 'energy' clevel only). Gates in gpu/: BRAIN V2
+  SELFTEST, BV2 WIRE/SENSEG/SCRAMBLE/LADDER, SAVEGAME, BP SMOKE, SENSES S1, BRAIN SETTINGS OK. NOT merged to main.
+  SMOKE V8 (5) done (PROJECTS/BV2-smoke-results.md, runs/bv2-smoke, supports no claim): ~23 min for spin-up + 2 days.
+- OPEN (Gemini finding 4, for step (6)): bv2_sense.py does not compute or save the V10 cover centre in calib.npz;
+  bp_ladder.brain_params hard-codes senses.bv2_table(cal, 19). Recalibration must write cover_centre and use it.
+- NEXT: HOLD for Owner -> (6) recalibrate from the smoke's full-brain run -> F5 (fresh thread). Viewer: Owner 12/18 - viewer
   update is NEXT after brain v2 is completed and tested (TRACKS row V; F-d tint folds in).
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.

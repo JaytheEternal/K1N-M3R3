@@ -12,14 +12,17 @@ import world_cpu as wc
 import globe_geom as gg
 import globe_cpu as gc
 import brain
+import brain_v2   # spec BV2 v2
 import senses   # spec FP1 S1
 import forest_world as fw   # spec FC
 import chem_world as cw   # spec CH1
 
 NO_FAMILY = 0xFFFFFFFF   # spec LS1 F1: family ID of an empty slot
+SCR_SALT = 0x53435200   # spec BV2 v2 V6 donor salt (particles_globe.wgsl has the same constant)
 
 PIPE_NAMES = ["p_demand", "p_grant", "p_apply", "p_write", "p_move_death", "s_local", "s_blocks",
-              "s_scatter", "s_birth", "sum_parts", "sum_field", "math_check", "b_senses"]
+              "s_scatter", "s_birth", "sum_parts", "sum_field", "math_check", "b_senses", "p_crowd",
+              "sl_local", "sl_blocks", "sl_scatter", "b_scr_fill"]   # spec BV2 v2 V6: the scrambled senses
 
 
 class FieldRig:
@@ -280,8 +283,15 @@ class GpuGlobe:
         d = self.device
         st = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST
 
-        self.pparams_size = 640   # spec LS1 B5: 28 u32; spec FP1 S1: + n_rows, 3 pad, 32 sense rows x vec4<u32>
+        self.pparams_size = 656   # spec LS1 B5: 28 u32; spec FP1 S1: + n_rows, 3 pad, 32 sense rows x vec4<u32>;
+                                  # spec BV2 v2 V6: + scr + 3 alignment pads (36 u32 = 144 bytes + 512 rows)
         self.sense_rows, self.n_sense = senses.rows(p)   # spec FP1 S1 (a bad table raises ValueError here)
+        # spec BV2 v2: which sense-table layers the GPU must fill (a 16-byte stand-in when unused)
+        used_layers = (self.sense_rows[:self.n_sense, 0] >> 16) & 0xFF   # flags sit in bits 24..31
+        self.use_crowd = bool(np.any(used_layers == senses.CROWD))
+        self.use_trees = bool(np.any(used_layers == senses.TREES))
+        self.crowd_buf = d.create_buffer(size=4 * p.S if self.use_crowd else 16, usage=st)
+        self.trees_buf = d.create_buffer(size=4 * p.S if self.use_trees else 16, usage=st)
         if p.energy_cap != 0.0 and not 1.0 <= p.energy_cap <= 64.0:   # spec FP1 E1
             raise ValueError("energy_cap must be 0 (off) or 1..64 times split_at")
         self.ecap_q = round(p.energy_cap * p.split_q)
@@ -302,7 +312,7 @@ class GpuGlobe:
         self.demand_size = 8 * self.n_cells
         self.demand_buf = d.create_buffer(size=self.demand_size, usage=st)
 
-        self.ptot_size = 152   # spec PZ P5 + spec SA M8: + harm, toxused, made, tolcost
+        self.ptot_size = 160   # spec PZ P5 + spec SA M8: + harm, toxused, made, tolcost; spec BV2 v2: + brainup
         self.ptot_buf = d.create_buffer(size=self.ptot_size, usage=st)
 
         self.scan_size = 8 * cap
@@ -317,13 +327,32 @@ class GpuGlobe:
         self.fam_size = 4 * cap   # spec LS1 F1: family ID per slot (always on; observation only)
         self.fam_buf = d.create_buffer(size=self.fam_size, usage=st)
 
+        # spec BV2 v2 V6: the scrambled-senses control arm. The donor list, its count and the X scratch are
+        # allocated only for a world that CAN scramble (brain_v2 1, on or off brain_scramble); every other world
+        # gets 16-byte stand-ins that the (never dispatched) kernels are the only reader of.
+        self.scr_ok = bool(p.brains and p.brain_v2)   # what a running world could switch on (set_brain_scramble)
+        self.scr = bool(self.scr_ok and p.brain_scramble)
+        if self.scr_ok:
+            self.slist_buf = d.create_buffer(size=4 * cap, usage=st)   # the living slots, ascending
+            self.slistn_buf = d.create_buffer(size=16, usage=st)       # [0] = n_alive
+            self.sx_buf = d.create_buffer(size=64 * cap * 4, usage=st)   # the X scratch (capacity, 64) u32
+        else:
+            self.slist_buf = d.create_buffer(size=16, usage=wgpu.BufferUsage.STORAGE)
+            self.slistn_buf = d.create_buffer(size=16, usage=wgpu.BufferUsage.STORAGE)
+            self.sx_buf = d.create_buffer(size=16, usage=wgpu.BufferUsage.STORAGE)
+
         self.em_data = np.ascontiguousarray(self.geom["EM"], dtype=np.int32).ravel()   # 6*4*7 = 168 int32
         self.em_size = 4 * self.em_data.size
         self.em_buf = d.create_buffer_with_data(data=self.em_data, usage=wgpu.BufferUsage.STORAGE)
         # brains (spec v0.5): one i8 brain per slot on THIS device; small stand-in buffers when brains are off
         if p.brains:
-            self.brains = brain.GpuBrains(p.brain_H, cap, p.seed, device=d, gain100=p.brain_gain,
-                                          rnd=p.brain_round)   # spec LS1 B3
+            if p.brain_v2:   # spec BV2 v2: GpuBrainsV2 (I 64, HMAX 32, O 16); brain_H is then unused
+                self.brains = brain_v2.GpuBrainsV2(cap, p.seed, device=d, h0=p.brain_h0,
+                                                   rnd=p.brain_round, leak=p.brain_leak, rmul=p.brain_rmul,
+                                                   gain100=p.brain_gain, r0=p.brain_r0, grow16=p.brain_grow16)
+            else:
+                self.brains = brain.GpuBrains(p.brain_H, cap, p.seed, device=d, gain100=p.brain_gain,
+                                              rnd=p.brain_round)   # spec LS1 B3
             self.bbufs = (self.brains.X, self.brains.OUT, self.brains.LIST)
             self.blog = 0   # spec BP-RUN: with brains the births list is already live (spec v0.5 D6)
         else:
@@ -336,11 +365,16 @@ class GpuGlobe:
             else:
                 self.bbufs = tuple(d.create_buffer(size=16, usage=st) for _ in range(3))
             self.last_births = np.zeros((0, 2), np.int64)
+        if p.brains and p.brain_v2:   # spec BV2 v2: h per slot, written by think, read by p_move_death
+            self.bhv_buf, self.bhv_size = self.brains.HV, self.brains.HV.size
+        else:
+            self.bhv_buf = d.create_buffer(size=16, usage=st)
+            self.bhv_size = 16
         self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
         self.follow = 0    # spec CT1 experiment hook (NOT a world option, NOT saved): see set_follow()
         # F3-lite (spec BP-1 v1.7, report only): guild label per slot + food / harm / deaths totals per label
         self.glog = 0
-        self.glab_size = 4 * cap if self.blog else 16
+        self.glab_size = 4 * cap if p.bp_on else 16   # spec BV2 v2 job (g): labels also in bp_on brain worlds
         self.glab_buf = d.create_buffer(size=self.glab_size, usage=st)
         self.gt_buf = d.create_buffer(size=120, usage=st)
         # spec CH1: chemistry params (always) + genome buffer (real when chemistry is on, else a 16-byte stand-in)
@@ -358,14 +392,16 @@ class GpuGlobe:
             module = d.create_shader_module(code=f.read())
 
         entries = []
-        need = 17   # spec CH1: storage bindings 2-8, 9-15, 17; F3-lite: + 18, 19
+        need = 26   # spec CH1: storage bindings 2-8, 9-15, 17; F3-lite: + 18, 19; spec BV2 v2: + 20 (h per slot),
+                    # + 21 (crowd per square) and 22 (forest cover per square) for the v2 sense table;
+                    # + 23 (the living-slot donor list), 24 (its count) and 25 (the X scratch) for V6
         lim = self.device.limits["max-storage-buffers-per-shader-stage"]
         assert lim >= need, "this GPU allows only " + str(lim) + " storage buffers per stage; this sim needs " + str(need)
-        for b in range(20):   # spec LS1 F1: + binding 14 (family IDs); spec FP1 S3: + 15 (sunlight per square)
+        for b in range(need):   # spec LS1 F1: + binding 14 (family IDs); spec FP1 S3: + 15 (sunlight per square)
             if b < 2 or b == 16:
                 bt = wgpu.BufferBindingType.uniform
-            elif b in (9, 10, 15):
-                bt = wgpu.BufferBindingType.read_only_storage   # nbr, em: var<storage, read> in the shader
+            elif b in (9, 10, 15, 20, 22):
+                bt = wgpu.BufferBindingType.read_only_storage   # nbr, em, bhv, trees: var<storage, read> in the shader
             else:
                 bt = wgpu.BufferBindingType.storage
             entries.append({"binding": b, "visibility": wgpu.ShaderStage.COMPUTE,
@@ -404,6 +440,12 @@ class GpuGlobe:
                 e(17, self.gene_buf, self.gene_size),
                 e(18, self.glab_buf, self.glab_size),
                 e(19, self.gt_buf, 120),
+                e(20, self.bhv_buf, self.bhv_size),   # spec BV2 v2: h per slot (read-only in the shader)
+                e(21, self.crowd_buf, self.crowd_buf.size),   # spec BV2 v2: living creatures per square
+                e(22, self.trees_buf, self.trees_buf.size),   # spec BV2 v2: forest cover per square (copied each step)
+                e(23, self.slist_buf, self.slist_buf.size),   # spec BV2 v2 V6: the living-slot donor list
+                e(24, self.slistn_buf, self.slistn_buf.size),   # spec BV2 v2 V6: its count n_alive
+                e(25, self.sx_buf, self.sx_buf.size),   # spec BV2 v2 V6: the X scratch of the scrambled read
             ]))
 
         self._total = 0
@@ -413,13 +455,17 @@ class GpuGlobe:
 
     def _write_pparams(self):
         p = self.p
+        v2 = bool(p.brains and p.brain_v2)   # spec BV2 v2
+        bo_n = 16 if v2 else 8   # spec BV2 v2: bout stride (16 for v2 brains, 8 otherwise)
+        bc_u = (p.cb_q * p.brain_bc16) >> 16 if v2 else 0   # spec BV2 v2 (V11): upkeep per 4-unit block
         arr = np.array([p.N, p.F, p.capacity, p.S, self.n_blocks, self.pgx,
                         self.n_cells, self.cgx, p.L, p.ar16, p.wf16, p.tg16, p.vd16,
                         p.n16, p.vmax16, p.cm16, p.cb_q, p.death_q, p.split_q, p.ms16,
                         p.so16, 1 if p.brains else 0, p.push_q, int(p.brain_senses),
                         int(p.brain_noise), int(p.brain_const), int(p.sense_shift),   # spec LS1 B2/B4/B5
                         int(self.follow),   # spec CT1
-                        self.n_sense, self.ecap_q, 0, 0],   # spec FP1 S1, E1
+                        self.n_sense, self.ecap_q, bo_n, bc_u,   # spec FP1 S1, E1; spec BV2 v2
+                        int(p.brain_scramble) if self.scr_ok else 0, 0, 0, 0],   # spec BV2 v2 V6: scr + 3 pads
                        dtype=np.uint32)
         arr = np.concatenate([arr, self.sense_rows.ravel()])
         assert arr.nbytes == self.pparams_size
@@ -553,8 +599,8 @@ class GpuGlobe:
         """F3-lite (spec BP-1 v1.7, report only): upload the guild label of every slot (0-3 guilds, 4 generalist,
         5 = none) and switch the per-guild totals on. A child takes its parent's label on the GPU. Only the label
         and totals buffers are written: the world never changes."""
-        if not self.blog:
-            raise ValueError("set_guild_labels: only bp_on worlds without brains")
+        if not self.p.bp_on:   # spec BV2 v2 job (g) [R4]: brain worlds too (the birth kernel copies glab)
+            raise ValueError("set_guild_labels: only bp_on worlds")
         a = np.ascontiguousarray(lab, dtype=np.uint32)
         if a.shape != (self.p.capacity,) or int(a.max(initial=0)) > 5:
             raise ValueError("set_guild_labels: need one label in 0..5 per slot")
@@ -604,12 +650,86 @@ class GpuGlobe:
         return int(np.count_nonzero(self.get_parts()[wc.ROW_ALIVE] == 1))
 
     def last_outputs(self):
-        """Spec v0.5 V5D3: a copy of the LAST step's think outputs, shape (capacity, 8), int32.
-        None when brains are off."""
+        """Spec v0.5 V5D3 / spec BV2 v2: a copy of the LAST step's think outputs, shape (capacity, 16) for v2
+        brains, (capacity, 8) otherwise; None when brains are off."""
         if self.brains is None:
             return None
+        o = 16 if self.p.brain_v2 else 8   # spec BV2 v2: O = 16
         raw = self.device.queue.read_buffer(self.brains.OUT)
-        return np.frombuffer(raw, dtype=np.int32).reshape(self.p.capacity, 8).copy()
+        return np.frombuffer(raw, dtype=np.int32).reshape(self.p.capacity, o).copy()
+
+    def set_brain_scramble(self, on):
+        """Spec BV2 v2 V6 [R8] (job h, the day-0 branch): switch the scrambled-senses control arm of a RUNNING
+        world. Writes the param (GlobeParams checks it) and the shader uniform; the world itself is untouched.
+        1 needs a brain_v2 world (the donor list and the X scratch belong to that world's X buffer)."""
+        on = int(bool(on))
+        if on and not self.scr_ok:
+            raise ValueError("set_brain_scramble(1) needs a brain_v2 world")
+        self.p = dataclasses.replace(self.p, brain_scramble=on)
+        self.scr = bool(self.scr_ok and self.p.brain_scramble)
+        self._write_pparams()
+
+    def read_senses(self, scrambled=False):
+        """spec BV2 v2 job (e): run ONLY the crowd pass (if the table uses layer 35) + the forest-cover copy
+        (if it uses layer 34) + b_senses on the CURRENT state -- no time step, no other change -- and return
+        the X buffer (capacity, 64) int32. Brains must be on (X is the brains' input buffer). This does NOT
+        refresh lt: the sunlight row reads lt as of the last step (or of construction). PStep is written with
+        the CURRENT world.t first, so a donor hash in a scramble pass sees the same t the CPU computes with.
+
+        scrambled=True (spec BV2 v2 V6) ALSO runs the donor list (a) + the X scratch (b) and returns X'; the
+        brains' X buffer itself is left holding X'. It works in any brain_v2 world, on or off brain_scramble."""
+        if self.brains is None:
+            raise ValueError("read_senses needs brains switched on (X is the brains' input buffer)")
+        if scrambled and not self.scr_ok:
+            raise ValueError("read_senses(scrambled=True) needs a brain_v2 world (spec BV2 v2 V6)")
+        self._write_pstep(fc.step_key(self.p.seed, self.t), self.t)   # spec BV2 v2 V6: t of the current world
+        enc = self.device.create_command_encoder()
+        bg = self.bg[self.fld.cur]
+        if self.use_crowd:
+            enc.clear_buffer(self.crowd_buf)
+        if self.use_trees and self.forest is not None:
+            enc.copy_buffer_to_buffer(self.forest.rig.cover[self.forest.rig.cur], 0,
+                                      self.trees_buf, 0, 4 * self.p.S)
+        cp = enc.begin_compute_pass()
+        if self.use_crowd:
+            cp.set_pipeline(self.pipe["p_crowd"])
+            cp.set_bind_group(0, bg)
+            cp.dispatch_workgroups(self.pgx, self.pgy, 1)
+        cp.set_pipeline(self.pipe["b_senses"])
+        cp.set_bind_group(0, bg)
+        cp.dispatch_workgroups(self.pgx, self.pgy, 1)
+        cp.end()
+        if scrambled:
+            self._scr_pass(enc, bg)   # a copy pass, then the scratch is copied back over X
+        self.device.queue.submit([enc.finish()])
+        raw = self.device.queue.read_buffer(self.brains.X)
+        return np.frombuffer(raw, np.int32).reshape(self.p.capacity, 64).copy()
+
+    def _scr_pass(self, enc, bg):
+        """spec BV2 v2 V6 (a)+(b): sl_local, sl_blocks and sl_scatter build LIST (the living slots, ascending)
+        and n_alive in the style of the births free_list, then b_scr_fill writes the donor rows into the X
+        scratch sx; the caller copies sx over the brains' X, so every donor is read UNscrambled. b_senses has
+        already run on this state and PS.t already holds this step's t."""
+        cp = enc.begin_compute_pass()
+        for name in ("sl_local", "sl_blocks", "sl_scatter", "b_scr_fill"):
+            cp.set_pipeline(self.pipe[name])
+            cp.set_bind_group(0, bg)
+            if name == "sl_blocks":   # ONE workgroup, as s_blocks does
+                cp.dispatch_workgroups(1, 1, 1)
+            else:
+                cp.dispatch_workgroups(self.pgx, self.pgy, 1)
+        cp.end()
+        enc.copy_buffer_to_buffer(self.sx_buf, 0, self.brains.X, 0, self.sx_buf.size)
+
+    def last_scramble_debug(self):
+        """Spec BV2 v2 V6 (the test only): (LIST[:n_alive], n_alive) of the LAST scramble pass, i.e. the living
+        slots in ascending order and how many there are. Never called by the world itself."""
+        if not self.scr_ok:
+            raise ValueError("last_scramble_debug needs a brain_v2 world")
+        n = int(np.frombuffer(self.device.queue.read_buffer(self.slistn_buf, 0, 4), np.uint32)[0])
+        lst = (np.zeros(0, np.uint32) if n == 0 else
+               np.frombuffer(self.device.queue.read_buffer(self.slist_buf, 0, 4 * n), np.uint32).copy())
+        return lst, n
 
     def step(self):
         total_before = self._total
@@ -625,6 +745,11 @@ class GpuGlobe:
 
         enc = self.device.create_command_encoder()
         enc.clear_buffer(self.ptot_buf)
+        if self.use_crowd:   # spec BV2 v2: the crowd pass starts from zero (p_crowd adds the living slots)
+            enc.clear_buffer(self.crowd_buf)
+        if self.use_trees and self.forest is not None:   # spec BV2 v2: this step's forest cover (layer 34)
+            enc.copy_buffer_to_buffer(self.forest.rig.cover[self.forest.rig.cur], 0,
+                                      self.trees_buf, 0, 4 * self.p.S)
         bg = self.bg[self.fld.cur]  # the field buffer that is CURRENT after fld.step()
         cp = enc.begin_compute_pass()
 
@@ -637,8 +762,14 @@ class GpuGlobe:
         pg("p_grant")
         pg("p_apply")
         pg("p_write")
+        if self.use_crowd:   # spec BV2 v2: the per-square living-creature count (layer 35), then senses
+            pg("p_crowd")
         if self.brains is not None:   # spec v0.5: senses, then every slot thinks, before anyone moves
             pg("b_senses")
+            if self.scr:   # spec BV2 v2 V6: after b_senses, before the think -- the donor list + the X scratch
+                cp.end()
+                self._scr_pass(enc, bg)   # sl_local, sl_blocks, sl_scatter, b_scr_fill, then sx over X
+                cp = enc.begin_compute_pass()
             self.brains.think_all_pass(cp)
         pg("p_move_death")
         pg("s_local")
@@ -657,7 +788,8 @@ class GpuGlobe:
 
         pt = np.frombuffer(self.device.queue.read_buffer(self.ptot_buf), dtype=np.uint64)
         absorbed, written, metabolism, detritus, deaths, births, field_sum, parts_sum, \
-            n_alive, ov, _ns, _nf, poisoned, births_a, births_b, harm, toxused, made, tolcost = [int(x) for x in pt]
+            n_alive, ov, _ns, _nf, poisoned, births_a, births_b, harm, toxused, made, tolcost, brainup = \
+            [int(x) for x in pt]   # spec BV2 v2: brainup is the last word
 
         if self.blog and births > 0:   # spec BP-RUN: this step's (child, parent) slot pairs
             braw = self.device.queue.read_buffer(self.bbufs[2], 0, 8 * births)
@@ -669,7 +801,11 @@ class GpuGlobe:
             if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite
                 slots = self.brains.listed_children(births)
                 self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
-            self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size)
+            if self.p.brain_v2:   # spec BV2 v2: the V11 mutation (fixed pool draws + big jumps)
+                self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size,
+                                          self.p.brain_jump16, self.p.brain_jump)
+            else:
+                self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size)
         total_after = field_sum + parts_sum + (Fo["store"] if Fo is not None else 0)   # spec FC
         overflow = bool(Lf["overflow"]) or bool(ov != 0) or (Fo is not None and Fo["overflow"])   # spec FC
         if overflow and self.overflow_at is None:   # spec CF1 G1: latch the first one; rewind keeps it
@@ -677,7 +813,7 @@ class GpuGlobe:
         self.t = t + 1
         self._total = total_after
 
-        return {
+        out = {
             "t": t,
             "total_before": total_before,
             "sun_in": Lf["sunin"],
@@ -704,6 +840,9 @@ class GpuGlobe:
             "tolcost": tolcost,       # spec SA M5: tolerance running cost (report only: inside metabolism_out)
             "forest": Fo,   # spec FC (None when forests are off)
         }
+        if self.p.brain_v2:   # spec BV2 v2 (V11): report-only upkeep total (inside metabolism_out); v0.5 keys unchanged
+            out["brainup_out"] = brainup
+        return out
 
     # ---------------------------------------------------------------- extras
 

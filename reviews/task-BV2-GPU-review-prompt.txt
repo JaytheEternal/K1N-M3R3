@@ -1,0 +1,802 @@
+You are reviewing TWO task briefs (BV2-GPU1, BV2-GPU2) before a local coder builds them (Kinmere brain v2 GPU port).
+Task files reviewed: briefs/task-BV2-GPU1.txt and briefs/task-BV2-GPU2.txt.
+Answer with: VERDICT: TASKS OK or VERDICT: FIX, then a numbered list of concrete defects (task, line, what is wrong,
+what the CPU answer key below actually does). Check ONLY that every formula, index order, salt, constant, count and
+check in the briefs matches the CPU answer key EXACTLY (byte-for-byte GPU == CPU is the acceptance bar), and that
+each selftest check can pass. No style comments.
+
+=== TASK BV2-GPU1 ===
+TASK (spec BV2 v2 block, GPU jobs (a) layout v2 + (b) reflex + (c) leak, with V11 HMAX 32; Track B brain v2 GPU work).
+In THIS folder (proofwork/bv2gpu) write TWO NEW files: brain_v2.py (driver, class GpuBrainsV2) and brain_v2.wgsl
+(kernels). brain.py and brain.wgsl here are today's v0.5 brains: READ them as the model to follow (blocks, wget/wset,
+dot4, the think workgroup, LIST pairs, get_rows_fast/put_rows/load_rows), never edit them. Every number GpuBrainsV2
+makes must equal the CPU ANSWER KEY exactly: class SizedBrains in <DEV-ROOT>\Documents\deepseek-harness\Kinmere\
+bv2size\bv2_size_ref.py (it builds on V2Brains in ...\Kinmere\proofwork\bv2\brain_v2_ref.py). Read both; never edit
+them. Keep lines under 120 characters. This job does NOT write copy_mutate (job BV2-GPU2 adds it next).
+
+CONSTANTS (brain_v2.py, top): I = 64, HMAX = 32, HMIN = 4, HSTEP = 4, O = 16, R = 8, SHIFT = 9, M = 0xFFFFFFFF,
+REFLEX_ROWS = (1, 2) + tuple(range(4, 20)), SALTS = dict(found=0xF0D50000, mut=0x6D750000), BLOCKS = ('win', 'whh',
+'wout', 'wr', 'bh', 'bo'), salt(kind, block) = SALTS[kind] + BLOCKS.index(block) (as brain_v2_ref). import brain
+(this folder's brain.py) for hash3, fair_scale, pack_rows, unpack_rows, ROWS_CHUNK.
+
+LAYOUT v2 (one row of BW u32 words per slot; 4 signed bytes per word, byte p = bits 8p..8p+7):
+  W_in : word OFF_WIN  + q*HMAX + j holds W_in[4q + p][j]      (q < I/4,    j < HMAX)
+  W_hh : word OFF_WHH  + q*HMAX + j holds W_hh[4q + p][j]      (q < HMAX/4, j < HMAX)
+  W_out: word OFF_WOUT + q*O + o    holds W_out[4q + p][o]     (q < HMAX/4, o < O)
+  W_r  : word OFF_WR   + q*R + r    holds W_r[4q + p][r]       (q < I/4,    r < R)
+  b_h  : word OFF_BH + j (i32, j < HMAX);  b_o : word OFF_BO + o (i32, o < O);  h: word OFF_H (u32, active width)
+  OFF_WIN 0, OFF_WHH = (I/4)*HMAX, OFF_WOUT = OFF_WHH + (HMAX/4)*HMAX, OFF_WR = OFF_WOUT + (HMAX/4)*O,
+  OFF_BH = OFF_WR + (I/4)*R, OFF_BO = OFF_BH + HMAX, OFF_H = OFF_BO + O, BW = OFF_H + 1  (= 1073 at I 64 HMAX 32).
+  brain_v2.py has layout_v2() -> that dict (keys as above + 'BW'), pack(blocks) -> (n, BW) uint32 rows and
+  unpack(W) -> dict(win (n,I,HMAX) int8, whh (n,HMAX,HMAX) int8, wout (n,HMAX,O) int8, wr (n,I,R) int8,
+  bh (n,HMAX) int32, bo (n,O) int32, h (n,) int32); unpack(pack(x)) == x exactly.
+  Units j >= h of a slot: every weight in and out, the bias and the memory are 0 (the answer key keeps them 0).
+
+CLASS GpuBrainsV2(capacity, seed, device=None, per=0, h0=16, rnd=1, leak=0, rmul=0, gain100=0, r0=64, grow16=0):
+  asserts as SizedBrains (h0 4..32 step 4, rnd 0/1, leak 0..7, rmul >= 0, r0 1..127, grow16 0..65536);
+  self.fair = brain.fair_scale(h0, gain100). Buffers as GpuBrains: up to 4 weight blocks (same 'per' rule and the
+  assert 'brain table needs more than 4 blocks'), X (capacity*I i32), HSb (capacity*HMAX i32), OUT (capacity*O i32,
+  O = 16), LIST (capacity*2 u32), HV (capacity u32: think writes each thinking slot's h here, for the world's
+  upkeep step, job (i)), P uniform (count, per, key, rate16, size, seed, mode, fair, rnd, leak, rmul, h0, r0, grow16,
+  jump16, jump: 16 u32; BV2-GPU2 uses the mutation fields). Methods with the SAME names and meaning as GpuBrains:
+  randomize(slots, key), think(slots, X) -> (n, O) int32, clear(), prepare_think_all(), think_all_pass(cp),
+  get_state() -> (W, HS), set_state(W, HS), get_rows(slots), get_rows_fast(slots), load_rows(slots, W, HS),
+  put_rows(slots, W, HS), listed_children(count). HS has HMAX columns. Plus get_sizes(slots) -> int32 h per slot
+  (read from the rows' OFF_H word).
+
+randomize (one thread per (listed slot, word)): slot s becomes SizedBrains.randomize(s, key) exactly: an H = h0
+  V2Brains founder in the top-left, everything else 0, h = h0, memory 0. The CPU formula (brain_v2_ref randomize),
+  base = (seed ^ key) & M, hash3(a, b, c) as brain.wgsl:
+    W_in[i][j] (j < h0)  = hash3(base ^ salt('found','win'), s, i*h0 + j) % 255 - 127
+    W_hh[k][j] (k, j < h0) = v = hash3(base ^ salt('found','whh'), s, k*h0 + j) % 255 - 127, then
+                           sign(v) * ((|v| * fair + 128) >> 8)
+    W_out[k][o] (k < h0) = the same with salt('found','wout') and index k*O + o (O = 16), fair-scaled
+    W_r[i][r]            = hash3(base ^ salt('found','wr'), s, i*R + r) % (2*r0 + 1) - r0 when i is in REFLEX_ROWS,
+                           else 0
+    b_h[j] (j < h0)      = hash3(base ^ salt('found','bh'), s, j) % 129 - 64;  b_o[o] = salt 'bo', index o, same
+  Note the INDEX uses h0 (the founder's own width), not HMAX.
+
+think (one workgroup of 64 threads per slot; k-th listed slot, or every slot k when mode = 1 as GpuBrains):
+  x = X row k (64 i32), m = memory (HMAX), h = the slot's OFF_H word. For j < h:
+    a_j = clamp((b_h[j] + sum_i x[i]*W_in[i][j] + sum_{k<h} m[k]*W_hh[k][j] + r) >> 9, -127, 127),  r = 256 if rnd
+    else 0 (arithmetic shift, as act() in brain.wgsl).
+    leak 0: m'_j = a_j;  leak L > 0: rnd 1: m'_j = m_j + (((a_j - m_j) + (1 << (L-1))) >> L);  rnd 0: m_j + ((a_j - m_j) >> L)
+  For j >= h: m'_j = 0. Write m' to HSb. Outputs o < 16:
+    q_o = b_o[o] + sum_{k<h} m'_k * W_out[k][o];  for o < 8 only: q_o += rmul * sum_i x[i] * W_r[i][o]
+    OUT row k [o] = clamp((q_o + r) >> 9, -127, 127).
+  HV[slot] = h. All sums in i32 (they fit). Inner loops stop at h (speed: an H16 slot does H16 work).
+  Dead or empty slots have all-zero rows (h 0): they still run and give OUT = clamp(r >> 9) = 0, as today.
+
+SELFTEST: python -B brain_v2.py --selftest prints 'BRAIN V2 SELFTEST OK' only if every check passes (each check
+prints PASS/FAIL with one detail). The CPU key: sys.path gets <DEV-ROOT>\Documents\deepseek-harness\Kinmere\bv2size;
+import brain FIRST (this folder's), then from bv2_size_ref import SizedBrains. Compare by unpack() of get_rows /
+get_state against the SizedBrains arrays (win, whh, wout, wr, bh, bo, h, HS) and OUT against SizedBrains.think.
+  1. LAYOUT: BW == 1073; unpack(pack(random blocks)) round trip exact (h included).
+  2. FOUNDERS: capacity 3000, per 1000 (3 blocks, so wget/wset cross blocks), seed 5: randomize
+     slots 0..2999 step 3 with key 11, for h0 in (16, 8, 32) (a new GpuBrainsV2 each) and gain100 in (0, 80): every
+     row equals SizedBrains(3000, I=64, h0=h0, seed=5, gain100=g).randomize(same slots, 11); unlisted slots all 0.
+  3. THINK: h0 16, 300 random slots thinking 12 steps on random X in -127..127 (all 64 rows), for (rnd, leak, rmul) in
+     (1,0,0), (1,2,0), (0,3,0), (1,0,2), (0,2,4): OUT (16 columns) and memories equal SizedBrains.think every step.
+  4. MIXED WIDTHS: rows with h 4, 8, 16, 32 (build them on the CPU with SizedBrains(h0=...).randomize for 4 groups of
+     slots, then load_rows them into ONE GpuBrainsV2): think 6 steps == CPU (CPU: one SizedBrains per group);
+     get_sizes() gives each slot's h; HV after a think_all pass holds each slot's h (0 for empty slots).
+  5. WORLD PATH: prepare_think_all + think_all_pass in an open compute pass (capacity 3000, X written for every slot)
+     gives the same OUT and memories as think(arange(3000), X).
+  6. ROWS: get_rows, get_rows_fast, put_rows, load_rows, get_state/set_state round trips exact (pattern of GpuBrains).
+  Every method above must be called by a check.
+
+=== TASK BV2-GPU2 ===
+TASK (spec BV2 v2 block, GPU job (d) per-birth mutation + jumps (V4 pool) with the V11 size step; Track B brain v2).
+In THIS folder (proofwork/bv2gpu), brain_v2.py + brain_v2.wgsl already hold GpuBrainsV2 (layout v2, randomize,
+think; job BV2-GPU1, its selftest passes). ADD copy_mutate + mutate_listed. Edit ONLY brain_v2.py and brain_v2.wgsl;
+use the Edit tool (grep -n the anchor first); keep checks 1-6 of the selftest as they are. Keep lines under 120
+characters. The CPU ANSWER KEY is SizedBrains.copy_mutate in <DEV-ROOT>\Documents\deepseek-harness\Kinmere\
+bv2size\bv2_size_ref.py (with birth_count, pool_size, BSALTS from ...\Kinmere\proofwork\bv2\brain_v2_ref.py): every
+GPU number must equal it exactly. Read them; never edit them.
+
+NEW CONSTANTS (brain_v2.py): TESTED = 2816; BSALTS = dict(pick=0x42500000, step=0x42530000, jpick=0x424A0000,
+jstep=0x424B0000); SIZE_SALTS = dict(grow=0x535A4700, shrink=0x535A5300, new=0x535A4E00);
+birth_count(rate16) = (rate16 * TESTED + 32768) >> 16  (655 -> 28); REF_IN = REFLEX_ROWS (all < 64: 18 rows).
+pool_size(h) = I*h + h*h + h*O + 18*R  (I 64, O 16, R 8): h 4 -> 480, h 16 -> 1680, h 32 -> 3728 (= the key's
+pool_size(64, h)).
+
+METHODS: copy_mutate(children, parents, key, rate16=655, size=4, jump16=655, jump=32) writes (child, parent) pairs to
+LIST and runs the kernels; mutate_listed(count, key, rate16, size, jump16, jump) is the world path (LIST already
+holds the pairs, written by the world's birth kernel; same kernels). grow16 is the constructor's (shrink uses the
+same value: the spec's p is the same both ways). Children never equal any parent in one call (world births).
+
+KERNEL A copy_rows: one thread per (pair, word): child word = parent word (all BW words, h included); child memory 0.
+KERNEL B birth (a second dispatch AFTER A; one thread per child, serial inside the thread; c = the child slot):
+  1. SIZE STEP: hg = (hash3(key ^ SIZE_SALTS.grow, c, 0) & 0xFFFF) < grow16; hs = the same with .shrink.
+     h = the child's OFF_H word. GROW if hg and not hs and h < HMAX; SHRINK if hs and not hg and h > HMIN.
+     GROW (new units j = h..h+3, base_new = seed ^ key):
+       W_in[i][h + t] = hash3(base_new ^ (SIZE_SALTS.new + 0), c, i*4 + t) % 255 - 127      (i < 64, t < 4)
+       W_hh[k][h + t] = v = hash3(base_new ^ (SIZE_SALTS.new + 1), c, k*4 + t) % 255 - 127, then
+                        sign(v) * ((|v| * fair + 128) >> 8)                                  (k < h, t < 4)
+       b_h[h + t]     = hash3(base_new ^ (SIZE_SALTS.new + 2), c, t) % 129 - 64
+       outgoing weights of the new units (W_out rows h..h+3, W_hh rows h..h+3) stay 0 (they already are); h += 4.
+     SHRINK: units h-4..h-1: W_in columns, W_hh rows AND columns, W_out rows, b_h -> 0; h -= 4.
+  2. DRAWS over the ACTIVE POOL of size P = pool_size(h) (h AFTER the size step). Flat order of an H = h brain:
+       p < 64*h            -> W_in[p / h][p % h]
+       next h*h            -> W_hh[p' / h][p' % h]
+       next h*16           -> W_out[p'' / 16][p'' % 16]
+       last 18*8           -> W_r[REF_IN[p''' / 8]][p''' % 8]
+     for k in 0 .. birth_count(rate16)-1 (small, half = size), THEN for k in 0 .. birth_count(jump16)-1 (jumps,
+     half = jump), using salts (pick, step) for small and (jpick, jstep) for jumps:
+       pos = hash3(key ^ BSALTS[pick], c, k) % P;  d = hash3(key ^ BSALTS[step], c, k) % (2*half + 1) - half;
+       that weight = clamp(weight + d, -127, 127)  (in order; the same weight may be drawn again and each draw applies).
+  3. BIAS STEP (per weight, as _mutate_block): for j < h: g = hash3(key ^ salt('mut','bh'), c, j); if (g & 0xFFFF) <
+     rate16: b_h[j] = clamp(b_h[j] + ((g >> 16) % (2*size + 1)) - size, -32767, 32767). For o < 16 the same with
+     salt('mut','bo') (0x6D750005) and b_o[o]. (salt('mut','bh') = 0x6D750004.)
+  4. write h; memory stays 0. All hashes take key and the salt XORed as u32, exactly as the key's (key ^ salt) & M.
+  P.count = number of pairs; the uniform fields rate16, size, jump16, jump, grow16, fair, seed are set per call.
+
+SELFTEST: add checks 7-10 (the last line 'BRAIN V2 SELFTEST OK' now needs all 10):
+  7. NO SIZE STEP: capacity 4000, per 1500, seed 9, h0 16, grow16 0: randomize slots 0..1999 (key 3); 8 rounds of
+     copy_mutate alternating (parents 0..1999 -> children 2000..3999, then back), keys 100.., rate16 655 size 4
+     jump16 655 jump 32: after every round all rows + memories == SizedBrains(4000, I=64, h0=16, seed=9) doing the same.
+  8. SIZE STEP: as 7 but grow16 16384 (shrink the same), 12 rounds, and h0 in (16, 4, 32) (h0 4 tests the HMIN edge,
+     32 the HMAX edge): rows, h and memories == the key every round; report the h histogram; at least one grow and
+     one shrink happened (key's last_mut grew/shrunk summed over rounds > 0).
+  9. ZERO = OFF: rate16 0, jump16 0, grow16 0: children's rows equal the parents' rows exactly; bias unchanged.
+  10. WORLD PATH: write the pairs of one round into LIST yourself, call mutate_listed(count, ...): same rows as
+     copy_mutate with the same pairs and key; then think_all on all slots == SizedBrains.think (rnd 1, leak 0, rmul 0).
+  Every new function and method must be called by a check.
+
+=== CPU ANSWER KEY: bv2size/bv2_size_ref.py ===
+# bv2_size_ref.py -- CPU answer key for evolvable brain size (spec BV2 V11).
+# numpy only, CPU only. Extends brain_v2_ref.py without editing it; always run with `python -B`.
+
+import os
+import sys
+
+_BV2_DIR = os.path.normpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Kinmere', 'proofwork', 'bv2')
+)
+if not os.path.isdir(_BV2_DIR):
+    _BV2_DIR = r'<DEV-ROOT>\Documents\deepseek-harness\Kinmere\proofwork\bv2'
+if _BV2_DIR not in sys.path:
+    sys.path.insert(0, _BV2_DIR)
+
+import numpy as np
+
+import brain
+from brain_v2_ref import (
+    BSALTS,
+    LIVE_ROWS,
+    M,
+    O,
+    R,
+    REFLEX_ROWS,
+    SALTS,
+    SHIFT,
+    TESTED,
+    V2Brains,
+    birth_count,
+    pool_size,
+    salt,
+)
+
+HMIN = 4
+HSTEP = 4
+SIZE_SALTS = dict(grow=0x535A4700, shrink=0x535A5300, new=0x535A4E00)  # spec BV2 V11 / W8
+
+
+def _pool_live(I, H):
+    """Bool mask over pool_size(I, H): True where the weight sees a live input or is whh/wout/wr."""
+    live = np.zeros(pool_size(I, H), bool)
+    live[:I * H] = np.repeat(np.arange(I) < LIVE_ROWS, H)
+    live[I * H:] = True
+    return live
+
+
+def _mutate_block(v, key, block, c, rate16, size, lo, hi):
+    """Per-weight small mutation pass matching V2Brains._mutate(..., jumps=False)."""
+    idx = np.arange(v.shape[1], dtype=np.uint64)[None, :]
+    h = brain.hash3((key ^ salt('mut', block)) & M, c, idx)
+    hit = (h & np.uint64(0xFFFF)) < np.uint64(rate16)
+    d = ((h >> np.uint64(16)) % np.uint64(2 * size + 1)).astype(np.int64) - size
+    return np.where(hit, np.clip(v + d, lo, hi), v)
+
+
+class SizedBrains:
+    """CPU answer key for brain v2 with per-creature active width h in {4, 8, ..., HMAX}."""
+
+    def __init__(self, n, I=64, HMAX=32, h0=16, seed=1, rnd=1, leak=0, rmul=0, gain100=0, r0=64, grow16=0,
+                 shrink16=None):
+        assert I in (32, 64), "v2 I must be 32 or 64"
+        assert HMAX == 32, "V11 HMAX must be 32"
+        assert HMIN <= h0 <= HMAX and h0 % HSTEP == 0, "h0 must be 4..HMAX and divisible by 4"
+        assert rnd in (0, 1), "v2 rnd must be 0 (floor) or 1 (round to nearest)"
+        assert 0 <= leak <= 7, "v2 leak must be 0..7"
+        assert rmul >= 0, "v2 rmul must be >= 0"
+        assert 1 <= r0 <= 127, "v2 r0 must be 1..127"
+        if shrink16 is None:
+            shrink16 = grow16
+        assert 0 <= int(grow16) <= 65536 and 0 <= int(shrink16) <= 65536, "grow16/shrink16 must be 0..65536"
+
+        self.n, self.I, self.HMAX, self.h0 = int(n), int(I), int(HMAX), int(h0)
+        self.seed, self.rnd = int(seed) & M, int(rnd)
+        self.leak, self.rmul = int(leak), int(rmul)
+        self.gain100, self.r0 = int(gain100), int(r0)
+        self.grow16, self.shrink16 = int(grow16), int(shrink16)
+        self.fair = brain.fair_scale(self.h0, self.gain100)
+        self.mut = 'birth'
+
+        self.win = np.zeros((self.n, self.I, self.HMAX), np.int8)
+        self.whh = np.zeros((self.n, self.HMAX, self.HMAX), np.int8)
+        self.wout = np.zeros((self.n, self.HMAX, O), np.int8)
+        self.wr = np.zeros((self.n, self.I, R), np.int8)
+        self.bh = np.zeros((self.n, self.HMAX), np.int32)
+        self.bo = np.zeros((self.n, O), np.int32)
+        self.HS = np.zeros((self.n, self.HMAX), np.int32)
+        self.h = np.full(self.n, self.h0, np.int32)
+        self.last_sat = dict(hidden=0.0, out07=0.0)
+        self.last_mut = dict(draws=0.0, live=0.0, grew=0, shrunk=0)
+
+    def randomize(self, slots, key):
+        """Initialize founder slots as V2Brains(H=h0) embedded in the top-left of HMAX arrays."""
+        slots = np.asarray(slots, np.int64)
+        v = V2Brains(
+            self.n,
+            I=self.I,
+            H=self.h0,
+            seed=self.seed,
+            rnd=self.rnd,
+            leak=self.leak,
+            rmul=self.rmul,
+            gain100=self.gain100,
+            r0=self.r0,
+            mut='birth',
+        )
+        v.randomize(slots, key)
+        h0 = self.h0
+        self.win[slots] = 0
+        self.whh[slots] = 0
+        self.wout[slots] = 0
+        self.bh[slots] = 0
+        self.HS[slots] = 0
+        self.win[slots, :, :h0] = v.win[slots]
+        self.whh[slots, :h0, :h0] = v.whh[slots]
+        self.wout[slots, :h0, :] = v.wout[slots]
+        self.wr[slots] = v.wr[slots]
+        self.bh[slots, :h0] = v.bh[slots]
+        self.bo[slots] = v.bo[slots]
+        self.h[slots] = h0
+
+    def _apply_grow(self, grow_idx, pw, ph, pb, ch, c, key):
+        """Populate 4 new incoming-only units j = h..h+3 for growing children."""
+        base_new = (self.seed ^ int(key)) & M
+        for h_old in np.unique(ch[grow_idx]):
+            h_old = int(h_old)
+            sub = grow_idx[ch[grow_idx] == h_old]
+            cs = c[sub]
+            ms = sub.size
+
+            idx_in = np.arange(self.I * HSTEP, dtype=np.uint64)[None, :]
+            h_in = brain.hash3((base_new ^ (SIZE_SALTS['new'] + 0)) & M, cs, idx_in)
+            v_in = ((h_in % np.uint64(255)).astype(np.int64) - 127).reshape(ms, self.I, HSTEP).astype(np.int8)
+            pw[sub, :, h_old:h_old + HSTEP] = v_in
+
+            idx_hh = np.arange(h_old * HSTEP, dtype=np.uint64)[None, :]
+            h_hh = brain.hash3((base_new ^ (SIZE_SALTS['new'] + 1)) & M, cs, idx_hh)
+            v_hh = (h_hh % np.uint64(255)).astype(np.int64) - 127
+            v_hh = np.sign(v_hh) * ((np.abs(v_hh) * self.fair + 128) >> 8)
+            ph[sub, :h_old, h_old:h_old + HSTEP] = v_hh.reshape(ms, h_old, HSTEP).astype(np.int8)
+
+            idx_bh = np.arange(HSTEP, dtype=np.uint64)[None, :]
+            h_bh = brain.hash3((base_new ^ (SIZE_SALTS['new'] + 2)) & M, cs, idx_bh)
+            pb[sub, h_old:h_old + HSTEP] = ((h_bh % np.uint64(129)).astype(np.int64) - 64).astype(np.int32)
+
+            ch[sub] = h_old + HSTEP
+
+    def _apply_shrink(self, shrink_idx, pw, ph, po, pb, ch):
+        """Zero top 4 active units (in and out) and decrement h by 4."""
+        for h_old in np.unique(ch[shrink_idx]):
+            h_old = int(h_old)
+            h_new = h_old - HSTEP
+            sub = shrink_idx[ch[shrink_idx] == h_old]
+            pw[sub, :, h_new:h_old] = 0
+            ph[sub, h_new:h_old, :] = 0
+            ph[sub, :, h_new:h_old] = 0
+            po[sub, h_new:h_old, :] = 0
+            pb[sub, h_new:h_old] = 0
+            ch[sub] = h_new
+
+    def copy_mutate(self, children, parents, key, rate16=655, size=4, jump16=655, jump=32):
+        """Copy parents -> size step -> V4 draws over active pool -> active bh & bo -> HS = 0."""
+        children = np.asarray(children, np.int64)
+        parents = np.asarray(parents, np.int64)
+        m = children.size
+        if m == 0:
+            self.last_mut = dict(draws=0.0, live=0.0, grew=0, shrunk=0)
+            return
+
+        pw = self.win[parents].copy()
+        ph = self.whh[parents].copy()
+        po = self.wout[parents].copy()
+        pr = self.wr[parents].copy()
+        pb = self.bh[parents].copy()
+        pbo = self.bo[parents].copy()
+        ch = self.h[parents].copy()
+
+        c = children.astype(np.uint64)[:, None]
+        z0 = np.uint64(0)
+        hg = (brain.hash3((int(key) ^ SIZE_SALTS['grow']) & M, c, z0) & np.uint64(0xFFFF))[:, 0] < np.uint64(
+            self.grow16
+        )
+        hs = (brain.hash3((int(key) ^ SIZE_SALTS['shrink']) & M, c, z0) & np.uint64(0xFFFF))[:, 0] < np.uint64(
+            self.shrink16
+        )
+        grow_idx = np.flatnonzero(hg & (~hs) & (ch < self.HMAX))
+        shrink_idx = np.flatnonzero(hs & (~hg) & (ch > HMIN))
+
+        if grow_idx.size:
+            self._apply_grow(grow_idx, pw, ph, pb, ch, c, key)
+        if shrink_idx.size:
+            self._apply_shrink(shrink_idx, pw, ph, po, pb, ch)
+
+        REF_IN = [r for r in REFLEX_ROWS if r < self.I]
+        n_small = birth_count(rate16)
+        n_jump = birth_count(jump16)
+        nlive_all = np.zeros(m, np.int64)
+
+        for h_cur in np.unique(ch):
+            h_cur = int(h_cur)
+            sub = np.flatnonzero(ch == h_cur)
+            ms = sub.size
+            cs = c[sub]
+            flat = np.concatenate(
+                [
+                    pw[sub, :, :h_cur].reshape(ms, -1),
+                    ph[sub, :h_cur, :h_cur].reshape(ms, -1),
+                    po[sub, :h_cur, :].reshape(ms, -1),
+                    pr[sub][:, REF_IN, :].reshape(ms, -1),
+                ],
+                axis=1,
+            ).astype(np.int64)
+            P = flat.shape[1]
+            rows = np.arange(ms)
+            live = _pool_live(self.I, h_cur)
+            nlive = np.zeros(ms, np.int64)
+
+            for ps, ss, cnt, half in (
+                ('pick', 'step', n_small, size),
+                ('jpick', 'jstep', n_jump, jump),
+            ):
+                for k in range(cnt):
+                    kk = np.full((1, 1), k, np.uint64)
+                    pos = (brain.hash3((int(key) ^ BSALTS[ps]) & M, cs, kk) % np.uint64(P)).astype(np.int64)[:, 0]
+                    g = brain.hash3((int(key) ^ BSALTS[ss]) & M, cs, kk)
+                    d = ((g % np.uint64(2 * half + 1)).astype(np.int64) - half)[:, 0]
+                    flat[rows, pos] = np.clip(flat[rows, pos] + d, -127, 127)
+                    nlive += live[pos]
+
+            nlive_all[sub] = nlive
+            off1 = self.I * h_cur
+            off2 = off1 + h_cur * h_cur
+            off3 = off2 + h_cur * O
+            pw[sub, :, :h_cur] = flat[:, 0:off1].reshape(ms, self.I, h_cur).astype(np.int8)
+            ph[sub, :h_cur, :h_cur] = flat[:, off1:off2].reshape(ms, h_cur, h_cur).astype(np.int8)
+            po[sub, :h_cur, :] = flat[:, off2:off3].reshape(ms, h_cur, O).astype(np.int8)
+            wr_sub = np.zeros((ms, self.I, R), np.int8)
+            wr_sub[:, REF_IN, :] = flat[:, off3:].reshape(ms, len(REF_IN), R).astype(np.int8)
+            pr[sub] = wr_sub
+
+            bh_mut = _mutate_block(pb[sub, :h_cur].astype(np.int64), int(key), 'bh', cs, rate16, size, -32767, 32767)
+            pb[sub, :h_cur] = bh_mut.astype(np.int32)
+
+        bo_mut = _mutate_block(pbo.astype(np.int64), int(key), 'bo', c, rate16, size, -32767, 32767)
+
+        self.win[children] = pw
+        self.whh[children] = ph
+        self.wout[children] = po
+        self.wr[children] = pr
+        self.bh[children] = pb
+        self.bo[children] = bo_mut.astype(np.int32)
+        self.HS[children] = 0
+        self.h[children] = ch
+
+        self.last_mut = dict(
+            draws=float(n_small + n_jump),
+            live=float(nlive_all.mean()),
+            grew=int(grow_idx.size),
+            shrunk=int(shrink_idx.size),
+        )
+
+    def think(self, slots, X):
+        """One step on the HMAX-wide arrays -> int32 (len(slots), 16), matching V2Brains.think."""
+        slots = np.asarray(slots, np.int64)
+        n = slots.size
+        x = np.asarray(X, np.int64).reshape(n, self.I)
+        h = self.HS[slots].astype(np.int64)
+        r = 256 if self.rnd == 1 else 0
+        a = np.clip(
+            (
+                self.bh[slots].astype(np.int64)
+                + np.einsum("ni,nih->nh", x, self.win[slots].astype(np.int64))
+                + np.einsum("nk,nkh->nh", h, self.whh[slots].astype(np.int64))
+                + r
+            )
+            >> SHIFT,
+            -127,
+            127,
+        )
+        if self.leak == 0:
+            h2 = a
+        elif self.rnd == 1:
+            h2 = h + (((a - h) + (1 << (self.leak - 1))) >> self.leak)
+        else:
+            h2 = h + ((a - h) >> self.leak)
+        q = self.bo[slots].astype(np.int64) + np.einsum("nk,nko->no", h2, self.wout[slots].astype(np.int64))
+        if self.rmul > 0:
+            q[:, 0:8] += np.einsum("ni,nir->nr", x, self.wr[slots].astype(np.int64)) * self.rmul
+        out = np.clip((q + r) >> SHIFT, -127, 127)
+        self.HS[slots] = h2.astype(np.int32)
+        self.last_sat = dict(
+            hidden=float(np.mean(np.abs(a) == 127)),
+            out07=float(np.mean(np.abs(out[:, 0:8]) == 127)),
+        )
+        return out.astype(np.int32)
+
+=== CPU ANSWER KEY: proofwork/bv2/brain_v2_ref.py lines 1-130 (constants, randomize, _mutate) ===
+# brain_v2_ref.py -- brain v2 INTEGER ANSWER KEY (spec BV2, job BV2-REF, Track B CPU prototype).
+# numpy only, CPU only. brain.py is TODAY's brain: import it, never edit it.
+# v2: I in (32, 64), H in (16, 32, 64); O = 16 outputs (0..7 are today's 8, 8..15 are the new ones);
+# R = 8 reflex slots; only the REFLEX_ROWS rows of W_r may be non-zero.
+#   python -B brain_v2_ref.py --selftest      (prints BV2 REF SELFTEST OK)
+
+import argparse
+
+import numpy as np
+
+import brain
+
+M = 0xFFFFFFFF
+SHIFT = 9
+O = 16
+R = 8
+REFLEX_ROWS = (1, 2) + tuple(range(4, 20))   # spec BV2 v2 V2: informative rows 1-2, 4-19; rows 0, 3, 20+ stay 0
+BLOCKS = ('win', 'whh', 'wout', 'wr', 'bh', 'bo')
+SALTS = dict(found=0xF0D50000, mut=0x6D750000, jump=0x4A4D0000, leak=0x1EA40000)  # leak: reserved, unused now
+LIVE_ROWS = 20        # spec BV2 v2 V4: input rows 0..19 carry an input; W_in rows 20+ (reserved) see input 0
+TESTED = 2816         # the tested I32 H32 int8 count: per birth = (rate16 * TESTED + 32768) >> 16 (655 -> 28)
+BSALTS = dict(pick=0x42500000, step=0x42530000, jpick=0x424A0000, jstep=0x424B0000)   # W8: per-birth draws
+
+
+def birth_count(rate16):
+    """spec BV2 v2 V4: FIXED draws per birth (not Binomial), pinned to the tested I32 H32 rule: 655 -> 28."""
+    return (int(rate16) * TESTED + 32768) >> 16
+
+
+def pool_size(I, H):
+    """spec V4 POOL: W_in (I*H) + W_hh (H*H) + W_out (H*O) + W_r on REFLEX_ROWS only. I32 H32 -> 2704."""
+    return I * H + H * H + H * O + len([r for r in REFLEX_ROWS if r < I]) * R
+
+
+def salt(kind, block):
+    return SALTS[kind] + BLOCKS.index(block)        # e.g. salt('jump', 'bo') == 0x4A4D0005
+
+
+def numbers(I, H):
+    return I * H + H * H + H * O + I * R + H + O    # I 32 H 32 -> 2864; I 64 H 32 -> 4144
+
+
+class V2Brains:
+    def __init__(self, n, I=32, H=32, seed=1, rnd=1, leak=0, rmul=0, gain100=0, r0=64, mut='weight'):
+        assert I in (32, 64), "v2 I must be 32 or 64"
+        assert mut in ('weight', 'birth'), "v2 mut must be weight or birth"
+        assert H in (16, 32, 64), "v2 H must be 16, 32 or 64"
+        assert rnd in (0, 1), "v2 rnd must be 0 (floor) or 1 (round to nearest)"
+        assert 0 <= leak <= 7, "v2 leak must be 0..7"
+        assert rmul >= 0, "v2 rmul must be >= 0"
+        assert 1 <= r0 <= 127, "v2 r0 must be 1..127"
+        self.n, self.I, self.H = int(n), int(I), int(H)
+        self.seed, self.rnd = int(seed) & M, int(rnd)
+        self.leak, self.rmul = int(leak), int(rmul)
+        self.gain100, self.r0 = int(gain100), int(r0)
+        self.fair = brain.fair_scale(H, gain100)
+        self.win = np.zeros((self.n, self.I, self.H), np.int8)
+        self.whh = np.zeros((self.n, self.H, self.H), np.int8)
+        self.wout = np.zeros((self.n, self.H, O), np.int8)
+        self.wr = np.zeros((self.n, self.I, R), np.int8)
+        self.bh = np.zeros((self.n, self.H), np.int32)
+        self.bo = np.zeros((self.n, O), np.int32)
+        self.HS = np.zeros((self.n, self.H), np.int32)    # the memory
+        self.last_sat = dict(hidden=0.0, out07=0.0)
+        self.mut = mut
+        self.last_mut = dict(draws=0.0, live=0.0)
+
+    def randomize(self, slots, key):
+        """Random founders, in chunks of 256 slots. Per block: s = the slot numbers as a uint64 column,
+        idx = the numbers of that block per brain (row-major) as a row; h = hash3(seed^key^salt, s, idx)."""
+        slots = np.asarray(slots, np.int64)
+        for a in range(0, slots.size, 256):
+            ss = slots[a:a + 256]
+            m = ss.size
+            s = ss.astype(np.uint64)[:, None]
+            base = (self.seed ^ key) & M
+            idx = np.arange(self.I * self.H, dtype=np.uint64)[None, :]      # row-major: i * H + h
+            h = brain.hash3((base ^ salt('found', 'win')) & M, s, idx)
+            self.win[ss] = ((h % np.uint64(255)).astype(np.int64) - 127).reshape(m, self.I, self.H).astype(np.int8)
+            # whh and wout only: size-fair wiring scale (self.fair is 256 when gain100 is 0)
+            for name, shp in (('whh', (self.H, self.H)), ('wout', (self.H, O))):
+                idx = np.arange(shp[0] * shp[1], dtype=np.uint64)[None, :]
+                h = brain.hash3((base ^ salt('found', name)) & M, s, idx)
+                v = ((h % np.uint64(255)).astype(np.int64) - 127)
+                v = np.sign(v) * ((np.abs(v) * self.fair + 128) >> 8)
+                getattr(self, name)[ss] = v.reshape(m, shp[0], shp[1]).astype(np.int8)
+            # wr: bigger steps around 0; every row NOT in REFLEX_ROWS stays 0
+            idx = np.arange(self.I * R, dtype=np.uint64)[None, :]
+            h = brain.hash3((base ^ salt('found', 'wr')) & M, s, idx)
+            v = ((h % np.uint64(2 * self.r0 + 1)).astype(np.int64) - self.r0)
+            keep = np.repeat(np.isin(np.arange(self.I), REFLEX_ROWS), R)[None, :]
+            self.wr[ss] = np.where(keep, v, 0).reshape(m, self.I, R).astype(np.int8)
+            # biases
+            idx = np.arange(self.H, dtype=np.uint64)[None, :]
+            h = brain.hash3((base ^ salt('found', 'bh')) & M, s, idx)
+            self.bh[ss] = ((h % np.uint64(129)).astype(np.int64) - 64).reshape(m, self.H).astype(np.int32)
+            idx = np.arange(O, dtype=np.uint64)[None, :]
+            h = brain.hash3((base ^ salt('found', 'bo')) & M, s, idx)
+            self.bo[ss] = ((h % np.uint64(129)).astype(np.int64) - 64).reshape(m, O).astype(np.int32)
+            self.HS[ss] = 0
+
+    def _pool_live(self):
+        """spec V4: a bool array of pool_size(I, H) telling which pool weights have a live input.
+        Pool order: win flat (i * H + h), then whh flat, then wout flat, then the wr rows REF_IN
+        (REFLEX_ROWS < I), each row's R values. True = live: a win weight when its row i < LIVE_ROWS."""
+        I, H = self.I, self.H
+        live = np.zeros(pool_size(I, H), bool)
+        live[:I * H] = np.repeat(np.arange(I) < LIVE_ROWS, H)
+        live[I * H:] = True   # all whh, wout and pool wr weights are live
+        return live
+
+    def _mutate(self, v, key, block, c, rate16, size, jump16, jump, lo, hi, jumps, counts=None):
+        """One flat int64 block of numbers: hit -> v + d clipped to lo..hi; then, if jumps, the
+        independent big-jump pass (also clipped). counts: when a list, append the hit mask as int64
+        (hit + hitj, or just hit when jumps is False), shape (m, positions); nothing else changes."""
+        idx = np.arange(v.shape[1], dtype=np.uint64)[None, :]
+        h = brain.hash3((key ^ salt('mut', block)) & M, c, idx)
+        hit = (h & np.uint64(0xFFFF)) < np.uint64(rate16)
+        d = ((h >> np.uint64(16)) % np.uint64(2 * size + 1)).astype(np.int64) - size
+        v = np.where(hit, np.clip(v + d, lo, hi), v)
+        if jumps:
+            g = brain.hash3((key ^ salt('jump', block)) & M, c, idx)
+            hitj = (g & np.uint64(0xFFFF)) < np.uint64(jump16)
+            dj = ((g >> np.uint64(16)) % np.uint64(2 * jump + 1)).astype(np.int64) - jump
+            v = np.where(hitj, np.clip(v + dj, lo, hi), v)
+        if counts is not None:
+            counts.append((hit.astype(np.int64) + hitj.astype(np.int64)) if jumps else hit.astype(np.int64))
+        return v
+
+    def copy_mutate(self, children, parents, key, rate16=655, size=4, jump16=0, jump=32):
+
+=== brain.py hash3 / fair_scale ===
+SIGMA = float(np.sqrt((255 ** 2 - 1) / 12.0))     # 73.6115932898254 = spread of uniform -127..127
+
+
+def fair_scale(H, gain100):
+    """Size-fair wiring (spec v0.6 F1): the factor f (1..256, out of 256) for W_hh and W_out of NEW random brains.
+    gain100 = 0 -> 256 (today's brains, unchanged). Else the factor that gives loop gain gain100/100 at size H,
+    capped at 256 because numbers cannot grow past +-127."""
+    assert isinstance(gain100, (int, np.integer)) and 0 <= gain100 <= 200, "brain_gain must be a whole number 0..200"
+    if gain100 == 0:
+        return 256
+    return int(min(256, max(1, np.floor(gain100 * 512 * 256 / (100 * SIGMA * np.sqrt(H)) + 0.5))))
+
+
+def mix32(x):
+    x = np.asarray(x, dtype=np.uint64) & np.uint64(M)
+    x = x ^ (x >> np.uint64(16))
+    x = (x * np.uint64(0x7feb352d)) & np.uint64(M)
+    x = x ^ (x >> np.uint64(15))
+    x = (x * np.uint64(0x846ca68b)) & np.uint64(M)
+    x = x ^ (x >> np.uint64(16))
+    return x
+
+
+def hash3(a, b, c):
+    return mix32(np.uint64(a & M) ^ mix32(np.asarray(b, np.uint64) ^ mix32(c)))
+
+
+
+=== today's brain.wgsl (the GPU model to follow) ===
+// brain.wgsl -- Kinmere creature brains (spec v0.5 V5B). Whole-number (i8) recurrent brains, one per creature slot.
+// The driver (brain.py) replaces __H__ with the hidden size before compiling. I = 64 sense slots, O = 8 outputs.
+// Brain: h' = act(b_h + x.W_in + h.W_hh);  out = act(b_o + h'.W_out);  act(a) = clamp(a >> 9, -127, 127).
+// The hidden state h is the brain's memory between steps (kept per slot in HS).
+// Per-slot block of BW u32 words (4 signed bytes per word, byte p = bits 8p..8p+7):
+//   W_in : word OFF_WIN  + q*H + j  holds W_in[4q + p][j]
+//   W_hh : word OFF_WHH  + q*H + j  holds W_hh[4q + p][j]
+//   W_out: word OFF_WOUT + q*O + o  holds W_out[4q + p][o]
+//   b_h  : word OFF_BH + j (i32),  b_o : word OFF_BO + o (i32)
+// Slot s lives in block buffer W<c>, c = s / P.per, at word (s - c * P.per) * BW (up to 4 blocks of <= 2 GB).
+// LIST holds pairs: LIST[2k] = the slot (or child), LIST[2k + 1] = the parent (copy_mutate only).
+
+const I: u32 = 64u;
+const H: u32 = __H__u;
+const O: u32 = 8u;
+const SHIFT: u32 = 9u;
+const OFF_WIN: u32 = 0u;
+const OFF_WHH: u32 = (I / 4u) * H;
+const OFF_WOUT: u32 = OFF_WHH + (H / 4u) * H;
+const OFF_BH: u32 = OFF_WOUT + (H / 4u) * O;
+const OFF_BO: u32 = OFF_BH + H;
+const BW: u32 = OFF_BO + O;
+
+struct Params {
+    count: u32,    // creatures in LIST
+    per: u32,      // slots per block buffer
+    key: u32,      // randomness key of this call
+    rate16: u32,   // copy_mutate: chance per number, out of 65536
+    size: u32,     // copy_mutate: largest change
+    seed: u32,     // world seed (randomize)
+    pad0: u32,
+    fair: u32,     // randomize: size-fair factor 1..256, 256 = unchanged
+    rnd: u32,      // spec LS1 B3: 0 = act floors (today), 1 = act rounds to nearest
+    pad1: u32,
+    pad2: u32,
+    pad3: u32,
+}
+
+@group(0) @binding(0) var<uniform> P: Params;
+@group(0) @binding(1) var<storage, read_write> W0: array<u32>;
+@group(0) @binding(2) var<storage, read_write> W1: array<u32>;
+@group(0) @binding(3) var<storage, read_write> W2: array<u32>;
+@group(0) @binding(4) var<storage, read_write> W3: array<u32>;
+@group(0) @binding(5) var<storage, read_write> X: array<u32>;     // senses, row k = LIST[2k]'s (i32)
+@group(0) @binding(6) var<storage, read_write> HS: array<u32>;    // hidden state, row = slot (i32)
+@group(0) @binding(7) var<storage, read_write> OUT: array<u32>;   // outputs, row k (i32)
+@group(0) @binding(8) var<storage, read_write> LIST: array<u32>;
+
+var<workgroup> xi: array<i32, I>;
+var<workgroup> hi: array<i32, H>;
+var<workgroup> hni: array<i32, H>;
+
+fn mix32(x0: u32) -> u32 {
+    var x = x0;
+    x = x ^ (x >> 16u);
+    x = x * 0x7feb352du;
+    x = x ^ (x >> 15u);
+    x = x * 0x846ca68bu;
+    x = x ^ (x >> 16u);
+    return x;
+}
+
+fn hash3(a: u32, b: u32, c: u32) -> u32 {
+    return mix32(a ^ mix32(b ^ mix32(c)));
+}
+
+fn act(a: i32) -> i32 {
+    // spec LS1 B3: rnd 1 adds half a step (256) before the shift = round to nearest; rnd 0 = today
+    return clamp((a + select(0, 256, P.rnd == 1u)) >> SHIFT, -127, 127);
+}
+
+fn dot4(word: u32, a: i32, b: i32, c: i32, d: i32) -> i32 {
+    let w = bitcast<i32>(word);
+    return extractBits(w, 0u, 8u) * a + extractBits(w, 8u, 8u) * b
+         + extractBits(w, 16u, 8u) * c + extractBits(w, 24u, 8u) * d;
+}
+
+fn wget(s: u32, i: u32) -> u32 {
+    let c = s / P.per;
+    let o = (s - c * P.per) * BW + i;
+    switch c {
+        case 0u: { return W0[o]; }
+        case 1u: { return W1[o]; }
+        case 2u: { return W2[o]; }
+        default: { return W3[o]; }
+    }
+}
+
+fn wset(s: u32, i: u32, v: u32) {
+    let c = s / P.per;
+    let o = (s - c * P.per) * BW + i;
+    switch c {
+        case 0u: { W0[o] = v; }
+        case 1u: { W1[o] = v; }
+        case 2u: { W2[o] = v; }
+        default: { W3[o] = v; }
+    }
+}
+
+// ---- randomize: one thread per (listed slot, word). New random brain, memory 0.
+@compute @workgroup_size(64)
+fn randomize(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+    let idx = gid.x + gid.y * nwg.x * 64u;
+    if (idx >= P.count * BW) {
+        return;
+    }
+    let k = idx / BW;
+    let w = idx % BW;
+    let s = LIST[2u * k];
+    var word = 0u;
+    if (w < OFF_BH) {
+        for (var p = 0u; p < 4u; p++) {
+            let h = hash3(P.seed ^ P.key, s, w * 4u + p);
+            var v = i32(h % 255u) - 127;
+            if (w >= OFF_WHH) {
+                v = sign(v) * ((abs(v) * i32(P.fair) + 128) >> 8u);
+            }
+            word = word | ((bitcast<u32>(v) & 0xffu) << (8u * p));
+        }
+    } else {
+        let h = hash3(P.seed ^ P.key ^ 0xb1a5b1a5u, s, w);
+        word = bitcast<u32>(i32(h % 129u) - 64);
+    }
+    wset(s, w, word);
+    if (w < H) {
+        HS[s * H + w] = 0u;
+    }
+}
+
+// ---- copy_mutate: one thread per (child, word). Child = parent with small random changes, memory 0.
+@compute @workgroup_size(64)
+fn copy_mutate(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+    let idx = gid.x + gid.y * nwg.x * 64u;
+    if (idx >= P.count * BW) {
+        return;
+    }
+    let k = idx / BW;
+    let w = idx % BW;
+    let child = LIST[2u * k];
+    let parent = LIST[2u * k + 1u];
+    var word = wget(parent, w);
+    let span = 2u * P.size + 1u;
+    if (w < OFF_BH) {
+        var out = 0u;
+        for (var p = 0u; p < 4u; p++) {
+            var b = extractBits(bitcast<i32>(word), 8u * p, 8u);
+            let h = hash3(P.key ^ 0x6d757461u, child, w * 4u + p);
+            if ((h & 0xffffu) < P.rate16) {
+                b = clamp(b + i32((h >> 16u) % span) - i32(P.size), -127, 127);
+            }
+            out = out | ((bitcast<u32>(b) & 0xffu) << (8u * p));
+        }
+        word = out;
+    } else {
+        var b = bitcast<i32>(word);
+        let h = hash3(P.key ^ 0x6d757461u, child, w * 4u);
+        if ((h & 0xffffu) < P.rate16) {
+            b = clamp(b + i32((h >> 16u) % span) - i32(P.size), -32767, 32767);
+        }
+        word = bitcast<u32>(b);
+    }
+    wset(child, w, word);
+    if (w < H) {
+        HS[child * H + w] = 0u;
+    }
+}
+
+// ---- think: one workgroup per listed creature. Reads X row k + its memory, writes OUT row k + new memory.
+@compute @workgroup_size(__WG__)
+fn think(@builtin(workgroup_id) wid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>,
+         @builtin(local_invocation_index) j: u32) {
+    let k = wid.x + wid.y * nwg.x;
+    if (k >= P.count) {
+        return;
+    }
+    let s = select(LIST[2u * k], k, P.pad0 == 1u);   // pad0 = 1: every slot thinks, slot k = row k (world use)
+    if (j < I) { xi[j] = bitcast<i32>(X[k * I + j]); }
+    if (j < H) { hi[j] = bitcast<i32>(HS[s * H + j]); }
+    workgroupBarrier();
+    if (j < H) {
+        var acc = bitcast<i32>(wget(s, OFF_BH + j));
+        for (var q = 0u; q < I / 4u; q++) {
+            acc = acc + dot4(wget(s, OFF_WIN + q * H + j), xi[4u * q], xi[4u * q + 1u], xi[4u * q + 2u], xi[4u * q + 3u]);
+        }
+        for (var q = 0u; q < H / 4u; q++) {
+            acc = acc + dot4(wget(s, OFF_WHH + q * H + j), hi[4u * q], hi[4u * q + 1u], hi[4u * q + 2u], hi[4u * q + 3u]);
+        }
+        hni[j] = act(acc);
+    }
+    workgroupBarrier();
+    if (j < H) { HS[s * H + j] = bitcast<u32>(hni[j]); }
+    if (j < O) {
+        var acc = bitcast<i32>(wget(s, OFF_BO + j));
+        for (var q = 0u; q < H / 4u; q++) {
+            acc = acc + dot4(wget(s, OFF_WOUT + q * O + j), hni[4u * q], hni[4u * q + 1u], hni[4u * q + 2u], hni[4u * q + 3u]);
+        }
+        OUT[k * O + j] = bitcast<u32>(act(acc));
+    }
+}

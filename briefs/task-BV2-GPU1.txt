@@ -1,0 +1,81 @@
+TASK (spec BV2 v2 block, GPU jobs (a) layout v2 + (b) reflex + (c) leak, with V11 HMAX 32; Track B brain v2 GPU work).
+In THIS folder (proofwork/bv2gpu) write TWO NEW files: brain_v2.py (driver, class GpuBrainsV2) and brain_v2.wgsl
+(kernels). brain.py and brain.wgsl here are today's v0.5 brains: READ them as the model to follow (blocks, wget/wset,
+dot4, the think workgroup, LIST pairs, get_rows_fast/put_rows/load_rows), never edit them. Every number GpuBrainsV2
+makes must equal the CPU ANSWER KEY exactly: class SizedBrains in <DEV-ROOT>\Documents\deepseek-harness\Kinmere\
+bv2size\bv2_size_ref.py (it builds on V2Brains in ...\Kinmere\proofwork\bv2\brain_v2_ref.py). Read both; never edit
+them. Keep lines under 120 characters. This job does NOT write copy_mutate (job BV2-GPU2 adds it next).
+
+CONSTANTS (brain_v2.py, top): I = 64, HMAX = 32, HMIN = 4, HSTEP = 4, O = 16, R = 8, SHIFT = 9, M = 0xFFFFFFFF,
+REFLEX_ROWS = (1, 2) + tuple(range(4, 20)), SALTS = dict(found=0xF0D50000, mut=0x6D750000), BLOCKS = ('win', 'whh',
+'wout', 'wr', 'bh', 'bo'), salt(kind, block) = SALTS[kind] + BLOCKS.index(block) (as brain_v2_ref). import brain
+(this folder's brain.py) for hash3, fair_scale, pack_rows, unpack_rows, ROWS_CHUNK.
+
+LAYOUT v2 (one row of BW u32 words per slot; 4 signed bytes per word, byte p = bits 8p..8p+7):
+  W_in : word OFF_WIN  + q*HMAX + j holds W_in[4q + p][j]      (q < I/4,    j < HMAX)
+  W_hh : word OFF_WHH  + q*HMAX + j holds W_hh[4q + p][j]      (q < HMAX/4, j < HMAX)
+  W_out: word OFF_WOUT + q*O + o    holds W_out[4q + p][o]     (q < HMAX/4, o < O)
+  W_r  : word OFF_WR   + q*R + r    holds W_r[4q + p][r]       (q < I/4,    r < R)
+  b_h  : word OFF_BH + j (i32, j < HMAX);  b_o : word OFF_BO + o (i32, o < O);  h: word OFF_H (u32, active width)
+  OFF_WIN 0, OFF_WHH = (I/4)*HMAX, OFF_WOUT = OFF_WHH + (HMAX/4)*HMAX, OFF_WR = OFF_WOUT + (HMAX/4)*O,
+  OFF_BH = OFF_WR + (I/4)*R, OFF_BO = OFF_BH + HMAX, OFF_H = OFF_BO + O, BW = OFF_H + 1  (= 1073 at I 64 HMAX 32).
+  brain_v2.py has layout_v2() -> that dict (keys as above + 'BW'), pack(blocks) -> (n, BW) uint32 rows and
+  unpack(W) -> dict(win (n,I,HMAX) int8, whh (n,HMAX,HMAX) int8, wout (n,HMAX,O) int8, wr (n,I,R) int8,
+  bh (n,HMAX) int32, bo (n,O) int32, h (n,) int32); unpack(pack(x)) == x exactly.
+  Units j >= h of a slot: every weight in and out, the bias and the memory are 0 (the answer key keeps them 0).
+
+CLASS GpuBrainsV2(capacity, seed, device=None, per=0, h0=16, rnd=1, leak=0, rmul=0, gain100=0, r0=64, grow16=0):
+  asserts as SizedBrains (h0 4..32 step 4, rnd 0/1, leak 0..7, rmul >= 0, r0 1..127, grow16 0..65536);
+  self.fair = brain.fair_scale(h0, gain100). Buffers as GpuBrains: up to 4 weight blocks (same 'per' rule and the
+  assert 'brain table needs more than 4 blocks'), X (capacity*I i32), HSb (capacity*HMAX i32), OUT (capacity*O i32,
+  O = 16), LIST (capacity*2 u32), HV (capacity u32: think writes each thinking slot's h here, for the world's
+  upkeep step, job (i)), P uniform (count, per, key, rate16, size, seed, mode, fair, rnd, leak, rmul, h0, r0, grow16,
+  jump16, jump: 16 u32; BV2-GPU2 uses the mutation fields). Methods with the SAME names and meaning as GpuBrains:
+  randomize(slots, key), think(slots, X) -> (n, O) int32, clear(), prepare_think_all(), think_all_pass(cp),
+  get_state() -> (W, HS), set_state(W, HS), get_rows(slots), get_rows_fast(slots), load_rows(slots, W, HS),
+  put_rows(slots, W, HS), listed_children(count). HS has HMAX columns. Plus get_sizes(slots) -> int32 h per slot
+  (read from the rows' OFF_H word).
+
+randomize (one thread per (listed slot, word)): slot s becomes SizedBrains.randomize(s, key) exactly: an H = h0
+  V2Brains founder in the top-left, everything else 0, h = h0, memory 0. The CPU formula (brain_v2_ref randomize),
+  base = (seed ^ key) & M, hash3(a, b, c) as brain.wgsl:
+    W_in[i][j] (j < h0)  = hash3(base ^ salt('found','win'), s, i*h0 + j) % 255 - 127
+    W_hh[k][j] (k, j < h0) = v = hash3(base ^ salt('found','whh'), s, k*h0 + j) % 255 - 127, then
+                           sign(v) * ((|v| * fair + 128) >> 8)
+    W_out[k][o] (k < h0) = the same with salt('found','wout') and index k*O + o (O = 16), fair-scaled
+    W_r[i][r]            = hash3(base ^ salt('found','wr'), s, i*R + r) % (2*r0 + 1) - r0 when i is in REFLEX_ROWS,
+                           else 0
+    b_h[j] (j < h0)      = hash3(base ^ salt('found','bh'), s, j) % 129 - 64;  b_o[o] = salt 'bo', index o, same
+  Note the INDEX uses h0 (the founder's own width), not HMAX.
+
+think (one workgroup of 64 threads per slot; k-th listed slot, or every slot k when mode = 1 as GpuBrains):
+  x = X row k (64 i32), m = memory (HMAX), h = the slot's OFF_H word. For j < h:
+    a_j = clamp((b_h[j] + sum_i x[i]*W_in[i][j] + sum_{k<h} m[k]*W_hh[k][j] + r) >> 9, -127, 127),  r = 256 if rnd
+    else 0 (arithmetic shift, as act() in brain.wgsl).
+    leak 0: m'_j = a_j;  leak L > 0: rnd 1: m'_j = m_j + (((a_j - m_j) + (1 << (L-1))) >> L);  rnd 0: m_j + ((a_j - m_j) >> L)
+  For j >= h: m'_j = 0 (identical to the key, which runs the formula on all 32 columns: a column j >= h has zero
+  weights and bias, so a_j = 0, and its memory is 0 from birth on, size steps happen only at birth). Write m' to HSb. Outputs o < 16:
+    q_o = b_o[o] + sum_{k<h} m'_k * W_out[k][o];  for o < 8 only: q_o += rmul * sum_i x[i] * W_r[i][o]
+    OUT row k [o] = clamp((q_o + r) >> 9, -127, 127).
+  HV[slot] = h is written by EVERY think dispatch (listed think and the mode-1 think_all_pass), one u32 per thinking
+  slot (thread 0 of its workgroup). All sums in i32 (they fit). Inner loops stop at h (speed: an H16 slot does H16 work).
+  Dead or empty slots have all-zero rows (h 0): they still run and give OUT = clamp(r >> 9) = 0, as today.
+
+SELFTEST: python -B brain_v2.py --selftest prints 'BRAIN V2 SELFTEST OK' only if every check passes (each check
+prints PASS/FAIL with one detail). The CPU key: sys.path gets <DEV-ROOT>\Documents\deepseek-harness\Kinmere\bv2size;
+import brain FIRST (this folder's), then from bv2_size_ref import SizedBrains. Compare by unpack() of get_rows /
+get_state against the SizedBrains arrays (win, whh, wout, wr, bh, bo, h, HS) and OUT against SizedBrains.think.
+  1. LAYOUT: BW == 1073; unpack(pack(random blocks)) round trip exact (h included).
+  2. FOUNDERS: capacity 3000, per 1000 (3 blocks, so wget/wset cross blocks), seed 5: randomize
+     slots 0..2999 step 3 with key 11, for h0 in (16, 8, 32) (a new GpuBrainsV2 each) and gain100 in (0, 80): every
+     row equals SizedBrains(3000, I=64, h0=h0, seed=5, gain100=g).randomize(same slots, 11); unlisted slots all 0.
+  3. THINK: h0 16, 300 random slots thinking 12 steps on random X in -127..127 (all 64 rows), for (rnd, leak, rmul) in
+     (1,0,0), (1,2,0), (0,3,0), (1,0,2), (0,2,4): OUT (16 columns) and memories equal SizedBrains.think every step.
+  4. MIXED WIDTHS: rows with h 4, 8, 16, 32 (build them on the CPU with SizedBrains(3000, I=64, h0=..., seed=5,
+     rnd=1, leak=0, rmul=2).randomize for 4 groups of slots, key 11; pack + load_rows them into ONE GpuBrainsV2
+     made with the same seed, rnd, leak, rmul): think 6 steps == CPU (CPU: one SizedBrains per group);
+     get_sizes() gives each slot's h; HV after a think_all pass holds each slot's h (0 for empty slots).
+  5. WORLD PATH: prepare_think_all + think_all_pass in an open compute pass (capacity 3000, X written for every slot)
+     gives the same OUT and memories as think(arange(3000), X).
+  6. ROWS: get_rows, get_rows_fast, put_rows, load_rows, get_state/set_state round trips exact (pattern of GpuBrains).
+  Every method above must be called by a check.
