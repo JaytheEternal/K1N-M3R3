@@ -18,11 +18,31 @@ import bp_detect as bd
 # hz16 arms: 0, 1/64, 1/16, 1/4, 1/2 of 65536. MUT = the SLOW mutation of the study arms.
 LADDER = [0, 1024, 4096, 16384, 32768]
 MUT = 0.005
+SCR = "scr16384"   # spec BV2 v2 V8 job (h) [R8]: the scrambled-senses arm, after the ladder (not a rung)
+KEYS5 = ("n_g0", "n_g1", "n_g2", "n_g3", "n_gen")
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = next((d for d in (os.path.dirname(HERE), os.path.dirname(os.path.dirname(HERE))) if os.path.isdir(
+    os.path.join(d, "bv2size"))), os.path.dirname(HERE))
+CALIB = os.path.normpath(os.path.join(ROOT, "runs", "bv2-v2", "sense-v9", "calib.npz"))
 # web of a label (labels 0, 1 = web A = 0; 2, 3 = web B = 1; 4 generalist = no web)
 WEB = [0, 0, 1, 1, -1]
 
 
 # ---------------------------------------------------------------- tracked run
+
+
+def birth_pairs(w, births):
+    """This step's (child, parent) slot pairs: a non-brain world's births log (bp_on worlds; empty when the
+    world has no births log), or for a brain world the world's own births list, which the birth kernel writes
+    into the brains' LIST buffer (spec v0.5 D6: GpuGlobe.step -> GpuBrainsV2.mutate_listed reads those pairs)."""
+    if getattr(w, "brains", None) is None:
+        return w.last_births
+    n = int(births)
+    if n <= 0:
+        return np.zeros((0, 2), np.int64)
+    raw = w.device.queue.read_buffer(w.brains.LIST, 0, 8 * n)
+    return np.frombuffer(raw, np.uint32).reshape(n, 2).astype(np.int64)
 
 
 def track(w, name, days, outdir):
@@ -156,7 +176,7 @@ def track(w, name, days, outdir):
         for v in (0, 1):
             expo_maj[v] += EM[v]
             expo_min[v] += EN[v]
-        lb = w.last_births
+        lb = birth_pairs(w, r["births"])   # spec BV2 v2 V8 (h): brain worlds have no births log
         if lb.size:
             ch = lb[:, 0]
             pa = lb[:, 1]
@@ -244,15 +264,39 @@ def verdict(m, z):
     return p1, p2, p3
 
 
+# ---------------------------------------------------------------- the brain era (spec BV2 v2 V8 job (h))
+
+
+def brain_params(p, brain_h0=16):
+    """The brain-era settings [R9] of one bp world: brains 1, brain_v2 1 (I 64), F5's FIXED H16 (no size step,
+    no upkeep), the V4 birth counts (job (d)) and the calib table with the cover row's centre 19 (spec V10;
+    the table has 20 rows, 19 is row 4's centre, not a row count). senses is imported HERE: a pre-brain run
+    must not need it."""
+    import brain_v2
+    import senses
+    assert brain_v2.I == 64, "brain_v2.I is %d, want 64 (spec BV2 v2)" % int(brain_v2.I)
+    assert p.taxis_gain == 0, "the bp world's taxis_gain is %s, want 0" % bd.fmt(p.taxis_gain)
+    assert p.chem_k == 0, "the bp world's chem_k is %d, want 0" % int(p.chem_k)
+    cal = np.load(CALIB)
+    cal = dict((k, int(cal[k])) for k in cal.files)
+    return dataclasses.replace(p, brains=1, brain_v2=1, brain_h0=int(brain_h0), brain_round=1,
+                               brain_push=0.25, brain_rate16=655, brain_size=4, brain_jump16=655,
+                               brain_jump=32, brain_grow16=0, brain_bc16=0,
+                               brain_table=senses.bv2_table(cal, 19))
+
+
 # ---------------------------------------------------------------- main
 
 
-def seeded_spinup(out, capacity, seed=1):
+def seeded_spinup(out, capacity, seed=1, brains=False, brain_h0=16):
     """Spec BP-1 v1.4 B7 (Owner pick 12/17, CS consult 14): the detect-first B web with mutation OFF (mut_sigma 0),
     hz 0: founders g0 + g2, 4 days; add g1 at 2%, 4 days; add g3 at 2%, then the 4-day spin-up counted from that
     last add. Each arm turns mutation SLOW on at day 0 (main). F4 (v1.6): seed sets the world seed and the add_guild
-    placements (2001 / 2003 + 1000 * (seed - 1)); seed 1 is the registered D4 run, unchanged."""
+    placements (2001 / 2003 + 1000 * (seed - 1)); seed 1 is the registered D4 run, unchanged. Spec BV2 v2 V8 (h):
+    brains builds this world from brain_params (recipe mutation stays OFF, as today)."""
     p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=0.0, seed=seed)
+    if brains:
+        p = brain_params(p, brain_h0)
     k = 1000 * (seed - 1)
     w = gg.GpuGlobe(p)
     bd.set_founders(w, [0, 2])
@@ -263,29 +307,52 @@ def seeded_spinup(out, capacity, seed=1):
     return w, track(w, "spinup", 4, out)
 
 
-def day0_shares(branch):
-    """Guild + generalist shares of the alive creatures of a saved day-0 world (v1.5 --branch rerun)."""
-    w = bd.load(branch)
+def day0_shares(w):
+    """Guild + generalist shares of the alive creatures of a day-0 world (v1.5 --branch rerun).
+    Spec BV2 v2 V3 [N3]: the labels come from the recipes, so brains do not change them."""
     P = w.get_parts()
     alive = np.flatnonzero(P[gc.ROW_ALIVE] == 1)
     lab = bd.guild_label(P, alive)
     n = alive.size
-    keys = ["n_g0", "n_g1", "n_g2", "n_g3", "n_gen"]
-    return {k: (int((lab == g).sum()) / n if n else 0.0) for g, k in enumerate(keys)}
+    return dict((k, (int((lab == g).sum()) / n if n else 0.0)) for g, k in enumerate(KEYS5))
 
 
-def main(out, capacity, start="seeded", branch_from=None, seed=1, ladder=None, days=4):
+def prebrain_shares(path):
+    """The day0_shares of a pre-brain d4.json (--prebrain, spec BV2 v2 V3)."""
+    with open(path) as fh:
+        return json.load(fh)["day0_shares"]
+
+
+def share_line(label, shares):
+    """One "label g0 .. g1 .. g2 .. g3 .. gen .." half of the DAY0 SHARES line (bd.fmt = %.6f floats)."""
+    return label + " " + " ".join("%s %s" % (k, bd.fmt(shares.get(k, 0.0))) for k in KEYS5)
+
+
+def main(out, capacity, start="seeded", branch_from=None, seed=1, ladder=None, days=4,
+         brains=False, prebrain=None, brain_h0=16):
     global LADDER
     if ladder is not None:   # F4 (v1.6): run only these rungs (hz 0 must be one: verdicts compare with it)
         LADDER = list(ladder)
+    if brains and capacity > 1000000:   # spec BV2 v2 V5: refuse before any GPU work
+        raise ValueError("--brains needs capacity <= 1000000, not %d (spec BV2 v2 V5)" % int(capacity))
     os.makedirs(out, exist_ok=True)
     if branch_from is not None:   # spec v1.5: rerun the ladder from an existing day-0 save (same branch)
-        arms(out, capacity, start, branch_from, day0_shares(branch_from), None, 0, None, days=days)
+        w0 = bd.load(branch_from)   # the brain mode AND the capacity come from the save, not from the CLI
+        if bool(w0.p.brain_v2) != bool(brains):
+            raise ValueError("%s is a %sbrain world, but --brains is %s (the save decides)"
+                             % (branch_from, "" if w0.p.brain_v2 else "pre-", bool(brains)))
+        shares0 = day0_shares(w0)
+        saved = int(w0.p.capacity)
+        del w0
+        arms(out, saved, start, branch_from, shares0, None, 0, None, days=days,
+             brains=brains, prebrain=prebrain)
         return
     if start == "seeded":
-        w, s = seeded_spinup(out, capacity, seed)
+        w, s = seeded_spinup(out, capacity, seed, brains, brain_h0)
     else:
         p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=MUT)
+        if brains:
+            p = brain_params(p, brain_h0)
         w = gg.GpuGlobe(p)   # v1.2: no set_founders, the founders keep the random recipes the world gives them
         s = track(w, "spinup", 4, out)
     s1 = s
@@ -297,10 +364,16 @@ def main(out, capacity, start="seeded", branch_from=None, seed=1, ladder=None, d
         low = [g for g in range(4) if ratio(last["n_g%d" % g], n) < 0.02]
         if low:   # v1.3 day-0 guard: NO STUDY RUN, report, Owner decides
             savegame.save(w, os.path.join(out, "branch.npz"))
+            doc = dict(start=start, capacity=capacity, day0_low_guilds=low,
+                       day0_shares=dict((k, last[k] / n if n else 0.0) for k in KEYS5))
+            if prebrain is not None:   # spec BV2 v2 V3 [N3]
+                doc["day0_shares_prebrain"] = prebrain_shares(prebrain)
+                print("DAY0 SHARES " + share_line("brain-era", doc["day0_shares"]) + " | "
+                      + share_line("pre-brain", doc["day0_shares_prebrain"]), flush=True)
+            if brains:
+                doc["brains"] = 1
             with open(os.path.join(out, "d4.json"), "w") as fh:
-                json.dump(dict(start=start, capacity=capacity, day0_low_guilds=low,
-                               day0_shares={k: last[k] / n if n else 0.0
-                                            for k in ("n_g0", "n_g1", "n_g2", "n_g3", "n_gen")}), fh, indent=1)
+                json.dump(doc, fh, indent=1)
             print("BP D4 DONE NO STUDY RUN day-0 guilds below 2%%: %s" % low, flush=True)
             return
     elif consumers < 0.02:
@@ -308,17 +381,33 @@ def main(out, capacity, start="seeded", branch_from=None, seed=1, ladder=None, d
         spin_days = 8
         last = s["rows"][-1]
         n = last["n_alive"]
-    shares = dict()
-    for k in ("n_g0", "n_g1", "n_g2", "n_g3", "n_gen"):
-        shares[k] = last[k] / n if n else 0.0
+    shares = dict((k, last[k] / n if n else 0.0) for k in KEYS5)
     branch = os.path.join(out, "branch.npz")
     savegame.save(w, branch)
     del w
-    arms(out, capacity, start, branch, shares, s1, spin_days, s, days=days)
+    arms(out, capacity, start, branch, shares, s1, spin_days, s, days=days,
+         brains=brains, prebrain=prebrain)
 
 
-def arms(out, capacity, start, branch, shares, s1, spin_days, s, days=4):
-    """The hz16 ladder from the day-0 save branch; s1 / s = the spin-up runs (None when rerun from a save)."""
+def entry(hz16, m, r, z):
+    """One ladder entry of d4.json: the measures, P1-P3 against z (the hz 0 measures) and the raw sums."""
+    p1, p2, p3 = verdict(m, z)
+    return dict(hz16=hz16, rate=m["rate"], gap=m["gap"], share_A=m["share_A"],
+                share_B=m["share_B"], cons_A=m["cons_A"], cons_B=m["cons_B"],
+                mean_n=m["mean_n"], harm_ratio=m["harm_ratio"], gap_A=m["gap_A"], gap_B=m["gap_B"],
+                n_max=r["n_max"], invalid=bool(r["invalid"]),
+                P1="PASS" if p1 else "FAIL", P2="PASS" if p2 else "FAIL",
+                P3="PASS" if p3 else "FAIL",
+                bmaj=r["bmaj"], bmin=r["bmin"],
+                expo_maj=r["expo_maj"], expo_min=r["expo_min"])
+
+
+def arms(out, capacity, start, branch, shares, s1, spin_days, s, days=4,
+         brains=False, prebrain=None):
+    """The hz16 ladder from the day-0 save branch; s1 / s = the spin-up runs (None when rerun from a save).
+    capacity = the SAVED world's capacity (spec BV2 v2 V8 (5)): cap_reached and the "capacity" key use it.
+    brains adds the scrambled arm SCR after the ladder ([R8]: not a rung, out of the hz_mid pick and of
+    invalid; it IS counted in cap_reached)."""
     ms = {}
     runs = {}
     for hz16 in LADDER:
@@ -328,28 +417,30 @@ def arms(out, capacity, start, branch, shares, s1, spin_days, s, days=4):
         del w
         ms[hz16] = measures(r)
         runs["hz%d" % hz16] = r
+    if brains:   # [R8]: the same branch, hz16 16384 whatever the ladder holds, then the scramble ON
+        w = bd.load(branch)
+        w.set_bp_dials(bp_hz16=16384, mut_sigma=MUT)
+        w.set_brain_scramble(1)
+        r = track(w, SCR, days, out)
+        del w
+        ms[SCR] = measures(r)
+        runs[SCR] = r
     if s1 is not None:
         runs["spinup"] = s1
     if spin_days == 8:
         runs["spinup2"] = s
 
     z = ms[0]
-    ladder = []
-    for hz16 in LADDER:
-        m = ms[hz16]
-        r = runs["hz%d" % hz16]
-        p1, p2, p3 = verdict(m, z)
-        ladder.append(dict(hz16=hz16, rate=m["rate"], gap=m["gap"], share_A=m["share_A"],
-                           share_B=m["share_B"], cons_A=m["cons_A"], cons_B=m["cons_B"],
-                           mean_n=m["mean_n"], harm_ratio=m["harm_ratio"], gap_A=m["gap_A"], gap_B=m["gap_B"],
-                           n_max=r["n_max"], invalid=bool(r["invalid"]),
-                           P1="PASS" if p1 else "FAIL", P2="PASS" if p2 else "FAIL",
-                           P3="PASS" if p3 else "FAIL",
-                           bmaj=r["bmaj"], bmin=r["bmin"],
-                           expo_maj=r["expo_maj"], expo_min=r["expo_min"]))
+    ladder = [entry(hz16, ms[hz16], runs["hz%d" % hz16], z) for hz16 in LADDER]
+    scr = None if not brains else entry(16384, ms[SCR], runs[SCR], z)
 
-    invalid = [name for name, r in runs.items() if r["invalid"]]
-    cap_reached = [name for name, r in runs.items() if r["n_max"] >= capacity]
+    study = ["hz%d" % hz16 for hz16 in LADDER]   # SCR stays out: the scrambled arm decides nothing
+    if s1 is not None:
+        study.append("spinup")
+    if spin_days == 8:
+        study.append("spinup2")
+    invalid = [name for name in study if runs[name]["invalid"]]
+    cap_reached = [name for name in study + ([SCR] if brains else []) if runs[name]["n_max"] >= capacity]
     hz_mid = None
     if not invalid:
         for hz16, e in zip(LADDER, ladder):
@@ -357,10 +448,20 @@ def arms(out, capacity, start, branch, shares, s1, spin_days, s, days=4):
                 hz_mid = hz16
                 break
 
+    doc = dict(start=start, capacity=capacity, branch=branch, spin_days=spin_days, days=days,
+               day0_shares=shares, ladder=ladder, hz_mid=hz_mid, cap_reached=cap_reached,
+               invalid=invalid)
+    if brains:
+        doc["brains"] = 1
+        doc["scrambled"] = scr
+        doc["scrambled_invalid"] = bool(runs[SCR]["invalid"])   # its own flag, not a rung's invalid
+    if prebrain is not None:   # spec BV2 v2 V3 [N3]: day-0 shares, brain era vs pre-brain
+        doc["day0_shares_prebrain"] = prebrain_shares(prebrain)
     with open(os.path.join(out, "d4.json"), "w") as fh:
-        json.dump(dict(start=start, capacity=capacity, branch=branch, spin_days=spin_days, days=days, day0_shares=shares, ladder=ladder,
-                       hz_mid=hz_mid, cap_reached=cap_reached, invalid=invalid), fh, indent=1,
-                  default=lambda x: None if x != x else x)
+        json.dump(doc, fh, indent=1, default=lambda x: None if x != x else x)
+    if prebrain is not None:
+        print("DAY0 SHARES " + share_line("brain-era", shares) + " | "
+              + share_line("pre-brain", doc["day0_shares_prebrain"]), flush=True)
     for e in ladder:
         print("hz16 %d rate %s gap %s share_A %s share_B %s cons_A %s cons_B %s mean_n %s "
               "harm_ratio %s n_max %d invalid %d P1 %s P2 %s P3 %s"
@@ -402,6 +503,11 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=1, help="F4 (v1.6): world seed of the seeded spin-up (1 = registered run)")
     ap.add_argument("--ladder", default=None, help="F4 (v1.6): comma list of hz16 rungs, e.g. 0,16384")
     ap.add_argument("--days", type=int, default=4, help="F3-lite (v1.7): days per arm (4 = registered)")
+    ap.add_argument("--brains", action="store_true", help="spec BV2 v2 V8 (h): run the brain era")
+    ap.add_argument("--prebrain", default=None,
+                    help="spec BV2 v2 V3: a pre-brain d4.json; report the day-0 shares beside it")
+    ap.add_argument("--brain-h0", type=int, default=16,
+                    help="spec BV2 v2 V6 / V11 F5: the founders' width, the only value F5 uses")
     a = ap.parse_args()
     lad = None if a.ladder is None else [int(x) for x in a.ladder.split(",")]
     if lad is not None and lad[0] != 0:
@@ -409,4 +515,5 @@ if __name__ == "__main__":
     if a.selftest:
         selftest(a.capacity, a.start)
     else:
-        main(a.out, a.capacity, a.start, a.branch, a.seed, lad, a.days)
+        main(a.out, a.capacity, a.start, a.branch, a.seed, lad, a.days,
+             brains=a.brains, prebrain=a.prebrain, brain_h0=a.brain_h0)
