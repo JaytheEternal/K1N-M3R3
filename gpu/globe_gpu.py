@@ -340,7 +340,7 @@ class GpuGlobe:
         self.follow = 0    # spec CT1 experiment hook (NOT a world option, NOT saved): see set_follow()
         # F3-lite (spec BP-1 v1.7, report only): guild label per slot + food / harm / deaths totals per label
         self.glog = 0
-        self.glab_size = 4 * cap if self.blog else 16
+        self.glab_size = 4 * cap if p.bp_on else 16   # spec BV2 v2 job (g): labels also in bp_on brain worlds
         self.glab_buf = d.create_buffer(size=self.glab_size, usage=st)
         self.gt_buf = d.create_buffer(size=120, usage=st)
         # spec CH1: chemistry params (always) + genome buffer (real when chemistry is on, else a 16-byte stand-in)
@@ -553,8 +553,8 @@ class GpuGlobe:
         """F3-lite (spec BP-1 v1.7, report only): upload the guild label of every slot (0-3 guilds, 4 generalist,
         5 = none) and switch the per-guild totals on. A child takes its parent's label on the GPU. Only the label
         and totals buffers are written: the world never changes."""
-        if not self.blog:
-            raise ValueError("set_guild_labels: only bp_on worlds without brains")
+        if not self.p.bp_on:   # spec BV2 v2 job (g) [R4]: brain worlds too (the birth kernel copies glab)
+            raise ValueError("set_guild_labels: only bp_on worlds")
         a = np.ascontiguousarray(lab, dtype=np.uint32)
         if a.shape != (self.p.capacity,) or int(a.max(initial=0)) > 5:
             raise ValueError("set_guild_labels: need one label in 0..5 per slot")
