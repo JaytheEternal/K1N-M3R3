@@ -55,6 +55,9 @@ def set_founders(w, guilds):
     w.set_parts(P)
 
 
+ADD_BRAIN_SALT = 0x41444400   # 'ADD': the key of add_guild newcomers' founder brains (Claude 12/19)
+
+
 def add_guild(w, g, frac, rng):
     """Revive the k = max(1, round(frac * n_alive)) lowest dead slots as guild g. Returns k."""
     P = w.get_parts()
@@ -74,6 +77,12 @@ def add_guild(w, g, frac, rng):
         P[gc.ROW_A + 2 * G:gc.ROW_A + 3 * G, s] = 0
         pure_diet(P, s, g)
     w.set_parts(P)
+    if getattr(w, "brains", None) is not None and len(slots):
+        # Claude 12/19 (Gemini review Q1): a revived slot kept the dead creature's brain (or an empty width-0
+        # row). Newcomers are founders of their guild: fresh random founder brains, memories 0 (spec BV2 v2 V3,
+        # Owner choice 2). The key differs per add + guild, so a slot reused from a dead founder does not get
+        # that founder's birth brain back.
+        w.brains.randomize(slots, key=(gc.BRAIN_KEY ^ ADD_BRAIN_SALT ^ int(g)) & 0xFFFFFFFF)
     if len(slots) < k:   # Claude 12/17: a full world cannot take the newcomers; say so instead of adding fewer
         raise RuntimeError("add_guild: only %d free slots for %d newcomers" % (len(slots), k))
     return k

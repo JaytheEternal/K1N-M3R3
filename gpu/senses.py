@@ -93,6 +93,8 @@ def parse(text, F):
             if not rest or "=" in rest[0]:
                 raise ValueError(f"'{raw.strip()}': {kname} needs a layer")
             layer = layer_code(rest[0], F)
+            if layer == ENERGY and code != 7:   # not a square layer: only clevel reads it (parts ROW_E)
+                raise ValueError(f"'{raw.strip()}': the 'energy' layer works only with clevel")
             rest = rest[1:]
         vals = {}
         for kv in rest:
@@ -155,6 +157,9 @@ def rows(p):
 def bv2_table(cal, cover_centre, noise=127):
     """Spec BV2 v2 V2: the 20-row sense table (slots 0-19) from a bv2_sense calibration dict
     (the keys of calib.npz). cover_centre recentres row 4 (the cover row, spec V10)."""
+    bad = sorted(k for k in cal if (k.endswith("_div") or k.endswith("_cs")) and int(cal[k]) <= 0)
+    if bad:   # a NO SIGNAL row of bv2_sense (div / scale 0): the calibration must be redone or the row replaced
+        raise ValueError("bv2_table: NO SIGNAL calibration (0) for " + ", ".join(bad))
     return "; ".join([
         f"0 noise size={noise}",
         f"1 rel_u food scale={cal['food_cs']} floor={cal['food_cf']}",

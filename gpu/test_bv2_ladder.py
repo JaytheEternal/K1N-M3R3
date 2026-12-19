@@ -163,6 +163,44 @@ except ValueError:
     print("OK e REFUSE: --brains with capacity 2000000 raises before any world is made")
 
 
+# ------------------------------------------- f. add_guild newcomers get fresh founder brains (Gemini Q1)
+import brain_v2
+import globe_gpu as gg
+w = gg.GpuGlobe(bp_ladder.brain_params(bd.world_params("B", False, CAP), 16))
+bd.set_founders(w, [0, 2])
+for _ in range(40):
+    w.step()
+before = w.get_parts()[gc.ROW_ALIVE] == 1
+bd.add_guild(w, 1, 0.02, np.random.default_rng(2001))
+new = np.flatnonzero((w.get_parts()[gc.ROW_ALIVE] == 1) & ~before)
+if new.size == 0:
+    fail("f add_guild added nobody")
+W, HS = w.brains.get_rows(new)
+L = brain_v2.layout_v2()
+if np.any(W[:, L["OFF_H"]] != 16):
+    fail("f newcomer widths %r, want all 16" % sorted(set(int(x) for x in W[:, L["OFF_H"]])))
+if not W[:, :L["OFF_WHH"]].any(axis=1).all() or HS.any():
+    fail("f a newcomer has an empty W_in or a non-zero memory")
+del w
+print("OK f ADD_GUILD: %d newcomers, all width 16 with fresh weights and memory 0" % new.size)
+
+
+# ------------------------------------------------- g. sense-table layer checks (Gemini 1 and 2)
+import senses
+p = gc.GlobeParams(N=16, F=4, n0=200, capacity=1000, seed=3, sun_total=6000.0, brains=1, brain_v2=1,
+                   brain_table="0 noise size=127; 8 clevel crowd others=1 med=1 div=1")
+w = gg.GpuGlobe(p)
+if not w.use_crowd:
+    fail("g a crowd row with flags set did not switch the crowd pass on")
+del w
+try:
+    senses.parse("1 rel_u energy scale=32 floor=1", 4)
+    fail("g 'energy' was accepted on rel_u")
+except ValueError:
+    pass
+print("OK g LAYERS: flags do not hide crowd; 'energy' only with clevel")
+
+
 for tmp in DIRS:
     shutil.rmtree(tmp, ignore_errors=True)
 print("BV2 LADDER OK")

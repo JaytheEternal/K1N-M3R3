@@ -287,7 +287,7 @@ class GpuGlobe:
                                   # spec BV2 v2 V6: + scr + 3 alignment pads (36 u32 = 144 bytes + 512 rows)
         self.sense_rows, self.n_sense = senses.rows(p)   # spec FP1 S1 (a bad table raises ValueError here)
         # spec BV2 v2: which sense-table layers the GPU must fill (a 16-byte stand-in when unused)
-        used_layers = self.sense_rows[:self.n_sense, 0] >> 16
+        used_layers = (self.sense_rows[:self.n_sense, 0] >> 16) & 0xFF   # flags sit in bits 24..31
         self.use_crowd = bool(np.any(used_layers == senses.CROWD))
         self.use_trees = bool(np.any(used_layers == senses.TREES))
         self.crowd_buf = d.create_buffer(size=4 * p.S if self.use_crowd else 16, usage=st)
