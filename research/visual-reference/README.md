@@ -1,5 +1,8 @@
 # Kinmere visual reference (started 12/13 5:38 AM, Owner idea)
 
+> Public copy: the images indexed below are third-party material (mostly stills from Fraser Price, our inspiration:
+> https://x.com/fraserpricee) and are kept only on the author's PC. The index and what we took from each stay here.
+
 Inspiration for how Kinmere should LOOK. Read this before any viewer or visual-appeal work (docket: VISUAL APPEAL, TRAIL
 LOOK, colour-by-family). Kinmere takes inspiration and builds its own look ("we aren't copy cats"). Keep a note of what
 we take from each image, and never clone an image. Private reference only: the material belongs to its authors.

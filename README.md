@@ -3,7 +3,7 @@
 Kinmere is an artificial-life evolution sim for one consumer GPU. Hundreds of thousands of small creatures live on a
 globe under a moving sun: they eat the food the sunlight grows, move, split in two, mutate, and die. Every creature
 carries a tiny brain (a small recurrent neural network) that is passed on and mutated at each split, so behaviour
-evolves along with the body. Inspired by Fraser Price's *Neural Kimchi*; written from scratch.
+evolves along with the body. Inspired by Fraser Price's *Neural Kimchi* ([@fraserpricee](https://x.com/fraserpricee)); written from scratch.
 
 ## What makes it different
 

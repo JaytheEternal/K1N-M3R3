@@ -22,3 +22,10 @@ PROJECTS/*-run
 PROJECTS/*-run/
 PROJECTS/public-scrub.local.py
 proofwork/rule-dump.txt
+
+# third-party reference images: kept locally, never published (index stays in its README.md)
+research/visual-reference/**/*.png
+research/visual-reference/**/*.jpg
+research/visual-reference/**/*.jpeg
+research/visual-reference/**/*.gif
+research/visual-reference/**/*.webp
