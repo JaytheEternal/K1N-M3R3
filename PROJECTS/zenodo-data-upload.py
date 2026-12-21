@@ -1,5 +1,5 @@
 # PROJECTS helper (Claude, 12/21): build the Kinmere key-runs DATA record on Zenodo as a DRAFT (never publishes).
-# Token: env ZENODO_TOKEN (process first, then the Windows User variable); scopes deposit:write + deposit:actions.
+# Token: env ZENODO_TOKEN or ZENODO_ACCESS_TOKEN (e.g. op run --environment <id> -- python ...; process first, then the Windows User variable); scopes deposit:write + deposit:actions.
 # The token goes only into the Authorization header; it is never printed, logged or saved.
 # Each run folder is packed into one plain tar in a temp folder, uploaded, checked by MD5, then deleted, so at most one
 # archive (about 2.2 GB) is on disk at a time. Re-running resumes: files already in the draft with the same MD5 are skipped.
@@ -14,7 +14,7 @@ STATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'zenodo-data-dr
 README = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'zenodo-data-README.md')
 
 def token():
-    t = os.environ.get('ZENODO_TOKEN')
+    t = os.environ.get('ZENODO_TOKEN') or os.environ.get('ZENODO_ACCESS_TOKEN')  # the latter via op run
     if not t and os.name == 'nt':
         import winreg
         try:
