@@ -9,6 +9,7 @@ type: software
 authors:
   - name: "Jay the Eternal"
     orcid: "https://orcid.org/0009-0005-4566-6337"
+doi: "10.5281/zenodo.25490665"
 repository-code: "https://github.com/JaytheEternal/K1N-M3R3"
 license: MIT
 abstract: >-

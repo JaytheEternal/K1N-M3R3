@@ -1,5 +1,7 @@
 # Kinmere
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25490665.svg)](https://doi.org/10.5281/zenodo.25490665)
+
 Kinmere is an artificial-life evolution sim for one consumer GPU. Hundreds of thousands of small creatures live on a
 globe under a moving sun: they eat the food the sunlight grows, move, split in two, mutate, and die. Every creature
 carries a tiny brain (a small recurrent neural network) that is passed on and mutated at each split, so behaviour
