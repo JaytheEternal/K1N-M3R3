@@ -82,13 +82,19 @@ def main():
     dep = None
     if os.path.isfile(STATE):
         dep = call('GET', f"{API}/deposit/depositions/{json.load(open(STATE))['id']}")
-    if not dep or dep.get('submitted'):
+    if dep and dep.get('submitted'):  # already published: continue in a NEW VERSION draft (files + metadata carry over)
+        r = call('POST', f"{API}/deposit/depositions/{dep['id']}/actions/newversion")
+        dep = call('GET', r['links']['latest_draft'])
+        json.dump({'id': dep['id'], 'newversion': True}, open(STATE, 'w'))
+    if not dep:
         dep = call('POST', f'{API}/deposit/depositions', body={})
         json.dump({'id': dep['id']}, open(STATE, 'w'))
-    call('PUT', f"{API}/deposit/depositions/{dep['id']}", body=METADATA)
+    if not json.load(open(STATE)).get('newversion'):  # a new version keeps the metadata edited on the website
+        call('PUT', f"{API}/deposit/depositions/{dep['id']}", body=METADATA)
     bucket = dep['links']['bucket']
     have = {f['filename']: f['checksum'] for f in call('GET', f"{API}/deposit/depositions/{dep['id']}/files")}
-    r = put_file(bucket, 'README.md', README)
+    if have.get('README.md', '').split(':')[-1] != md5(README):
+        put_file(bucket, 'README.md', README)
     print('OK README.md')
     tmp = tempfile.mkdtemp(prefix='kinmere-data-')
     try:
@@ -98,7 +104,7 @@ def main():
             with tarfile.open(path, 'w') as tf:
                 tf.add(d, arcname=d)
             m = md5(path)
-            if have.get(name) == m:
+            if have.get(name, '').split(':')[-1] == m:
                 print('SKIP', name, '(already uploaded)'); os.remove(path); continue
             r = put_file(bucket, name, path)
             ok = r.get('checksum', '').endswith(m)
