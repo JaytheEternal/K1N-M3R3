@@ -62,7 +62,9 @@ def track(w, name, days, outdir, stop=None):
             "abs_mean", "abs_p10", "abs_p50", "abs_p90",   # abs_*: max absorb share (v1.4 B7)
             "a1_A", "a3_A", "a1_B", "a3_B", "invalid"]   # mean absorb weight on ch1 / ch3 per web (v1.5, report only)
     COLS += (["deaths"] + [k + s for k in ("food_", "harm_", "births_", "deaths_")   # F3-lite (v1.7, report only)
-                           for s in ("g0", "g1", "g2", "g3", "gen")] + ["stock1", "stock3"])
+                           for s in ("g0", "g1", "g2", "g3", "gen")] + ["stock1", "stock3"]
+             + [k + s for k in ("spd_", "spd2_", "own_")   # consult 23 (report only): mean |v|, mean |v|^2, and the mean
+                for s in ("g0", "g1", "g2", "g3", "gen")])   # same-label creatures on a creature's square (itself too)
     lab = np.full(cap, -1, np.int64)
     tile = np.zeros(cap, np.int64)
     CW = [np.zeros(NT, np.int64), np.zeros(NT, np.int64)]
@@ -88,6 +90,8 @@ def track(w, name, days, outdir, stop=None):
     accb = np.zeros(5, np.int64)        # F3-lite: births per parent label (0-3 guilds, 4 generalist)
     stock = [0, 0]                      # F3-lite: field stock of channels 1 and 3 at the last refresh
 
+    motion = [[float("nan")] * 5 for _ in range(3)]   # consult 23: spd_, spd2_, own_ per label
+
     def refresh():
         P = w.get_parts()
         alive = np.flatnonzero(P[gc.ROW_ALIVE] == 1)
@@ -111,6 +115,19 @@ def track(w, name, days, outdir, stop=None):
         else:
             absq[:] = [float("nan")] * 4
             aweb[:] = [float("nan")] * 4
+        v2 = ((P[gc.ROW_VU][alive].astype(np.int32) / 65536.0) ** 2
+              + (P[gc.ROW_VV][alive].astype(np.int32) / 65536.0) ** 2)
+        sq = ((P[gc.ROW_FACE][alive].astype(np.int64) * w.p.N + (P[gc.ROW_PU][alive] >> 16)) * w.p.N
+              + (P[gc.ROW_PV][alive] >> 16))
+        for g in range(5):
+            m = lab[alive] == g
+            if m.any():
+                here = np.bincount(sq[m], minlength=6 * w.p.N * w.p.N)
+                motion[0][g] = float(np.sqrt(v2[m]).mean())
+                motion[1][g] = float(v2[m].mean())
+                motion[2][g] = float(here[sq[m]].mean())
+            else:
+                motion[0][g] = motion[1][g] = motion[2][g] = float("nan")
         tv = tile[alive]
         lv = lab[alive]
         na = np.bincount(tv, minlength=NT)
@@ -154,6 +171,9 @@ def track(w, name, days, outdir, stop=None):
             row["deaths_" + s] = int(deaths_g[g])
         row["stock1"] = stock[0]
         row["stock3"] = stock[1]
+        for k, vals in zip(("spd_", "spd2_", "own_"), motion):
+            for g, s in enumerate(("g0", "g1", "g2", "g3", "gen")):
+                row[k + s] = "%.4f" % vals[g]
         accd[0] = 0
         accb[:] = 0
         acc[0] = 0

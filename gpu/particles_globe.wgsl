@@ -44,7 +44,8 @@ struct PParams {
     scr: u32,      // spec BV2 v2 V6: 1 = the scrambled-senses control arm (needs brain_v2 1); 0 = today
     bpull: u32,    // consult 22: 1 = pull, push ignored
     bngate: u32,   // consult 22: 1 = split ignores output 2
-    pad2: u32,
+    walk: u32,     // consult 23: blind walk instead of the brain push: mode << 24 | size (1/65536 square per step);
+                   // mode 1 = fixed heading per creature, 2 = fresh heading every step; 0 = today
     rows: array<vec4<u32>, 32>,   // x = slot | kind << 8 | layer << 16 | flags << 24, y = a, z = b, w = rel salt
 }
 
@@ -339,6 +340,27 @@ fn scale_v(v: i64, vm: i64, s: u64) -> i64 {
         return -q;
     }
     return q;
+}
+
+// Consult 23: a random heading of length ~16384, uniform in angle (two gauss draws, normalised).
+fn walk_unit(i: u32) -> vec2<i64> {
+    let a = gauss(i, 5001u);
+    let b = gauss(i, 5003u);
+    let s2 = a * a + b * b;
+    if (s2 == 0li) {
+        return vec2<i64>(16384li, 0li);
+    }
+    let s = isqrt64(u64(s2));
+    return vec2<i64>(scale_v(a, 16384li, s), scale_v(b, 16384li, s));
+}
+
+// A heading as one word (never 0, so 0 can mean 'not drawn yet').
+fn walk_pack(h: vec2<i64>) -> u32 {
+    return u32(u64(h.x + 32768li)) | (u32(u64(h.y + 32768li)) << 16u);
+}
+
+fn walk_unpack(w: u32) -> vec2<i64> {
+    return vec2<i64>(u2i(w & 65535u) - 32768li, u2i(w >> 16u) - 32768li);
 }
 
 // Workgroup sum of v (all 256 invocations must call it, in uniform control flow).
@@ -923,6 +945,22 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
             tx = i64(bitcast<i32>(bout[i * PP.bo_n])) * u2i(PP.push_q);       // spec BV2 v2: stride 16 for v2
             ty = i64(bitcast<i32>(bout[i * PP.bo_n + 1u])) * u2i(PP.push_q);
         }
+        let wmode = PP.walk >> 24u;
+        var wh = vec2<i64>(0li, 0li);
+        if (wmode != 0u) {   // consult 23: a blind walk replaces the brain push (bp_on worlds: glab holds 2 * cap words)
+            var hw = 0u;
+            if (wmode == 1u) {
+                hw = glab[PP.cap + i];
+            }
+            if (hw == 0u) {   // mode 2 every step; mode 1 only at day 0 and on a newborn's first step
+                wh = walk_unit(i);
+            } else {
+                wh = walk_unpack(hw);
+            }
+            let wq = u2i(PP.walk & 0xFFFFFFu);
+            tx = (wh.x * wq) / 16384li;
+            ty = (wh.y * wq) / 16384li;
+        }
         // spec CH1 PUSH ORDER (fixed; later layers slot in here): smell pull or brain push, + chem push,
         // (+ the bond spring force when bonds exist), THEN the VLIM / vmax clamps, THEN the speed^2 cost.
         if (CH.k != 0u) {
@@ -973,6 +1011,10 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
             vy = scale_v(vy, vm, s);
         }
         let r = cross(parts[ix(ROW_FACE, i)], u2i(px) + vx, u2i(py) + vy, vx, vy);
+        if (wmode == 1u) {   // the heading turns with the face axes at a cube edge, like the velocity
+            let rh = cross(parts[ix(ROW_FACE, i)], u2i(px) + vx, u2i(py) + vy, wh.x, wh.y);
+            glab[PP.cap + i] = walk_pack(vec2<i64>(rh.vu, rh.vv));
+        }
         vx = r.vu;
         vy = r.vv;
         let npx = u32(r.a);
@@ -1140,6 +1182,9 @@ fn s_birth(@builtin(global_invocation_id) gid: vec3<u32>,
                 fam[j] = fam[i];   // spec LS1 F1: the child joins its parent's family (always)
                 if (CH.glog != 0u) {   // F3-lite (spec BP-1 v1.7): the child takes its parent's guild label
                     glab[j] = glab[i];
+                }
+                if ((PP.walk >> 24u) == 1u) {   // consult 23: a newborn draws its own heading on its first step
+                    glab[PP.cap + j] = 0u;
                 }
                 parts[ix(ROW_VX, j)] = 0u;
                 parts[ix(ROW_VY, j)] = 0u;

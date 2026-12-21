@@ -375,7 +375,7 @@ class GpuGlobe:
         self.follow = 0    # spec CT1 experiment hook (NOT a world option, NOT saved): see set_follow()
         # F3-lite (spec BP-1 v1.7, report only): guild label per slot + food / harm / deaths totals per label
         self.glog = 0
-        self.glab_size = 4 * cap if p.bp_on else 16   # spec BV2 v2 job (g): labels also in bp_on brain worlds
+        self.glab_size = 8 * cap if p.bp_on else 16   # labels, then consult 23 headings; spec BV2 v2 job (g): labels also in bp_on brain worlds
         self.glab_buf = d.create_buffer(size=self.glab_size, usage=st)
         self.gt_buf = d.create_buffer(size=120, usage=st)
         # spec CH1: chemistry params (always) + genome buffer (real when chemistry is on, else a 16-byte stand-in)
@@ -467,7 +467,8 @@ class GpuGlobe:
                         int(self.follow),   # spec CT1
                         self.n_sense, self.ecap_q, bo_n, bc_u,   # spec FP1 S1, E1; spec BV2 v2
                         int(p.brain_scramble) if self.scr_ok else 0, int(p.brain_pull),
-                        int(p.brain_nogate), 0],   # consult 22: scr, bpull, bngate, pad
+                        int(p.brain_nogate),   # consult 22: scr, bpull, bngate
+                        (int(p.brain_walk) << 24) | int(p.brain_walk_q)],   # consult 23
                        dtype=np.uint32)
         arr = np.concatenate([arr, self.sense_rows.ravel()])
         assert arr.nbytes == self.pparams_size
@@ -680,6 +681,20 @@ class GpuGlobe:
             raise ValueError("set_brain_dials(1, ...) needs a brains world")
         self.p = dataclasses.replace(self.p, brain_pull=pull, brain_nogate=nogate)
         self._write_pparams()
+
+    def set_brain_walk(self, mode, q=0):
+        """Consult 23: replace the brain push of a RUNNING bp_on brain world by a blind walk of push size q (1/65536
+        square per step): 1 = a fixed random heading per creature (drawn on its first step), 2 = a fresh heading
+        every step, 0 = the brain push again. The brains still think and choose when to split. Forgets old headings."""
+        self.p = dataclasses.replace(self.p, brain_walk=int(mode), brain_walk_q=int(q))
+        if self.p.brain_walk:
+            self.queue.write_buffer(self.glab_buf, 4 * self.p.capacity, np.zeros(self.p.capacity, np.uint32))
+        self._write_pparams()
+
+    def walk_headings(self):
+        """Consult 23 (tests): the raw heading word of every slot (0 = not drawn yet)."""
+        cap = self.p.capacity
+        return np.frombuffer(self.device.queue.read_buffer(self.glab_buf, 4 * cap, 4 * cap), np.uint32).copy()
 
     def read_senses(self, scrambled=False):
         """spec BV2 v2 job (e): run ONLY the crowd pass (if the table uses layer 35) + the forest-cover copy
