@@ -42,7 +42,7 @@ class FileBody:
     def __len__(self): return self.n
     def read(self, k=-1): return self.f.read(k if k and k > 0 else 8 << 20)
 
-def put_file(bucket, name, path, tries=4):
+def put_file(bucket, name, path, tries=10):
     import time
     for i in range(1, tries + 1):
         body = FileBody(path)
