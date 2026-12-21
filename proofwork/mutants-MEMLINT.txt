@@ -1,0 +1,47 @@
+=== MUTANT size in 1000s (mem_lint.py) ===
+OLD:
+    kb = size / 1024.0
+NEW:
+    kb = size / 1000.0
+
+=== MUTANT indented STATUS counted (mem_lint.py) ===
+OLD:
+        if line.startswith('- STATUS '):
+NEW:
+        if line.strip().startswith('- STATUS '):
+
+=== MUTANT status limit off by one (mem_lint.py) ===
+OLD:
+    if count > status_max:
+NEW:
+    if count >= status_max:
+
+=== MUTANT every file is live (mem_lint.py) ===
+OLD:
+        if name in live:
+NEW:
+        if True:
+
+=== MUTANT absolute check inverted (mem_lint.py) ===
+OLD:
+            if not os.path.exists(m.group(1)):
+NEW:
+            if os.path.exists(m.group(1)):
+
+=== MUTANT unlisted not reported (mem_lint.py) ===
+OLD:
+            findings.append('INDEX unlisted ' + entry)
+NEW:
+            pass
+
+=== MUTANT front key needs column 0 (mem_lint.py) ===
+OLD:
+                    if stripped.startswith(key + ':'):
+NEW:
+                    if lines[0].startswith(key + ':'):
+
+=== MUTANT missing link target ignored (mem_lint.py) ===
+OLD:
+        if not os.path.exists(os.path.join(memfolder, target)):
+NEW:
+        if False:

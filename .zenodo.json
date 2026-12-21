@@ -1,0 +1,41 @@
+{
+  "title": "Kinmere: a GPU artificial-life evolution sim with exact integer energy and bit-for-bit replays",
+  "upload_type": "software",
+  "description": "Kinmere is an artificial-life evolution simulation for one consumer GPU (WebGPU via wgpu-py). Hundreds of thousands of creatures on a globe under a moving sun eat light-grown food, move, split, mutate and die; each carries a small recurrent neural network brain that is inherited and mutated. Energy is integer and conserved exactly, runs replay bit for bit from a seed, and every GPU pass is tested against a plain numpy answer key. The archive also holds the design specs, pre-registered predictions, reviews, consults and working notes of the test-driven process that built it. Machine-specific paths, account identifiers and usage figures in the notes were replaced with neutral labels (see README).",
+  "creators": [
+    {
+      "name": "Jay the Eternal",
+      "orcid": "0009-0005-4566-6337"
+    }
+  ],
+  "contributors": [
+    {
+      "name": "Claude (Anthropic)",
+      "type": "Other"
+    },
+    {
+      "name": "Team Sylas (local open-weight models in Unsloth Studio)",
+      "type": "Other"
+    },
+    {
+      "name": "Gemini (Google, via Antigravity)",
+      "type": "Other"
+    }
+  ],
+  "license": "MIT",
+  "keywords": [
+    "artificial life",
+    "evolution",
+    "neuroevolution",
+    "GPU simulation",
+    "WebGPU",
+    "reproducibility"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/JaytheEternal/K1N-M3R3",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+# batch 12/15 PZ-SMOKE: PZ-CODE ran out of turns (41/40) after finishing all 5 edits (Claude-checked: CH SELFTEST OK,
+# poison-off fingerprints match). This job writes ONLY pz_smoke.py; task text = the reviewed PZ-CODE smoke section verbatim.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-pz-smoke-qwen4
+brief briefs/brief-PZ-SMOKE.txt
+task briefs/task-PZ-SMOKE.txt
+review reviews/task-PZ-SMOKE-review.txt
+workdir proofwork/pz
+test python -B pz_smoke.py
+turns 30
+minutes 35
+note PZ-SMOKE: pz_smoke.py only (PZ-CODE continuation, batch 12/15 PZ 1b, unload)
+
+GATE PZ SMOKE OK | proofwork/pz | python -B pz_smoke.py

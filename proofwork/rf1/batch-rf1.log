@@ -1,0 +1,31 @@
+12/12 9:47 PM START RF1-CODE kin-rf1-code-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 9:47 PM | ~10:07 PM | kin-rf1-code-1
+Local agent 'kin-rf1-code-1' finished: exit 0, watcher ok, 164 s, turns 9, tool errors 0. Result: <DSH> Outputs\local-agent\kin-rf1-code-1.json
+RUN exit 0
+RF1 SMOKE OK
+CHECK PASS
+RUN   kin-rf1-code-1 (qwen4-64k): exit 0, watcher ok, 164 s, 9 turns, 0 tool errors, success
+SAID  RF1 SMOKE OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-rf1-code-1 DONE exit 0
+12/12 9:50 PM END RF1-CODE exit 0
+12/12 9:50 PM START RF1-PROOF kin-rf1-proof-1
+LINT WARN size: 1318 words is near the limit for qwen4-64k (warn above 1200)
+LINT BRIEF LINT OK (1 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 9:50 PM | ~10:35 PM | kin-rf1-proof-1
+Local agent 'kin-rf1-proof-1' finished: exit 0, watcher ok, 1,452 s, turns 14, tool errors 3. Result: <DSH> Outputs\local-agent\kin-rf1-proof-1.json
+RUN exit 0
+RECORDER EATEN OK
+CHECK PASS
+RUN   kin-rf1-proof-1 (qwen4-64k): exit 0, watcher ok, 1452 s, 14 turns, 3 tool errors, success
+SAID  RECORDER EATEN OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kin-rf1-proof-1 DONE exit 0
+12/12 10:15 PM END RF1-PROOF exit 0
+BATCH DONE

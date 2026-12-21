@@ -13,7 +13,8 @@ param(
     [string]$Window = 'KINMERE'
 )
 $root = Split-Path $PSScriptRoot -Parent
-$rc = '<DEV-ROOT>\Documents\coder-bench\prompts\tools\review_call.py'
+$ws = if ($env:KINMERE_WORKSPACE) { $env:KINMERE_WORKSPACE } else { [IO.Path]::GetFullPath((Join-Path $root '..\..')) }
+$rc = Join-Path $ws 'coder-bench\prompts\tools\review_call.py'
 $env:UNSLOTH_API_KEY = [Environment]::GetEnvironmentVariable('UNSLOTH_API_KEY', 'User')
 Set-Location $root
 $log = $Out + '.log'

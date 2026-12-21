@@ -1,0 +1,77 @@
+=== MUTANT KeepLoaded on the last job too (run_batch.py) ===
+OLD:
+    if jn < njobs or (args.keep_loaded_at_end and jn == njobs):
+NEW:
+    if jn <= njobs or (args.keep_loaded_at_end and jn == njobs):
+=== MUTANT KeepLoaded ignores keep-loaded-at-end (run_batch.py) ===
+OLD:
+    if jn < njobs or (args.keep_loaded_at_end and jn == njobs):
+NEW:
+    if jn < njobs:
+=== MUTANT AfterKeepLoaded on the first job too (run_batch.py) ===
+OLD:
+    if jn > 1 or (args.after_keep_loaded and jn == 1):
+NEW:
+    if jn >= 1 or (args.after_keep_loaded and jn == 1):
+=== MUTANT AfterKeepLoaded ignores the option (run_batch.py) ===
+OLD:
+    if jn > 1 or (args.after_keep_loaded and jn == 1):
+NEW:
+    if jn > 1:
+=== MUTANT CheckCmd on every job (run_batch.py) ===
+OLD:
+    if jn == njobs and settings["check"] is not None:
+NEW:
+    if settings["check"] is not None:
+=== MUTANT default turns 40 (run_batch.py) ===
+OLD:
+    pairs.append(("-MaxTurns", keys.get("turns", "30")))
+NEW:
+    pairs.append(("-MaxTurns", keys.get("turns", "40")))
+=== MUTANT stall minutes 6 (run_batch.py) ===
+OLD:
+    pairs.append(("-StallMinutes", "14"))
+NEW:
+    pairs.append(("-StallMinutes", "6"))
+=== MUTANT no-JOB file accepted (run_batch.py) ===
+OLD:
+        raise ParseError(len(text.splitlines()), "no JOB step")
+NEW:
+        pass
+=== MUTANT nonzero job exit ignored (run_batch.py) ===
+OLD:
+        if n != 0:
+            return "exit %d" % n
+NEW:
+        if n > 99:
+            return "exit %d" % n
+=== MUTANT gate always passes (run_batch.py) ===
+OLD:
+        if step["ok"] not in out:
+NEW:
+        if False:
+=== MUTANT stop exits 1 not 3 (run_batch.py) ===
+OLD:
+                print("MODEL STILL LOADED: unload %s" % settings["model"])
+            return 3
+NEW:
+                print("MODEL STILL LOADED: unload %s" % settings["model"])
+            return 1
+=== MUTANT model-loaded warning never printed (run_batch.py) ===
+OLD:
+            state["loaded"] = True
+NEW:
+            state["loaded"] = False
+=== MUTANT missing key still runs (run_batch.py) ===
+OLD:
+    if not os.environ.get("UNSLOTH_API_KEY"):
+        print("BATCH STOP: UNSLOTH_API_KEY not set")
+        return 4
+NEW:
+    if not os.environ.get("UNSLOTH_API_KEY"):
+        print("BATCH STOP: UNSLOTH_API_KEY not set")
+=== MUTANT PLAN counts jobs as steps (run_batch.py) ===
+OLD:
+    lines.append("PLAN %d steps, %d jobs, model %s" % (len(steps), njobs, settings["model"]))
+NEW:
+    lines.append("PLAN %d steps, %d jobs, model %s" % (njobs, njobs, settings["model"]))

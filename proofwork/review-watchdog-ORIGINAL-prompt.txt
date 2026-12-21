@@ -1,0 +1,80 @@
+You are reviewing a SPEC before a coder implements it. Do NOT write code. List ONLY what is impossible, contradictory or ambiguous in this spec (numbered, one line each, quote the words). If there is nothing, reply exactly: SPEC OK
+
+=== SPEC 1: job_watchdog.py (a coder will write it from this) ===
+WHY: a local worker can fail slowly while its log keeps growing (12/11: a worker thought 28,224 tokens in one turn
+on a 32K-context model and died "Prompt is too long" after 29 minutes; the stall watcher saw a growing log and said
+nothing). This watchdog reads the worker's live log every 15 s and says, early, when a job is doomed or drifting.
+Design rule (from the old DSH watchdog): print ONLY when something needs attention; every line starts WATCHDOG: .
+
+THE LOG: JSON lines (UTF-8, may start with a BOM: open with encoding utf-8-sig). One JSON object per line. Use .get()
+everywhere; skip lines that are not valid JSON. The events that matter:
+  type assistant: o['message']['usage'] has input_tokens, cache_read_input_tokens, cache_creation_input_tokens
+    (any may be missing = 0). o['message']['content'] = list of parts: type text (key text) or type tool_use (key
+    name, key input; a Bash tool_use has input['command']).
+  type user: o['message']['content'] = list of parts; a part with type tool_result has is_error (bool) and content
+    (a string, or a list of parts with key text: join their texts).
+  type system with subtype thinking_tokens: key estimated_tokens = tokens thought SO FAR in the current turn.
+  type result: key result (a string).
+
+THE SPEC (write the code yourself; there is no edit list). Python 3, standard library only, no backslashes.
+CLI: python -B job_watchdog.py --log LOG [--context N] [--state STATE] [--selftest]
+ - --context: the model's context size in tokens (0 = skip the context rules). Default 0.
+ - --state: a JSON file keeping progress between calls (created if missing). Without --state: read the whole log
+   fresh and keep nothing (replay mode).
+ - A missing LOG: print nothing, exit 0.
+STATE (dict saved as JSON): offset (bytes of the log already read), ctx (last context size), think (thinking
+tokens of the current turn), err_text (text of the last tool error), err_run (how many identical errors in a row),
+said (list of warning keys already printed), fatal (bool).
+READING: open the log in binary, seek to offset, read the rest; process only COMPLETE lines (ending with a newline
+byte); a last line without a newline stays unread (offset stops before it). Decode each line as UTF-8 (strip a BOM).
+RULES, applied to each new event in order:
+ 1 assistant with usage: c = input + cache_read + cache_creation; if c > 0: ctx = c. Then think = 0.
+ 2 thinking_tokens: think = estimated_tokens.
+ 3 tool_result with is_error true: if its text == err_text: err_run += 1, else err_text = text, err_run = 1.
+   tool_result with is_error false: err_run = 0, err_text = ''.  err_run reaching 3 -> FATAL 'same tool error 3
+   times in a row: ' + first 80 characters of the text.
+ 4 a text part (assistant) or a result whose text contains 'Prompt is too long' -> FATAL 'context overflow
+   (Prompt is too long)'.
+ 5 a Bash tool_use whose command is longer than 10000 characters -> WARN 'one Bash command of N characters (limit
+   10000)' (printed every time it happens).
+ After each event, if context > 0: used = ctx + think. used >= 90% of context (used * 100 >= 90 * context) ->
+   WARN 'context X% (used of context tokens)' printed ONCE per job (key ctx90 in said). Context alone is NEVER
+   fatal (a real job reached 99% and finished fine).
+ After the first FATAL: set fatal true, stop reading (offset = end of the file), print nothing more.
+OUTPUT: each new problem = one line, print(..., flush=True): WATCHDOG: WARN <text> or WATCHDOG: FATAL <text>
+(X% as a whole number, rounded down). Exit code 2 when fatal is true (fatal stays true in the state: later calls
+print nothing new for it and still exit 2); else 0. Bad arguments: exit 1.
+--selftest: write a small log in a temp folder with json.dumps of dict(...) events and check: a 90% event warns
+once (a second call with the same state does not repeat it) and exits 0; a 'Prompt is too long' text is FATAL and
+exits 2; three identical tool errors are FATAL, two are not. Print WATCHDOG SELFTEST OK or WATCHDOG SELFTEST FAIL <what>.
+
+HOW TO WORK:
+
+=== SPEC 2: how the runner will call it (PowerShell, every 15 s) ===
+=== EDIT 2 (run-local-agent.ps1) ===
+OLD:
+$watch = 'ok'
+NEW:
+$watch = 'ok'
+# JOB WATCHDOG (12/11): job_watchdog.py reads the NEW lines of the live log each pass; exit 2 = doomed, kill now
+$wdScript = "$docs/coder-bench/tools/job_watchdog.py"
+$wdState = Join-Path $outDir "$Label.watchdog.json"
+if (Test-Path -LiteralPath $wdState) { Remove-Item -LiteralPath $wdState -Force }
+$ctxTok = $ContextTokens
+if ($ctxTok -lt 0) {
+    $ctxTok = 0
+    if ($Model -match '128k') { $ctxTok = 131072 } elseif ($Model -match '64k') { $ctxTok = 65536 } elseif ($Model -match '32k') { $ctxTok = 32768 }
+}
+
+=== EDIT 3 (run-local-agent.ps1) ===
+OLD:
+    if ($watch -ne 'ok') {
+NEW:
+    if ($watch -eq 'ok' -and (Test-Path -LiteralPath $wdScript)) {
+        $wdOut = & python -B $wdScript --log $log --context $ctxTok --state $wdState
+        foreach ($wl in @($wdOut)) { if ($wl) { Write-Host $wl } }
+        if ($LASTEXITCODE -eq 2) { $watch = 'WATCHDOG FATAL' }
+    }
+    if ($watch -ne 'ok') {
+
+The ONLY command you may run is exactly:  python -B parse_check.py

@@ -1,0 +1,78 @@
+=== MUTANT fair_scale rounds down (brain.py) ===
+OLD:
+np.sqrt(H)) + 0.5)))
+NEW:
+np.sqrt(H)) + 0.0)))
+
+=== MUTANT SIGMA slightly wrong (brain.py) ===
+OLD:
+SIGMA = float(np.sqrt((255 ** 2 - 1) / 12.0))
+NEW:
+SIGMA = float(np.sqrt((256 ** 2 - 1) / 12.0))
+
+=== MUTANT cap 256 removed (brain.py) ===
+OLD:
+int(min(256, max(1,
+NEW:
+int(min(999, max(1,
+
+=== MUTANT off branch lost (brain.py) ===
+OLD:
+    if gain100 == 0:
+NEW:
+    if gain100 == -5:
+
+=== MUTANT accepts 201 (brain.py) ===
+OLD:
+0 <= gain100 <= 200
+NEW:
+0 <= gain100 <= 201
+
+=== MUTANT accepts a float (brain.py) ===
+OLD:
+isinstance(gain100, (int, np.integer))
+NEW:
+isinstance(gain100, (int, float, np.integer))
+
+=== MUTANT scale rounds 127 not 128 (brain.py) ===
+OLD:
+* self.fair + 128) >> 8)
+NEW:
+* self.fair + 127) >> 8)
+
+=== MUTANT scale not symmetric (brain.py) ===
+OLD:
+            vw = np.sign(vw) * ((np.abs(vw) * self.fair + 128) >> 8)
+NEW:
+            vw = (vw * self.fair + 128) >> 8
+
+=== MUTANT CPU randomize ignores the factor (brain.py) ===
+OLD:
+* self.fair + 128) >> 8)
+NEW:
+* 256 + 128) >> 8)
+
+=== MUTANT W_out left unscaled (brain.py) ===
+OLD:
+            v[:, L["OFF_WHH"]:L["OFF_BH"]] = vw.astype(np.int8)
+NEW:
+            v[:, L["OFF_WHH"]:L["OFF_WOUT"]] = vw[:, :L["OFF_WOUT"] - L["OFF_WHH"]].astype(np.int8)
+
+=== MUTANT W_in scaled too (brain.py) ===
+OLD:
+            v[:, L["OFF_WHH"]:L["OFF_BH"]] = vw.astype(np.int8)
+NEW:
+            v[:, L["OFF_WHH"]:L["OFF_BH"]] = vw.astype(np.int8)
+            v[:, :L["OFF_WHH"]] = (np.sign(v[:, :L["OFF_WHH"]].astype(np.int32)) * ((np.abs(v[:, :L["OFF_WHH"]].astype(np.int32)) * self.fair + 128) >> 8)).astype(np.int8)
+
+=== MUTANT CPU world ignores brain_gain (globe_cpu.py) ===
+OLD:
+self.p.seed, gain100=self.p.brain_gain)
+NEW:
+self.p.seed)
+
+=== MUTANT default turned on (globe_cpu.py) ===
+OLD:
+    brain_gain: int = 0 
+NEW:
+    brain_gain: int = 90 

@@ -1,0 +1,4 @@
+TOOLS code job KEEP-CODE. Edit ONE file, code_lint.py, in this folder. Do not edit any other file.
+code_lint.py works today (its proof test_code_lint.py passes). Add the feature in THE SPEC below; change nothing else.
+Read code_lint.py first (it is 270 lines). The SPEC wins over anything else.
+

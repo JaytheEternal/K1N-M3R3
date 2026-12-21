@@ -1,0 +1,57 @@
+12/12 12:41 PM START T2-FIX kin-st-t2-fix-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 12:41 PM | ~1:16 PM | kin-st-t2-fix-1
+Local agent 'kin-st-t2-fix-1' finished: exit 0, watcher ok, 219 s, turns 9, tool errors 0. Result: <DSH> Outputs\local-agent\kin-st-t2-fix-1.json
+RUN exit 0
+OK: exit code follows lint
+OK: lint output shown
+OK: clean exit 0
+cases run: 19
+BRIEF FIX OK
+CHECK PASS
+RUN   kin-st-t2-fix-1 (qwen4-64k): exit 0, watcher ok, 219 s, 9 turns, 0 tool errors, success
+SAID  BRIEF FIX OK  all 19 cases pass after making `fix_braces` and `fix_tools` skip protected lines (3 small edits in brief_fix.py only).
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t2-fix-1 DONE exit 0
+12/12 12:44 PM END T2-FIX exit 0
+12/12 12:44 PM START T5-FIX kin-st-t5-fix-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 12:44 PM | ~1:19 PM | kin-st-t5-fix-1
+WATCHDOG: WARN context 90% (used of context tokens)
+WATCHDOG: OVERTIME 30m -> killing worker 'kin-st-t5-fix-1'
+Local agent 'kin-st-t5-fix-1' finished: exit 1, watcher OVERTIME 30m, 1,802 s, turns , tool errors 5. Result: <DSH> Outputs\local-agent\kin-st-t5-fix-1.json
+RUN exit 1
+--- end 9 ---
+OK: 9b
+OK: 10
+OK: 10b
+OK: 10c
+CHECK FAIL (exit 1)
+RUN   kin-st-t5-fix-1 (qwen4-64k): exit 1, watcher OVERTIME 30m, 1802 s, 5 tool errors, no-result
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t5-fix-1 DONE exit 1
+12/12 1:15 PM END T5-FIX exit 1
+12/12 1:15 PM START T3-FIX kin-st-t3-fix-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 1:15 PM | ~1:50 PM | kin-st-t3-fix-1
+Local agent 'kin-st-t3-fix-1' finished: exit 0, watcher ok, 45 s, turns 8, tool errors 0. Result: <DSH> Outputs\local-agent\kin-st-t3-fix-1.json
+RUN exit 0
+PASS names
+PASS network
+CLAUDE READ: lines 6
+TEST CHECK FLAGS 1
+SMOKE T3 OK
+CHECK PASS
+RUN   kin-st-t3-fix-1 (qwen4-64k): exit 0, watcher ok, 45 s, 8 turns, 0 tool errors, success
+SAID  SMOKE T3 OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kin-st-t3-fix-1 DONE exit 0
+12/12 1:16 PM END T3-FIX exit 0
+BATCH DONE

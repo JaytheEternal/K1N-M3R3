@@ -1,0 +1,78 @@
+=== MUTANT warns at 89% (job_watchdog.py) ===
+OLD:
+        if used * 100 >= 90 * context and 'ctx90' not in state['said']:
+NEW:
+        if used * 100 >= 89 * context and 'ctx90' not in state['said']:
+
+=== MUTANT exactly 90% does not warn (job_watchdog.py) ===
+OLD:
+        if used * 100 >= 90 * context and 'ctx90' not in state['said']:
+NEW:
+        if used * 100 > 90 * context and 'ctx90' not in state['said']:
+
+=== MUTANT context warning repeats (job_watchdog.py) ===
+OLD:
+        if used * 100 >= 90 * context and 'ctx90' not in state['said']:
+NEW:
+        if used * 100 >= 90 * context:
+
+=== MUTANT cache tokens ignored (job_watchdog.py) ===
+OLD:
+        for key in ('input_tokens', 'cache_read_input_tokens',
+                    'cache_creation_input_tokens'):
+NEW:
+        for key in ('input_tokens',):
+
+=== MUTANT thinking not reset by a new turn (job_watchdog.py) ===
+OLD:
+            state['ctx'] = c
+        state['think'] = 0
+NEW:
+            state['ctx'] = c
+
+=== MUTANT needs 4 identical errors (job_watchdog.py) ===
+OLD:
+                if state['err_run'] >= 3:
+NEW:
+                if state['err_run'] >= 4:
+
+=== MUTANT ok result does not restart the count (job_watchdog.py) ===
+OLD:
+            else:
+                state['err_run'] = 0
+                state['err_text'] = ''
+NEW:
+            else:
+                pass
+
+=== MUTANT Bash limit counts 10000 (job_watchdog.py) ===
+OLD:
+                    if isinstance(cmd, str) and len(cmd) > ERR_LIMIT:
+NEW:
+                    if isinstance(cmd, str) and len(cmd) >= ERR_LIMIT:
+
+=== MUTANT partial last line is read (job_watchdog.py) ===
+OLD:
+        tail = pieces.pop()
+NEW:
+        tail = b''
+
+=== MUTANT fatal is not sticky (job_watchdog.py) ===
+OLD:
+    if state.get('fatal'):
+        return 2
+NEW:
+    if False:
+        return 2
+
+=== MUTANT overflow in the final result ignored (job_watchdog.py) ===
+OLD:
+        if isinstance(r, str) and OVERFLOW in r:
+NEW:
+        if False:
+
+=== MUTANT missing log crashes (job_watchdog.py) ===
+OLD:
+    if not os.path.exists(log_path):
+NEW:
+    if False:

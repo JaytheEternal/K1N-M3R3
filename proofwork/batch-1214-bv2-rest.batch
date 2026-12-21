@@ -1,0 +1,27 @@
+# batch 12/14 brain v2 rest: REF + PROOF done (PROOF: 2 one-line proof bugs fixed by Claude, B rule; then 155 checks OK incl. the I-64 identity). SENSE -> EVO.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-bv2-sense-qwen4
+brief briefs/brief-BV2-SENSE.txt
+task briefs/task-BV2-SENSE.txt
+review reviews/task-BV2-B-review.txt
+workdir proofwork/bv2
+test python -B bv2_sense.py --selftest
+turns 35
+minutes 60
+note BV2-SENSE: bv2_sense.py sense rows (centred level rows, CS 21) + calibration + snapshot/trace files (batch 12/14 BV2 3/4)
+
+GATE BV2 SENSE OK | proofwork/bv2 | python -B bv2_sense.py --selftest
+
+JOB kinmere-bv2-evo-qwen4
+brief briefs/brief-BV2-EVO.txt
+task briefs/task-BV2-EVO.txt
+review reviews/task-BV2-B-review.txt
+workdir proofwork/bv2
+test python -B bv2_evo.py --selftest
+turns 35
+minutes 60
+note BV2-EVO: bv2_evo.py evolvability measures + read rule + I64 check (batch 12/14 BV2 4/4, unload)

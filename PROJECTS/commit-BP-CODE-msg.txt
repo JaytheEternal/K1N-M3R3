@@ -1,0 +1,14 @@
+BP-1 code installed (BP-CODE1 + FIX1 + BP-CODE2): sun split, diet-linked waste, harm with immunity, day-0 branch.
+
+Spec BP-1 v1.1 B0-B7 on qwen4-128k. CODE1 (options + sun split into ch0/ch2, forest capture and fruit in the same
+shares) hit its turn limit with check_3 failing on a creature u32 energy wrap in the uncapped all-light-on-ch2 forest
+world (not a split bug; Claude review + Claude Science 11). FIX1 rewrote check_3: uncapped run tolerates flagged
+overflow, new energy_cap=4 run must be clean (0 bad steps, maxE 8294283 <= cap 8388608); Jay: cap 4 for all BP
+worlds. CODE2: waste kind from the diet (linked/unlinked), harm in the fair-share demand with immunity, set_bp_dials,
+bp_world.branch. One Claude review per change, no findings. Installed in gpu/ (backups proofwork/bp/before-install):
+BP SMOKE OK 8/8, FC selftest, SA/FE smoke OK; suite all pass except test_timelapse (imageio_ffmpeg missing in the
+Projects thread's Python) and the flaky headless_gpu.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+Co-Authored-By: Team Sylas <368143261+teamsylas-local@users.noreply.github.com>

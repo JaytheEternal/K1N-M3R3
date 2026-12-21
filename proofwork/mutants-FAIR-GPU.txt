@@ -1,0 +1,47 @@
+=== MUTANT GPU scales from W_out only (brain.wgsl) ===
+OLD:
+            if (w >= OFF_WHH) {
+NEW:
+            if (w >= OFF_WOUT) {
+
+=== MUTANT GPU rounds 127 (brain.wgsl) ===
+OLD:
+i32(P.fair) + 128) >> 8u);
+NEW:
+i32(P.fair) + 127) >> 8u);
+
+=== MUTANT GPU scale not symmetric (brain.wgsl) ===
+OLD:
+                v = sign(v) * ((abs(v) * i32(P.fair) + 128) >> 8u);
+NEW:
+                v = (v * i32(P.fair) + 128) >> 8u;
+
+=== MUTANT randomize sends 0 as the factor (brain.py) ===
+OLD:
+        q.write_buffer(self.P, 0, np.array([count, self.per, key & M, rate16, size, self.seed, 0, self.fair], np.uint32))
+        groups = (count * self.L["BW"] + 63) // 64 if per_word else count
+NEW:
+        q.write_buffer(self.P, 0, np.array([count, self.per, key & M, rate16, size, self.seed, 0, 0], np.uint32))
+        groups = (count * self.L["BW"] + 63) // 64 if per_word else count
+
+=== MUTANT GPU brains ignore gain100 (brain.py) ===
+OLD:
+    def __init__(self, H, capacity, seed, device=None, per=0, gain100=0):
+        import wgpu
+        self.wgpu = wgpu
+        self.H, self.capacity, self.seed = H, capacity, seed & M
+        self.gain100 = gain100
+        self.fair = fair_scale(H, gain100)
+NEW:
+    def __init__(self, H, capacity, seed, device=None, per=0, gain100=0):
+        import wgpu
+        self.wgpu = wgpu
+        self.H, self.capacity, self.seed = H, capacity, seed & M
+        self.gain100 = gain100
+        self.fair = 256
+
+=== MUTANT GPU world ignores brain_gain (globe_gpu.py) ===
+OLD:
+device=d, gain100=p.brain_gain)
+NEW:
+device=d)

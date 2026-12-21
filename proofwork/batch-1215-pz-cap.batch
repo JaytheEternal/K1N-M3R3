@@ -1,0 +1,17 @@
+# batch 12/15 PZ-CAP (spec-PZ STEP 2 picture + full-strength puzzle): poison arms + mixed_share + info.csv in gate1_capture.py (qwen4-128k). Turns 45.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-pz-cap-qwen4
+brief briefs/brief-PZ-CAP.txt
+task briefs/task-PZ-CAP.txt
+review reviews/task-PZ-CAP-review.txt
+workdir proofwork/pz
+test python -B gate1_capture.py --selftest
+turns 45
+minutes 50
+note PZ-CAP: poison arms for the family timelapse (batch 12/15 PZ-CAP 1/1, unload)
+
+GATE G1 CAPTURE SELFTEST OK | proofwork/pz | python -B gate1_capture.py --selftest

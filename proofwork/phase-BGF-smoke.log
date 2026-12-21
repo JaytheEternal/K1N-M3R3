@@ -1,0 +1,7 @@
+﻿BOOK 12/13 7:01 AM kinmere-brain-gate-full-smoke
+s1_s1 founders checked (2,000 slots, GPU == CPU), noise 0 const 64 shift 10 round 1 n0 300000, 6 s
+s1_s1 day 0.25 alive 316083 fams 6944 top 0.0651 chemo -0.0171 err 0  21 s
+BGF RUN s1_s1 DONE step 1075 in 24 s, ledger err 0, families day 0.25: 6944 -> <HOME>\AppData\Local\Temp\kinmere-bgf-smoke\s1_s1
+SMOKE exit 0
+RELEASED kinmere-brain-gate-full-smoke
+PHASE BGF DONE

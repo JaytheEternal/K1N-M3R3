@@ -1,0 +1,35 @@
+PASS test_brain_big 14.5s | BRAIN BIG OK
+PASS test_brain_fair 12.8s | BRAIN FAIR OK
+PASS test_brain_memories 1.7s | BRAIN MEMORIES OK
+PASS test_brain_rows 2.9s | BRAIN ROWS OK
+PASS test_brain_settings 13.1s | BRAIN SETTINGS OK
+PASS test_brains_globe 23.3s | BRAINS GLOBE OK
+PASS test_brains_save 64.7s | BRAINS SAVE OK
+PASS test_brains_undo 112.0s | BRAINS UNDO OK
+PASS test_cf1 9.7s | CF1 OK
+PASS test_cross_globe 2.0s | ALL TESTS PASSED
+PASS test_family 11.5s | FAMILY OK
+PASS test_fc 7.6s | FC PROOF OK
+PASS test_field 5.5s | ALL TESTS PASSED
+PASS test_field_globe 2.6s | ALL TESTS PASSED
+PASS test_follow 3.5s | FOLLOW OK
+PASS test_forest_gpu 5.7s | FB PROOF OK
+PASS test_forest_ref 3.9s | FA PROOF OK
+PASS test_fp1e 11.8s | FP1E OK 6/6
+PASS test_fp1s 15.2s | FP1S OK 7/7
+FAIL test_globe exit 1 5.0s | FAILS: 3
+PASS test_globe_geom 2.8s | ALL TESTS PASSED
+PASS test_recorder_brains 42.5s | RECORDER BRAINS OK
+PASS test_recorder_eaten 55.5s | RECORDER EATEN OK
+PASS test_rewind_brains 110.1s | REWIND BRAINS OK
+PASS test_senses_s1 8.3s | SENSES S1 OK
+PASS test_timelapse 9.1s | TIMELAPSE PROOF OK
+PASS test_viewer_brains 0.9s | VIEWER BRAINS OK
+PASS test_world 5.8s | ALL TESTS PASSED
+PASS brain_selftest 4.0s | BRAIN SELFTEST OK
+PASS savegame_selftest 3.4s | SAVEGAME OK exact continue cpu/gpu, cross load gpu<->cpu, bad file refused
+PASS baseline_selftest 11.5s | BASELINE SELFTEST OK rows=6 alive=20000 clock='day 1 of year 1, 01:40'
+FLAKY headless_gpu exit 1 2.6s | HEADLESS FAIL symbols not drawn when zoomed
+PASS headless_cpu 16.8s | HEADLESS OK frames=3 px=9 steps_per_s=0.00 painter=cpu render_ms=8.88
+PASS menutest 7.5s | MENUTEST OK
+CHECKS FAIL 1 of 34: test_globe

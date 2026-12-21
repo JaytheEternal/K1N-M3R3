@@ -1,0 +1,20 @@
+# batch 12/17 BP-PROOF (spec BP-1 v1.1 + B8 cap; qwen4-128k). New file test_bp.py only, spec-only (independent of the code).
+# Planted bugs (mutate.py) after, by Claude, model unloaded.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB kinmere-bp-proof-qwen4
+brief briefs/brief-BP-PROOF.txt
+task briefs/task-BP-PROOF.txt
+review reviews/task-BP-PROOF-review.txt
+review-note one review 12/17: TASKS OK
+workdir proofwork/bpp
+test python -B test_bp.py
+turns 60
+minutes 90
+note BP-PROOF: test_bp.py P1-P8 (ledger, exact harm + food, immunity min, write shares, sun split, branch = same state, cap)
+
+GATE BP PROOF OK | proofwork/bpp | python -B test_bp.py

@@ -1,0 +1,9 @@
+1. **Think's dispatch is never specified, and it cannot stay /64.** The spec only exempts the other two: "randomize and copy_mutate keep @workgroup_size(64): their dispatch math divides by 64" while saying "ONLY the think entry point and the workgroup arrays" change and "Change nothing else" — if the think workgroup count still divides by 64, H>64 rows are never computed (or a row is handled by the wrong thread), so GPU ≠ CPU.
+
+2. **"H 72 -> 72 threads" is not a legal workgroup size.** `max(I, int(H))` yields 72, 88, 104, … for many allowed H, but WGSL/wgpu backends (D3D12) require workgroup_size to be a multiple of 32; the assert "assert H % 4 == 0 and 4 <= H <= 128" therefore permits sizes the shader cannot compile or dispatch.
+
+3. **"same shader text after substitution" is impossible.** Mandating "var<workgroup> xi: array<i32, 64>; becomes var<workgroup> xi: array<i32, I>;" plus the added "if (j < I) { … }" guard changes the literal text for every H including 4..64; only the numbers (not the text) can be preserved, so the acceptance criterion contradicts the change list.
+
+4. **The overflow fact assumes unproven bounds and a CPU dtype.** "(worst case 32767 + 192*127*127 = 3.1 million)" bounds only i8×i8 terms, but `hi` is `act(acc)` output feeding WHH/WOUT — its range is never stated; if CPU numpy accumulates in int64 while GPU sums are i32, any overflow silently breaks bit-for-bit equality.
+
+5. **Module-level arrays are shared with the untouched entry points.** `xi/hi/hni` are module scope, so changing them also affects `randomize` and `copy_mutate`, which the spec keeps at "@workgroup_size(64)" without stating whether they index those arrays with 64-slot assumptions; if WG=72 or the new array sizes fail compilation, the single module dies and all three pipelines ("randomize", "copy_mutate", "think") fail to create.

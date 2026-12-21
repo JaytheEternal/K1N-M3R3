@@ -1,0 +1,36 @@
+﻿LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-64k | 12/13 7:14 PM | ~7:44 PM | kinmere-bt-fix-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-bt-fix-qwen4
+FREEZE <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\proofwork\bt_code
+\test_run_batch.py -> <DSH> Outputs\local-agent\kinmere-bt-fix-qwen4.frozen.py
+Local agent 'kinmere-bt-fix-qwen4' finished: exit 0, watcher ok, 341 s, turns 13, tool errors 2. Result: 
+<DSH> Outputs\local-agent\kinmere-bt-fix-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-bt-fix-qwen4 (qwen4-64k): exit 0, watcher ok, 341 s, 13 turns, 2 tool errors, success
+SAID  BT PROOF OK — run_batch.py parse() now raises `PARSE ERROR line <last line>: no JOB step` (exit 2, nothing run) 
+when a batch plans no JOB step.
+HASH  OK: test file unchanged
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-bt-fix-qwen4 DONE exit 0
+BATCH BT proof tail: BT PROOF OK
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-64k | 12/13 7:20 PM | ~8:05 PM | kinmere-fb-proof2-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-fb-proof2-qwen4
+Local agent 'kinmere-fb-proof2-qwen4' finished: exit 0, watcher ok, 151 s, turns 5, tool errors 0. Result: 
+<DSH> Outputs\local-agent\kinmere-fb-proof2-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-fb-proof2-qwen4 (qwen4-64k): exit 0, watcher ok, 151 s, 5 turns, 0 tool errors, success
+SAID  FB PROOF OK — check 9 "knife edge" added before the summary; all 9 checks pass (match=True, no differing values, 
+degeneracy counts met).
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kinmere-fb-proof2-qwen4 DONE exit 0
+BATCH DONE

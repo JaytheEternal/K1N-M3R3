@@ -1,0 +1,47 @@
+=== MUTANT scramble flag ignored (particles_globe.wgsl) ===
+OLD:
+            if (CH.scr != 0u) {   // spec CH1b: size kept, sign random per creature, step and axis
+NEW:
+            if (false) {   // spec CH1b: size kept, sign random per creature, step and axis
+
+=== MUTANT same stream both axes (particles_globe.wgsl) ===
+OLD:
+                if ((h3(i, 4002u) & 1u) == 1u) { cy = -cy; }
+NEW:
+                if ((h3(i, 4001u) & 1u) == 1u) { cy = -cy; }
+
+=== MUTANT x size halved when scrambled (particles_globe.wgsl) ===
+OLD:
+                if (cx < 0li) { cx = -cx; }
+NEW:
+                if (cx < 0li) { cx = -cx; } cx = cx >> 1u;
+
+=== MUTANT y always flipped (particles_globe.wgsl) ===
+OLD:
+                if ((h3(i, 4002u) & 1u) == 1u) { cy = -cy; }
+NEW:
+                cy = -cy;
+
+=== MUTANT scramble flag not uploaded (globe_gpu.py) ===
+OLD:
+p.chem_scramble, 0, 0, 0]
+NEW:
+0, 0, 0, 0]
+
+=== MUTANT cpu guard misses scramble (globe_cpu.py) ===
+OLD:
+ or p.chem_preset != 0 or p.chem_scramble != 0):
+NEW:
+ or p.chem_preset != 0):
+
+=== MUTANT scramble assert allows 2 (globe_cpu.py) ===
+OLD:
+        assert self.chem_scramble in (0, 1)
+NEW:
+        assert self.chem_scramble in (0, 1, 2)
+
+=== MUTANT savegame misses scramble (savegame.py) ===
+OLD:
+ or getattr(world.p, "chem_scramble", 0):
+NEW:
+:

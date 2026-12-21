@@ -1,0 +1,21 @@
+# batch 12/17 BP-RUN-D (spec BP-1 v1.1 DETECT FIRST D1/D2/D3; qwen4-128k). Births log for bp_on worlds (sim unchanged,
+# bp_smoke check_9) + NEW runner bp_detect.py. Claude reviews the code, installs into gpu/, then runs bp_detect.py.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB kinmere-bp-run-d-qwen4
+brief briefs/brief-BP-RUN-D.txt
+task briefs/task-BP-RUN-D.txt
+review reviews/task-BP-RUN-D-review.txt
+review-note one review 12/17 3:49 AM: 5 findings, 3 false (rows 7..14 act with chemistry off; remove_writers is by channel on purpose), 2 wording fixes applied (day indexing, rare/common)
+workdir proofwork/bp
+test python -B bp_smoke.py
+turns 60
+minutes 90
+note BP-RUN-D: births log (blog) + bp_smoke check_9 + bp_detect.py (D1 invasion, D2 niche, D3 pick; seed 1; cap 4)
+
+GATE BP SMOKE OK | proofwork/bp | python -B bp_smoke.py
+GATE BP DETECT SELFTEST OK | proofwork/bp | python -B bp_detect.py --selftest

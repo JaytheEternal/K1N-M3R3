@@ -1,0 +1,8 @@
+# batch 12/18 task review BV2-SENSE2 + BV2-REF2 (spec BV2 v2 block V1, V2, V4; one review per change), fresh load.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+REVIEW reviews/task-BV2-V2-review-prompt.txt | reviews/task-BV2-V2-review.txt

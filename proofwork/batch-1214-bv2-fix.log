@@ -1,0 +1,31 @@
+﻿ROOT <KINMERE>\.claude\worktrees\kinmere-phase-c2-analysis-277842
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 9:33 PM | ~10:03 PM | kinmere-bv2-sensefix-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-bv2-sensefix-qwen4
+Local agent 'kinmere-bv2-sensefix-qwen4' finished: exit 0, watcher ok, 203 s, turns 19, tool errors 1. Result: <DSH> Outputs\local-agent\kinmere-bv2-sensefix-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-bv2-sensefix-qwen4 (qwen4-128k): exit 0, watcher ok, 203 s, 19 turns, 1 tool errors, success
+SAID  BV2 SENSE OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-bv2-sensefix-qwen4 DONE exit 0
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 9:36 PM | ~10:41 PM | kinmere-bv2-evo-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-bv2-evo-qwen4
+WATCHDOG: OVERTIME 60m -> killing worker 'kinmere-bv2-evo-qwen4'
+Local agent 'kinmere-bv2-evo-qwen4' finished: exit 1, watcher OVERTIME 60m, 3,607 s, turns , tool errors 5. Result: <DSH> Outputs\local-agent\kinmere-bv2-evo-qwen4.json
+RUN exit 1
+CHECK none
+RUN   kinmere-bv2-evo-qwen4 (qwen4-128k): exit 1, watcher OVERTIME 60m, 3607 s, 5 tool errors, no-result
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kinmere-bv2-evo-qwen4 DONE exit 1
+BATCH STOP at step 3: exit 1
+MODEL STILL LOADED: unload qwen4-128k
+RUN_BATCH exit 3

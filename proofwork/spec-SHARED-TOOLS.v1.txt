@@ -1,0 +1,167 @@
+SPEC SHARED-TOOLS v1 - tools for EVERY Claude-Project window (Owner 12/12 ~4:35 AM via the DeadLeagueBot window;
+build order OK'd by the Owner 12/12 before 4:40 AM: T5, T2, T1 now; T3 test_check later). Claude (Kinmere window), 12/12 4:40 AM.
+Status: DRAFT -> Qwen4 spec review -> local team builds (Qwen4 code, Qwen3.8 proof) -> planted bugs -> install.
+
+SHARED-TOOL PATTERN (all tools here)
+- Built and proven in a STAGING folder (Kinmere proofwork/shared-tools/), then Claude copies the proven files into
+  <CODER-BENCH>/tools/ as NEW files (nothing there is overwritten). Those are the ORIGINALS.
+- Each original starts with a short "WHAT TO CHANGE FOR YOUR PROJECT" comment block (paths, names, template lines).
+- Other windows COPY an original into their own project and adapt it; every copy's first line is:
+    copied from <tool> (coder-bench) on <date>; changed: <what>
+  Nobody edits another window's copy or the original's behaviour without the Owner.
+- Plain ASCII files. Python 3, standard library only. No network.
+
+======================================================================================================
+T5. run-job-priority.ps1 - run-job.ps1 that knows GPU PRIORITY, WAITS instead of giving up, treats an IDLE line
+    as free, and refuses to start on top of a model another window left loaded.
+WHY: the booking rules lived in each Claude's memory and went stale (a standing BOT line said ACTIVE after the bot
+  had released; run-job refused even IDLE lines; nobody saw the loaded model). The tool now carries the rules.
+STARTING POINT: Claude copies <CODER-BENCH>/prompts/run-job.ps1 (219 lines, proven) to
+  <staging>/run-job-priority.ps1 and adds the header line. The coder changes ONLY what is listed below.
+  run-job.ps1 itself is NOT changed (other windows use it).
+
+T5.1 New parameters (added to the param block, after $FreezeDir):
+    [int]$WaitMinutes = 0,       # 0 = today: busy -> exit 3 at once. N = keep checking for up to N minutes.
+    [int]$PollSeconds = 30,      # pause between checks while waiting
+    [int]$GraceSeconds = 90,     # NON-priority windows only: after the GPU looks free, wait this long and check again
+    [string]$PriorityFile = '<HANDOFFS>\GPU-PRIORITY.txt',
+    [switch]$AfterKeepLoaded,    # the model loaded now is OURS (the previous job of this batch used -KeepLoaded)
+    [string]$StatusJson = ''     # TEST HOOK: read the Studio status from this JSON file instead of HTTP
+T5.2 PRIORITY: Get-PriorityWindow reads $PriorityFile: the first non-empty line, trimmed. Missing file or no
+  non-empty line = '' (no priority). This window is the priority window when that name equals $Window exactly.
+  Print once, before the first check:  PRIORITY <name>   (or  PRIORITY none ).
+T5.3 WHO IS BUSY (replaces today's $others loop). A booking line counts as ACTIVE OTHER when ALL of:
+  it does not start with '#', it contains ' | ', it does not start with "$Window |", and it does NOT match the
+  regex 'IDLE since|idle until' (PowerShell -match, case-insensitive). Lines that are IDLE stay in the file
+  untouched (they are someone else's line).
+T5.4 LOADED MODEL: when -StatusJson is given, the status is (Get-Content -Raw $StatusJson | ConvertFrom-Json);
+  else when -NoStudio is NOT given, the status is today's Invoke-RestMethod "$StudioUrl/api/inference/status"
+  (with today's header). With -NoStudio and no -StatusJson there is no model check. A model is LOADED when the
+  status has a non-empty string model_identifier. LOADED and not -AfterKeepLoaded = busy (reason: model <id>).
+  (Today's STUDIO DOWN check, exit 4, stays as it is and runs before this check when HTTP is used.)
+T5.5 THE CHECK LOOP (replaces today's single busy check; runs AFTER the lint and freeze checks, BEFORE booking):
+    busy = ACTIVE OTHER lines (T5.3) or a LOADED model (T5.4)
+    if busy and WaitMinutes = 0: print  BUSY <line>  for each active line and/or  BUSY model <id> ,
+       then  JOB <Label> DONE exit 3 , exit 3 (exactly today's behaviour; the booking file is not written).
+    if busy and WaitMinutes > 0: print  WAIT <reason>  (only when the reason text differs from the last WAIT line),
+       sleep PollSeconds, check again; give up after WaitMinutes minutes counted from the first check: print the
+       BUSY lines and exit 3 as above.
+    when free: if this window is NOT the priority window AND the priority name is not '': print  GRACE <n> s ,
+       sleep GraceSeconds, check ONCE more: busy again -> back into the wait loop (the time limit keeps running);
+       free -> go on. (Why: a priority batch releases its line between jobs and books the next one seconds later;
+       the grace lets it go first.) The priority window, and every window when there is no priority, has no grace.
+    if the window had to wait at least once: print  FREE after <s> s  (whole seconds since the first check).
+  Then today's booking, run, check, after-run, release and unload follow unchanged.
+T5.6 Header comment: today's 4 header lines stay, plus one line listing the new parameters and the new printed
+  words (PRIORITY, WAIT, GRACE, FREE). Everything else in the file stays exactly as it is.
+
+T5 PROOF (test_run_job_priority.py, Python, staging folder). Everything in a fresh temp folder per case; the test
+  NEVER touches the real booking file, runs.csv, Studio or the after-run script. Every run passes:
+    powershell -NoProfile -ExecutionPolicy Bypass -File run-job-priority.ps1 -Window KTEST -PromptFile <tmp brief>
+    -WorkDir <tmp> -Label t5-<case> -Model fake-model -RunnerScript <tmp fake_runner.ps1> -AfterRunScript
+    <tmp fake_after.ps1> -BookingFile <tmp booking.md> -PriorityFile <tmp prio.txt> -RunsCsv <tmp runs.csv>
+    -NoStudio -SkipLint -PollSeconds 1 -GraceSeconds 2 [+ case flags]
+  fake_runner.ps1: param($PromptFile,$WorkDir,$Label,$Role,$Model,$MaxTurns,$TestCmd,$StallMinutes,$MaxMinutes)
+    then it appends the CURRENT booking file text to <WorkDir>/seen.txt (so the test sees the line it booked),
+    then exit 0.  fake_after.ps1: param($Label,$Note,$ReleaseBooking,$TestFile,$ApprovedTest) then exit 0.
+  Booking file = UTF-8 WITH BOM, CRLF, header line '# GPU booking ...'. Cases (OK: caseN / FAIL: caseN):
+   1 FREE: header only -> exit 0; seen.txt holds a line starting 'KTEST | fake-model |'; afterwards the booking
+     file bytes equal the starting bytes (line released, BOM + CRLF kept).
+   2 BUSY NO WAIT: + 'BOT | m | x | y | ACTIVE since 3:38 AM' -> exit 3, output has 'BUSY BOT |', booking bytes
+     unchanged, no seen.txt.
+   3 IDLE IS FREE: the BOT line says 'IDLE since 4:00 AM' -> exit 0, the BOT line still in the file afterwards
+     (bytes equal the start).  3b same with 'idle until ~5 AM' -> exit 0.
+   4 WAIT THEN GO: ACTIVE BOT line; a helper (Python thread) removes it after 3 s; -WaitMinutes 1 -> exit 0, output
+     has 'WAIT' and 'FREE after'. 4b never removed, -WaitMinutes 0 -> exit 3 at once (< 10 s).
+   5 MODEL: -StatusJson <tmp s.json> with '{ "model_identifier": "other-model" }' -> exit 3, output 'BUSY model
+     other-model'; same + -AfterKeepLoaded -> exit 0; with '{ "model_identifier": "" }' -> exit 0.
+   6 PRIORITY: prio.txt = 'OTHERWIN' (we are NOT priority), free file -> exit 0 and output has 'GRACE 2 s';
+     6b prio.txt = 'KTEST' -> exit 0, no 'GRACE' in the output; 6c no prio.txt -> exit 0, 'PRIORITY none', no GRACE;
+     6d prio.txt = 'OTHERWIN', -WaitMinutes 1, and a helper ADDS 'OTHERWIN | m | x | y | job' 0.5 s after start and
+     removes it 4 s after start -> exit 0, output has 'GRACE' then 'WAIT' (the grace re-check saw the new line).
+  Last line: RUN JOB PRIORITY OK. Planted bugs (Claude): idle lines busy again; idle regex case-sensitive; grace for
+  the priority window; no grace re-check; WaitMinutes ignored; AfterKeepLoaded ignored; empty model_identifier
+  counted as loaded; priority from a missing file = '' broken (crash).
+
+======================================================================================================
+T2. brief_fix.py - fixes the MECHANICAL brief_lint problems, then runs brief_lint as the final word.
+  Command: python -B brief_fix.py BRIEF [--model M] [--testcmd CMD] [--workdir DIR] [--dry-run] [--no-lint]
+  Top of file: WHAT TO CHANGE FOR YOUR PROJECT block with the constants below (a copy may change them).
+T2.1 FIXES, in this order, each counted; print one line per rule that changed anything:  FIX <rule>: <n>
+  a. nonascii: replace from this exact table (constant ASCII_MAP):
+     U+00B7 -> '.'   U+2018 U+2019 -> "'"   U+201C U+201D -> '"'   U+2013 U+2014 U+2212 -> '-'   U+2192 -> '->'
+     U+2190 -> '<-'  U+2264 -> '<='  U+2265 -> '>='  U+00D7 -> 'x'  U+2026 -> '...'  U+00A0 -> ' '  U+2248 -> '~'
+     n = number of characters replaced. Any OTHER non-ASCII character stays and is reported (not counted):
+       LEFT nonascii: line L col C U+XXXX      (brief_lint will then fail on it: a person must decide)
+  b. braces: every '{"' becomes '{ "'. n = number of places.
+  c. tools (lean workers have Read, Edit and Bash only), whole words, case-sensitive, in this order:
+     'the Write tool' -> 'cat > in Bash';  'Write tool' -> 'cat > in Bash';  'the Grep tool' -> 'grep -n in Bash';
+     'Grep' -> 'grep -n in Bash';  'the Glob tool' -> 'ls in Bash';  'Glob' -> 'ls in Bash'.
+     Whole word = regex \b...\b, so 'GlobeParams' and 'grep' are never touched. n = replacements.
+  d. missing lines, appended at the END in this order, each only when its NEEDLE is absent (constant END_LINES):
+     needle 'SPEC PROBLEM'   -> 'If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.'
+     needle 'Reply AS SOON AS' -> 'Reply AS SOON AS the test command passes: one line.'
+     and when --testcmd is given and that exact text is absent:
+                              -> 'The ONLY command you may run is exactly:  ' + CMD
+     n = lines added. (A window whose briefs need a PERMISSIONS line adds it to END_LINES in its copy.)
+T2.2 WRITING: the file is read as bytes and decoded UTF-8; CRLF or LF kept as found (a file with any CRLF is
+  written with CRLF everywhere it had line ends). Changes -> the file is rewritten (not with --dry-run) and the
+  last fix line is  FIXED <total> changes ; no changes -> NO FIXES and the file bytes are not touched at all.
+  Running brief_fix twice gives NO FIXES the second time (idempotent).
+T2.3 LINT: unless --no-lint, run brief_lint.py from the SAME folder as brief_fix.py (python -B, same interpreter:
+  sys.executable) with BRIEF and the given --model/--testcmd/--workdir; print its output lines unchanged; exit with
+  its exit code. With --no-lint: exit 0. With --dry-run the lint runs on the FIXED TEXT written to a temp copy.
+T2 PROOF (test_brief_fix.py, staging folder, temp files only; brief_lint.py is copied next to brief_fix.py for the
+  test): each table character fixed (all 15 code points) and an unknown one (U+00E9) LEFT and lint fails (exit 1);
+  '{"' fixed; 'Grep', 'the Grep tool', 'Glob', 'Write tool' fixed while 'GlobeParams' and 'grep -n' are untouched;
+  END_LINES appended in order only when missing; --testcmd line appended; CRLF file stays CRLF (no lone LF) and
+  LF stays LF; second run NO FIXES and bytes unchanged; --dry-run leaves bytes unchanged but prints the FIX lines;
+  a brief with only mechanical problems -> exit 0 and 'BRIEF LINT OK'; exit code follows brief_lint.
+  Last line: BRIEF FIX OK. Planted bugs: map entry dropped; '{"' not fixed; \b dropped (GlobeParams hit); order of
+  END_LINES; CRLF lost; file rewritten on NO FIXES; exit code always 0.
+
+======================================================================================================
+T1. brief_make.py - writes a brief with ALL the boilerplate; Claude writes only the task part.
+  Command: python -B brief_make.py --job NAME --kind code|proof --files F [F ...] --test-cmd "CMD" --ok "OK LINE"
+           --task TASKFILE --out BRIEF [--freeze PATH ...] [--model ALIAS] [--workdir DIR]
+  Top of file: WHAT TO CHANGE FOR YOUR PROJECT block: PREFIX = 'SIM' (job kind word, e.g. 'BOT' for DeadLeagueBot),
+  the header and footer texts below as constants.
+T1.1 BRIEF LAYOUT (lines joined with LF; '{files}' = the --files names joined with ', ' in the given order):
+  code:  line 1: '<PREFIX> code job <NAME>. Edit ONLY these files in this folder: {files}. Do not edit any other file.'
+         line 2: 'They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change
+                  first. The SPEC wins over anything else.'   (one line in the output)
+  proof: line 1: '<PREFIX> proof job <NAME>. Write ONE new file, <first --files name>, in this folder. Do not edit
+                  any other file.'
+         line 2: 'If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never
+                  weaken a check.'
+         line 3: 'Do not open ANY code file: everything you need is in this brief. Plan and write ONE part at a
+                  time, starting with part 1 right away.'
+         (--kind proof with more than one --files name -> error, exit 2.)
+  then one empty line, then the TASKFILE text exactly (trailing whitespace lines removed), then one empty line, then
+  freeze (only with --freeze): 'These test files are FROZEN (do not edit them): ' + paths with every backslash
+         turned into '/' joined with ', '
+  then the footer:
+  code:  'HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to
+          each other.'
+  proof: 'HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part
+          cat > <file> <<'EOF' , next parts cat >> <file> <<'EOF' . Never write { and " together. No backslashes
+          in the file.'
+  both:  'The ONLY command you may run is exactly:  <CMD>'
+         'Done = it prints <OK LINE>. Rerunning an unchanged test is not a try.'
+         'If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.'
+         'Reply AS SOON AS it prints <OK LINE>: one line.'
+  (In the texts above, line breaks inside quotes are only for this spec: each quoted item is ONE output line.)
+T1.2 After writing --out (ASCII check: a non-ASCII character in the TASKFILE is kept; brief_fix handles it),
+  run brief_fix.py from the same folder on --out with --model/--testcmd CMD/--workdir passed on; print its output;
+  exit with its exit code. Missing TASKFILE or an empty one -> error message, exit 2, no --out written.
+T1 PROOF (test_brief_make.py, staging folder, temp files; brief_fix.py + brief_lint.py copied next to it): code and
+  proof layouts line by line for a 2-line task; files order kept; freeze paths with backslashes -> '/' (freeze paths must be REAL temp files: brief_lint checks that every drive path exists); proof with 2
+  files -> exit 2; empty task -> exit 2 and no file; a task with '{"' and a curly quote -> output fixed by brief_fix
+  and 'BRIEF LINT OK', exit 0; the made brief contains the CMD exactly once (lint --testcmd passes).
+  Last line: BRIEF MAKE OK. Planted bugs: prefix hard-coded; files joined wrong; freeze slashes kept; proof
+  multi-file allowed; brief_fix not run; exit code ignored.
+
+======================================================================================================
+T4. SPEC TEMPLATE (Claude writes it directly: a document, not code): coder-bench/tools/SPEC-TEMPLATE.md.
+
+T3. test_check.py: NEXT batch, own spec (fail-before-code + approval hash need design). Not in this job.

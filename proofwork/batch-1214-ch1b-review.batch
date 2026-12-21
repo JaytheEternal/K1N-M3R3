@@ -1,0 +1,5 @@
+# batch 12/14 CH1b SPEC REVIEW (Owner rule: spec review batch BEFORE the code batch). qwen4-128k, review only.
+model qwen4-128k
+window KINMERE
+
+REVIEW reviews/spec-CH1B-review-prompt.txt | reviews/spec-CH1B-review.txt

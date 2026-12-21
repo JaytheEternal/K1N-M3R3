@@ -1,0 +1,9 @@
+1. Check 2b contradicts itself: "set channel 0 of k's +u neighbour square … to 3,000,000,000 … one more step: … AND slot 1 of k == 127 (if k died that step, pick again)" — a dead creature's slots 1/2 "read 0", so if k dies the assertion cannot hold, and the re-pick happens *after* the field was already written on k's neighbour and after the step, leaving the check's own ordering unspecified.
+
+2. Check 1 anchors nothing about the WGSL: "the proof's own sense(d) gives every example in the list above" validates a numpy re-implementation against a table derived from that same formula, so the planted "floor instead of cut toward zero" and "cap 128 / no cap" are caught only incidentally by check 2's sampling of one 25-step world.
+
+3. Check 3 is under-specified for the test writer: "copy the brains (g.brains.get_state()) into a CpuBrains(16, 3000, 3)" — the third argument 3 is unexplained and does not match q's "F=4"; likewise "before one step (step 10)" does not say whether this is a fresh world or the check-2 world already at t=25.
+
+4. Check 5 collides with section C's wrapping note: "savegame.load wraps GlobeParams(**settings) errors already" vs "savegame.load(an S1 save, kind=\"cpu\") raises ValueError" — if load catches/rewraps world-construction errors, the raised type the check expects is not guaranteed.
+
+5. Check 2 relies on unstated copy semantics: "before each step P = g.get_parts(); after it F = g.get_field()" does not say these are snapshots, so a live view of parts/field would silently give post-step positions and make the pre-step "sq" computation wrong on correct code.

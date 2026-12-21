@@ -1,0 +1,94 @@
+=== MUTANT idle lines busy again (run-job-priority.ps1) ===
+OLD:
+        if ($ln -match 'IDLE since|idle until') { continue }
+NEW:
+=== MUTANT idle regex case-sensitive (run-job-priority.ps1) ===
+OLD:
+        if ($ln -match 'IDLE since|idle until') { continue }
+NEW:
+        if ($ln -cmatch 'IDLE since|idle until') { continue }
+=== MUTANT grace for the priority window (run-job-priority.ps1) ===
+OLD:
+    if ($script:isPriority -or -not $script:priority) { $script:proceed = $true; break }
+NEW:
+    if (-not $script:priority) { $script:proceed = $true; break }
+=== MUTANT no grace re-check (run-job-priority.ps1) ===
+OLD:
+    if (-not $check.Busy) { $script:proceed = $true; break }
+NEW:
+    $script:proceed = $true; break
+=== MUTANT WaitMinutes ignored (run-job-priority.ps1) ===
+OLD:
+        if ($WaitMinutes -eq 0) { Exit-Busy $check }
+NEW:
+        Exit-Busy $check
+=== MUTANT AfterKeepLoaded ignored (run-job-priority.ps1) ===
+OLD:
+        if ($id -and -not $AfterKeepLoaded) {
+NEW:
+        if ($id) {
+=== MUTANT empty model_identifier counted as loaded (run-job-priority.ps1) ===
+OLD:
+        if ($id -and -not $AfterKeepLoaded) {
+NEW:
+        if (-not $AfterKeepLoaded) {
+=== MUTANT missing priority file crashes (run-job-priority.ps1) ===
+OLD:
+    if (-not (Test-Path -LiteralPath $PriorityFile)) { return '' }
+NEW:
+    if (-not (Test-Path -LiteralPath $PriorityFile)) { throw 'no priority file' }
+=== MUTANT StatusJson accepted without NoStudio (run-job-priority.ps1) ===
+OLD:
+if ($StatusJson -and -not $NoStudio) {
+NEW:
+if ($false) {
+=== MUTANT stop-job removes another window's line (stop-job.ps1) ===
+OLD:
+    if ($ln.StartsWith("$Window |")) {
+NEW:
+    if ($true) {
+=== MUTANT stop-job matches the window only (stop-job.ps1) ===
+OLD:
+        if ($parts[$parts.Count - 1].Trim() -eq $Label) {
+NEW:
+        if ($true) {
+=== MUTANT ROW added when it exists (stop-job.ps1) ===
+OLD:
+        if ($row.label -eq $Label) { $rowExists = $true; break }
+NEW:
+        if ($false) { $rowExists = $true; break }
+=== MUTANT unload when no line (stop-job.ps1) ===
+OLD:
+if ($released.Count -eq 0) {
+NEW:
+if ($false) {
+=== MUTANT leftover killed without -Kill (stop-job.ps1) ===
+OLD:
+if ($Kill) {
+NEW:
+if ($true) {
+=== MUTANT label matched as a substring (stop-job.ps1) ===
+OLD:
+$tokenPattern = "(^|[\s""'=])$escapedLabel($|[\s""'])"
+NEW:
+$tokenPattern = $escapedLabel
+=== MUTANT short-label kill allowed (stop-job.ps1) ===
+OLD:
+    if ($Label.Length -lt 6) {
+NEW:
+    if ($Label.Length -lt 0) {
+=== MUTANT v3 claude word back (stop-job.ps1) ===
+OLD:
+    (-not ($_.CommandLine -match 'unsloth'))
+NEW:
+    (-not ($_.CommandLine -match 'claude|unsloth'))
+=== MUTANT v3 studio word back (stop-job.ps1) ===
+OLD:
+    (-not ($_.CommandLine -match 'unsloth'))
+NEW:
+    (-not ($_.CommandLine -match 'unsloth|studio'))
+=== MUTANT v3 ancestors not skipped (stop-job.ps1) ===
+OLD:
+    (-not $skipIds.ContainsKey($_.ProcessId)) -and
+NEW:
+    $true -and

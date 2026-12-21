@@ -1,0 +1,37 @@
+PASS test_brain_big 18.0s | BRAIN BIG OK
+PASS test_brain_fair 14.1s | BRAIN FAIR OK
+PASS test_brain_memories 1.7s | BRAIN MEMORIES OK
+PASS test_brain_rows 2.9s | BRAIN ROWS OK
+PASS test_brain_settings 15.6s | BRAIN SETTINGS OK
+FAIL test_brains_globe exit 1 0.4s | FileNotFoundError: [Errno 2] No such file or directory: '<WORKSPACE>/deepseek-harness\
+PASS test_brains_save 64.0s | BRAINS SAVE OK
+PASS test_brains_undo 118.1s | BRAINS UNDO OK
+FAIL test_cf1 exit 1 9.0s | 2 test(s) FAILED
+PASS test_ch 7.7s | CH PROOF OK
+PASS test_cross_globe 2.8s | ALL TESTS PASSED
+PASS test_family 11.9s | FAMILY OK
+PASS test_fc 9.2s | FC PROOF OK
+PASS test_field 7.2s | ALL TESTS PASSED
+PASS test_field_globe 2.9s | ALL TESTS PASSED
+PASS test_follow 4.2s | FOLLOW OK
+PASS test_forest_gpu 5.8s | FB PROOF OK
+PASS test_forest_ref 3.3s | FA PROOF OK
+FAIL test_fp1e exit 1 0.6s | ModuleNotFoundError: No module named 'fp1s_reference'
+FAIL test_fp1s exit 1 0.5s | ModuleNotFoundError: No module named 'fp1s_reference'
+PASS test_globe 7.3s | ALL TESTS PASSED
+PASS test_globe_geom 2.8s | ALL TESTS PASSED
+PASS test_recorder_brains 36.4s | RECORDER BRAINS OK
+PASS test_recorder_eaten 52.0s | RECORDER EATEN OK
+PASS test_rewind_brains 113.8s | REWIND BRAINS OK
+PASS test_senses_s1 8.5s | SENSES S1 OK
+PASS test_timelapse 10.2s | TIMELAPSE PROOF OK
+PASS test_viewer_brains 0.9s | VIEWER BRAINS OK
+PASS test_world 6.6s | ALL TESTS PASSED
+PASS brain_selftest 4.2s | BRAIN SELFTEST OK
+PASS savegame_selftest 3.5s | SAVEGAME OK exact continue cpu/gpu, cross load gpu<->cpu, bad file refused
+PASS baseline_selftest 7.5s | BASELINE SELFTEST OK rows=6 alive=20000 clock='day 1 of year 1, 01:40'
+FLAKY headless_gpu exit 1 2.5s | HEADLESS FAIL symbols not drawn when zoomed
+PASS headless_cpu 17.3s | HEADLESS OK frames=3 px=9 steps_per_s=0.00 painter=cpu render_ms=9.29
+PASS menutest 7.1s | MENUTEST OK
+CHECKS FAIL 4 of 35: test_brains_globe, test_cf1, test_fp1e, test_fp1s
+exit 1

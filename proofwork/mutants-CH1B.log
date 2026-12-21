@@ -1,0 +1,10 @@
+REFERENCE PASS | CH PROOF OK
+CAUGHT scramble flag ignored | CH PROOF FAILED 2 of 11 checks
+CAUGHT same stream both axes | CH PROOF FAILED 1 of 11 checks
+CAUGHT x size halved when scrambled | CH PROOF FAILED 1 of 11 checks
+CAUGHT y always flipped | CH PROOF FAILED 1 of 11 checks
+CAUGHT scramble flag not uploaded | CH PROOF FAILED 2 of 11 checks
+CAUGHT cpu guard misses scramble | CH PROOF FAILED 1 of 11 checks
+CAUGHT scramble assert allows 2 | CH PROOF FAILED 1 of 11 checks
+CAUGHT savegame misses scramble | CH PROOF FAILED 1 of 11 checks
+MUTANTS 8/8 CAUGHT

@@ -1,0 +1,31 @@
+# batch 12/14 CH1b (scrambled chemistry control, spec-G1 V2; qwen4-128k). Code + smoke, then the proof adds G9-G11.
+# NO suite here: Claude runs run_checks.py in gpu/ after install, with the model unloaded.
+model qwen4-128k
+review-tokens 30000
+review-effort medium
+window KINMERE
+
+JOB kinmere-ch1b-code-qwen4
+brief briefs/brief-CH1B-CODE.txt
+task briefs/task-CH1B-CODE.txt
+review reviews/spec-CH1B-review.txt
+review-note one review 12/14 12:5x PM: 4 findings; 2 (fingerprint) + 3 (GpuGlobe) fixed, 1 + 4 checked against test_ch.py = not real
+workdir proofwork/ch1b
+test python -B ch1b_smoke.py
+turns 35
+minutes 50
+note CH1B-CODE: chem_scramble option (params/shader/GpuGlobe/savegame/baseline_run) + smoke (batch 12/14 CH1b 1/2)
+
+GATE CH1B SMOKE OK | proofwork/ch1b | python -B ch1b_smoke.py
+
+JOB kinmere-ch1b-proof-qwen4
+brief briefs/brief-CH1B-PROOF.txt
+task briefs/task-CH1B-PROOF.txt
+review reviews/spec-CH1B-review.txt
+workdir proofwork/ch1b
+test python -B test_ch.py
+turns 35
+minutes 60
+note CH1B-PROOF: G9-G11 scramble checks added to test_ch.py, spec-only (batch 12/14 CH1b 2/2, unload)
+
+GATE CH PROOF OK | proofwork/ch1b | python -B test_ch.py

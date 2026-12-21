@@ -1,0 +1,9 @@
+1. Case 6d cannot pass reliably: the helper "ADDS 'OTHERWIN | m | x | y | job' 0.5 s after start", but `powershell -NoProfile -File` startup plus Read-Booking can exceed 0.5 s, so the first check may already see the busy line, the tool goes straight to the wait loop and never reaches "when free: ... print GRACE <n> s", so the assertion "output has 'GRACE' then 'WAIT'" fails on correct code.
+
+2. With all new options at their defaults today's exit code changes: today an ACTIVE OTHER line exits 3 before any network call, but T5.4 says "Today's STUDIO DOWN check, exit 4, stays as it is and runs before this check when HTTP is used" — so an ACTIVE OTHER line plus Studio down now exits 4 instead of 3, contradicting "exactly today's behaviour".
+
+3. "this check" is ambiguous (the loaded-model check only, or the whole busy/priority check), so the ordering of the exit-4 STUDIO DOWN test against the busy exit-3 test — and whether the model check is even reached when Studio is down — is undefined for every real (HTTP) run.
+
+4. -StatusJson contradicts the untouched unload path: "when -StatusJson is given, the status is (Get-Content -Raw $StatusJson | ConvertFrom-Json)" replaces the Invoke-RestMethod that is the only place "$hd" is set, yet the unchanged finally block still runs "Invoke-RestMethod ... -Headers $hd" to unload, so a window passing -StatusJson without -NoStudio has an undefined header, never unloads, and the spec never says whether the exit-4 probe still runs.
+
+5. Undefined re-grace: after "busy again -> back into the wait loop (the time limit keeps running)" it is never said whether a later free check re-enters "when free: if this window is NOT the priority window AND the priority name is not '': print GRACE <n> s", so two readings differ by an extra GRACE line and a full extra GraceSeconds wait.

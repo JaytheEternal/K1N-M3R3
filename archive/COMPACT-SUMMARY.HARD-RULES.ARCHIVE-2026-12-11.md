@@ -4,7 +4,7 @@ History kept here only: rules-on-trial list, co-author history (commits before 1
 PRODUCT decisions (brains ON default, M1N1 idea; also in KINMERE-DOCKET), "session starts here from 12/9".
 
 ## 2. HARD RULES (Owner)
-- Work ONLY in <DEV-ROOT>\Documents\deepseek-harness\Kinmere (from 12/9 the session itself starts here).
+- Work ONLY in <KINMERE> (from 12/9 the session itself starts here).
   Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared bot memory folder.
 - The Owner decides everything and COMMITS (Claude never commits). Claude gives a paste-ready commit command at each
   passing job, then PUSHES after every Owner commit and checks the anonymous view = 404 (private repo

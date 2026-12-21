@@ -1,0 +1,87 @@
+=== MUTANT classify maker needs more than 16384 (sa_run.py) ===
+OLD:
+    maker = w3 >= 16384
+    tolerant = tau >= 64
+    cls
+NEW:
+    maker = w3 > 16384
+    tolerant = tau >= 64
+    cls
+=== MUTANT classify tolerant needs more than 64 (sa_run.py) ===
+OLD:
+    tolerant = tau >= 64
+    cls = np.zeros
+NEW:
+    tolerant = tau > 64
+    cls = np.zeros
+=== MUTANT assoc counts maker OR tolerant as M (sa_run.py) ===
+OLD:
+D = float(np.mean(maker & tolerant))
+NEW:
+D = float(np.mean(maker | tolerant))
+=== MUTANT terms takes tau below 16 only (sa_run.py) ===
+OLD:
+    low = tau <= 16
+NEW:
+    low = tau < 16
+=== MUTANT terms harm shift 15 (sa_run.py) ===
+OLD:
+    r = (X * np.int64(hz16)) >> 16
+NEW:
+    r = (X * np.int64(hz16)) >> 15
+=== MUTANT costs truncates tc16 instead of rounding (sa_run.py) ===
+OLD:
+    tc16 = int(round(H * 65536 / float(cb_q)))
+NEW:
+    tc16 = int(H * 65536 / float(cb_q))
+=== MUTANT costs clips mk16 at 131072 (sa_run.py) ===
+OLD:
+        mk16 = min(max(mk16, 0), 262144)
+NEW:
+        mk16 = min(max(mk16, 0), 131072)
+=== MUTANT pick T2 strict (sa_run.py) ===
+OLD:
+        T2 = s['nmean'] >= 0.70 * base['nmean']
+NEW:
+        T2 = s['nmean'] > 0.70 * base['nmean']
+=== MUTANT pick T1 margin 9 (sa_run.py) ===
+OLD:
+        T1 = s['tau4'] >= base['tau4'] + 10
+NEW:
+        T1 = s['tau4'] >= base['tau4'] + 9
+=== MUTANT pick keeps the LARGEST passing hz (sa_run.py) ===
+OLD:
+        if hz_mid is None and T1 and T2 and T3:
+NEW:
+        if T1 and T2 and T3:
+=== MUTANT CTRL keeps its harm (sa_run.py) ===
+OLD:
+tox_hz16=0 if harmless else hz16,
+NEW:
+tox_hz16=hz16,
+=== MUTANT no founders row (sa_run.py) ===
+OLD:
+        snapshot(0, since)          # the founders row, before the first step
+        rows = 1
+NEW:
+        rows = 0
+=== MUTANT since-sums not reset after a row (sa_run.py) ===
+OLD:
+                since = dict(births=0, harm=0, toxused=0, made=0, tolcost=0)
+NEW:
+                pass
+=== MUTANT habitat counts use bare for every habitat (sa_run.py) ===
+OLD:
+row['%s_%s' % (cname, hname)] = int(np.count_nonzero(sel & (h == hi)))
+NEW:
+row['%s_%s' % (cname, hname)] = int(np.count_nonzero(sel & (h == 0)))
+=== MUTANT births_total misses births (sa_run.py) ===
+OLD:
+            births_total += int(L['births'])
+NEW:
+            births_total += 0
+=== MUTANT row tau from byte 2 (row values unchecked by hand) (sa_run.py) ===
+OLD:
+        tau = ((G[idx, 1] >> 24) & 0xFF).astype(np.int64)
+NEW:
+        tau = ((G[idx, 1] >> 16) & 0xFF).astype(np.int64)

@@ -1,0 +1,7 @@
+
+HOW TO WORK: change code_lint.py with the Edit tool, in small edits (new function apply_keep, then main). Never write
+{ and " next to each other. The ONLY command you may run is exactly:  python -B test_code_lint.py
+(the existing proof: it must still end with its OK line; the new feature is proven by a separate test later).
+Done = its last line is the OK line. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS the test passes: one line.

@@ -1,0 +1,110 @@
+12/12 10:00 AM START T2-CODE kin-st-t2-code-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 10:00 AM | ~10:45 AM | kin-st-t2-code-1
+Local agent 'kin-st-t2-code-1' finished: exit 0, watcher ok, 621 s, turns 12, tool errors 1. Result: <DSH> Outputs\local-agent\kin-st-t2-code-1.json
+RUN exit 0
+FIX tools: 1
+FIX endlines: 2
+FIXED 6 changes
+NO FIXES
+SMOKE T2 OK
+CHECK PASS
+RUN   kin-st-t2-code-1 (qwen4-64k): exit 0, watcher ok, 621 s, 12 turns, 1 tool errors, success
+SAID  SMOKE T2 OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t2-code-1 DONE exit 0
+12/12 10:10 AM END T2-CODE exit 0
+12/12 10:10 AM START T1-CODE kin-st-t1-code-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 10:10 AM | ~10:55 AM | kin-st-t1-code-1
+Local agent 'kin-st-t1-code-1' finished: exit 0, watcher ok, 318 s, turns 14, tool errors 1. Result: <DSH> Outputs\local-agent\kin-st-t1-code-1.json
+RUN exit 0
+NO FIXES
+
+BRIEF LINT OK (0 warnings)
+SMOKE T1 OK
+CHECK PASS
+RUN   kin-st-t1-code-1 (qwen4-64k): exit 0, watcher ok, 318 s, 14 turns, 1 tool errors, success
+SAID  SMOKE T1 OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t1-code-1 DONE exit 0
+12/12 10:16 AM END T1-CODE exit 0
+12/12 10:16 AM START T5-CODE kin-st-t5-code-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 10:16 AM | ~11:01 AM | kin-st-t5-code-1
+Local agent 'kin-st-t5-code-1' finished: exit 0, watcher ok, 1,166 s, turns 15, tool errors 0. Result: <DSH> Outputs\local-agent\kin-st-t5-code-1.json
+RUN exit 0
+RELEASE KTEST | qwen4-32k | a | b | smk-stop
+ROW skipped (no file)
+UNLOAD off (-NoStudio)
+STOP smk-stop DONE
+SMOKE T5 OK
+CHECK PASS
+RUN   kin-st-t5-code-1 (qwen4-64k): exit 0, watcher ok, 1166 s, 15 turns, 0 tool errors, success
+SAID  SMOKE T5 OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t5-code-1 DONE exit 0
+12/12 10:35 AM END T5-CODE exit 0
+12/12 10:35 AM START T2-PROOF kin-st-t2-proof-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 10:35 AM | ~11:20 AM | kin-st-t2-proof-1
+Local agent 'kin-st-t2-proof-1' finished: exit 0, watcher ok, 1,243 s, turns 43, tool errors 8. Result: <DSH> Outputs\local-agent\kin-st-t2-proof-1.json
+RUN exit 0
+OK: exit code follows lint
+OK: lint output shown
+OK: clean exit 0
+cases run: 19
+failed: 3
+CHECK FAIL (exit 1)
+RUN   kin-st-t2-proof-1 (qwen4-64k): exit 0, watcher ok, 1243 s, 43 turns, 8 tool errors, success
+SAID  BRIEF FIX did not print BRIEF FIX OK  3 cases fail, all from one real code/spec mismatch I may not fix (brief_fix.py is off-limits). Last 10 output lines: ``` OK: dry-run bytes same OK: dry-run print
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t2-proof-1 DONE exit 1
+12/12 10:56 AM END T2-PROOF exit 1
+12/12 10:56 AM START T1-PROOF kin-st-t1-proof-1
+LINT WARN tools: mentions Grep: lean workers have Read, Edit and Bash only
+LINT BRIEF LINT OK (1 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 10:56 AM | ~11:41 AM | kin-st-t1-proof-1
+Local agent 'kin-st-t1-proof-1' finished: exit 0, watcher ok, 454 s, turns 15, tool errors 4. Result: <DSH> Outputs\local-agent\kin-st-t1-proof-1.json
+RUN exit 0
+OK: curly-out-written
+OK: u00e9-exit1
+OK: grep-cmd-kept
+OK: grep-exit0
+BRIEF MAKE OK
+CHECK PASS
+RUN   kin-st-t1-proof-1 (qwen4-64k): exit 0, watcher ok, 454 s, 15 turns, 4 tool errors, success
+SAID  BRIEF MAKE OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t1-proof-1 DONE exit 0
+12/12 11:04 AM END T1-PROOF exit 0
+12/12 11:04 AM START T5-PROOF kin-st-t5-proof-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 11:04 AM | ~11:49 AM | kin-st-t5-proof-1
+Local agent 'kin-st-t5-proof-1' finished: exit 0, watcher ok, 1,357 s, turns 34, tool errors 8. Result: <DSH> Outputs\local-agent\kin-st-t5-proof-1.json
+RUN exit 0
+UNLOAD skipped: no booking line, the model may not be ours.
+STOP t5-s10-leftover DONE
+--- end 10 ---
+OK: 10b
+OK: 10c
+CHECK FAIL (exit 1)
+RUN   kin-st-t5-proof-1 (qwen4-64k): exit 0, watcher ok, 1357 s, 34 turns, 8 tool errors, success
+SAID  The test file is complete and correct: 20 of 22 spec cases pass. The 2 remaining failures are stop-job.ps1 bugs that I may not fix (not permitted to read/edit it), and the checks were kept unweakened 
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kin-st-t5-proof-1 DONE exit 1
+12/12 11:27 AM END T5-PROOF exit 1
+BATCH DONE

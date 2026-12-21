@@ -1,0 +1,33 @@
+# batch 12/16 BP-CODE1+2 (spec BP-1 v1.1; qwen4-128k). CODE1 = options + sun split + forest capture/fruit split + bp_smoke
+# checks 1-4; CODE2 = diet-linked waste, harm + immunity, set_bp_dials, bp_world.py + checks 5-8. Same workdir, in order.
+# NO suite here: Claude runs forest_world.py --selftest, sa_smoke.py, fe_smoke.py and run_checks.py after, model unloaded.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-bp-code1-qwen4
+brief briefs/brief-BP-CODE1.txt
+task briefs/task-BP-CODE1.txt
+review reviews/task-BP-CODE-review.txt
+review-note one review of both tasks 12/16: TASKS OK
+workdir proofwork/bp
+test python -B bp_smoke.py
+turns 50
+minutes 75
+note BP-CODE1: BP-1 options in GlobeParams + sun split (field, forest capture, fruit) + bp_smoke checks 1-4
+
+GATE BP SMOKE OK | proofwork/bp | python -B bp_smoke.py
+
+JOB kinmere-bp-code2-qwen4
+brief briefs/brief-BP-CODE2.txt
+task briefs/task-BP-CODE2.txt
+review reviews/task-BP-CODE-review.txt
+review-note one review of both tasks 12/16: TASKS OK
+workdir proofwork/bp
+test python -B bp_smoke.py
+turns 50
+minutes 75
+note BP-CODE2: diet-linked waste + harm/immunity in fair-share demand + set_bp_dials + bp_world.py + bp_smoke checks 5-8
+
+GATE BP SMOKE OK | proofwork/bp | python -B bp_smoke.py

@@ -1,0 +1,35 @@
+﻿BOOK 12/13 7:01 AM kinmere-brain-gate-full
+BGF RUN s1_s1 DONE step 17200 in 256 s, ledger err 0, families day 4.00: 52 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\s1_s1
+12/13 7:06 AM RUN s1 s1 exit 0 256 s
+BGF RUN scr_s1 DONE step 17200 in 253 s, ledger err 0, families day 4.00: 61 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\scr_s1
+12/13 7:10 AM RUN scr s1 exit 0 254 s
+BGF RUN s1_s2 DONE step 17200 in 254 s, ledger err 0, families day 4.00: 41 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\s1_s2
+12/13 7:14 AM RUN s1 s2 exit 0 254 s
+BGF RUN scr_s2 DONE step 17200 in 256 s, ledger err 0, families day 4.00: 31 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\scr_s2
+12/13 7:19 AM RUN scr s2 exit 0 256 s
+BGF RUN s1_s3 DONE step 17200 in 253 s, ledger err 0, families day 4.00: 27 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\s1_s3
+12/13 7:23 AM RUN s1 s3 exit 0 254 s
+BGF RUN scr_s3 DONE step 17200 in 253 s, ledger err 0, families day 4.00: 42 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\scr_s3
+12/13 7:27 AM RUN scr s3 exit 0 254 s
+BGF RUN s1_s4 DONE step 17200 in 253 s, ledger err 0, families day 4.00: 59 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\s1_s4
+12/13 7:31 AM RUN s1 s4 exit 0 253 s
+BGF RUN scr_s4 DONE step 17200 in 257 s, ledger err 0, families day 4.00: 60 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\scr_s4
+12/13 7:35 AM RUN scr s4 exit 0 257 s
+BGF RUN s1_s5 DONE step 17200 in 260 s, ledger err 0, families day 4.00: 66 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\s1_s5
+12/13 7:40 AM RUN s1 s5 exit 0 261 s
+BGF RUN scr_s5 DONE step 17200 in 270 s, ledger err 0, families day 4.00: 50 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\scr_s5
+12/13 7:44 AM RUN scr s5 exit 0 270 s
+BGF RUN s1_s6 DONE step 17200 in 272 s, ledger err 0, families day 4.00: 60 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\s1_s6
+12/13 7:49 AM RUN s1 s6 exit 0 272 s
+BGF RUN scr_s6 DONE step 17200 in 269 s, ledger err 0, families day 4.00: 57 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\scr_s6
+12/13 7:53 AM RUN scr s6 exit 0 270 s
+BGF RUN s1_s7 DONE step 17200 in 270 s, ledger err 0, families day 4.00: 54 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\s1_s7
+12/13 7:58 AM RUN s1 s7 exit 0 271 s
+BGF RUN scr_s7 DONE step 17200 in 272 s, ledger err 0, families day 4.00: 63 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\scr_s7
+12/13 8:02 AM RUN scr s7 exit 0 272 s
+BGF RUN s1_s8 DONE step 17200 in 275 s, ledger err 0, families day 4.00: 59 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\s1_s8
+12/13 8:07 AM RUN s1 s8 exit 0 276 s
+BGF RUN scr_s8 DONE step 17200 in 254 s, ledger err 0, families day 4.00: 51 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate_full\scr_s8
+12/13 8:11 AM RUN scr s8 exit 0 255 s
+RELEASED kinmere-brain-gate-full
+PHASE BGF DONE

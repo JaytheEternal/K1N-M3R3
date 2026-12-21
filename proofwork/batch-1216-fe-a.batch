@@ -1,0 +1,17 @@
+# batch 12/16 FE-A (forest saves, spec-FE FE-a v1; qwen4-128k). Code + smoke. NO suite here: Claude runs
+# savegame.py, forest_world.py --selftest and run_checks.py in gpu/ after install, model unloaded.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-fe-a-qwen4
+brief briefs/brief-FE-A.txt
+task briefs/task-FE-A.txt
+review reviews/task-FE-A-review.txt
+review-note one review 12/16 ~10:20 PM: 2 findings, both real (check 5 file/dict reuse), applied: own files FPATH/PPATH/BAD + a fresh dict per case
+workdir proofwork/fe
+test python -B fe_smoke.py
+turns 50
+minutes 75
+note FE-A: forest worlds in save files (savegame + ForestWorld.set_state + GpuGlobe.set_forest_state) + smoke (unload)

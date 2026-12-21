@@ -1,0 +1,16 @@
+P1 v slope reads the u axis -> CAUGHT FAIL T1 world 's1': default sense table differs from pre-FP1: {"parts": "41aade1f3e2dbff34f31e465945eef166da11d70f0eb2d5b9205c7b54c002f5a", "field": "
+P2 scramble salt off by one -> CAUGHT FAIL T1 world 's2knobs': default sense table differs from pre-FP1: {"parts": "776dee9cf4b1ad8495b5143f8a34f4eafc06dfc701d4305836826f4fc8ccae45", "fiel
+P3 relative slope divisor +1 -> CAUGHT FAIL T3 step 20 slot 1019 input 9: GPU -22 reference -23 (26 differ)
+P4 relative slope low cap -128 -> CAUGHT FAIL T3 step 20 slot 47 input 8: GPU -128 reference -127 (937 differ)
+P5 dead slots sense too -> CAUGHT FAIL T3 step 20 slot 72224 input 1: GPU 27 reference 0 (699984 differ)
+P6 weather multiplier ignored -> CAUGHT (crash)     Number of bindings in bind group descriptor (8) does not match the number of bindings defined in the bind group layout (7)
+P7 level cap 255 -> CAUGHT FAIL T3 step 20 slot 0 input 11: GPU 255 reference 127 (69059 differ)
+P8 energy halved -> CAUGHT FAIL T3 step 20 slot 0 input 12: GPU 5 reference 10 (71885 differ)
+P9 parser allows a slot twice -> CAUGHT FAIL T5 parser accepted '0 noise; 0 const value=1'
+P10 default rows lose the scramble -> CAUGHT FAIL T1 world 's2knobs': default sense table differs from pre-FP1: {"parts": "48bca1ea5d948fbd3389472b33db407ec6944d51bf94c1bf412aa11f0741669c", "fiel
+P11 CPU world accepts a table -> CAUGHT FAIL T6 the CPU world accepted a sense table
+P12 light layer code wrong -> CAUGHT FAIL T3 step 20 slot 0 input 11: GPU 0 reference 127 (195546 differ)
+P13 noise ignores the row salt -> CAUGHT FAIL T3 step 20 slot 0 input 5: GPU -53 reference -33 (148753 differ)
+P14 rows not sent to the GPU -> CAUGHT FAIL T1 world 's1': default sense table differs from pre-FP1: {"parts": "d08e17e1354aee9d3b3373d9fced9bd193d3913297bc422d4f87efdb2ddb93dd", "field": "
+P15 sunlight layer before clouds -> CAUGHT FAIL T4 light buffer != CPU sun_light (190 squares differ)
+PLANTED 15/15 caught; all files restored (md5)

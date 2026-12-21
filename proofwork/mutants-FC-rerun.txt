@@ -1,0 +1,18 @@
+=== MUTANT forest overflow ignored (globe_gpu.py) ===
+OLD:
+or (Fo is not None and Fo["overflow"])   # spec FC
+NEW:
+  # spec FC
+
+=== MUTANT forests param unchecked (globe_cpu.py) ===
+OLD:
+        assert self.forests in (0, 1)
+NEW:
+        assert self.forests in (0, 1, 2)
+
+=== MUTANT store max param unchecked (globe_cpu.py) ===
+OLD:
+        assert 1 <= self.forest_store_max <= 2 ** 31
+NEW:
+        assert self.forest_store_max <= 2 ** 31
+

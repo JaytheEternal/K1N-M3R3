@@ -1,0 +1,110 @@
+SPEC SHARED-TOOLS v2, section T3 (whole spec: Kinmere proofwork/spec-SHARED-TOOLS.txt). The spec template it reads: SPEC-TEMPLATE.md in this folder.
+
+SHARED-TOOL PATTERN (all tools here)
+- Built and proven in a STAGING folder (Kinmere proofwork/shared-tools/), then Claude copies the proven files into
+  <CODER-BENCH>/tools/ as NEW files (nothing there is overwritten). Those are the ORIGINALS.
+- Each original starts with a short "WHAT TO CHANGE FOR YOUR PROJECT" comment block (paths, names, template lines).
+- Other windows COPY an original into their own project and adapt it; every copy's first line is:
+    copied from <tool> (coder-bench) on <date>; changed: <what>
+  Nobody edits another window's copy or the original's behaviour without the Owner.
+- Plain ASCII files. Python 3, standard library only. No network (T5 talks only to the local Studio, as today).
+
+
+T3. test_check.py - narrows Claude's read of a worker-written TEST file before approval (design: DeadLeagueBot
+  window 12/12). It cannot judge expected VALUES; it lists them so Claude reads only those.
+  Command: python -B test_check.py --test FILE --spec FILE [--old-dir DIR] [--run "CMD with {test}"]
+           [--timeout 200] [--approve --hashes FILE]
+  Top of file: WHAT TO CHANGE FOR YOUR PROJECT block with the constants:
+    RUN_DEFAULT = 'python -B {test}'      CHECK_FUNCS = ('check', 'expect')
+    NET_MODULES = ('requests', 'urllib', 'http.client', 'socket')
+    PLACEHOLDER_RE = r'TODO|FIXME|^\.\.\.$|<[A-Za-z_ ]+>|^[A-Z](/[A-Z])+$'
+    PART_RE = r'^([A-Z][A-Z0-9]*\d[a-z]?)\.\s'   (a PARTS line: 'P1. ...', 'M2. ...', 'S1a. ...')
+  Tests are plain Python scripts (not pytest) shaped as in the spec template: functions named test_*, a small
+  runner that runs EVERY test, prints  FAIL: <test name> ...  per failure, the OK line last, exit 1 on any failure.
+T3.1 SPEC READING (the spec template format, SPEC-TEMPLATE.md):
+  parts = the PART_RE matches of the lines under '## PARTS' up to the next '## ' line; a part is NEW unless its
+  line contains '(exists)'. Interface names = column 2 ('name') of the table rows under '## INTERFACE TABLE' (rows
+  start with '|'; the header row and the '|---' row skipped), each name split on '.' -> every piece is a name.
+  A spec without '## PARTS' -> SKIP for checks e and d; without '## INTERFACE TABLE' -> SKIP for check f.
+T3.2 CHECKS, in this order; each prints exactly one line:  PASS <check>  /  FLAG <check>: <detail> (lines a, b)
+  /  SKIP <check>: <reason> . Line numbers count from 1 in the test file.
+  a. failexit - static: the AST has a call sys.exit(X) or a raise SystemExit(X) where X is not the constant 0 and
+     not missing. Dynamic (only when static passes and the file has at least one test_* function): write a copy
+     '_tc_forced_<name>' next to the test where  raise AssertionError('test_check forced')  is inserted as the FIRST
+     statement of the first test_* function (after its docstring, if any), run it (the --run command with {test} = that copy, cwd = the test's folder, --timeout seconds), then
+     delete it (always, also on error). PASS only when static passes and the forced run exits non-zero. The FLAG
+     detail says which part failed: 'no non-zero exit in the file' or 'a forced failure still exits 0'.
+  b. asserts - every function whose name starts with 'test_' (any depth) CHECKS: it contains an Assert, a Raise,
+     or a call of a name in CHECK_FUNCS, or it calls (by plain name) another function defined in the same file that
+     checks, followed up to 3 calls deep ('def test_p1(): p1_cases()' passes when p1_cases asserts). FLAG lists the
+     test functions that do not check, with their def lines.
+  c. placeholders - every string constant (not a docstring) that matches PLACEHOLDER_RE (re.search) -> FLAG with
+     its line. A look-flag: it may be a real value (a 'K/D/A' column title); Claude decides while reading.
+  OLD-DIR SKIP LIST (used by d and f): folders .git, .claude, __pycache__, node_modules and files *.pyc are never
+  copied or read; f also never reads test_*.py files there.
+  d. failbefore - only with --old-dir (else SKIP: no --old-dir). Copy --old-dir to a temp folder, put the test file
+     in it, run it there (same command and timeout). Exit 0 and no 'FAIL: ' line = every test passed. Exit non-zero
+     and no 'FAIL: ' line = the file crashed = every test failed. Otherwise the failed tests are the names after
+     'FAIL: '. A test belongs to a part when the part id (lower-cased, '.' removed) appears in its lower-cased name
+     or its docstring contains the id. FLAG every test of a NEW part that PASSED on the old code ('tests nothing').
+  e. coverage - every part id has at least one test that belongs to it (rule in d). FLAG lists the missing ids.
+  f. names - only two kinds of names are checked (the real bugs: invented project functions, wrong payload keys):
+     FUNCTIONS: a PROJECT module is one the test imports whose file <name>.py is in the test's folder or in --old-dir.
+       Collected: names imported from it ('from mod import a') and attributes used on it (mod.attr). KNOWN when the
+       name is an interface name or a top-level def/class/assignment in that module's file (AST; the file as it is
+       now in the test's folder, or in --old-dir). Attributes of other objects (resp.json()) are never checked.
+     KEYS: string keys used as subscripts (d['key']), string keys of dict literals ({'key': ...}) and keyword names
+       of dict(...) calls. KNOWN when the key is a word (regex \w+) or a quoted string in the spec text, a string
+       constant in any project module file, or, with --old-dir, a string constant in a .py file there (skip list).
+       A key defined in the test itself only (it builds AND reads the same new key) is still FLAGGED: Claude looks.
+     FLAG every unknown name or key with its lines.
+  g. network - DYNAMIC (the real risk is the code under test calling the network, invisible to a scan): every run
+     test_check makes (the forced run of a, the old-code run of d, and one plain run of the test that g always makes)
+     gets a temp folder put first on PYTHONPATH holding a sitecustomize.py that wraps socket.socket.connect and
+     socket.create_connection: a non-loopback address (not 127.*, ::1, localhost) prints  TC-NET <host>  to stderr
+     and raises RuntimeError('test_check: real network to <host>'). Any TC-NET line in any run -> FLAG network with
+     the hosts. STATIC, information only (printed as  INFO network: <line>, never a FLAG): CALLS of requests.*,
+     urlopen(, socket.socket(, create_connection(, HTTPConnection( / HTTPSConnection( in the test file. (Bare
+     imports are normal: tests import socket for socket.timeout.)
+  Then one line:  CLAUDE READ: lines <n>, <n>, ...  = every Assert whose test is a Compare where either side is a
+  Constant, a JoinedStr (f-string), or a Name assigned a Constant or JoinedStr earlier in the same function
+  ('expected = "3/1/7"; assert out == expected'), plus every call of a CHECK_FUNCS name with such an argument (in line order; 'CLAUDE READ: none' when
+  empty). Last line:  TEST CHECK OK  (no FLAG) or  TEST CHECK FLAGS <count> . Exit 0 / 1; a tool error (missing
+  file, unparsable test) -> 'ERROR <text>', exit 2.
+T3.3 --approve --hashes FILE (only together): after the checks, append TWO lines to FILE (created when missing):
+  '# <date time> <flags count> flags' then '<sha256 hex of the test file bytes>  <test path with / >' (the
+  sha256sum format, so 'sha256sum -c FILE' style readers work; no reader exists yet - run-job -FreezeTest compares
+  a frozen COPY instead) and print  APPROVED <sha256> .
+  Claude approves AFTER reading the CLAUDE READ lines; flags do not block approval, they are recorded in the line.
+  The exit code stays as the checks decided.
+T3 PROOF (test_test_check.py, staging folder, temp folders only). Fixture files written by the proof: a GOOD test
+  (2 tests for parts P1, P2, runner with sys.exit(1) on failure, literal asserts) + spec with PARTS P1 (new), P2
+  (exists) and an INTERFACE TABLE -> exit 0, 'TEST CHECK OK', 'CLAUDE READ:' with the right lines. One fixture per
+  check, each -> exit 1 and the right FLAG: runner prints FAIL but has no sys.exit (a); a file with sys.exit(1) whose
+  runner catches everything and exits 0 anyway (a, dynamic); 'def test_p1(): pass' (b) while 'def test_p2(): p2_cases()' with an asserting p2_cases passes (b); "assert f() == 'K/D/A'"
+  (c); --old-dir whose code already passes the P1 test (d: the P1 test named); spec part P3 without a test (e); a
+  call of mod.invented_name on a project module mod.py (f) while mod.real_name from the table and a plain
+  obj.json() call pass; a fake payload {'wrong_key': 1} (f);
+  a test that opens socket.create_connection(('example.com', 80)) (g: 'TC-NET example.com'; nothing really leaves:
+  the guard raises first) while 'import socket' used only for socket.timeout passes; "expected = 'x'; assert
+  out == expected" listed in CLAUDE READ; a test using only check(...) helpers whose runner swallows failures (a). --approve writes one line with the right sha256 and the flag count.
+  The forced copy '_tc_forced_*' never remains after a run. Missing --test -> exit 2.
+  EDGE CASES (added 12/12: planted bugs showed the cases above do not tell these apart; each needs its own fixture):
+  E1 a runner whose ONLY exit is sys.exit(0) (prints FAIL lines) -> FLAG failexit 'no non-zero exit in the file'.
+  E2 a test_p1_inner method with no check inside a class (class TestX:) -> FLAG asserts naming test_p1_inner.
+  E3 a test whose ONLY check is calling a same-file helper that asserts, two calls deep (test -> h1 -> h2 with the
+     assert in h2) -> PASS asserts.
+  E4 --old-dir run where BOTH the P1 test (NEW part) and the P2 test (exists part) pass on the old code -> the FLAG
+     failbefore line names the P1 test and does NOT name the P2 test.
+  E5 a test named test_alpha (no part id in the name) whose docstring holds 'P1', plus a test for P2 -> PASS coverage.
+  E6 an INTERFACE TABLE row 'mod.table_only' that mod.py does NOT define; the test calls mod.table_only() -> PASS names.
+  E7 a payload written ONLY as a dict literal {'wrong_key': 1} (no subscript, no dict(...)) -> FLAG names wrong_key.
+  E8 --old-dir holding .git/hidden.py with the string constant 'git_only_key'; the test uses x['git_only_key'] ->
+     FLAG names naming git_only_key (.git is on the skip list, so the key stays unknown).
+  E9 a test line check(result, 'K9') -> that line number is in the CLAUDE READ line.
+  Last line: TEST CHECK SELFTEST OK (exit 0); any FAIL -> exit 1. Planted bugs: static exit check accepts
+  sys.exit(0); forced copy left behind; asserts check ignores nested tests; helper calls not followed; f checks attributes of non-project objects; placeholder regex not applied; failbefore
+  ignores NEW/exists; coverage ignores docstrings; names: interface names unknown;
+  approve writes without the hash; dict-literal keys not collected; guard not on PYTHONPATH; old-dir .git copied; CLAUDE READ misses CHECK_FUNCS calls.
+NOT IN T3: mutation testing (coder-bench/tools/mutate.py already does planted bugs); running pytest.
+

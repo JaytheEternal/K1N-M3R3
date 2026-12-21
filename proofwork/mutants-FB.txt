@@ -1,0 +1,125 @@
+=== MUTANT spread constant off by one (forest.wgsl) ===
+OLD:
+const A16: u64 = 5243lu;
+NEW:
+const A16: u64 = 5244lu;
+=== MUTANT neighbours read the output buffer (forest.wgsl) ===
+OLD:
+        if (cover_in[nbr[4u * sq + d]] == COVER) { n = n + 1u; }
+NEW:
+        if (cover_out[nbr[4u * sq + d]] == COVER) { n = n + 1u; }
+=== MUTANT only 3 neighbours (forest.wgsl) ===
+OLD:
+    for (var d: u32 = 0u; d < 4u; d = d + 1u) {
+NEW:
+    for (var d: u32 = 0u; d < 3u; d = d + 1u) {
+=== MUTANT grow edge uses <= (forest.wgsl) ===
+OLD:
+    if (su < S_GROW16) { p_grow = 0lu; }
+NEW:
+    if (su <= S_GROW16) { p_grow = 0lu; }
+=== MUTANT die edge uses <= (forest.wgsl) ===
+OLD:
+    if (su < S_DIE16) { p_die = P_DIE32; }
+NEW:
+    if (su <= S_DIE16) { p_die = P_DIE32; }
+=== MUTANT hash ignores the tick key (forest.wgsl) ===
+OLD:
+    let r: u64 = u64(pcg(sq ^ FP.key));
+NEW:
+    let r: u64 = u64(pcg(sq ^ 12345u));
+=== MUTANT death never happens (forest.wgsl) ===
+OLD:
+    if ((ci == COVER && !died) || born) { co = COVER; }
+NEW:
+    if ((ci == COVER) || born) { co = COVER; }
+=== MUTANT soil use shift 31 (forest.wgsl) ===
+OLD:
+        so = su - ((U32 * su) >> 32u);
+NEW:
+        so = su - ((U32 * su) >> 31u);
+=== MUTANT refill toward 65535 (forest.wgsl) ===
+OLD:
+        so = su + ((u64(kq[sq]) * (65536lu - su)) >> 32u);
+NEW:
+        so = su + ((u64(kq[sq]) * (65535lu - su)) >> 32u);
+=== MUTANT soil stored as 16 bits (forest.wgsl) ===
+OLD:
+    soil_out[sq] = u32(so);
+NEW:
+    soil_out[sq] = u32(so) & 0xFFFFu;
+=== MUTANT spread linear in n (forest.wgsl) ===
+OLD:
+    let p_spread = (a * u64(n) * u64(n)) >> 4u;
+NEW:
+    let p_spread = (a * u64(n) * 4lu) >> 4u;
+=== MUTANT sprout uses soil squared (forest.wgsl) ===
+OLD:
+    let p_sprout = (B32 * s4) >> 16u;
+NEW:
+    let p_sprout = (B32 * s2) >> 16u;
+=== MUTANT tick key uses t + 1 (forest_gpu.py) ===
+OLD:
+            np.array([self.S, int(fr.tick_key(seed, t)), 0, 0], dtype=np.uint32))
+NEW:
+            np.array([self.S, int(fr.tick_key(seed, t + 1)), 0, 0], dtype=np.uint32))
+=== MUTANT buffers never swap (forest_gpu.py) ===
+OLD:
+        self.device.queue.submit([enc.finish()])
+        self.cur = 1 - self.cur
+NEW:
+        self.device.queue.submit([enc.finish()])
+=== MUTANT read returns the other buffer (forest_gpu.py) ===
+OLD:
+            self.device.queue.read_buffer(self.cover[self.cur]),
+NEW:
+            self.device.queue.read_buffer(self.cover[1 - self.cur]),
+=== MUTANT upload writes the other buffer (forest_gpu.py) ===
+OLD:
+        self.queue.write_buffer(self.soil[c], 0, soil.astype(np.uint32))
+NEW:
+        self.queue.write_buffer(self.soil[1 - c], 0, soil.astype(np.uint32))
+=== MUTANT nbr stored column by column (forest_gpu.py) ===
+OLD:
+        self.queue.write_buffer(nbrb, 0, nbr.reshape(-1).astype(np.uint32))
+NEW:
+        self.queue.write_buffer(nbrb, 0, nbr.T.reshape(-1).astype(np.uint32))
+=== MUTANT soil limit off by one (forest_gpu.py) ===
+OLD:
+        if int(soil.max()) > 65536:
+NEW:
+        if int(soil.max()) > 65535:
+=== MUTANT kq32 not checked (forest_gpu.py) ===
+OLD:
+        if int(kq32.max()) >= 2 ** 32:
+NEW:
+        if int(kq32.max()) >= 2 ** 33:
+=== MUTANT cover values not checked (forest_gpu.py) ===
+OLD:
+        if not np.all((cover == 0) | (cover == 255)):
+            raise ValueError("cover values must be 0 or 255")
+        if int(cover.max()) not in (0, 255):
+NEW:
+        if False:
+            raise ValueError("cover values must be 0 or 255")
+        if False:
+=== MUTANT run starts one tick late (forest_gpu.py) ===
+OLD:
+        for t in range(t0, t0 + n_ticks):
+NEW:
+        for t in range(t0 + 1, t0 + n_ticks + 1):
+=== MUTANT too few workgroups (forest_gpu.py) ===
+OLD:
+        cp.dispatch_workgroups((self.S + 63) // 64, 1, 1)
+NEW:
+        cp.dispatch_workgroups(self.S // 64, 1, 1)
+=== MUTANT light shape not checked (forest_gpu.py) ===
+OLD:
+        if light16.shape != (S,):
+NEW:
+        if light16.shape == (S + 99,):
+=== MUTANT nbr upper bound off by one (forest_gpu.py) ===
+OLD:
+        if int(nbr.min()) < 0 or int(nbr.max()) >= S:
+NEW:
+        if int(nbr.min()) < 0 or int(nbr.max()) > S:

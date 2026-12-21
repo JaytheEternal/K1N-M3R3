@@ -1,0 +1,97 @@
+=== MUTANT harm tolerance uses 128 not 127 (particles_globe.wgsl) ===
+OLD:
+* (127lu - tau)) / 127lu;
+NEW:
+* (128lu - tau)) / 127lu;
+=== MUTANT harm strength shift 15 not 16 (particles_globe.wgsl) ===
+OLD:
+* u64(CH.hz16)) >> 16u) *
+NEW:
+* u64(CH.hz16)) >> 15u) *
+=== MUTANT harm reads the channel 2 tolerance (particles_globe.wgsl) ===
+OLD:
+        let tau = sens(i, 3u);
+NEW:
+        let tau = sens(i, 2u);
+=== MUTANT toxin harm on even with toxin off (particles_globe.wgsl) ===
+OLD:
+    if (CH.tox != 0u && c == 3u) {
+        let tau
+NEW:
+    if (c == 3u) {
+        let tau
+=== MUTANT creature never loses the harm (particles_globe.wgsl) ===
+OLD:
+let en = u64(parts[ix(ROW_E, i)]) + tot - hl;
+NEW:
+let en = u64(parts[ix(ROW_E, i)]) + tot;
+=== MUTANT toxin used up is not counted (particles_globe.wgsl) ===
+OLD:
+                tu = gr;
+NEW:
+                tu = 0lu;
+=== MUTANT harm not capped by what the creature holds (particles_globe.wgsl) ===
+OLD:
+                    loss = e0 + tot;
+NEW:
+                    loss = gr;
+=== MUTANT make cost shift 15 not 16 (particles_globe.wgsl) ===
+OLD:
+var x = (wr3 * u64(CH.mk16)) >> 16u;
+NEW:
+var x = (wr3 * u64(CH.mk16)) >> 15u;
+=== MUTANT make cost paid but not counted (particles_globe.wgsl) ===
+OLD:
+            mk = x;
+NEW:
+            mk = 0lu;
+=== MUTANT make cost from the channel 2 recipe (particles_globe.wgsl) ===
+OLD:
+let wr3 = (amount * u64(parts[ix(rw + 3u, i)])) >> 16u;
+NEW:
+let wr3 = (amount * u64(parts[ix(rw + 2u, i)])) >> 16u;
+=== MUTANT tolerance cost divides by 128 (particles_globe.wgsl) ===
+OLD:
+* u64(CH.tc16)) >> 16u) * sens(i, 3u)) / 127lu;
+NEW:
+* u64(CH.tc16)) >> 16u) * sens(i, 3u)) / 128lu;
+=== MUTANT tolerance cost paid but not reported (particles_globe.wgsl) ===
+OLD:
+        tcs = tc;
+NEW:
+        tcs = 0lu;
+=== MUTANT tolerance cost reported but not paid (particles_globe.wgsl) ===
+OLD:
++ ((s2c * u64(PP.cm16)) >> 28u) + tc;
+NEW:
++ ((s2c * u64(PP.cm16)) >> 28u);
+=== MUTANT mutation skips the tolerance byte (particles_globe.wgsl) ===
+OLD:
+for (var c = 0u; c <= PP.f; c += 1u) {
+NEW:
+for (var c = 0u; c < PP.f; c += 1u) {
+=== MUTANT mutation step biased up by 1 (particles_globe.wgsl) ===
+OLD:
+b = b + i32((hm >> 16u) % span) - i32(CH.csize);
+NEW:
+b = b + i32((hm >> 16u) % span) - i32(CH.csize) + 1;
+=== MUTANT mutation ignores its chance (particles_globe.wgsl) ===
+OLD:
+} else if ((hm & 0xffffu) < CH.cmut16) {
+NEW:
+} else if (true) {
+=== MUTANT jump redraws only -8..7 (particles_globe.wgsl) ===
+OLD:
+b = i32((hj >> 16u) % 255u) - 127;
+NEW:
+b = i32((hj >> 16u) % 16u) - 8;
+=== MUTANT ledger forgets harm (globe_gpu.py) ===
+OLD:
+- harm - toxused - made),
+NEW:
+- toxused - made),
+=== MUTANT settings buffer swaps harm and make strength (globe_gpu.py) ===
+OLD:
+p.tox_on, p.tox_hz16, p.tox_mk16, p.tox_tc16,
+NEW:
+p.tox_on, p.tox_mk16, p.tox_hz16, p.tox_tc16,

@@ -1,0 +1,13 @@
+REFERENCE PASS | BP PROOF OK
+CAUGHT ring source c+1 not c+3 | FAIL P3-0-n50 | alive=800 badrows=3200 fielddiff=1106 tot15=392613282/403394025 tot16=392613282/403394025 nhs=800 nloss_lt_hs=0
+CAUGHT immunity ignores the make share | FAIL P3-0-n50 | alive=800 badrows=3157 fielddiff=1056 tot15=498795550/336286632 tot16=498795550/336286632 nhs=800 nloss_lt_hs=0
+CAUGHT immunity not capped at 1 | FAIL P3-0-n50 | alive=800 badrows=2 fielddiff=1 tot15=402318467/401999892 tot16=402318467/401999892 nhs=800 nloss_lt_hs=0
+CAUGHT no-immunity arm ignored | FAIL P3-3-n50 | alive=800 badrows=3199 fielddiff=1125 tot15=402045112/763839750 tot16=402045112/763839750 nhs=800 nloss_lt_hs=0
+CAUGHT harm grant stays in the field | FAIL P2-0 | err=234506873644 ovf=0 harm=234506873644 tox=234506873644
+CAUGHT harm skips the fair share | FAIL P2-0 | err=3066606649344 ovf=89 harm=133966029591 tox=966905833898
+CAUGHT creature loses half the harm | FAIL P3-0-n50 | alive=800 badrows=800 fielddiff=0 tot15=199317015/398634445 tot16=398634445/398634445 nhs=800 nloss_lt_hs=0
+CAUGHT immunity counts half | FAIL P3-0-n50 | alive=800 badrows=3199 fielddiff=1076 tot15=498163865/344431393 tot16=498163865/344431393 nhs=800 nloss_lt_hs=0
+CAUGHT sun split puts a quarter on ch2 | FAIL P6-split | startdiff=0 ch13diff=0 dB=3 dC=15 tol=419009.33660000004 gA0=4190093366 gC0=2095038822 gB2=1047527118 gA2=0
+CAUGHT sun channel 2 harms when split | FAIL P3-1-n50 | alive=800 badrows=1600 fielddiff=400 tot15=892030351/225063370 tot16=892030351/225063370 nhs=800 nloss_lt_hs=0
+CAUGHT unlink copies the same channel | FAIL P7d-branchlink | mismatched=3199
+MUTANTS 11/11 CAUGHT

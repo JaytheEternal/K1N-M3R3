@@ -1,0 +1,7 @@
+# batch 12/17 task review BP-F3 (spec BP-1 v1.7 F3-lite; one review per change), fresh load.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+REVIEW reviews/task-BP-F3-review-prompt.txt | reviews/task-BP-F3-review.txt

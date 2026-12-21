@@ -1,0 +1,30 @@
+G. AFTER THE PROOF: THE PHASE C RUNS (each run = one sim year on the recorder at the impact-study settings: N 128,
+   n0 5, cap 450,000, sun 6000; GPU only; needs ALL LLMs unloaded = Sunday night or long BOT gaps) - OWNER DECISION D2
+   Arms (all brain_gain 90 = size-fair wiring ON, seeds 1-3):
+     S1-H64, S1-H96 (the question), S0-H64 (control: does the sense change anything at all?).
+   Already on disk for comparison: no-brain baseline and S0 H64 without size-fair (impact study, Phase A).
+   GPU time from the year law (51,600 x (4.4 ms + 0.83 ms per KB of brain)): H64 ~10 min, H96 ~15 min per year
+   -> 3 arms x 3 seeds ~ 105 min. Analysis: impact_analyze.py / size_analyze.py measures + 2 new ones: food eaten per
+   creature per day, and how often output 0/1 has the same sign as slot 1/2 (does the brain follow the slope?).
+   PREDICTIONS (written before any run, so they can fail):
+     P1 brains learn to use the sense: in the S1 arms, among alive creatures whose slot 1 is not 0, output 0 has the
+        same sign as slot 1 for more than 55% of them by day 100 (the same for output 1 / slot 2). In the S0 control
+        the same agreement (slope computed offline from its saves, since its brains never see it) stays 45-55%.
+     P2 S1-H96 beats S1-H64 on food eaten per creature per day by more than the seed spread. If NOT, size does not
+        earn its cost even with a sense, and the default stays H64 (cheaper) - a real answer either way.
+     P3 no harm: no die-off, energy ledger error 0, in every run.
+
+PRE-RUN AMENDMENTS (Claude, 12/12 6:40 PM, written BEFORE any Phase C run; Owner asked for the runs while away, 12/12 ~6:40 PM)
+  1. UNIT SLIP in P1: a sim year is 12 days (51,600 steps), so "by day 100" cannot happen. P1 now reads: agreement
+     > 55% at YEAR END (day 12) in both S1 arms; also reported at days 4 and 8 to show the trend. S0 control 45-55%.
+  2. "food eaten per creature per day" is NOT recorded (log columns: births, deaths, a0..a3 held, etc.), and adding a
+     recorder column is a code job that cannot share the GPU with these runs. P2 is measured with the closest
+     recorded stand-in, BIRTHS PER CREATURE PER DAY (a split needs split_at food gathered, so births track food won),
+     averaged after step 10,000 like the earlier studies, plus a0_mean (food held) as a second view. P2 holds if
+     S1-H96 beats S1-H64 on births per creature-day by more than the seed spread (max - min of the 3 seeds).
+  3. Saves at days 4, 8, 12 (--save-every 17200). Agreement is measured from each save: load it on the GPU, step once,
+     senses computed offline from the parts before + channel 0 after (exactly check E2's formula, also for the S0
+     control), outputs 0/1 read from OUT; count alive creatures with sense != 0; agree = same sign (output 0 counts
+     as NOT agreeing).
+  Run names: runs/c_s1_h64_s1..3, c_s1_h96_s1..3, c_s0_h64_s1..3; all brains 1, brain_gain 90, Owner world settings.
+

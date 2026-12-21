@@ -1,0 +1,36 @@
+# batch 12/14 FC: forest energy + wiring (spec proofwork/spec-FC.txt, reviewed by Qwen4 12/14, 5 claims -> 3 fixes + 2 clarifications).
+# Qwen4 is already loaded (the spec review loaded it) -> run with --after-keep-loaded. The last job runs the full suite and unloads.
+model qwen4-64k
+window KINMERE
+check python -B run_checks.py
+
+JOB kinmere-fc-code-qwen4
+brief briefs/brief-FC-CODE.txt
+workdir proofwork/fc_code
+test python -B forest_world.py --selftest
+turns 40
+minutes 60
+note FC-CODE: forest energy module (batch 12/14 FC 1/3)
+
+GATE FC SELFTEST OK | proofwork/fc_code | python -B forest_world.py --selftest
+COPY proofwork/fc_wire | proofwork/fc_code/forest_energy.wgsl | proofwork/fc_code/forest_world.py
+
+JOB kinmere-fc-wire-qwen4
+brief briefs/brief-FC-WIRE.txt
+workdir proofwork/fc_wire
+test python -B fc_wire_smoke.py
+turns 40
+minutes 60
+note FC-WIRE: wiring into GpuGlobe/FieldRig/params/savegame/baseline_run (batch 12/14 FC 2/3)
+
+GATE FC WIRE OK | proofwork/fc_wire | python -B fc_wire_smoke.py
+
+JOB kinmere-fc-proof-qwen4
+brief briefs/brief-FC-PROOF.txt
+workdir proofwork/fc_wire
+test python -B test_fc.py
+turns 40
+minutes 75
+note FC-PROOF: spec-only proof of forest energy + wiring (batch 12/14 FC 3/3, full suite, unload)
+
+GATE FC PROOF OK | proofwork/fc_wire | python -B test_fc.py

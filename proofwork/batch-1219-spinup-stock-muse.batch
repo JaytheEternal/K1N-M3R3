@@ -1,0 +1,21 @@
+# batch 12/19 consult 22 Q3b: spin-up adds consumers on channel stock + add_guild energy check. Muse trial job 2.
+model muse-256k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB kinmere-spinup-stock-muse
+brief briefs/brief-SPINUP-STOCK.txt
+task briefs/brief-SPINUP-STOCK.txt
+review reviews/task-SPINUP-STOCK-review.txt
+review-note Claude task check 12/19
+workdir proofwork/f5d
+test python -B test_spinup_stock.py
+turns 80
+minutes 120
+note SPINUP-STOCK: stock-triggered consumer adds + add_guild energy assert (Muse trial)
+
+GATE SPINUP STOCK OK | proofwork/f5d | python -B test_spinup_stock.py
+GATE F5 DIALS OK | proofwork/f5d | python -B test_f5_dials.py
+GATE BP SMOKE OK | proofwork/f5d | python -B bp_smoke.py

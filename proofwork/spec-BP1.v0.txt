@@ -1,0 +1,75 @@
+SPEC BP-1 v0 DRAFT - BY-PRODUCT CHEMISTRY (Owner's idea 12/15; design CS 29; lessons CS 30). Written 12/15 11:19 PM.
+STATUS: design draft for Claude Science review (consult 31) BEFORE any code. Not yet registered: CS predictions are asked
+FIRST, in their own file, before CS sees ours (NK-NOTES 12/15 lesson 4). Owner decides the forks (end of file).
+
+PURPOSE: Study A showed an UNLINKED toxin gives makers no benefit: harm lands on the maker's own clonal kin (CS 30). BP-1
+links the kind of waste to the creature's DIET and makes every creature immune to the waste its own diet makes, so harm
+lands only on OTHER guilds. Question: with that link, do diet guilds form and hold (zonation, territories, cycles), against
+the same world without harm (HARMLESS) and with the link cut (UNLINKED)? Evolutionary freedom (Owner): the rule opens the
+niches; which diets creatures evolve into is theirs (no presets in the measured arms).
+
+FACTS FROM THE CODE (Claude, 12/15): sunlight enters ONLY channel 0 (globe_cpu step 1: ch0 += light); forest fruit also
+drips into channel 0 (forest_energy.wgsl). Writing is mandatory: each step a creature writes amount = e * wf16 >> 16
+(write_frac 0.01) split by its write recipe (rows 11-14); absorb uses the fair-share rule (req = fv * a * ar16 >> 32,
+over-asked square: g = req * fv // D). So all primary energy enters on ch0; ch1-ch3 hold only what creatures write.
+
+RULES (one mode switch bp_on; 0 = today, byte-identical; every number /65536 like the SA dials)
+B1 WASTE KIND FROM THE GENETIC DIET (CS 29 Q2). With bp_on 1 the write recipe gene is IGNORED. A creature's write share on
+   channel j = (absorb weight on channel RING^-1(j)) / (sum of its absorb weights). Ring R (fixed, pre-registered):
+   0 -> 1 -> 2 -> 3 -> 0 (eat ch i, excrete ch i+1). The write AMOUNT rule is unchanged (wf16).
+B2 HARM BY KIND, PER ABSORBER. On a HARM channel c, creature x is hurt by contact: request rh = fv_c * hz16 * (1 - s_c(x))
+   (s_c = x's own write share on c, 0..1), through the SAME demand / fair-share rule as food (SA M2 pattern); the grant is
+   taken out of the field and debited from x (harm_out), never credited. Pure producers of c are immune to c.
+B3 FOOD AND HARM SPLIT, EXACT LEDGER. Each creature makes one demand per channel = food part (absorb weight, as today) +
+   harm part (B2). Food grants are credited; harm grants destroyed. Every quantum is food or harm, never both. Ledger:
+   total_after = total_before + sun_in - decay_out - metabolism_out - harm_out (+ forest terms as today), error 0.
+B4 NO EXPLICIT IMMUNITY OR MAKE COST (CS 29): the price of immunity to c is DIET COMMITMENT (you must eat ring^-1(c)).
+   Optional dial (fork F3): per-channel food value v_c (/65536) on the credited part only, to price diets.
+B5 MUTATION as Study A M6 (chem_mut16 / chem_size on the absorb recipe), SLOW speed for the main runs.
+
+FORK F1 - THE SUN CHANNEL (new; CS 29 trap 3 is sharper than it looked). B2 applied to ch0 means SUNLIGHT ITSELF harms every
+   creature that does not write ch0 - i.e. guild 0, the sun-eaters, are poisoned by their own food, and guild 3 (eats ch3,
+   writes ch0) is immune to it. Options:
+   F1a (Claude's pick) ch0 = pure food, never harm: harm channels are 1, 2, 3 only. Guild 3's waste lands on ch0 as food for
+       guild 0, closing the loop with a purely beneficial link. Asymmetric ring (one benign link, three harmful).
+   F1b harm on all 4 channels, as CS 29 wrote it (sunlight counts as guild 3's 'waste').
+   F1c split sunlight evenly over all 4 channels (world change; every guild can be a primary producer), harm on all 4.
+   F1d harm only from the WRITTEN part: needs per-square provenance (a 5th 'waste' layer per channel) - most faithful,
+       most code; Claude thinks too big for BP-1.
+FORK F2 - TROPHIC CHAIN. With sunlight on ch0 only, guilds 1-3 live on written waste, which is ~1% of the writer's energy
+   per step: a food chain sun -> g0 -> g1 -> g2 -> g3. Downstream guilds may be unable to live at all (then BP-1 measures a
+   pyramid, not guild competition). DETECT FIRST (below) checks this before any study; if they cannot live, options are a
+   larger wf16 in BP worlds, or F1c.
+FORK F3 - DIET PRICE: none (diet commitment only) vs per-channel food values.
+
+DETECT FIRST (before registration; runbook 1A): HARMLESS (hz 0), equal start of the 4 pure-guild genotypes (absorb weight
+all on one channel; other genes random), mutation off, 4 days, seed 1: per-guild alive count and per-capita births per day.
+PASS = every guild keeps >= 5% at day 4 AND no guild has the highest per-capita births in every habitat (CS 29 trap 2,
+CS 30 Q4.3). Then the same with hz at a ladder {1/64, 1/16, 1/4, 1} to pick hz_mid (rule to be registered with CS).
+
+ARMS (paired by seed; 5 seeds; SLOW; 16 days; forces OFF; CS 30 Q4)
+  BP        bp_on 1, hz_mid                     (the linked by-product world)
+  HARMLESS  bp_on 1, hz 0                       (cross-feeding structure only)
+  UNLINKED  bp_on 0 + Study A toxin rules on ch3 (= Study A ON/OFF at its break-even cost; reuse, do not re-run if equal)
+  NO-IMMUN  bp_on 1, s_c forced 0 (waste hurts its producers too)
+  PERMUTED  bp_on 1, ring 0 -> 2 -> 1 -> 3 -> 0 (NOTE: rotating labels of a uniform ring gives the SAME ring; a different
+            4-cycle is the real permutation control)
+  FAST check: BP and HARMLESS once at FAST speed, seed 2 (CS 30 Q4.5).
+START: equal numbers of the 4 pure-guild genotypes (other genes random), OR random founders + a spin-up with mutation on
+  before day 0 (fork F4; Claude's pick: equal pure-guild start, measurement from day 0 and again from day 3).
+
+MEASURES (CS 30 Q4.2/Q4.6; continuous, not threshold classes)
+  per daily row: guild shares by absorb-weight argmax; mean write shares; diet breadth (1 / sum of squared absorb shares);
+  harm and food RECEIVED per guild; square FOREIGN SHARE (share of square-mates of another guild; and of another lineage if
+  the sim can tell); guild shares per 8x8 tile; frequency dependence (minority vs majority per-capita birth gap, CS 26).
+
+READINGS (to be registered with CS; each against HARMLESS and UNLINKED on the same seed)
+  GUILDS          >= 2 guilds each >= 10% at day 16 on >= 4/5 seeds.
+  ZONATION        guild i+1 adjacent to guild i more often than a label-shuffled null.
+  TERRITORY-HOLD  share of tiles keeping their majority guild across a dawn beats UNLINKED.
+  CYCLE           CS 30 Q3 ring lead-lag test (1-day smoothed row-level shares, peak cross-correlation lag per adjacent
+                  pair, >= 3 of 4 pairs in ring direction, each beats 95th pct of 200 circular-shift surrogates) ONLY if its
+                  precondition holds (every guild mean share >= 5% in the window; PCA singular ratio >= 0.2), else
+                  "no test, degenerate". (With F1a the ring has 3 harmful links + 1 benign: CS to say if 4 pairs still fit.)
+
+LATER (not BP-1): tau / tolerance as a gene (BP-2); brains choose where to stand.

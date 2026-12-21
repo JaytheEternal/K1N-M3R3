@@ -1,0 +1,20 @@
+﻿ROOT <KINMERE>\.claude\worktrees\kinmere-phase-c2-analysis-277842
+REVIEW stderr: usage: {"prompt_tokens": 9003, "completion_tokens": 12627, "total_tokens": 21630, "prompt_tokens_details": {"cached_tokens": 0, "audio_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 12274, "audio_tokens": 0, "accepted_prediction_tokens": 0, "rejected_prediction_tokens": 0}}
+REVIEW OK reviews/code-G1-MEAS-review.txt 715 bytes
+REVIEW stderr: usage: {"prompt_tokens": 7872, "completion_tokens": 18702, "total_tokens": 26574, "prompt_tokens_details": {"cached_tokens": 13, "audio_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 18698, "audio_tokens": 0, "accepted_prediction_tokens": 0, "rejected_prediction_tokens": 0}}
+REVIEW OK reviews/code-G1-RUN-review.txt 7 bytes
+REVIEW stderr: usage: {"prompt_tokens": 5985, "completion_tokens": 2079, "total_tokens": 8064, "prompt_tokens_details": {"cached_tokens": 13, "audio_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 2075, "audio_tokens": 0, "accepted_prediction_tokens": 0, "rejected_prediction_tokens": 0}}
+REVIEW OK reviews/code-G1-REPORT-review.txt 7 bytes
+REVIEW stderr: usage: {"prompt_tokens": 9084, "completion_tokens": 4, "total_tokens": 9088, "prompt_tokens_details": {"cached_tokens": 13, "audio_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 0, "audio_tokens": 0, "accepted_prediction_tokens": 0, "rejected_prediction_tokens": 0}}
+REVIEW OK reviews/code-G1-PROOF-review.txt 7 bytes
+REVIEW stderr: usage: {"prompt_tokens": 11268, "completion_tokens": 11187, "total_tokens": 22455, "prompt_tokens_details": {"cached_tokens": 13, "audio_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 11183, "audio_tokens": 0, "accepted_prediction_tokens": 0, "rejected_prediction_tokens": 0}}
+REVIEW OK reviews/code-BV2-REF-review.txt 7 bytes
+REVIEW stderr: usage: {"prompt_tokens": 9181, "completion_tokens": 10126, "total_tokens": 19307, "prompt_tokens_details": {"cached_tokens": 13, "audio_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 9853, "audio_tokens": 0, "accepted_prediction_tokens": 0, "rejected_prediction_tokens": 0}}
+REVIEW OK reviews/code-BV2-PROOF-review.txt 624 bytes
+REVIEW stderr: usage: {"prompt_tokens": 13656, "completion_tokens": 18499, "total_tokens": 32155, "prompt_tokens_details": {"cached_tokens": 13, "audio_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 18495, "audio_tokens": 0, "accepted_prediction_tokens": 0, "rejected_prediction_tokens": 0}}
+REVIEW OK reviews/code-BV2-SENSE-review.txt 7 bytes
+REVIEW stderr: usage: {"prompt_tokens": 13869, "completion_tokens": 3920, "total_tokens": 17789, "prompt_tokens_details": {"cached_tokens": 13, "audio_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 3915, "audio_tokens": 0, "accepted_prediction_tokens": 0, "rejected_prediction_tokens": 0}}
+REVIEW OK reviews/code-BV2-EVO-review.txt 7 bytes
+MODEL STILL LOADED: unload qwen4-128k
+BATCH DONE 8 steps, 0 review failures
+RUN_BATCH exit 0

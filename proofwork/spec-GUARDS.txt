@@ -1,0 +1,261 @@
+SPEC GUARDS v1 - tools that make the 12/14 slips impossible. Claude 12/14 10:14 AM (stamp.py), Owner's FIRST TASK of the
+fresh window (memory rules-into-scripts). Builds on spec-BT2 (run_batch fixes X1-X8, V1, V3 stay as written there,
+with the amendments in section 1). Standard library only, plain ASCII, Windows paths, Python 3.15.
+ORDER (Owner, restated 12/14 10:16 AM): this spec -> Qwen4 SPEC REVIEW (spec + task texts) -> local team codes ->
+Qwen4 CODE REVIEW (model reloaded = fresh context per job) -> Claude's final review -> spec-only proofs -> planted bugs.
+
+THE SLIPS (12/14) AND THE GUARD FOR EACH
+S1 code batch launched without its Qwen4 review          -> G1 run_batch REVIEW GUARD (section 1, N3)
+S2 run_batch hid review_call's error, capped 12000 tokens -> G1 N4 + N5 (review settings from the batch file, stderr shown)
+S3 brief built as kind proof for an EDIT of an old proof  -> G2 brief_make B1 + B2
+S4 launcher copied with an old worktree path             -> G1 N1 (root from the batch file) + G3 template launchers
+S5 study world settings taken from GlobeParams defaults   -> G4 tools/world_check.py
+S6 a parallel track (brain v2) went quiet                -> G5 TRACKS.md + tools/preflight.py
+S7 (this window) work opened in a different worktree than NOW names -> G5 preflight P1
+
+=== 1. G1: tools/run_batch.py v2 (jobs GUARD-RB-CODE, GUARD-RB-PROOF) ===
+Everything in spec-BT2 X1-X8, V1 and V3 applies, with these amendments:
+A1 (replaces X4) a batch must hold at least one JOB or REVIEW step; a batch of only GATE/COPY steps = parse error
+   'no JOB or REVIEW step' (exit 2). Review-only batches are legal (they are how a review batch runs).
+A2 (replaces V1) see N5. X9 is out of scope (it belongs to run-job-priority.ps1).
+
+N1 ROOT. ROOT = the batch file's own folder or the nearest folder above it that holds an entry named '.git' (a file OR a
+   folder: worktrees have a .git FILE). None found = exit 2 'PARSE ERROR line 0: batch file is not inside a git
+   checkout'. Every relative path in the batch (brief, task, review, workdir, GATE workdir, COPY dest and files, REVIEW
+   prompt and out) resolves against ROOT, never against the current folder. The first output line of every run, dry
+   run included, is 'ROOT <absolute ROOT path>'. The module-level ROOT = os.getcwd() goes away.
+N2 PATH CHECK before any step runs (dry run included): each JOB brief, task and review file exists; each JOB workdir
+   and GATE workdir is an existing folder; each COPY source file exists (COPY dest may be new); each REVIEW prompt
+   exists. A resolved path that is not inside ROOT (for example '..\other\x') is refused. Problem = print
+   'PATH ERROR line <n>: <key> <path> <not found|outside ROOT>', exit 2. All problems are printed, not only the first.
+N3 REVIEW GUARD (Owner's rule: the review must be newer than the task text the worker gets). New REQUIRED JOB keys:
+     task   <file>  the task text the brief was built from (briefs/task-<JOB>.txt)
+     review <file>  the Qwen4 review output that covered THIS task text
+   Optional JOB keys: review-note <text> (Claude's one-line reason, see c); review-prompt <file>.
+   The review's prompt file = the review path with its final '.txt' replaced by '-prompt.txt'
+   (reviews/spec-X-review.txt -> reviews/spec-X-review-prompt.txt), or review-prompt when given.
+   Before ANY step runs, and in dry run too, each JOB is checked; every failure prints
+   'REVIEW GUARD line <n> JOB <label>: <reason>' and the batch exits 6 with no step run:
+   (a) the review file is missing, under 200 bytes, or contains 'EMPTY ANSWER';
+   (b) the review file is the 'out' of a REVIEW step in this same batch (compare resolved paths, case-insensitive);
+       reason 'review runs in this batch; run the review batch first, read it, then launch the code batch';
+   (c) the review text does not contain 'SPEC OK' and the JOB has no review-note (reason: 'review has findings:
+       fix the task and re-review, or add review-note <why>'). A review-note is printed in the plan line;
+   (d) the review's prompt file is missing, or its modification time is LATER than the review file's (the prompt was
+       rebuilt after the review ran);
+   (e) the task text is not inside the review's prompt: compare after replacing every run of whitespace (spaces, tabs,
+       CR, LF) with one space and stripping both ends; the normalized task text must occur in the normalized prompt.
+       Reason: 'task text changed since its review (or was never reviewed): re-review'. This makes 'review newer than
+       the task text' exact: any edit of the task after its review fails (e), whatever the file times say.
+   Exit code 6 is new; 2 stays parse/path errors.
+N4 REVIEW settings from the batch header (same place and rules as model/window/check: before the first step, once):
+     review-tokens  <int 1000..200000>     default 30000
+     review-effort  low|medium|high         default medium
+     review-timeout <int seconds 60..14400> default 2400
+   Bad value = parse error, exit 2. A REVIEW step calls review_call with --max-tokens <review-tokens>
+   --reasoning-effort <review-effort> --timeout <review-timeout> (plus --model, --prompt-file, --out as today).
+   Its GPU booking line ends '~+<review-timeout // 60> min' instead of '~+5 min'. The --dry-run plan line for a REVIEW
+   shows 'tokens <n> effort <e> timeout <s>'.
+N5 REVIEW output. review_call's stdout and stderr are both captured (errors='replace'). Every stderr line is printed,
+   prefixed 'REVIEW stderr: ' (cap 40 lines, then 'REVIEW stderr: ... <k> more lines'). Then exactly one of:
+   'REVIEW OK <out> <bytes> bytes'  (exit 0 and the out file exists and is non-empty)
+   'REVIEW <out> FAILED: <reason>'  (reason = 'review_call exit <n>' or 'out file missing or empty').
+   A REVIEW still never stops the batch.
+N6 'BATCH DONE' becomes 'BATCH DONE <n> steps, <k> review failures'; exit 0 when k = 0, else exit 7 (12/14: the
+   launcher printed 'RUN_BATCH exit 0' after REVIEW FAILED).
+WRONG CODE THAT WOULD STILL PASS (the proof must catch each): (d) mtime compare reversed; (e) comparing raw text (a
+CRLF task file vs an LF prompt must still match); (e) checking only the first line; (b) names compared without
+resolving both against ROOT; N1 walking up from the current folder instead of the batch file's; N4 default left at
+12000; N6 still exiting 0.
+
+=== 2. G2: coder-bench tools/brief_make.py (jobs GUARD-BM-CODE, GUARD-BM-PROOF) ===
+Shared tool: change only what is named; the Owner is told. On 12/14 --kind proof ('Write ONE new file ... Do not open
+ANY code file') was used for an EDIT of an existing proof (CH-PROOF2 failed in 1 turn).
+B1 --kind proof now REQUIRES --workdir (missing = 'ERROR: --kind proof needs --workdir (to check the file is new)',
+   exit 2). If <workdir>/<file> already exists = 'ERROR: --kind proof writes ONE NEW file, but <file> already exists in
+   <workdir>. To change an existing proof use --kind code --files <file> and a task line: open ONLY <file>.' exit 2.
+   Both checks run in check_args, before anything is written (no brief file is created on error).
+B2 --kind proof: each task-text line holding one of the words edit, change, fix, replace (whole word, any case) with
+   NONE of not, never, no, don't, 'do not' earlier on that line prints
+   'WARN kind proof but task line <n> says: <line, first 100 chars>' (n = 1-based). Warnings do not stop the brief;
+   after the warnings, when k > 0: 'WARN <k> edit words in a proof task' (before brief_fix's output).
+B3 --kind code: no change.
+WRONG CODE THAT WOULD PASS: B1 checking the current folder instead of --workdir; B2 matching 'prefix' (fix inside a
+word) or flagging 'Do not edit any other file'.
+
+=== 3. G3: template launchers (Claude writes these: small run scripts) ===
+tools/run-batch.ps1 -Batch <batch file>   and   tools/run-review.ps1 -Prompt <f> -Out <f> [-Tokens 30000]
+[-Effort medium] [-Timeout 2400] [-Model qwen4-128k]. No typed path: repo root = Split-Path $PSScriptRoot -Parent; the
+key goes from the User environment into THIS process only; output shown AND written to <batch>.log / <out>.log; last
+line 'RUN_BATCH exit <n>' / 'REVIEW exit <n>'. Per-batch .ps1 launchers retire (old ones stay as history).
+
+=== 4. G4: tools/world_check.py (jobs GUARD-WC-CODE, GUARD-WC-PROOF) ===
+A study spec's world settings must come from gpu/baseline_run.py (the Owner's world), never from GlobeParams defaults.
+W1 Read gpu/baseline_run.py with the ast module (never import it: it pulls in the GPU). Every ap.add_argument call
+   whose first argument starts with '--' gives a setting: name = dest= if given, else the flag without '--' with '-'
+   turned into '_'; default = the default= constant (int, float, str; none -> None). Skip: name, resume, selftest,
+   steps, log_every, save_every, brain_table.
+W2 Read gpu/globe_cpu.py with ast: class GlobeParams, each annotated field with a constant default -> field: default
+   (a default like 2 ** 20 is evaluated when it is constant arithmetic; else skipped).
+W3 Setting -> GlobeParams field, from main() of baseline_run.py: (i) each keyword=a.<setting> inside any call whose
+   function name ends in 'GlobeParams'; (ii) each assignment <x>.<field> = a.<setting>. No mapping -> '-'.
+W4 python -B tools/world_check.py --table [--gpu <dir>]: one line per setting, sorted by name:
+   '<setting> | baseline <value> | GlobeParams <field> = <value>|- | TRAP' (TRAP only when both exist and differ),
+   then 'SETTINGS <n>, TRAPS <k>'. Exit 0. --gpu default = <parent of tools/>/gpu.
+W5 python -B tools/world_check.py <spec file> [--gpu <dir>]: every line whose first non-space text is 'WORLD:' is a
+   world line (several allowed). The text after 'WORLD:' splits on commas; each part = '<setting> <value>' optionally
+   followed by '(baseline <value>)'. Numbers compare as numbers (128 == 128.0). FAIL lines (all printed):
+   - unknown setting -> 'FAIL unknown setting <s> (not a baseline_run flag)';
+   - given twice -> 'FAIL <s> given twice';
+   - differs from the baseline default, no '(baseline X)' -> 'FAIL <s> <v> differs from baseline_run <d>: write
+     "<s> <v> (baseline <d>)" if this is on purpose';
+   - '(baseline X)' given but X is not the true default -> 'FAIL <s>: baseline is <d>, not <X>';
+   - differs from baseline AND equals its field's GlobeParams default -> 'FAIL <s> <v> is the GlobeParams default; a
+     study world uses baseline_run values' (even with a correct '(baseline X)').
+   No WORLD: line -> 'FAIL no WORLD: line'. Last line 'WORLD CHECK OK <n> settings' (exit 0) or 'WORLD CHECK FAILED
+   <k>' (exit 1). Must PASS with today's files: 'WORLD: N 128, n0 1000 (baseline 5), taxis 0 (baseline 0.5), chem_k 2
+   (baseline 0)'. Must FAIL with the GlobeParams line: 'WORLD: N 320 (baseline 128)'.
+W6 --selftest: tiny fake baseline_run.py + globe_cpu.py in a temp folder, runs W4/W5 on them; 'WORLD CHECK SELFTEST OK'.
+
+=== 5. G5: TRACKS.md + tools/preflight.py (jobs GUARD-PF-CODE, GUARD-PF-PROOF) ===
+TRACKS.md (repo root; Claude keeps it): table | track | state | last step | next step | waiting on |, state ACTIVE |
+PAUSED | DONE; last step = a stamp.py stamp 'MM/DD h:mm AM|PM', then ' - ' and what was done.
+python -B tools/preflight.py [--quiet-hours 3] [--now 'MM/DD h:mm AM'] [--root <dir>] [--booking <file>] prints a
+short block, always exit 0 (it informs; G1/G2/G4 enforce):
+P1 'WHERE <git toplevel of --root> <branch>'. In COMPACT-SUMMARY.md the first line starting with '- WHERE:' plus its
+   continuation lines (until the next line starting with '- ' or '## '), whitespace collapsed: the first token holding
+   '.claude/worktrees/' or '.claude\worktrees\' (up to a space or '(') names a worktree. When its last path part is not
+   the toplevel's last path part: 'WHERE MISMATCH: NOW names <named>, you are in <current>'.
+P2 GPU: GPU-BOOKING.md (default <HANDOFFS>/GPU-BOOKING.md) lines after line 1 that are not
+   blank and not a bare stamp: each 'GPU BOOKED: <line>'; none -> 'GPU FREE'.
+P3 TRACKS: ACTIVE row with a last-step stamp older than --quiet-hours before now -> 'QUIET <track> <h.h> h: next =
+   <next step> | waiting on <waiting on>'; ACTIVE and fresh -> 'TRACK <track> ok'; PAUSED -> 'PAUSED <track>:
+   <waiting on>'; DONE not printed. A stamp has no year: current year; if that lies in the future, the year before.
+   12:xx AM = 00:xx, 12:xx PM = 12:xx. Unreadable -> 'TRACK <track> BAD STAMP <text>'.
+P4 every reviews/*-review-prompt.txt with no matching *-review.txt, or one older than the prompt ->
+   'REVIEW NOT RUN: <prompt>'.
+P5 'UNCOMMITTED <n> files' (git status --porcelain line count).
+P6 last line 'PREFLIGHT <k> warnings' (k = WHERE MISMATCH + QUIET + BAD STAMP + REVIEW NOT RUN lines).
+Wrong code that would still pass: 24 h parse of 12 AM/PM; quiet compare reversed; P1 with mixed slashes.
+
+=== 6. JOBS (qwen4-128k, ONE slot; workdir proofwork/guards/<part> holding copies) ===
+GUARD-RB-CODE  edit run_batch.py (section 1 + spec-BT2) + ONE setup line in the OLD test_run_batch.py:
+               put('.git', 'gitdir: none') right after T is made; test: python -B test_run_batch.py.
+GUARD-BM-CODE  edit brief_make.py (section 2); test: python -B test_brief_make.py.
+GUARD-WC-CODE  create world_check.py (section 4); test: python -B world_check.py --selftest.
+GUARD-PF-CODE  create preflight.py (section 5); test: python -B preflight.py --root fixture (fixture made by Claude).
+then QWEN4 CODE REVIEW of each changed file (one REVIEW step each, fresh load) -> Claude's final review -> proofs:
+GUARD-RB-PROOF new test_run_batch2.py (section 1 + spec-BT2 PROOF CHECKS) 'RB2 PROOF OK'.
+GUARD-BM-PROOF new test_brief_make2.py (B1, B2 incl. the two no-warn lines, no brief file on B1 error) 'BM2 PROOF OK'.
+GUARD-WC-PROOF new test_world_check.py (TRAP line, both W5 examples, unknown, wrong baseline, twice, no WORLD line,
+               CRLF spec) 'WC PROOF OK'.
+GUARD-PF-PROOF new test_preflight.py (12 AM / 12 PM, year rollback, quiet both sides, P1 slash mix, P4 older review)
+               'PF PROOF OK'.
+After: unload, Claude runs every proof, test_check, mutate.py with proofwork/mutants-GUARDS.txt, install, scorecard.
+
+=== V2 REVIEW FIXES (Qwen4 spec review 12/14 10:24 AM, reviews/spec-GUARDS-review.txt: 8 findings, all accepted) ===
+F1 (finding 1) Files and paths: each job's workdir proofwork/guards/<part> holds COPIES of the files it needs, and its
+   test command runs INSIDE that workdir, so it names the bare file (python -B test_run_batch.py). spec-BT2's
+   'BT2-PROOF adds checks to tools/test_run_batch.py' is replaced: GUARD-RB-PROOF writes the NEW file
+   test_run_batch2.py; the old test_run_batch.py keeps its old checks (plus F3's helper). Claude installs into tools/.
+F2 (finding 2) spec-BT2 P5 now reads: a GATE-only batch -> exit 2 with 'no JOB or REVIEW step'; and a REVIEW-only
+   batch parses (dry run exit 0).
+F3 (finding 3) GUARD-RB-CODE also adds to the OLD test_run_batch.py ONE helper, guardify(text), and calls it inside
+   put() for names ending in '.batch'. guardify: after every line starting 'JOB ' it inserts 'task t-<k>.txt' and
+   'review r-<k>.txt' (k = 1, 2, ... per JOB in that batch) and writes into T: t-<k>.txt = 'task <k>', r-<k>-prompt.txt =
+   'prompt task <k>' (written FIRST), then r-<k>.txt = 'SPEC OK' padded with '.' to 250 bytes (written AFTER the prompt,
+   with its mtime set 2 s later via os.utime); and for each 'workdir <d>' line it makes the folder T/<d>. No other
+   change to the old file; no switch that turns the guard off (a bypass flag would be the next slip).
+F4 (finding 4) Preamble correction: spec-BT2 X1-X3, X5-X8 and V3 stay; X4 is replaced by A1, V1 by N5.
+F5 (finding 5) Exit precedence: any BATCH STOP exits 3 whatever the review-failure count; N6's exit 7 only applies
+   when the batch reaches BATCH DONE with k > 0. 'REVIEW OK' is a printed line, not a step result (a REVIEW step never
+   returns a stop reason).
+F6 (finding 6) W6 layout: temp folder <T>/gpu/baseline_run.py with exactly
+     def main():
+         ap.add_argument('--N', type=int, default=128)
+         ap.add_argument('--n0', type=int, default=5)
+         ap.add_argument('--taxis', type=float, default=0.5, dest='taxis')
+         ap.add_argument('--name', default='')
+         p = gc.GlobeParams(N=a.N, n0=a.n0)
+         p.taxis = a.taxis
+   and <T>/gpu/globe_cpu.py with class GlobeParams: N: int = 320 / n0: int = 5 / taxis: float = 0.5.
+   Expected --table: 3 settings (name skipped), 1 trap (N). Spec line 'WORLD: N 128, n0 1000 (baseline 5)' -> OK 2
+   settings; 'WORLD: N 320 (baseline 128)' -> FAILED 1 with the GlobeParams line. Prints 'WORLD CHECK SELFTEST OK'
+   only when all three hold.
+F7 (finding 7) preflight: COMPACT-SUMMARY.md, TRACKS.md and reviews/ resolve under --root (default: the current
+   folder's git toplevel); git calls run with cwd --root; a --root that is not a git checkout prints 'WHERE not a git
+   checkout' and P5 'UNCOMMITTED ?' (no crash). The PF fixture is a real git repo (the code job's test makes it with
+   git init in a temp folder). 'Bare stamp' line = whole line matches
+   ^\s*\d{1,2}/\d{1,2} \d{1,2}:\d{2} (AM|PM)\s*$ (written here with backslashes on purpose; it is a regex).
+F8 (finding 8) The GUARDS batch file lives at proofwork/batch-1214-guards.batch (inside the repo, so N1 ROOT = the
+   repo); all its paths are repo-relative. BOOTSTRAP: this batch runs on the OLD run_batch (v1), so its JOBs carry no
+   task/review keys (v1 refuses unknown keys); the guard applies from the first batch after install.
+F9 preflight.py --selftest (the GUARD-PF-CODE test): makes a temp folder, runs git init there, writes a COMPACT-SUMMARY.md
+   whose '- WHERE:' line names '.claude/worktrees/other-tree', a TRACKS.md with one ACTIVE row stamped 5 h before --now
+   and one fresh ACTIVE row, a booking file with one booked line, reviews/x-review-prompt.txt with no review; runs the
+   checks with --now fixed and prints 'PREFLIGHT SELFTEST OK' only when it saw exactly: 1 WHERE MISMATCH, 1 QUIET,
+   1 TRACK ok, 1 GPU BOOKED, 1 REVIEW NOT RUN, 'PREFLIGHT 3 warnings'.
+
+=== V3 TASK REVIEW FIXES (reviews/task-GUARDS-review.txt, 8 findings, all accepted; T1-T8 copied into the RB/WC tasks) ===
+T1 Old test setup: in test_run_batch.py add put('.git', 'gitdir: none') right after T is made (so N1 finds ROOT = T).
+T2 guardify is called inside put() for EVERY text that has a line starting 'JOB ' (whatever the file name: the old
+   fixtures are named batch.txt, one.txt, gate.txt and so on), not only names ending in '.batch'.
+T3 The ONLY other allowed edits of old test_run_batch.py lines: check 8's expected last line becomes
+   'BATCH DONE 2 steps, 0 review failures'; check 10 'COPY missing' expects exit 2 (A1: a COPY-only batch is a parse
+   error) instead of 3. Every other old check stays exactly as it is and must pass.
+T4 Order of the early checks (first failure group wins, nothing runs): parse errors (exit 2) -> PATH CHECK N2 (exit 2)
+   -> REVIEW GUARD N3 (exit 6; it runs only when N2 found nothing) -> UNSLOTH_API_KEY missing (exit 4) -> steps.
+   --dry-run does parse, N2 and N3, then prints the plan (no key needed).
+T5 V3 unload, exact call (standard library urllib.request, timeout 10 s then 60 s): key = os.environ UNSLOTH_API_KEY;
+   header Authorization = 'Bearer ' + key; GET http://127.0.0.1:8888/api/inference/status -> JSON reply; its field
+   model_identifier; then POST http://127.0.0.1:8888/api/inference/unload with header Content-Type application/json and
+   body json.dumps(dict(model_path=<model_identifier>)). Any exception = (False, '<ExceptionName>: <message>').
+   All of this lives in unload_model(model) -> (ok, reason) so the proof can replace it.
+T6 REVIEW failure reasons, complete list: 'missing prompt file'; 'stamp.py exit <n>'; 'book add exit <n>';
+   'review_call exit <n>'; 'out file missing or empty'; '<ExceptionName>: <message>' for any exception. The booking
+   delete in finally: on a non-zero exit print 'REVIEW booking delete FAILED: book del exit <n>'; on an exception
+   'REVIEW booking delete FAILED: <ExceptionName>: <message>'.
+T7 W3 match rule: the KEYWORD NAME is the GlobeParams field and the VALUE must be exactly a.<setting> (an Attribute
+   node on the name a); e.g. taxis_gain=a.taxis maps setting taxis -> field taxis_gain. Same for assignments:
+   <x>.<field> = a.<setting>. Your --selftest uses ONLY the fake files of F6 (no real gpu/ folder is needed).
+T8 A skipped setting (name, resume, selftest, steps, log_every, save_every, brain_table) in a WORLD line is an
+   'unknown setting' FAIL, and skipped settings never appear in --table.
+
+=== V4 RE-REVIEW FIXES (reviews/task-GUARDS-review.r2.txt, 8 findings, all accepted; copied into the tasks) ===
+T9  N2 does NOT check that the JOB review file or its prompt file exists (N3 (a) and (d) own those cases, exit 6).
+    N2 checks: JOB brief, task, workdir; GATE workdir; COPY sources; REVIEW prompts; everything inside ROOT.
+T10 T2 supersedes F3's file-name condition: guardify runs in put() for every text with a line starting 'JOB '.
+T11 Exceptions inside a REVIEW step (stamp, book add, review_call, reading the out file) are REVIEW failures: print
+    'REVIEW <out> FAILED: <ExceptionName>: <message>', count k + 1, the batch continues. X2's BATCH STOP applies to
+    JOB, GATE and COPY steps only. The finally-block booking delete uses T6's messages.
+T12 X5: a REVIEW step sets loaded = True only when it printed 'REVIEW OK'. V3/T5: the unload uses the status reply's
+    model_identifier, and the printed line is 'UNLOADED <model_identifier>'.
+T13 X1 quote strip: after shlex.split(cmd, posix=False), a part loses its first and last character only when it is
+    at least 2 characters long and its first and last characters are the SAME quote character (both " or both ').
+    Any other part is kept as it is.
+T14 --gpu default = the folder named gpu beside the folder that holds world_check.py (installed as tools/world_check.py
+    -> <repo>/gpu). The 'today's files' examples are illustrative; your acceptance test is --selftest with F6's fakes.
+T15 W5 order per part: unknown -> given twice -> wrong '(baseline X)' -> differs without '(baseline X)' -> GlobeParams
+    trap; each part prints at most ONE FAIL line (the first rule that hits). n in 'WORLD CHECK OK <n> settings' = the
+    number of distinct settings seen in all WORLD lines.
+T16 B2: a negator (not, never, no, don't, do not; whole words, any case) ANYWHERE on the line suppresses the warning
+    for that line.
+
+=== V5 RE-REVIEW 2 FIXES (reviews/task-GUARDS-review.r3.txt, 3 findings, all accepted) ===
+T17 The 'MODEL STILL LOADED: unload <model>' line is printed immediately BEFORE the 'BATCH DONE ...' line, and on a
+    BATCH STOP right after the 'BATCH STOP ...' line, before exiting. 'BATCH DONE ...' is always the very last line.
+T18 N4 dry-run: the REVIEW plan line stays exactly 'STEP <i> REVIEW <prompt> -> <out>'; the settings go on the NEXT
+    line, on their own: 'REVIEW SETTINGS tokens <n> effort <e> timeout <s>'.
+T19 B1 without --workdir: --kind proof no longer fails for a missing --workdir; the 'already exists' check then looks
+    in the current folder instead (the old test's proof calls give no --workdir and must pass unchanged; real calls
+    always give one, TOOLS.md). With --workdir given, the check looks in --workdir as before.
+
+=== V6 OWNER RULE 12/14 10:50 AM: ONE spec review, improve from it, move on (no review loops). This WINS over N3 above:
+T20 N3 REVIEW GUARD keeps only these checks (exit 6, message format unchanged):
+    (a) the review file is missing, under 200 bytes, or contains 'EMPTY ANSWER';
+    (b) the review file is the 'out' of a REVIEW step in this same batch;
+    (d') the review's prompt file (same naming rule) is missing, or does not contain the task file's NAME (its last
+         path part, case-insensitive): the job's task must have been part of the reviewed material.
+    Checks (c) SPEC OK / review-note and (e) task text inside the prompt are DROPPED: findings are expected, Claude
+    fixes the task after the ONE review and the job goes on. The optional key review-note stays legal (printed in the
+    plan line) but is never required. old (d) (prompt newer than review) is dropped too.

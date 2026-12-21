@@ -1,0 +1,184 @@
+SPEC G1 DRAFT - chemistry Gate 1 (fixed-phenotype physics study). Claude-Project, 12/14 ~10:20 AM. DRAFT FOR CLAUDE SCIENCE.
+Built on: CH1 (committed 22c8535: chem_k / chem_scale / chem_floor / chem_preset 0-3 / chem_preset_gain, genes(),
+genome(), chem_world.calib_stats), council 02 (reviews/council/02-chemistry-job/council-02-synthesis.md), the Owner's
+order after council 02 (Gate 1 -> poison study with forces OFF -> Study A inside the poison world; brain v2 own track).
+
+QUESTION GATE 1 ANSWERS: with gains FIXED (no evolution), does the chemistry force produce a READABLE, NON-TRIVIAL change in
+how creatures move and where they sit, beyond (a) movement noise, (b) habitat (forests), (c) birth proximity, and (d) a
+creature's own trail? Gate 1 does NOT test whether chemistry is useful or selected (that is Study A, in the poison world).
+FAIL at every k -> no evolving-force study; chemistry continues as senses (brain v2) + poison only.
+
+WHAT THE PRESETS MEAN (all founders absorb [61440, 0, 2048, 2048]; mut_sigma 0, so children copy exactly)
+  A  = writes ch2, gain g2 = +G (pulled UP the ch2 slope = toward A writing, incl. its own trail)
+  B  = writes ch3, gain g2 = -G (pushed DOWN the ch2 slope = away from A writing); nobody has a ch3 gain.
+  preset 1 = A+B (half each), preset 2 = A only, preset 3 = B only.
+  READING: A-only isolates SELF-TRAIL attraction. B-only is a NEGATIVE CONTROL: no one writes ch2, so the force has no
+  source and B-only at any k must match k 0 (any difference = artefact or bug). A+B is the only arm with a CROSS-LINEAGE
+  effect (B flees A's writing) - the effect the Owner's Study A measure is built on.
+  Lineage label of any living creature = sign of its g2 (genes()[:, 2]): > 0 A, < 0 B. Exact, because no mutation.
+
+STEP 0 - CALIBRATION (one run, prints numbers into this spec before step 1)
+  World: the Gate 1 world below, preset 1, k 0, after spin-up + 0.5 day. ~20 samples, spaced evenly, of the ch0/ch2/ch3
+  fields + nbr -> chem_world.calib_stats -> CF, CS, P (the real smell push on ch0), k_mid; k_low = k_mid/4, k_high =
+  4*k_mid. Also printed: the share of |rel_sense| at 127 (want <= 15 %), median ch2 / ch3 on forest vs bare squares.
+
+THE GATE 1 WORLD (one world for every arm; only preset and k change)
+  N 320 (default), F 4, n0 300000 (default), forests 1, forest_spinup S days (no forest study has run yet: S = the smallest whole number of days after which
+  forest cover changes by < 5 % per day, measured once in step 0), brains 0,
+  taxis_gain 0 (smell OFF, so the only steering force is chemistry), noise default 0.1, follow 0, mut_sigma 0,
+  chem_scale CS, chem_floor CF, chem_preset_gain G 64.
+  Arms: preset {1, 2, 3} x k {0, k_low, k_mid, k_high} x seeds {2 seeds} x 2 days = 24 runs. (k 0 runs of presets
+  1-3 differ only in who writes what, so they are the matched no-force baselines.)
+
+MEASURES (CPU, from snapshots every 1/24 day = 179 steps; first 0.25 day discarded as transient)
+  M1 FORCE vs NOISE vs SMELL: for every living creature, its chem push |(Sum g*rel_sense)*k >> 16| (computed on the CPU
+     from the snapshot field + its gains, same integer rule as the shader) vs the noise step (sigma = n16 = 6554 velocity
+     units at noise 0.1: the shader adds (gauss * n16) >> 16 per axis per step) and vs P. Report
+     medians by lineage. Readable = median chem push >= 0.25 x noise step for some k.
+  M2 EXPOSURE: mean ch2 on the squares A sit on and on the squares B sit on, divided by the creature-weighted mean ch2 of
+     the same snapshot with lineage labels shuffled WITHIN forest / bare classes (habitat-matched null). A > 1 = A sits on
+     its kind's writing; B < 1 = B avoids it.
+  M3 WITHIN-FOREST SEGREGATION (A+B only): on forest squares only, the share of a creature's same-square + 4-neighbour
+     companions that are its own lineage, vs a 5x5-square BLOCK shuffle null (5 shuffles) restricted to forest squares.
+  M4 DISPERSAL: mean great-circle displacement over 43 steps (one forest tick) by lineage, slots alive at both ends
+     (slot reuse inside 43 steps assumed rare; the count of slots whose energy rose by more than a birth share is
+     reported as a reuse warning). Also mean |velocity|.
+  M5 OUTCOMES: population by lineage, births per creature-day, mean energy (the intake proxy: no per-creature intake
+     counter exists yet), share of creatures on forest squares.
+  M6 CROWDING: max creatures on one square and the 99th percentile, vs k 0.
+  (Morisita + cluster life via track_clusters.py: reported only, not in PASS.)
+
+PASS (pre-registered; all three)
+  P1 READABLE: M1 readable for some k in A-only or A+B.
+  P2 REAL: for that k, in A+B, M2 for B is below its k 0 value AND below 1 by more than the seed-to-seed spread (the
+     cross-lineage effect), OR M3 above the block null and above k 0 by more than the seed spread.
+  P3 SAFE: population within 10 % of k 0, M6 max <= 5x the k 0 max, ledger error 0, no overflow, for that k.
+  CONTROL: B-only at every k within the k 0 seed spread on M2/M4/M5/M6, else Gate 1 is VOID (find the artefact first).
+  SELF-TRAIL FLAG (reported, not PASS): A-only M4 dispersal falling with k = self-trapping; if A-only shows the same
+  M3-like clumping as A+B, the A+B segregation is self-trail, not cross-lineage.
+
+BUILD (local team, after this spec is reviewed): gate1_measures.py (M1-M6 on numpy arrays, with a --selftest of hand
+  worlds where each measure has a known answer and each can fail), gate1_run.py (one arm per call, snapshots ->
+  measures CSV), a .batch of the 24 runs + calibration, gate1_report.py (table + PASS lines). Proof job writes the
+  hand-world answers from this spec only.
+
+QUESTIONS FOR CLAUDE SCIENCE
+  Q1 Smell OFF for all of Gate 1 (cleanest physics) or add one A+B x k_mid arm with smell ON (does chemistry survive
+     next to the force that actually feeds them)?
+  Q2 Is mean energy a good enough intake proxy for Gemini's "food intake per creature", or should a per-creature intake
+     counter be built first (a shader change; would delay Gate 1)?
+  Q3 M2's habitat-matched null (shuffle within forest / bare) - enough to separate chemistry from HABITAT SHADOW, or
+     should exposure be computed per forest square only, like M3?
+  Q4 DeepSeek's "no-self" shader variant (a creature ignores its own writes) - is A-only + B-only a good enough
+     substitute, as written above?
+  Q5 2 seeds x 2 days per cell - enough, given the seed-spread comparisons in P2?
+  Q6 Thresholds: 0.25 x noise step (P1), 10 % population, 5x crowding. Too loose, too strict?
+  Q8 Forest spin-up rule (cover changing < 5 %/day) - fine, or a fixed number of days?
+  Q7 Anything that makes a PASS here a false positive that the order (poison study, then Study A) would not catch?
+
+REVISION v1 12/14 9:49 AM after Claude Science 19 (reviews/19-gate1-spec-draft_answer_claude_science.md) - these OVERRIDE the text above:
+V1 WORLD: N 128, capacity 450000, sun 6000 (the baseline_run / Owner world; N 320 was Claude's slip, taken from the bare
+   GlobeParams default). n0 1000 founders (500 A / 500 B under preset 1; baseline's n0 5 would give a 3:2 seed-dependent split).
+V2 NEW CONTROL "SCRAMBLED CHEMISTRY" (needs a small build, CH1b): param chem_scramble 0/1; when 1 the chem push gets a random
+   sign per creature, step and axis (same trick as brain_senses 2): same push size, speed and movement cost, no direction.
+   Default 0 = byte-identical. This is the control for the biggest false PASS (movement-cost artefact: any push raises speed,
+   speed^2 cost, dispersal and survival whatever its direction).
+V3 B-ONLY is a CODE check, not a measurement control (nothing writes ch2 in B-only, so it is bit-identical to k 0 by
+   construction): ONE run per k at seed 1, compared byte-for-byte with k 0.
+V4 GRID: presets {1 A+B, 2 A-only} x k {0, k_low, k_mid, k_high} + scramble {1, 2} at k_mid, x 3 seeds x 2 days = 30 runs;
+   + B-only 3 runs (V3) + calibration. Spin-up: the forest layer ignores creatures and is seeded by p.seed, so every arm of a
+   seed already starts from the SAME forest; no save/load needed (saves of forest/chemistry worlds are not supported yet).
+V5 SPIN-UP: measure the cover trace once (calibration step), then FREEZE a whole number of days >= 30 as a constant here.
+V6 MEASURES: M1 report only (realised push by lineage). M2 stratified bare / EDGE / forest (edge = a bare square touching a
+   forest square, or the reverse) + exposure on forest squares only; PRIMARY = B's exposure ratio. M3 supporting, read with
+   the A-only self-trail flag. M4 + dispersal vs scrambled. M5/M6 keep + mean speed by lineage. Cluster life report only.
+   Mean energy is NOT an intake measure (E1 cap, reset at splits); a per-lineage-class absorbed counter is a Study A build.
+V7 PASS (all, for some k; N 128; 3 seeds):
+   P1 CALIBRATION: realised median chem push at k_mid within 0.5x-2x the measured smell push P.
+   P2 CROSS-LINEAGE: B's stratified exposure below its k 0 value AND below the scrambled arm, in 3/3 seeds, each by more
+      than 2x the within-run sd (block bootstrap over the hourly snapshots).
+   P3 SAFE: population within 10 % of k 0, max crowding <= 5x k 0 max, ledger error 0, no overflow.
+   VOID: the scrambled arm alone moves B's exposure by a P2-sized amount (the effect is movement, not chemistry).
+V8 Q1 smell stays OFF for all of Gate 1 (later steps are smell-off too). Carry the scrambled arm into Study A as well.
+
+JOB SPEC v2 12/14 3:46 PM (Claude; builds on V1-V8; these OVERRIDE the text above where they differ). Track A, TRACKS.md.
+WORLD: N 128, cap 450000, sun 6000, n0 1000 (baseline 5), forests 1 (baseline 0), forest_spinup 30 (baseline 0.0), taxis 0 (baseline 0.5), chem_preset 1 (baseline 0), chem_preset_gain 64, seed 1
+  (arms change only chem_preset 1/2/3, chem_k, chem_scramble, seed 1-3; chem_scale CS / chem_floor CF from step 0;
+  forest_spinup 30 is provisional: step 0a freezes a whole number of days >= 30 and this line is rewritten with it.)
+  NOT baseline_run flags (set in gate1_run.py code, never on a WORLD line): mut_sigma 0.0 (CH1: a preset needs it),
+  noise 0.1 (GlobeParams default = today), forest_share 0.5. gate1_run passes N, capacity, sun_total EXPLICITLY (the 3
+  GlobeParams traps: 320 / 400000 / 4000).
+J1 FOUR JOBS (local team, qwen4-128k, workdir proofwork/g1 = a copy of gpu/): G1-MEAS (new gate1_measures.py, pure numpy:
+   measures + bootstrap + decide), G1-RUN (new gate1_run.py, GPU: cover trace, calibration, one arm per call), G1-REPORT
+   (new gate1_report.py: reads runs/gate1, table + PASS lines), G1-PROOF (new test_gate1.py, sees the G1-MEAS task text
+   only = hand worlds with known answers). Exact definitions live in briefs/task-G1-*.txt (they quote this spec).
+J2 RESOLVED AMBIGUITIES (Claude 12/14, for the Qwen4 review to check):
+   a. M2 null = the EXPECTED value of the within-class label shuffle: each creature's square class c (bare/edge/forest)
+      contributes the mean ch2 over ALL labelled creatures in class c. Exact, no random shuffle. E_L = observed / expected.
+   b. "2x the within-run sd" for a difference of two runs = 2 x sqrt(sd1^2 + sd2^2); sd = moving-block bootstrap sd of
+      the run's mean over its snapshots (block 6 = 6 sim hours, 1000 resamples, rng seed 12345).
+   c. P2/P3/VOID are evaluated at k_mid only: it is the only k with a scrambled arm (V4). k_low / k_high = dose-response,
+      reported, not PASS.
+   d. B-only code check = 4 runs (k 0, k_low, k_mid, k_high; seed 1; 0.5 day each): V4's "3" had no k 0 to compare to.
+      Compared by an md5 fingerprint of the final creatures + field + genome buffers.
+   e. Calibration (step 0b) uses ONE time point (t = 0.5 day) and up to 4000 creature squares (creature-weighted sample,
+      rng seed 7), not ~20 time samples: calib_stats pools one field; one consistent CS/CF/k set beats medians of 20.
+      P uses tg16 32768 (the smell push at taxis 0.5) although the arms run smell OFF (P is the yardstick, V7 P1).
+   f. Snapshots every 179 steps, kept from t >= 1075 (0.25 day) while t + 43 <= the run's last step: 41 per 2-day run.
+   g. M3 null = labels permuted WITHIN each 5x5-square block among forest-square creatures (keeps block composition,
+      removes square-level sorting), 5 shuffles, rng seeds 1-5, mean.
+J3 RUN PLAN: batch g1-code (4 jobs, gated) -> 4 code reviews (one per change) -> fix round -> Claude review -> install in
+   gpu/ -> 0a cover trace (spin-up 0..80 days) -> Claude freezes SPIN, rewrites the WORLD line -> 0b calibration at SPIN ->
+   Claude writes CS, CF, k_low/mid/high, P here -> batch g1-runs: 30 arms x 2 days + 4 B-only x 0.5 day (one run per
+   line, GATE on each summary.json) -> gate1_report.py -> verdict to the Owner.
+QWEN4 TASK REVIEW 12/14 4:58 PM (ONE round, split in 2 prompts after the 1st full prompt came back EMPTY; anti-overthink line):
+  A1 REJECTED (checked on the real code): "T5 dispersal != 1.0" - Qwen4 put the squares at +-4.5 deg; globe_geom.angles gives
+     -9 and 0 deg, dist = 0.9999999999993 (inside 1e-9). reviews/spec-G1-A-review.txt.
+  B1 VALID (wording): RUN now says EA/EB = class-stratified exposure, FA/FB = forest squares only, P2 reads EB.
+  B2 VALID: births per row = steps after the previous kept t_j up to and including this t_j. reviews/spec-G1-B-review.txt.
+FIX-TASK REVIEW 12/14 6:43 PM (reviews/task-G1-FIX-review.txt): 1 finding REJECTED - m3 = 14/22 is right (Qwen4 dropped NB at square 32: the B on 22 is its neighbour, total there = 1*(0+3+1) = 4); Claude's code run gave 14/22.
+CODE REVIEWS 12/14 11:24 PM (reviews/code-G1-*-review.txt): RUN, REPORT, PROOF = CODE OK. MEAS: 1 finding REJECTED - claims total 21; Qwen4 set NB[32] = 0 but square 22 (a neighbour) holds 1 B, so square 32 adds 1*(0+3+1) = 4 and total = 16+4+2 = 22: 14/22 is right. Fix round = only T8h (VOID mixed signs, planted bug 9/10).
+SPIN FROZEN 12/14 11:28 PM: SPIN = 30 days. Cover trace (runs/g1/cover_trace/cover.csv, seed 1, 12 s): day 0 0.0001, 10 0.011, 20 0.242, 30 0.211, 40 0.149, 50 0.242, 60 0.261, 70 0.198, 80 0.272. Settled by day 20 (band 0.15-0.27, no trend after), so the spec minimum 30 is enough; WORLD line forest_spinup 30 unchanged. Note for the report: cover wanders +-0.06 day to day, so the arms' forest share differs by seed; P2 is judged within seed (paired), which absorbs it.
+
+STEP 1 TITRATION - PICK RULE (written 12/15 4:52 AM, BEFORE any titration run; Owner OK'd the plan; CS 22 Q3)
+Runs: gpu/gate1_run.py --arm --preset 1 --scramble 0 --seed 1 --spinup 30 --scale 415 --floor 75368 --days 0.5,
+  k in {0, 64, 256, 1024, 4096, 16384, 65536} (x4 ladder), out runs/g1/titration/. 5 snapshots per run (t 1253..1969).
+Per k: EB_mean, EB_sd = mean and sd of EB over the 5 snapshots; pull = median push_med; pop = n_alive at the last
+  snapshot; crowd = max crowd_max over the snapshots; plus the runner's error/overflow flags.
+MOVES at k: |EB_mean(k) - EB_mean(0)| > 2 * sqrt(EB_sd(k)^2 + EB_sd(0)^2).
+SAFE at k: pop within 10 % of k 0's, crowd <= 5x k 0's, no error, no overflow (the spec's P3 bars).
+PICK: k_mid = the smallest k that MOVES and is SAFE. Gate 1 then runs k 0, k_mid/4, k_mid, 4*k_mid on fresh seeds 2-4.
+IF NO k MOVES: k_mid = none; report "chemistry cannot beat the wobble at any allowed strength" -> next test = the wobble
+  itself (noise), Owner decides. Also report pull per k next to the ~70 needed to beat the wobble in 2 days.
+STEP 1 TITRATION RESULT (12/15 4:53 AM, runs/g1/titration/, 7 runs x 11 s, seed 1): k -> EB_mean (sd), realised pull, pop, crowd:
+  0: 0.9868 (0.0047), 0, 349637, 35 | 64: 0.9895, 2 | 256: 0.9906, 8 | 1024: 0.9606 (0.0023), 38, 349165, 33 MOVES |
+  4096: 0.7778, 176, 346465, 33 | 16384: 0.1095, 128 (ceiling), 340410, 58 | 65536: 0.0084, 128, 330938, 69. All SAFE,
+  err 0, no overflow. PICK (rule above): k_mid = 1024 -> Gate 1 ladder 0 / 256 / 1024 / 4096 on seeds 2-4.
+  OPEN (Owner): spec P1 still compares the k_mid pull with P = 1.0 (the degenerate smell yardstick) -> would fail by
+  construction; needs a new P1 before the gate runs.
+SCRAMBLE CONTROL CHECK (written 12/15 5:07 AM BEFORE the runs; Owner asked: check the control works in OUR world before the gate
+  relies on it). Same settings as the titration (preset 1, seed 1, 0.5 day). Runs: scramble 1 at k 1024 and k 4096, plus
+  plain k 4096 again (klabel r4096) as a repeat. EXPECT: each scrambled run is NOT MOVED from k 0 by the titration test
+  (|EB_mean - EB_mean(k0)| <= 2*sqrt(sd^2 + sd_0^2)), and EA likewise. If scrambled 4096 MOVES: the extra shoving itself
+  sorts creatures at that strength -> report it before the gate. The repeat shows whether a rerun gives the same numbers.
+SCRAMBLE CONTROL RESULT (12/15 5:08 AM): EB / EA / pull / forest A,B / pop: k0 0.9868 / 1.0129 / 0 | scr 1024 0.9892 / 1.0108 / 33 /
+  0.200, 0.206 / 349115 NOT MOVED | scr 4096 0.9880 / 1.0118 / 128 / 0.201, 0.205 / 349542 NOT MOVED | plain 4096 repeat
+  = identical numbers and fingerprint (805436f773: runs are deterministic). As expected: same shove size, no effect ->
+  the plain-run sorting is creatures following the chemical slope, not extra jiggle. The control works in our world.
+GATE PLAN AGREED 12/15 5:14 AM (Owner + Claude + CS 25): only change = P1 := realised median pull at k_mid (1024) in each gate run within 0.5x-2x the titration's 38 (compare at matching times; report both). Gate = presets 1-2 x k {0, 256, 1024, 4096} + scramble at 1024 AND 4096 (4096 scramble shown, never decisive; never word a PASS as 'shown at 4096'), seeds 2-4, 2 days, + 4 B-only code-check runs; verdict at k_mid = 1024 (decide() unchanged). Report adds one line: population dip at plain 4096 comes from the sorting, not movement cost.
+G1-P1 TASK REVIEW 12/15 5:22 AM (reviews/task-G1-P1-review.txt): 2 findings VALID - (1) T8a lowered push_med, which P1 no longer reads -> C1b: T8a lowers push_med_early; (2) T8i fails with TypeError on today's code, not KeyError -> wording fixed.
+FAMILY TAKEOVER (found 12/15 5:32 AM by the capture probe; snapshots/g1-probe-k0-vs-k4096.png): with chemistry ON, family B outgrows
+  family A within half a day. B share first -> last snapshot (seed 1, 0.5 day): k0 0.48 -> 0.51 | k256 0.48 -> 0.54 |
+  k1024 0.52 -> 0.67 | k4096 0.56 -> 0.77 | scrambled 1024 0.48 -> 0.52 | scrambled 4096 0.48 -> 0.51. Seed 2 probe at
+  4096: A 63 001 vs B 273 681. Chemistry is a SELECTION force between families, not only a placement force; the
+  scramble arms show it needs the push direction. OPEN: over 2-day gate runs A may nearly vanish (EA/FA/m3 then read
+  from few A) -> check one 2-day run before the 36-run gate.
+2-DAY TAKEOVER CHECK (written 12/15 5:37 AM BEFORE the run): one run, preset 1, k 1024, scramble 0, seed 2, 2 days, spin-up 30, scale 415, floor 75368. OWNER PREDICTION: B-lovers may be the only creatures by day 2. Read: B share per snapshot, n_alive, and whether EA/FA/m3 stay defined (A count) to the end.
+GATE 1 RESULT (12/15 6:05 AM): PASS. runs/g1/gate/ (40 runs, ~25 min; report gpu/gate1_report.py --dir runs/g1/gate -> gate1_report.txt).
+  P1 ok: early pull 41.5 (whole run 46) in [19, 76] vs ref 38. P2 ok on seeds 2,3,4 (kmid EB 0.947 vs k0 0.978 and scr
+  0.972). P3 ok (pop ~360k in every arm, crowd 36-39). VOID no (scrambled = k0). CODE ok (4 B-only fingerprints a8e8e8ee).
+  Supporting (never decisive): k 4096 EB 0.791 / EA 1.897, scr 4096 = k0. m3 rises with k (0.511 -> 0.660 -> 0.687) but
+  its within-5x5-block null rises equally: the sorting is at a scale LARGER than 5x5 squares (pictures show region-scale
+  sorting), so M3 as specified does not see it; not part of the verdict. FAMILY CYCLE replicates on all 3 seeds at k 1024:
+  B share ~0.55 -> 0.88 (day ~0.8) -> ~0.60 (day ~1.3) -> 0.81; scrambled drifts near 0.5. Population unaffected.
+G1-CAPTURE TASK REVIEW 12/15 6:40 AM: 1 finding VALID (frame_panel: N = world.p.N added).

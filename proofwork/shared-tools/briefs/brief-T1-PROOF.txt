@@ -1,0 +1,16 @@
+SIM proof job T1-PROOF. Write ONE new file, test_brief_make.py, in this folder. Do not edit any other file.
+The SPEC is spec-T1.txt in this folder: read ALL of it first. Your test proves its PROOF part (the cases listed there), exactly.
+If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.
+Do not open ANY .py or .ps1 file in this folder except the ones named here: none (run brief_make.py only as a program; brief_fix.py and brief_lint.py are already next to it).
+Every case prints OK: <case> or FAIL: <case> <got vs want>; run EVERY case (one failure does not stop the others); the last line is BRIEF MAKE OK only when all pass; exit 1 on any failure. Use only temp folders (tempfile.mkdtemp).
+Plan the file as these parts and write ONE part at a time, starting with part 1 right away:
+  1 helpers + the expected exact lines (copied from the spec markers) + a run helper
+  2 cases: code and proof briefs line by line, files order
+  3 cases: --freeze (real temp files, backslashes), missing freeze path, --interface
+  4 cases: proof with 2 files, proof .ps1, empty task
+  5 cases: curly quote fixed + lint OK, U+00E9 exit 1, CMD with the word Grep kept; summary line
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > test_brief_make.py <<'EOF' , next parts cat >> test_brief_make.py <<'EOF' . Fix mistakes with the Edit tool. Never write { and " together.
+The ONLY command you may run is exactly:  python -B test_brief_make.py
+Done = it prints BRIEF MAKE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BRIEF MAKE OK: one line (or after 3 failed tries: the last 10 output lines).

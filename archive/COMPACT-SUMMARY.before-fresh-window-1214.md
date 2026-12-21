@@ -181,7 +181,7 @@ Updated 12/13 11:22 PM - BURN MODE until the last reset credit is pressed (by 12
   Unsloth Studio BEFORE Claude (the MCP link connects only at session start).
 - EVERY LOCAL JOB = ONE wrapper call (lint first, busy/Studio check, book, run with the watchdog, -TestCmd, optional
   -CheckCmd, after-run, release, unload):
-  & "<DEV-ROOT>\Documents\coder-bench\prompts\run-job.ps1" -Window KINMERE -PromptFile <brief> -WorkDir <folder>
+  & "<CODER-BENCH>\prompts\run-job.ps1" -Window KINMERE -PromptFile <brief> -WorkDir <folder>
     -Label <label> -Model qwen4-64k|qwen3.8-27b-32k -MaxTurns N -TestCmd "python -B <x>" -StallMinutes 14 -MaxMinutes N
     [-CheckCmd "python -B run_checks.py"] [-KeepLoaded] [-FreezeTest <test>] -Note "<..>"
   Batches = a .ps1 in proofwork/ (see proofwork/batch-1211b.ps1: booking helpers Add-BookLine/Remove-BookLine keep the

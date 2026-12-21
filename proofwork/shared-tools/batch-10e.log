@@ -1,0 +1,20 @@
+12/12 3:32 PM START T5-PROOF3 kin-st-t5-proof3-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 3:32 PM | ~4:12 PM | kin-st-t5-proof3-1
+Local agent 'kin-st-t5-proof3-1' finished: exit 0, watcher ok, 187 s, turns 9, tool errors 0. Result: <DSH> Outputs\local-agent\kin-st-t5-proof3-1.json
+RUN exit 0
+OK: 10b
+OK: 10c
+OK: 10d
+OK: 10e
+RUN JOB PRIORITY OK
+CHECK PASS
+RUN   kin-st-t5-proof3-1 (qwen4-64k): exit 0, watcher ok, 187 s, 9 turns, 0 tool errors, success
+SAID  RUN JOB PRIORITY OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kin-st-t5-proof3-1 DONE exit 0
+12/12 3:36 PM END T5-PROOF3 exit 0
+BATCH DONE

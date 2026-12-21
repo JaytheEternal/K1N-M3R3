@@ -1,0 +1,20 @@
+12/12 1:17 PM START T5-FIX2 kin-st-t5-fix2-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 1:17 PM | ~1:42 PM | kin-st-t5-fix2-1
+Local agent 'kin-st-t5-fix2-1' finished: exit 0, watcher ok, 155 s, turns 8, tool errors 0. Result: <DSH> Outputs\local-agent\kin-st-t5-fix2-1.json
+RUN exit 0
+OK: 9b
+OK: 10
+OK: 10b
+OK: 10c
+RUN JOB PRIORITY OK
+CHECK PASS
+RUN   kin-st-t5-fix2-1 (qwen4-64k): exit 0, watcher ok, 155 s, 8 turns, 0 tool errors, success
+SAID  All 5 edits applied (2 Split?-split changes, 5 DBG prints removed); the test now prints RUN JOB PRIORITY OK.
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kin-st-t5-fix2-1 DONE exit 0
+12/12 1:20 PM END T5-FIX2 exit 0
+BATCH DONE

@@ -1,0 +1,16 @@
+﻿BG RUN s1_s1 DONE step 17200 in 248 s, ledger err 0, drift mean -0.445 corr 0.88 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\s1_s1
+BG RUN scr_s1 DONE step 17200 in 248 s, ledger err 0, drift mean -0.613 corr 0.69 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\scr_s1
+BG RUN s1_s2 DONE step 17200 in 248 s, ledger err 0, drift mean -0.393 corr 0.74 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\s1_s2
+BG RUN scr_s2 DONE step 17200 in 248 s, ledger err 0, drift mean -0.433 corr 0.90 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\scr_s2
+BG RUN s1_s3 DONE step 17200 in 248 s, ledger err 0, drift mean -0.793 corr 0.61 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\s1_s3
+BG RUN scr_s3 DONE step 17200 in 248 s, ledger err 0, drift mean -0.310 corr 0.86 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\scr_s3
+BG RUN s1_s4 DONE step 17200 in 249 s, ledger err 0, drift mean +0.492 corr 0.84 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\s1_s4
+BG RUN scr_s4 DONE step 17200 in 248 s, ledger err 0, drift mean +0.521 corr 0.89 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\scr_s4
+BG RUN s1_s5 DONE step 17200 in 248 s, ledger err 0, drift mean -0.800 corr 0.64 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\s1_s5
+BG RUN scr_s5 DONE step 17200 in 248 s, ledger err 0, drift mean -0.777 corr 0.90 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\scr_s5
+BG RUN s1_s6 DONE step 17200 in 249 s, ledger err 0, drift mean +0.313 corr 0.94 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\s1_s6
+BG RUN scr_s6 DONE step 17200 in 246 s, ledger err 0, drift mean +1.136 corr 0.79 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\scr_s6
+BG RUN s1_s7 DONE step 17200 in 249 s, ledger err 0, drift mean -0.981 corr 0.03 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\s1_s7
+BG RUN scr_s7 DONE step 17200 in 248 s, ledger err 0, drift mean -0.563 corr 0.72 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\scr_s7
+BG RUN s1_s8 DONE step 17200 in 248 s, ledger err 0, drift mean -0.011 corr 0.90 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\s1_s8
+BG RUN scr_s8 DONE step 17200 in 248 s, ledger err 0, drift mean -0.041 corr 0.76 -> <KINMERE>\.claude\worktrees\kinmere-fresh-session-e13eb4\runs\brain_gate\scr_s8

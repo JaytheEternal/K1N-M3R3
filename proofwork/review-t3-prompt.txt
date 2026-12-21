@@ -1,0 +1,132 @@
+You are reviewing ONE SPEC section (T3, a Python tool test_check.py that checks a worker-written test file) plus the spec template it reads. Do NOT write code. List ONLY what is impossible, contradictory, ambiguous, or would make a listed PROOF case unable to pass on correct code, or a check that would FLAG a normal good test file (false alarm). Numbered, one line each, quote the words. AT MOST 5, most serious first. If there is nothing, reply exactly: SPEC OK
+
+T3. test_check.py - narrows Claude's read of a worker-written TEST file before approval (design: DeadLeagueBot
+  window 12/12). It cannot judge expected VALUES; it lists them so Claude reads only those.
+  Command: python -B test_check.py --test FILE --spec FILE [--old-dir DIR] [--run "CMD with {test}"]
+           [--timeout 200] [--approve --hashes FILE]
+  Top of file: WHAT TO CHANGE FOR YOUR PROJECT block with the constants:
+    RUN_DEFAULT = 'python -B {test}'      CHECK_FUNCS = ('check', 'expect')
+    NET_MODULES = ('requests', 'urllib', 'http.client', 'socket')
+    PLACEHOLDER_RE = r'TODO|FIXME|^\.\.\.$|<[A-Za-z_ ]+>|^[A-Z](/[A-Z])+$'
+    PART_RE = r'^([A-Z][A-Z0-9]*\d[a-z]?)\.\s'   (a PARTS line: 'P1. ...', 'M2. ...', 'S1a. ...')
+  Tests are plain Python scripts (not pytest) shaped as in the spec template: functions named test_*, a small
+  runner that runs EVERY test, prints  FAIL: <test name> ...  per failure, the OK line last, exit 1 on any failure.
+T3.1 SPEC READING (the spec template format, SPEC-TEMPLATE.md):
+  parts = the PART_RE matches of the lines under '## PARTS' up to the next '## ' line; a part is NEW unless its
+  line contains '(exists)'. Interface names = column 2 ('name') of the table rows under '## INTERFACE TABLE' (rows
+  start with '|'; the header row and the '|---' row skipped), each name split on '.' -> every piece is a name.
+  A spec without '## PARTS' -> SKIP for checks e and d; without '## INTERFACE TABLE' -> SKIP for check f.
+T3.2 CHECKS, in this order; each prints exactly one line:  PASS <check>  /  FLAG <check>: <detail> (lines a, b)
+  /  SKIP <check>: <reason> . Line numbers count from 1 in the test file.
+  a. failexit - static: the AST has a call sys.exit(X) or a raise SystemExit(X) where X is not the constant 0 and
+     not missing. Dynamic (only when static passes and the file has at least one assert statement): write a copy
+     '_tc_forced_<name>' next to the test whose FIRST assert statement is replaced by  assert False, 'test_check
+     forced' , run it (the --run command with {test} = that copy, cwd = the test's folder, --timeout seconds), then
+     delete it (always, also on error). PASS only when static passes and the forced run exits non-zero. The FLAG
+     detail says which part failed: 'no non-zero exit in the file' or 'a forced failure still exits 0'.
+  b. asserts - every function whose name starts with 'test_' (any depth) contains at least one Assert, one Raise,
+     or one call of a name in CHECK_FUNCS. FLAG lists the function names and their def lines.
+  c. placeholders - every string constant (not a docstring) that matches PLACEHOLDER_RE (re.search) -> FLAG with
+     its line.
+  d. failbefore - only with --old-dir (else SKIP: no --old-dir). Copy --old-dir to a temp folder, put the test file
+     in it, run it there (same command and timeout). Exit 0 and no 'FAIL: ' line = every test passed. Exit non-zero
+     and no 'FAIL: ' line = the file crashed = every test failed. Otherwise the failed tests are the names after
+     'FAIL: '. A test belongs to a part when the part id (lower-cased, '.' removed) appears in its lower-cased name
+     or its docstring contains the id. FLAG every test of a NEW part that PASSED on the old code ('tests nothing').
+  e. coverage - every part id has at least one test that belongs to it (rule in d). FLAG lists the missing ids.
+  f. names - collect from the test: attribute names (x.attr), names imported with 'from X import a', and string
+     keys used as subscripts (d['key']). A name is KNOWN when it is: an interface name; any word in the spec text
+     (regex \w+); defined in the test itself (def, class, assignment target, argument, import alias); an attribute
+     of str, bytes, list, dict, set, tuple, int, float, object or BaseException (dir()); an attribute of a stdlib
+     module the test imports by name (import the module and dir() it; skip modules that fail to import); or, with
+     --old-dir, a \w+ word in any .py file there. FLAG every unknown name with its lines.
+  g. network - a NET_MODULES module imported (import X / from X import ... / import X.Y) is PATCHED when the file
+     also assigns to an attribute rooted at that module name (socket.socket = ...) or holds a string constant
+     starting with '<module>.' (mock.patch('requests.get')). FLAG every unpatched import line.
+  Then one line:  CLAUDE READ: lines <n>, <n>, ...  = every Assert whose test is a Compare with a Constant on either
+  side, plus every call of a CHECK_FUNCS name with a Constant argument (in line order; 'CLAUDE READ: none' when
+  empty). Last line:  TEST CHECK OK  (no FLAG) or  TEST CHECK FLAGS <count> . Exit 0 / 1; a tool error (missing
+  file, unparsable test) -> 'ERROR <text>', exit 2.
+T3.3 --approve --hashes FILE (only together): after the checks, append one line to FILE (created when missing):
+  '<sha256 hex of the test file bytes>  <test path with / >  <flags count> flags' and print  APPROVED <sha256> .
+  Claude approves AFTER reading the CLAUDE READ lines; flags do not block approval, they are recorded in the line.
+  The exit code stays as the checks decided.
+T3 PROOF (test_test_check.py, staging folder, temp folders only). Fixture files written by the proof: a GOOD test
+  (2 tests for parts P1, P2, runner with sys.exit(1) on failure, literal asserts) + spec with PARTS P1 (new), P2
+  (exists) and an INTERFACE TABLE -> exit 0, 'TEST CHECK OK', 'CLAUDE READ:' with the right lines. One fixture per
+  check, each -> exit 1 and the right FLAG: runner prints FAIL but has no sys.exit (a); a file with sys.exit(1) whose
+  runner catches everything and exits 0 anyway (a, dynamic); 'def test_p1(): pass' (b); "assert f() == 'K/D/A'"
+  (c); --old-dir whose code already passes the P1 test (d: the P1 test named); spec part P3 without a test (e); a
+  call of mod.invented_name (f) while mod.real_name from the table passes; 'import requests' unpatched (g) while a
+  file with mock.patch('requests.get') passes. --approve writes one line with the right sha256 and the flag count.
+  The forced copy '_tc_forced_*' never remains after a run. Missing --test -> exit 2.
+  Last line: TEST CHECK SELFTEST OK (exit 0); any FAIL -> exit 1. Planted bugs: static exit check accepts
+  sys.exit(0); forced copy left behind; asserts check ignores nested tests; placeholder regex not applied; failbefore
+  ignores NEW/exists; coverage ignores docstrings; names: interface names unknown; network: mock.patch string not
+  seen; approve writes without the hash; CLAUDE READ misses CHECK_FUNCS calls.
+NOT IN T3: mutation testing (coder-bench/tools/mutate.py already does planted bugs); running pytest.
+
+======================================================================================================
+T4. SPEC TEMPLATE (Claude writes it directly: a document, not code): coder-bench/tools/SPEC-TEMPLATE.md.
+  v2: PARTS lines carry '(exists)' for unchanged behaviour (T3 d); the TEST LIST says the runner runs EVERY test and
+  prints FAIL: <test> per failure (T3 d); the INTERFACE TABLE is the one brief_make --interface copies (T3 f).
+
+
+==== SPEC-TEMPLATE.md (the format T3 reads) ====
+# SPEC TEMPLATE (shared original, coder-bench/tools)
+
+WHAT TO CHANGE FOR YOUR PROJECT: the file paths, the test command style, the part-id letter (M1, S1, T5 ...).
+A copy starts with: copied from SPEC-TEMPLATE.md (coder-bench) on <date>; changed: <what>.
+
+Why this shape: tables are shorter than prose, a local model reads them reliably, and test_check (tool 3)
+reads the INTERFACE TABLE to catch invented names. Every part id below must have at least one test named for it.
+Plain ASCII only (brief_lint rejects anything else in a brief made from this).
+
+---
+
+SPEC <id> v<n> - <one-line title>
+<author>, <stamp from stamp.py>. Status: DRAFT / OWNER OK <date> / REVIEWED / PROVEN.
+
+## GOAL
+One or two sentences: what changes for the Owner or the user when this is done.
+
+## DECISIONS (Owner)
+| id | question | answer | date |
+|----|----------|--------|------|
+| D1 | ... | ... | ... |
+
+## FACTS THAT DO NOT CHANGE
+Constants, file formats, the existing behaviour that must stay bit for bit (and how that is checked).
+
+## INTERFACE TABLE
+| part | name | signature | returns | notes |
+|------|------|-----------|---------|-------|
+| P1 | module.func | func(a: int, b: str = '') | list[str] | raises ValueError when ... |
+| P2 | Class.method | ... | ... | ... |
+Every name a test may call is in this table, spelled exactly (brief_make --interface copies this table into the brief). New names only; existing ones marked (exists).
+
+## PARTS (one block per part id; exact edge values, exact printed words, exact exit codes)
+Mark a part whose behaviour does NOT change with (exists): test_check expects tests of NEW parts to fail on the old code.
+P1. <what it does>, in order. Edge cases with the exact value each gives:
+    input -> output   (at least: empty, smallest, largest, one past the limit, a negative, the odd case)
+P2. ...
+
+## FILES
+| file | change | line endings |
+|------|--------|--------------|
+| path/a.py | edit: P1, P2 | LF |
+| path/test_a.py | new: the proof | LF |
+
+## TEST LIST (the proof writer works from THIS spec only)
+| test | part | checks | can fail because |
+|------|------|--------|------------------|
+| test_p1_empty | P1 | f('') == [] | empty input not handled |
+The runner runs EVERY test (one failure does not stop the others) and prints FAIL: <test> <got vs want> per failure;
+last printed line: <NAME> OK when all pass; exit 1 on any failure. Name each test after its part: test_p1_empty.
+
+## PLANTED BUGS (Claude, after the proof passes; each one must make the test fail)
+| bug | file | old -> new |
+|-----|------|------------|
+
+## NOT IN THIS JOB
+What is deliberately left out, so nobody adds it.

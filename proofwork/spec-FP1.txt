@@ -1,0 +1,192 @@
+copied from SPEC-TEMPLATE.md (coder-bench) pattern of spec-CF1; part letters S (senses groundwork) / F (forests).
+
+SPEC FP1 v0.2 DRAFT - FORESTS (living, moving food; Owner idea + decision) + brain-senses groundwork
+Claude, v0.1 12/13 9:29 AM (vents), v0.2 12/13 9:55 AM (forests replace vents; Claude Science 09 folded in; v0.1 kept in scratchpad).
+Status: OWNER OK 12/13 10:37 AM on D1-D10 as recommended (D8 as revised): "Yes I approve all, that was the only part of the spec I
+disagreed with." Next: interface table + TEST LIST per part (S first), then code.
+OWNER OK 12/13 10:42 AM ("Yes I do"): globe_cpu.py MAY be edited for FP1 ONLY to add GlobeParams fields (defaults = today)
+and to extend the CpuGlobe GPU-only guard (LS1 P1 pattern). NO change to the CPU sim itself; frozen CPU tests must pass.
+OWNER PREDICTION for the D8' study (verbatim, recorded before any run): "I can take a solid guess right now as to what
+impacts the forests will have on the creatures currently; crowding in forests and crowding in bright sun patches. We wont
+see any bonding or group movements or anything truly fascinating."
+Sources: Owner 12/13 (trees and forests; forests replace vents; weather later); KINMERE-DOCKET sec 0 items 2 + 4; Claude
+Science 07 Q4, 08 sec 2 (groundwork hooks), 09 (forests: energy, study, hooks; reviews/09-forests-and-fp1-draft_answer_claude_science.md);
+Owner 12/13 'brains are a requirement; feature work is groundwork'.
+
+## GOAL
+F. A world option FORESTS: a slow living layer on the ground. Forests grow where soil is rich, spread to their neighbours,
+   use the soil up, die back and regrow - travelling rings and spirals with no scripted motion (prototype: runs/fp1_forest_proto,
+   snapshots/14). Part of the sun's income is captured by forest squares and released as FRUIT (channel 0 food), day and
+   night, so a forest is a rich PLACE that slowly moves. Off = today's world, bit for bit.
+S. Brain groundwork so brain v2 needs no second rewrite: senses from a TABLE in the world settings (new senses = rows, not
+   shader code), new kinds (relative slope, light here, tree cover here), a recorder hook. Default table = today, bit for bit.
+
+## WHAT CLAUDE FOUND (read-only, 12/13 9:29 AM)
+- Today's only food source is the sun: field_globe.wgsl sun_planet adds light = (K * cos^beam * area) >> 27 to channel 0.
+  sun_beam = 1 and tilt 0 in every world so far: half the planet is lit with a smooth cosine that sweeps west once a day
+  (4,300 steps). So food is ALREADY moving, but fast, smooth and the same for everyone: no spot stays rich, nothing drifts.
+- The sun vector is computed in Python each step (globe_cpu.sun_vector) and sent to the GPU as 3 ints; K comes from
+  sun_K (total light = sun_total * Q). A vent can reuse the same maths: a direction, a beam and its own K.
+- Brain senses (particles_globe.wgsl b_senses): slot 0 noise, slots 1-2 food slope u/v (|d| >> shift, cap 127; S2 =
+  scrambled sign), slot 3 constant; 60 slots always 0. Slope is ABSOLUTE: in bright ground it saturates (127), at a dim
+  patch edge it reads 0 (Claude Science 08: 'relative slope fixes S1b').
+- The CPU twin is FROZEN (Owner rule). Every new mechanic here is GPU-only; with the options off the GPU world must still
+  equal the CPU twin (existing tests) and the pre-FP1 fingerprints (as CF1 test_g_same_world).
+- CF1 FINDING (12/13): creature energy can overflow in small full worlds (N16 room 4,000 overflows at step 393). Forests
+  concentrate food in a few places: the overflow guard now catches it; headroom must be checked in the study worlds (instrument exists).
+
+## OWNER IDEA 12/13 9:43 AM: TREES AND FORESTS (verbatim: "Idea for sunpots/patches/moving energy source: Trees and forests")
+Claude's reading, as a D1 option (d) "living patches":
+- A slow TREE layer per ground square (a new field channel that does not diffuse): trees grow from the light that falls
+  on them (they take the sun's share there), store energy, and drop FRUIT into channel 0 (today's food) a little at a time.
+- Forests SPREAD: a square with trees seeds its neighbours slowly. They need SOIL (another slow channel): trees use soil
+  up; empty ground refills it slowly. Grow -> exhaust the soil -> die back -> soil recovers -> regrow = a classic
+  'excitable medium': forests travel as slow waves and fronts, with NO scripted motion. Patches move because they live.
+- What it gives brains: food that is rich in some places (forest), poor in others (clearings), and whose edge moves -
+  plus a sense row 'tree level here' later. What it gives the eye: green forests creeping over the globe (viewer layer).
+- Cost vs vents: more mechanic (2 slow channels, growth / spread / die-back rules, energy ledger terms for tree storage
+  and soil), so ~2x the build of V and a calibration step (fronts too fast = noise, too slow = static patches). Speed of
+  a front is a few rule constants, so it can be tuned against the MEASURE numbers above (aim: near the followers' drift).
+- Risk: three new numbers interact (growth, spread, soil refill); a wrong mix gives everything-forest or nothing. A CPU
+  numpy prototype on the field alone (no creatures, seconds) finds a moving-front mix BEFORE any GPU code (rule:
+  prototype measures offline first).
+- Claude's recommendation if the Owner likes it: forests REPLACE vents as part V (one new food mechanic, not two); keep
+  part S as is; first step = the offline field prototype + pictures for the Owner, then the spec's interface table.
+
+## OWNER DECISION 12/13 9:50 AM: FORESTS REPLACE VENTS (verbatim: "Agreed with it replacing the vents idea, I think claude-science will
+appreciate it as well. Weather is another good way to limit the suns reach (clouds, overcast skies, rain, thunderstorms,
+etc.)") -> D1 = (d) forests; part V becomes FORESTS (vent rows D2-D4 to be rewritten as forest rows). WEATHER = a later
+layer (KINMERE-DOCKET ideas): clouds shade the sun; rain could be what refills soil -> a second, independent driver of
+forest movement. Not in this spec.
+
+## FOREST PROTOTYPE (Claude, 12/13 9:50 AM; proofwork/fp1_forest_proto.py, N64 globe grid, 60 days, NO creatures, floats, offline)
+Seven runs; what each taught (kept in the script's SETTINGS comment):
+ 1-2 smooth equations: the planet greens, exhausts and dies IN STEP - never fronts. -> squares must be RANDOM (two states).
+ 3 random, any neighbour spreads: rings for ~2 weeks, then speckle (episodes 1.6 days).
+ 4 hard 2-neighbour rule: a lone sprout can never start -> all died.   5 soft clumping (spread ~ share^2): 58-86% cover,
+   episodes 0.7 day: seedlings on SPENT soil die at once (flicker). -> 6 rest period (no seedling below soil 0.8): episodes
+   5-12 days, but planet-wide boom-bust (fronts 13-30 deg/day cross the planet faster than soil recovers).
+ 7 SLOW fronts + faster soil recovery: MANY SEPARATE TRAVELLING RINGS, alive and moving at day 60 (picture
+   runs/fp1_forest_proto/forest_R.png, sent to the Owner). Setting R: spread 8/day x share^2, sprout 1e-4 x soil^4, soil
+   use 0.25/day, refill 0.2/day, death 2/day below soil 0.3, seedlings only on soil >= 0.8.
+   R: front 2.9 deg/day, every square has >= 2 forest episodes (98%), episode ~5 days, cover swings 8-35% (slow global
+   oscillation remains - next tuning target), band thickness ~10 deg.
+ 8 (after Claude Science 09 Q1, 120 days): the swing is mostly START-UP. Random start soil: cover 20-32% (sd 0.034) vs
+   9-30% (0.062); per-square disorder +-30% on soil refill alone: no help (0.069); BOTH: 22-32% (sd 0.026) and the
+   pattern matures into CONCENTRIC RINGS + SPIRALS (runs/fp1_forest_proto/forest_W.png, snapshots/14, sent to the Owner).
+READ for brains: fronts (~3 deg/day) are ~50x slower than creature travel (~150 deg/day no-brain, net 15 deg per 0.1 day):
+a forest band is a PLACE to creatures, not a moving target; a random walker leaves a ~10 deg band within hours. The brain
+skill forests reward = STAY in (or find) the forest; the slow movement means today's good spot is gone in ~5 days.
+OPEN before a spec: (a) energy: trees take the sun share that falls on them and drop fruit into channel 0 (budget-neutral
+vs the sun?); (b) do creatures harm trees (grazing) - feedback that could make forests flee from crowds; (c) integer GPU
+rules (random per square per step = the existing hash, cheap); (d) the cover swing.
+
+## DECISIONS (Owner) - Claude's recommendation per row (Claude Science 09 agrees unless marked); nothing coded before these
+| # | question | Claude recommends | why |
+|---|----------|-------------------|-----|
+| D1 | moving food = forests (Owner decision 12/13) | DONE: forests replace vents | Owner |
+| D2 | energy: how do forests feed creatures? | CAPTURE AND RELEASE: a share forest_share (study 0.5) of sun_total goes ONLY to forest squares (by cover x light) into a TREE STORE; the store drips fruit into channel 0 (~1/4 of the store per day); the rest of the sun falls everywhere as today. Planet income unchanged. Trees that die drop their store into detritus (channel 1). | forests are ~1/cover times richer AND feed at night = two daily reasons to stay; 'shade only' could make forests worse than open ground at noon (leave shade to weather) |
+| D3 | do creatures harm trees (grazing / trampling) in v1? | NO (later layer: forests retreat from crowds) | one new mechanic; forest stays independent of creatures -> D4 |
+| D4 | forests get their OWN random stream (hash of seed, square, step; never touched by creatures)? | YES, and a TEST: the forest field at day 4 is byte-equal across all arms of one seed | every arm of a paired seed sees the identical forest = much more statistical power |
+| D5 | forest rule + defaults | the prototype's two-state rule, integer version: setting W (spread 8/day x share^2, sprout 1e-4 x soil^4, use 0.25, refill 0.2 with +-30% fixed per-square disorder, death 2/day below soil 0.3, seedlings only on soil >= 0.8, random start soil). Forest updates every 43 steps (0.01 day), not every step | prototype runs 1-8; a 0.01-day forest tick is what the prototype used and costs ~nothing |
+| D6 | part S (senses groundwork) built first, own proof? | YES (S then F) | pure plumbing, bit-identical by default |
+| D7 | new sense rows now | relative slope u/v, light here, TREE COVER HERE (09: the cleanest habitat sense); kinds generic over LAYERS (field channels or slow layers: trees, later clouds); NOT soil here (09: until creatures affect soil) | Claude Science 08 + 09 |
+| D8 | the ONE on/off study (rule 4) - REVISED 12/13 10:28 AM after the OWNER'S CHALLENGE ('why compare brains we already know aren't impactful?') + Claude Science 10 (agrees with the Owner) | D8' = FOREST MECHANIC study, NO BRAINS: forests OFF vs ON x smell 0 / 0.5, mature start, 4 days, 3 seeds (12 fast runs); SAVES worlds at day 0 and day 4 (v2's CPU checks use them); forest occupancy per family logged from day one. Today's brains run in forests ONCE, as the comparison arm of the brain v2 study. 'FORESTS WORK' (written before running, Claude Science 10): (1) ledger 0 with tree store counted, no overflow, headroom printed; (2) channel-0 food per square in forests >= ~2x open ground AND above 0 at night (day / night reported apart); (3) forest layer at day 4 byte-identical across all arms of a seed; (4) population ON within ~10% of OFF, no die-off; (5) occupancy at smell 0.5 above smell 0 in 3/3 seeds. Smell 0 is the MEASURED null (not 1.0: creatures are born where they ate); report occupancy as smell-0.5 minus smell-0 = X; brain v2's bar: reach >= ~half of X | Owner: today's brains were measured twice; re-testing them answers a settled question. Claude Science 10: the bundled arms would cost ~1 h of GPU and change no build |
+| D9 | weather hook now? | ONE cheap hook only: a per-square light multiplier buffer in the sun step (default 1.0 = bit-identical); clouds later just write it, 'light here' picks it up | Claude Science 09 Q7; weather = later layer (Owner) |
+| D10 | creature energy cap (CF1 finding)? | cap absorption so a creature never holds more than 4x split_at; excess stays in the field (ledger exact). Ship WITH FP1 as its own small part + proof. NOTE: a sim change -> its own on/off check (Owner world should be unchanged: E max ~2.4M is far below any cap) | Claude Science 09 aside; forests concentrate food |
+
+## FACTS THAT DO NOT CHANGE
+- Options off (forests off, default sense table, light multiplier 1.0, no energy cap): GPU world bytes == pre-FP1 code after
+  300 steps (two worlds, as CF1 test_g_same_world). The CPU twin is not edited. Old saves load unchanged.
+- Energy accounting stays exact: tree store is a new STOCK in the ledger totals; sun_in unchanged; tree death -> detritus.
+- Overflow guard (CF1) stays on; the study prints headroom per run.
+- The forest's random stream never reads creature state (D4).
+
+## PARTS (sketch; exact interface table after D1-D10)
+S1. sense table: world option brain_table = up to 16 rows (slot, kind, layer, shift); a GPU buffer the senses pass reads.
+    kinds: noise, constant, slope u, slope v, rel slope u, rel slope v, level here, light here, energy; layer = field
+    channel 0-3 or slow layer (trees). Default rows = today's 4 senses -> bit-identical.
+S2. relative slope: (f+ - f-) * scale / (f_here + floor), cut toward zero, capped +-127 (scale from the CPU
+    sense-calibration check on a save: typical |value| 32-64, <= 20% saturated).
+S3. light here: sun_planet writes a per-square light buffer (x the D9 multiplier) that senses read.
+S4. recorder hook: baseline_run --record-io K: every quarter day, K sampled creatures (used sense slots, 8 outputs, family)
+    -> npz (no sim change).
+F1. forest layers: per square tree cover (0/1 state as in the prototype, or 0..255 later), soil (u16), tree store (u32),
+    disorder factor (fixed from the seed). A forest pass every 43 steps: grow / spread / sprout / die / soil, own hash stream.
+F2. energy: forest_share of the sun into tree stores (by cover x light); fruit drip into channel 0 each step; dead trees'
+    store -> channel 1. Ledger terms + sum check.
+F3. viewer: forest layer drawn (green over the ground colour; observation always on); info line 'forest cover x%'.
+F4. logging: per log row forest cover, tree store total, fruit released; FOREST OCCUPANCY per arm and family (share of
+    creatures on forest squares / forest cover share; 1 = random, > 1 = they stay) - Claude Science 09's primary measure.
+F5. spin-up: --forest-spinup DAYS runs the forest alone (no creatures) before the world starts (mature start, D8).
+E1. (D10) energy cap at absorb: E <= 4 x split_at; excess stays in the field.
+
+## MEASURE (Claude, 12/13 9:42 AM; proofwork/fp1_track.py, Owner world N128 room 450k sun 6000, full start n0 300k, seed 1)
+Individual creatures tracked step by step from t = 430 (a track ends at death or at a > 1 deg one-step jump = slot reuse;
+0.07-0.16% of steps cut):
+| world | one step (median) | net after 100 steps | net after 0.1 day (430) | path after 0.1 day | straightness |
+| no brains, smell 0.5 | 0.18 deg | 7.3 deg | 15.4 deg (p90 28) | 81 deg | 0.19 |
+| brains S1 H64 (gate settings) | 0.26 deg | 13.7 deg | 40.4 deg (p90 71) | 108 deg | 0.38 |
+Smell 0 and smell 0.5 travel the same (fp1_speed.py: 15.4 vs 15.4 deg). Creatures are FAST and wander: no-brain travel
+grows like a random walk (x4.3 time -> x2.1 distance); brains travel ~2.6x farther and straighter. Forest fronts (~3 deg/day) are ~50x slower: a forest is a PLACE; staying needs turning back at its edge.
+
+## STUDY (rule 1-3 filled in BEFORE running; Owner approves with D8)
+D8' (forest mechanic, no brains): IF all five 'forests work' checks hold -> forests ship as the world brain v2 is built
+  and judged in (target X = smell occupancy lift). IF a check fails -> fix the forest (leak, trap, wrong concentration)
+  before any brain work uses it. Read rules + prediction go into runs/fp1_study/STUDY.md before the batch.
+
+## COST (estimate)
+S: ~1.5 h code + proof. F: ~3 h code + proof (integer forest pass, ledger, viewer layer). E1: ~0.5 h. Study: 12 no-brain runs (~fast; estimate after the forest pass is timed).
+Cap rule (study <= 1/3 of the build it informs) holds.
+
+## NOT IN THIS JOB
+Brain v2 itself (reflex, leak, 16 outputs); creature -> tree feedback (grazing); weather beyond the D9 hook; poison; field
+writes; seasons; CPU twin changes.
+
+## PART S INTERFACE (Claude, 12/13 ~11:00 AM, stamped 11:07 AM; AFK under the Owner's OK; built with brain v2 in mind)
+| piece | technical | plain English |
+|---|---|---|
+| setting | GlobeParams.brain_table: str = "" (globe_cpu.py; Owner OK). "" = rows derived from today's knobs (brain_senses, brain_noise, brain_const, sense_shift) | the list of senses lives in the world settings; empty = exactly today |
+| row text | rows split by ';', each 'SLOT KIND [LAYER] [key=value ...]', e.g. '4 rel_u food scale=512 floor=64; 6 level light shift=8; 7 energy at_split=64' | one sense per row: which input slot, what it measures, of what |
+| kinds | noise(size, salt=9), const(value -127..127), slope_u/v(shift, scramble=0/1, salt=300/301), rel_u/v(scale, floor>=1, scramble, salt), level(shift), energy(at_split) | 6 kinds now; new kinds = one shader case + one parser line |
+| layers | food=ch0, detritus=ch1, ch0..ch(F-1), light (this step's sunlight per square, after the weather multiplier); 'trees' refused until FP1-F lands; 'crowd' (v2 neighbour sense, Claude Science 11) reserved | senses are generic over WHAT they read, so trees/clouds/neighbours later are new layers, not new code paths |
+| limits | <= 32 rows, slots 0..63 unique; custom table + non-default old knobs = error (ambiguous); CpuGlobe refuses a table (GPU-only) | brain v2 can use up to 32 senses of its 64 inputs |
+| maths | noise: (r*size)/127, r = h3(i,salt)%255-127 (all slots); const: value (all slots); slope: sign(d)*min(|d|>>shift,127), scramble = |v| with sign from h3(i,salt)&1; rel: trunc(d*scale/(here+floor)) capped +-127; level: min(here>>shift,127); energy: min(E*at_split/split_q,127). d = layer(+axis) - layer(-axis); sensing kinds only for living slots; every other slot 0 | the rules each sense follows |
+| GPU | PParams grows 28 -> 32 u32 + 32 rows x vec4<u32> (640 bytes, one uniform); FieldRig gets light (S u32, written by sun_planet) + light_mult (S u32, 16.16, default 65536) buffers; the particle pass binds light at binding 15 | no new passes; one small extra buffer read |
+| weather hook (D9) | GpuGlobe.set_light_mult(arr) / light_mult(): per-square 16.16 multiplier on the sun; NOT saved (an experiment hook until weather is a world option), default all 65536 = bit-identical | clouds later just write this buffer |
+| recorder (S4) | baseline_run --record-io K: every 1/4 day, K sampled living creatures (fixed sample seed): slot, family, the used sense slots, 8 outputs -> <log>.io.npz | brain v2 analysis gets what each brain SAW and DID |
+| CLI | --brain-table "<rows>" in baseline_run and viewer (GPU only) | |
+| saves | saved as text in settings; old saves (no key) load as "" | old worlds unchanged |
+TEST LIST (test_fp1s.py; each check can fail; planted bugs after):
+ T1 default table == pre-FP1 fingerprints (parts, field, family, bx, outputs, sun, ledger) for 3 worlds (plain; S1; S2+noise 50+const 20+shift 8), 300 steps (proofwork/fp1s_reference.py on a pre-FP1 copy; repeat-run identical).
+ T2 the same three worlds with today's rows WRITTEN OUT as brain_table == the same fingerprints.
+ T3 every kind vs a numpy reference on the real bx after a step from a mid-run state: noise (2 salts), const (neg), slope u/v (+scramble), rel u/v (+scramble), level food + light, energy; dead slots 0 except noise/const.
+ T4 light layer: light buffer == the sun each square got (sum == ledger sun_in; dark side 0); mult all 65536 == identical world; mult 0 on half the squares -> those squares' light 0, sun_in drops, ledger error 0; mult 32768 halves light (floor).
+ T5 parser refuses: duplicate slot, slot 64, 33 rows, unknown kind / layer / key, floor 0, trees, table + old knob, missing required key; accepts spacing / case variants it documents.
+ T6 CpuGlobe refuses a table; frozen CPU tests pass (suite).
+ T7 save/load keeps brain_table; a pre-FP1 save (no key) loads with "" and steps identically.
+ T8 --record-io: file shapes, rows match the bx/out buffers at the recorded steps, no sim change (world bytes == without it).
+ T9 CLI: baseline_run + viewer accept --brain-table; a bad table exits with a plain message.
+ T10 run_checks suite: all pass except the known-flaky headless 'symbols'.
+
+## PART E1 INTERFACE (Claude, 12/13 11:07 AM; D10 approved by the Owner 12/13 10:37 AM)
+| piece | technical | plain English |
+|---|---|---|
+| setting | GlobeParams.energy_cap: float = 0.0 (x split_at; 0 = off = today; D10 value 4.0); CpuGlobe refuses non-zero (GPU-only) | a creature can hold at most 4 x the split energy |
+| maths | p_grant: room = max(0, cap_q - E); per channel in order 0..F-1: grant = min(grant, room), room -= grant. The trimmed part never leaves the field (p_apply subtracts the trimmed grant) -> ledger exact. Off: the code is skipped (bit-identical, overflow behaviour included) | a full creature simply eats less; the food stays on the ground for others |
+| GPU | PParams pad_r0 -> ecap_q (= int(cap x split_at x Q)); rows stay at byte 128 | |
+| CLI | --energy-cap X in baseline_run and viewer | |
+TEST LIST (test_fp1e.py): E1 cap off == pre-FP1 fingerprints (via T1); E2 the brainless 'plain' world WITH cap 4 == pre-FP1 (no creature reaches the cap: the cap is inert in the Owner's kind of world, D10 note); E3 from one state, capped half-step grants == greedy trim of the uncapped half-step grants for every creature, field == uncapped field + withheld; E4 brain world 2,400 steps with cap 4: max E <= cap every 100 steps, ledger error 0, no overflow; E5 save/load keeps energy_cap; E6 CPU refuses; planted bugs after.
+
+## PART F INTERFACE DRAFT (Claude, 12/13 11:40 AM; written AFK so F can start at the weekly reset; NOT coded yet)
+| piece | technical | plain English |
+|---|---|---|
+| settings | GlobeParams.forests: int = 0 (off = today), forest_share: float = 0.5 (D2), forest_rule: str = "W" (D5 prototype setting), forest_spinup: float = 0.0 days (F5) | forests are a world option, off by default |
+| state (GPU) | per square: cover u32 (0 or 255, so the sense row 'level trees shift=1' reads 0/127), soil u32 (16.16), store u32 (tree energy, quanta), disorder u32 (16.16, +-30%, fixed from hash(seed, sq)) | four numbers per square of ground |
+| forest pass | every 43 steps (0.01 day): integer version of fp1_forest_proto.py rule W (spread ~ share^2, sprout ~ soil^4, use, refill x disorder, death below soil 0.3, seedlings only on soil >= 0.8); its OWN hash pcg(hash(seed, 0xF0E57) ^ tick ^ sq): never PS.key, never creature state (D4) | the forest lives by its own dice, so every arm of a seed sees the same forest |
+| energy (D2) | in sun_planet: captured = light x forest_share on cover squares -> store; the field gets light - captured; sun_in unchanged. Each step drip = (store x dq) >> 32 into channel 0 (dq = 2^32 / (4 x day_steps): ~1/4 of the store per day). Death: store -> channel 1 of that square. Ledger: total += sum(store) | trees bank sunlight and drop it as fruit day and night; nothing is created or lost |
+| senses | layer 'trees' (code 33) unlocked in gpu/senses.py | brains can feel 'am I in a forest?' |
+| viewer (F3 + Owner 10:55 AM idea) | forest drawn as its OWN layer over the ground with a blend weight (default 1.0) - never baked into the ground colour - so the later opacity slider is only a UI control; colour checked on Black AND White backgrounds; info line 'forest cover x%' | your opacity slider plugs straight in later |
+| logging (F4) | per log row: forest cover %, store total, fruit released; forest occupancy per family (share of creatures on forest squares / cover share) | the study's main number |
+| spin-up (F5) | --forest-spinup DAYS: forest passes only (sun + soil, no creatures, no drip) before step 0; the D8' mature start | start with a grown-up forest |
+TEST LIST (test_fp1f.py, draft): F1 forests off == pre-FP1 fingerprints (bit); F2 forest pass == numpy reference of the integer rule over 200 ticks (every square, exact); F3 own stream: two worlds same seed, different creatures (smell 0 vs 0.5, brains on/off) -> forest bytes identical at day 1; F4 ledger 0 every step with store counted, no overflow; F5 capture == forest_share x light on cover squares exactly, sun_in unchanged; F6 drip exact + death -> channel 1 exact; F7 sense row 'level trees' reads 127 on cover; F8 spin-up: N days alone == N days of the bare forest pass; F9 viewer: layer drawn + blend weight 0 == no-forest picture, Black/White backgrounds; F10 save/load keeps forest state (new save keys, old saves load with forests off); F11 suite. Planted bugs after. Then the D8' study (study file written before any run).

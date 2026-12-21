@@ -1,0 +1,12 @@
+REFERENCE PASS | PZ RUN SELFTEST OK
+CAUGHT border counts empty squares | F4 tiny arm space: FAIL
+CAUGHT border ignores the square itself | F4 tiny arm space: PASS
+MISSED mixed uses > | PZ RUN SELFTEST OK
+CAUGHT late window closed at day 7 | F4 tiny arm space: PASS
+MISSED stall threshold 0.1 | PZ RUN SELFTEST OK
+CAUGHT gap compare without abs | F4 tiny arm space: PASS
+CAUGHT minority picks the majority | F4 tiny arm space: PASS
+CAUGHT gaps_t stamps the previous row's t | F4 tiny arm space: PASS
+CAUGHT space never written | F4 tiny arm space: FAIL
+MISSED CS1-8 counts FULL arms | PZ RUN SELFTEST OK
+MUTANTS 7/10 CAUGHT

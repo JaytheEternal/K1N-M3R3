@@ -1,0 +1,20 @@
+SIM code job T3-FIX4. Edit ONLY these files in this folder: test_check.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+test_check.py check d (failbefore) is wrong in ONE branch. spec-T3.txt d says: exit 0 and no 'FAIL: ' line = EVERY
+test passed, and every test of a NEW part that passed on the old code must be FLAGGED. Today lines 399-401 return
+PASS failbefore in exactly that case:
+        if res.code == 0 and not fail_names:
+            ctx.ok('failbefore')
+            return
+Make exactly this edit: DELETE those 3 lines (then fail_names is empty, every test counts as passed, and the code
+below flags the tests of new parts). Keep the crashed branch (res.code != 0 and not fail_names) as it is.
+Change nothing else. Change only test_check.py, with the Edit tool. Your previous run of this exact proof showed
+d_oldpass as the only failing case, so it should pass after this edit; if not, reply with the FAIL lines.
+
+These test files are FROZEN (do not edit them): test_test_check.py
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B test_test_check.py
+Done = it prints TEST CHECK SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints TEST CHECK SELFTEST OK: one line.

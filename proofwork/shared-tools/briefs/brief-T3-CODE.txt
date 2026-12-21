@@ -1,0 +1,15 @@
+SIM code job T3-CODE. Write ONE new file, test_check.py, in this folder. Do not edit any other file.
+The SPEC is spec-T3.txt in this folder: read ALL of it first, then SPEC-TEMPLATE.md (the spec format the tool reads). The spec wins over anything else, including this brief.
+Build everything section T3 describes EXCEPT its T3 PROOF part (another worker writes that test). Python 3 standard library only (ast, re, subprocess, tempfile, shutil, hashlib, argparse).
+Plan the file as these parts and write ONE part at a time, starting with part 1 right away:
+  1 header comment + WHAT TO CHANGE FOR YOUR PROJECT block + constants + argparse
+  2 spec reading (T3.1) + a run helper (command with {test}, cwd, timeout, PYTHONPATH guard folder with sitecustomize.py for g)
+  3 checks a and b
+  4 checks c, d (with the old-dir skip list) and e
+  5 checks f and g
+  6 CLAUDE READ list, last line, exit codes, --approve (T3.3), main
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > test_check.py <<'EOF' , next parts cat >> test_check.py <<'EOF' . Fix mistakes with the Edit tool. Never write { and " together.
+The ONLY command you may run is exactly:  python -B smoke_t3.py
+Done = it prints SMOKE T3 OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints SMOKE T3 OK: one line (or after 3 failed tries: the last 10 output lines).

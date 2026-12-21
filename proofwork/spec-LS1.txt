@@ -1,0 +1,162 @@
+copied from SPEC-TEMPLATE.md (coder-bench) on 12/13; changed: part letters F / B / P, gpu/ paths, python -B test commands.
+
+SPEC LS1 v2 - instruments (family IDs, blocked births) + brain settings (scramble, noise, rounding, constant input, sense shift)
+Claude, 12/13 ~2:45 AM. v1 backed up as spec-LS1.v1.txt. Status: OWNER OK to proceed 12/13 ~2:35 AM ("Yes").
+Sources: Claude Science update 3, code review (Claude-checked: NK-NOTES 12/13 2:25 AM), docket take (all in reviews/).
+OWNER RULE (12/13): instruments that only OBSERVE the sim are ALWAYS ON (no toggle); only features that change how the sim
+runs are world options, default = today bit for bit.
+WORKERS (Owner 12/13, burn mode): code by Claude; proofs by a Sonnet subagent from THIS spec only; planted bugs by Claude.
+
+## GOAL
+A. Instruments, always on in GPU worlds: every creature carries its FAMILY ID (the founder it descends from), kept through
+   saves and the viewer's rewind; the recorder writes family.csv (surviving families, biggest family, effective number of
+   families) and counts BLOCKED BIRTHS (splitters that found no free slot = the full-world low-slot rule).
+B. Brain settings, world options, default = today: scrambled sense (brain_senses 2), slot-0 noise size (brain_noise),
+   round-to-nearest activations (brain_round), a constant input (brain_const), slope-sense shift (sense_shift).
+
+## DECISIONS (Owner)
+| id | question | answer | date |
+|----|----------|--------|------|
+| D1 | frozen gpu/globe_cpu.py: new GlobeParams fields + asserts + CPU guard (pattern of S1/FAIR) | yes | 12/13 |
+| D2 | workers: Claude code, Sonnet proof from spec only, Claude planted bugs | yes | 12/13 |
+| D3 | scramble = random sign per creature, per step, per axis | yes | 12/13 |
+| D4 | family IDs always on; old saves load with each living creature as its own family | Owner rule; old-save rule = Claude | 12/13 |
+
+## FACTS THAT DO NOT CHANGE
+- Slots 0..capacity-1; founders = slots 0..n0-1 at t = 0; a creature never changes slot; a child takes a FREE slot.
+  s_birth: splitter i fills child j = free_list[k] when k < n_free (k = i's rank among splitters in slot order); a child
+  is never a parent in the same step.
+- PTot counts n_split and n_free every step (s_blocks); GpuGlobe.step reads them as _ns, _nf and returns neither today.
+  Blocked births of a step = max(0, n_split - n_free).
+- particles_globe.wgsl uses ONE explicit layout built in globe_gpu.py: bindings 0..13 (0, 1 uniform; 9, 10 read-only
+  storage; rest storage). The GPU allows far more storage buffers (RX 7800 XT reports 429M).
+- Hash streams in particles_globe.wgsl: 1-8 (gauss uses s and s+1), 9 (slot 0), 16-271 (mutate_into base 16 / 144 + 2c
+  and +1). 300 and 301 are FREE. h3(slot, s) == wc.hash3(slot, fc.step_key(seed, t), s).
+- b_senses today: every slot i < cap: slot 0 = i32(h3(i, 9u) % 255u) - 127, slots 1..63 = 0; when PP.senses >= 1 and i
+  alive: slot 1 = slope_sense(du), slot 2 = slope_sense(dv); slope_sense(d) = sign(d) * min(127, |d| >> 10).
+- PParams: 24 u32 (last = senses); pparams_size = 96; _write_pparams writes the 24 values in order.
+- brain.wgsl Params: count, per, key, rate16, size, seed, pad0, fair (8 u32, buffer 32). pad0 is NOT free: pad0 == 1 means
+  'every slot thinks' (prepare_think_all). act(a) = clamp(a >> 9, -127, 127) in brain.wgsl and CpuBrains.think, for the
+  hidden layer AND the outputs. Params is written at 3 places in brain.py.
+- Senses test pattern (gpu/test_senses_s1.py): P = g.get_parts(); t = g.t; g.step(); F = g.get_field();
+  X = np.frombuffer(g.device.queue.read_buffer(g.brains.X), np.int32).reshape(cap, 64); X matches senses computed from P
+  (positions) and F (channel 0) with key fc.step_key(seed, t).
+- savegame: FORMAT 1 / FORMAT_BRAINS 2; extra npz keys possible; load() = make, reset, set_field, set_parts, t, load_rows.
+- rewind.py Snaps: snapshot (t, parts, field, mem, undo); the viewer only calls take / rewind / clear / len.
+- CpuGlobe (frozen answer key) has no family IDs and never gets them.
+
+## INTERFACE TABLE
+| part | name | signature | returns | notes |
+|------|------|-----------|---------|-------|
+| F1 | globe_gpu.NO_FAMILY | constant | 0xFFFFFFFF | new |
+| F1 | GpuGlobe.family / set_family | family() / set_family(arr) | uint32 (capacity,) copy / None | new; ValueError on wrong shape |
+| F1 | GpuGlobe.step | (exists) | dict | + 'n_split', 'n_free' (ints) |
+| F2 | savegame.save / load | (exist) | | + key 'fam' for worlds with family() |
+| F3 | rewind.Snaps | (exists) | | snapshot = (t, parts, field, mem, undo, fam) |
+| F4 | baseline_run.FAMILY_COLUMNS | list | ['t','n_alive','lineages','top_fid','top_share','eff_lineages','blocked'] | new |
+| P1 | GlobeParams.brain_noise / brain_round / brain_const / sense_shift | int fields | | new, after brain_senses |
+| B3 | GpuBrains / CpuBrains | (..., gain100=0, rnd=0) | | new keyword rnd (0 floor, 1 nearest) |
+
+## PARTS
+F1. FAMILY IDs (GPU world, always on; the sim is unchanged bit for bit):
+    - wgsl: binding 14 `var<storage, read_write> fam: array<u32>;`; in s_birth next to the child writes: fam[j] = fam[i]
+      (always, brains or not).
+    - globe_gpu.py: NO_FAMILY; fam_buf (4 * capacity, STORAGE | COPY_SRC | COPY_DST); layout range(15); e(14, fam_buf) in
+      both bind groups. reset(): NO_FAMILY everywhere, fam[k] = k for k < n0. family() reads; set_family(arr) writes.
+    - step(): L gets 'n_split': _ns, 'n_free': _nf.
+F2. SAVES: save(): world has family() -> key fam = family()[alive slots ascending] (uint32). load(): world has family()
+    and file has 'fam' -> length must == alive count else ValueError("save file family IDs do not match its living
+    creatures"); arr = NO_FAMILY, arr[alive ascending] = fam; set_family(arr). No 'fam' (old save): arr[alive] = alive
+    slot numbers (each living creature starts its own family at the load). CPU worlds: no key, key ignored.
+F3. REWIND: Snaps.take stores fam = world.family() (None if the world has none) as item 6; rewind() calls
+    world.set_family(fam) after restoring parts/field/memories when fam is not None; nbytes() adds fam.nbytes.
+F4. RECORDER: run() writes family.csv next to log.csv for worlds with family() (CPU worlds: no file):
+    - new file -> header FAMILY_COLUMNS; existing file (resume) -> no second header.
+    - every step: blocked += max(0, L['n_split'] - L['n_free']).
+    - one row at every log row: alive = parts row gc.ROW_ALIVE == 1; f = family()[alive]; c = np.bincount(f);
+      lineages = count of c > 0; top_fid = int(np.argmax(c)) (ties: smallest); top_share = f"{c.max() / n:.6f}";
+      eff_lineages = f"{1.0 / ((c[c > 0] / n) ** 2).sum():.3f}"; blocked = sum since the previous row, then 0.
+      n == 0 -> 0, -1, 0.000000, 0.000. Flush after each row.
+P1. gpu/globe_cpu.py (FROZEN; D1 yes): after brain_senses: brain_noise: int = 127, brain_round: int = 0,
+    brain_const: int = 0, sense_shift: int = 10 (comments: spec LS1). __post_init__ first lines:
+      assert self.brain_senses in (0, 1, 2), "brain_senses must be 0, 1 or 2"
+      assert 0 <= self.brain_noise <= 127, "brain_noise must be 0..127"
+      assert self.brain_round in (0, 1), "brain_round must be 0 or 1"
+      assert 0 <= self.brain_const <= 127, "brain_const must be 0..127"
+      assert 0 <= self.sense_shift <= 30, "sense_shift must be 0..30"
+    CpuGlobe.__init__ first line: any of brain_senses != 0, brain_noise != 127, brain_round != 0, brain_const != 0,
+    sense_shift != 10 -> ValueError("brain settings (senses S1/S2, noise, rounding, constant input, sense shift) are
+    GPU-only: the CPU world thinks with S0 senses").
+    Flags (baseline_run.py + viewer.py, passed like brain_senses; resume takes the save's settings): --brain-senses
+    choices (0, 1, 2); --brain-noise (default 127); --brain-round choices (0, 1); --brain-const (default 0);
+    --sense-shift (default 10).
+B1. SCRAMBLE (senses 2), alive i: m_u = |sense(du)|, m_v = |sense(dv)| (B5 shift); slot 1 = -m_u if (h3(i, 300u) & 1u)
+    == 1u else m_u; slot 2 = -m_v if (h3(i, 301u) & 1u) == 1u else m_v.
+B2. NOISE: slot 0 = (r * i32(PP.noise)) / 127, r = i32(h3(i, 9u) % 255u) - 127 (i32 division cuts toward zero).
+B3. ROUNDING (brain_round 1): act(a) = clamp((a + 256) >> 9, -127, 127) for hidden AND outputs, in brain.wgsl and
+    CpuBrains.think. brain.wgsl Params: + `rnd: u32` and 3 pads after fair (12 u32, buffer 48); the 3 Params writes in
+    brain.py append rnd, 0, 0, 0. GpuBrains/CpuBrains keyword rnd=0; GpuGlobe passes rnd=p.brain_round.
+B4. CONSTANT INPUT (brain_const c): slot 3 = c for every slot i < cap (alive or not, like slot 0); c = 0 = today.
+B5. SENSE SHIFT: slope_sense uses >> PP.shift (10 = today), senses 1 and 2. PParams after senses: noise, konst, shift,
+    pad_a (28 u32 = 112 bytes); pparams_size = 112; _write_pparams appends noise, const, shift, 0.
+
+## FILES
+globe_cpu.py (P1, frozen, D1) | particles_globe.wgsl (F1, B1, B2, B4, B5) | globe_gpu.py (F1, B5, B3 pass-through) |
+brain.wgsl + brain.py (B3) | savegame.py (F2) | rewind.py (F3) | baseline_run.py (F4, flags) | viewer.py (flags) |
+new: gpu/test_family.py (F1-F4), gpu/test_brain_settings.py (P1, B1-B5). Line endings LF.
+
+## TEST LIST (Sonnet proof writer works from THIS spec only)
+Family world W: gc.GlobeParams(N=16, F=4, n0=50, capacity=20000, seed=7, sun_total=300.0, brains=1, brain_H=16,
+brain_rate16=0) (rate 0: a child's brain is an EXACT copy of its parent's = oracle independent of the family code).
+PROBE 12/13 (today's code): 50 founder brains distinct; t=50 alive 8,405 births 8,357 lineages 48; t=100 13,192 / 13,165 /
+32; t=200 alive 18,703 births 19,754 deaths 1,101 lineages 31, 833 slot re-uses by a DIFFERENT family.
+Full world Z: W with capacity 2,000. PROBE 12/13 (LS1 code, proofwork/ls1_z_probe.py): full at step 25; blocked births
+steps 1-25: 11 (1 step), 26-50: 18,352 (every step), 51-100: 44,191, 101-200: 88,809; alive 2,000 and 35 lineages at 200.
+Smoke (W): reset IDs right; family() vs the brain oracle at 50/100/150/200: 0 mismatches; births == min(split, free).
+| test | part | checks | can fail because |
+|------|------|--------|------------------|
+| test_f1_reset | F1 | after reset: family()[:50] == arange(50), rest NO_FAMILY; also with brains=0 | wrong start |
+| test_f1_oracle | F1 | B0 = brains.get_rows(arange(50))[0] at t=0; 200 steps; every 20: every alive j: brain row == B0[family()[j]] | wrong parent, swapped, stale ID in a reused slot |
+| test_f1_fixture | F1 | births >= 250; >= 1 slot re-used by a different family; >= 5 families alive at 200 | fixture blind |
+| test_f1_brainless | F1 | W with brains=0, 100 steps: every alive family() < 50; a family absent at step t never comes back | IDs only kept with brains |
+| test_f1_same_sim | F1 | parts + field after 120 steps == the same world never asked for family(); births == min(n_split, n_free) every step | instrument changes the sim; wrong keys |
+| test_f2_save_load | F2 | save at 80, load: family() equal on alive slots; 40 more steps both: equal + parts equal | IDs lost / misaligned |
+| test_f2_bad_and_old | F2 | wrong-length 'fam' -> ValueError; 'fam' removed -> loads, family()[alive] == alive slot numbers | missing check, old-save rule |
+| test_f3_rewind | F3 | take at 50, step to 90, rewind: family() == at 50; step to 90 again: == first run's at 90 | rewind keeps stale IDs |
+| test_f4_rows | F4 | run(w, 100, log, saves, 25, 1000, quiet=True): header == FAMILY_COLUMNS; rows == the proof's own numbers from a second world stepped by hand | moment, formula, format, ties |
+| test_f4_blocked | F4 | world Z: blocked == hand sum of max(0, n_split - n_free); >= 1 row > 0 | counter / fixture never full |
+| test_f4_resume | F4 | resume from the step-40 save to 100 in a new folder: rows 50..100 == run A's; one header | resume |
+Senses world S: gc.GlobeParams(N=32, F=4, n0=400, capacity=3000, seed=3, sun_total=4000.0, brains=1, brain_H=16, ...).
+Expected X (pattern above): r = (wc.hash3(arange(cap), key, 9) % 255) - 127; X0 = sign(r) * ((|r| * n) // 127); X3 = c;
+alive k, shift s: sense(d) = sign(d) * min(127, |d| >> s); senses 1: X1 = sense(du), X2 = sense(dv); senses 2:
+X1 = -|sense(du)| if wc.hash3(k, key, 300) & 1 else |sense(du)| (X2: 301); everything else 0.
+| test | part | checks | can fail because |
+|------|------|--------|------------------|
+| test_b2_noise | B2 | noise 127, 64, 1, 0: X[:,0] == X0, 5 steps each; for 64 >= 100 rows with r*64 not a multiple of 127 | rounding, ignored |
+| test_b1_scramble | B1 | senses 2, 25 steps: X == expected; >= 200 creatures |X1| > 0; flipped share 40-60 %; u/v flips differ >= 30 %; a sign changes between steps | never flips, shared stream, direction leaks |
+| test_b5_shift | B5 | senses 1 with shift 8 and 12, 10 steps: X == expected; shift 8 > shift 10 in |X1| for >= 50 % of creatures with |du| >= 4096 | shift ignored / reversed |
+| test_b4_const | B4 | const 50: X[:,3] == 50 every row; const 0: 0 | missing |
+| test_b3_round | B3 | GpuBrains(rnd=1) == CpuBrains(rnd=1) think, 3 sizes, random X; act table rnd 1: {-257:-1, -256:0, -255:0, -1:0, 0:0, 255:0, 256:1, 767:1, 768:2}, rnd 0: -1,-1,-1,-1,0,0,0,1,1; brain_round 1 world diverges from 0 within 30 steps | rounding wrong, one layer only, not wired |
+| test_p_defaults | P1 | all new fields at default == world built without them (parts + field, 30 steps) | defaults changed |
+| test_p_params | P1 | bad values -> AssertionError; CpuGlobe with any non-default new setting -> ValueError; defaults fine | checks |
+| test_p_flags | P1 | baseline_run / viewer parsers accept the new flags and pass them to GlobeParams | not wired |
+(Flags how-to, as gpu/test_senses_s1.py check 7 does it: `python baseline_run.py --help` / `python viewer.py --help`
+text names each flag; viewer.Viewer(argparse.Namespace(**args), root=None).params carries the values; for baseline_run,
+call baseline_run.main() with sys.argv set and savegame.make / baseline_run.run patched to capture p and stop.)
+SPEC GAP (proof writer, 12/13, Claude agrees): test_b5_shift's '>= 50 % with |du| >= 4096' fails on world S because
+~90 % of those creature-steps saturate at 127 under BOTH shifts (|du| >= 130,048). Check narrowed to
+4096 <= |du| < 130048 (shift 8 strictly > shift 10), plus the mirror: shift 12 < shift 10 for 1024 <= |du| < 130048.
+SPEC GAP found while coding: gpu/test_senses_s1.py check 5 expected brain_senses=2 to raise; LS1 makes 2 valid, so
+that check now uses 3 (Claude, one line).
+Each runner runs EVERY test, prints FAIL: <test> <got vs want>; last line FAMILY OK / BRAIN SETTINGS OK; exit 1 on failure.
+
+## PLANTED BUGS (Claude, after the proofs pass)
+child gets parent's slot number (fam[j] = i) | parent gets child's ID | ID copied only with brains | reset keeps old IDs |
+n_split / n_free swapped | save order reversed | no length check | old save -> NO_FAMILY | rewind skips set_family |
+ties pick largest | blocked not reset per row | noise rounds (+63) | scramble never flips | u/v share stream 300 |
+shift ignored (>> 10u) | const only for alive | rounding on hidden layer only | CPU rounding ignores rnd |
+CPU guard misses const.
+
+## NOT IN THIS JOB
+Relative-slope sense (S1b proper), competition test, founder ladder, viewer colour-by-family, poison, alive-only think
+pass (speed), sun_K guard, field-overflow guard.

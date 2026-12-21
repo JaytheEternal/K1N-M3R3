@@ -1,0 +1,57 @@
+﻿ROOT <KINMERE>\.claude\worktrees\kinmere-phase-c2-analysis-277842
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 6:43 PM | ~7:13 PM | kinmere-g1-measfix-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-g1-measfix-qwen4
+Local agent 'kinmere-g1-measfix-qwen4' finished: exit 0, watcher ok, 189 s, turns 11, tool errors 1. Result: <DSH> Outputs\local-agent\kinmere-g1-measfix-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-g1-measfix-qwen4 (qwen4-128k): exit 0, watcher ok, 189 s, 11 turns, 1 tool errors, success
+SAID  G1 MEASURES SELFTEST OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-g1-measfix-qwen4 DONE exit 0
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 6:46 PM | ~7:11 PM | kinmere-g1-runfix-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-g1-runfix-qwen4
+Local agent 'kinmere-g1-runfix-qwen4' finished: exit 0, watcher ok, 30 s, turns 5, tool errors 0. Result: <DSH> Outputs\local-agent\kinmere-g1-runfix-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-g1-runfix-qwen4 (qwen4-128k): exit 0, watcher ok, 30 s, 5 turns, 0 tool errors, success
+SAID  G1 RUN SELFTEST OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-g1-runfix-qwen4 DONE exit 0
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 6:47 PM | ~7:32 PM | kinmere-g1-report-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-g1-report-qwen4
+Local agent 'kinmere-g1-report-qwen4' finished: exit 0, watcher ok, 363 s, turns 14, tool errors 1. Result: <DSH> Outputs\local-agent\kinmere-g1-report-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-g1-report-qwen4 (qwen4-128k): exit 0, watcher ok, 363 s, 14 turns, 1 tool errors, success
+SAID  G1 REPORT SELFTEST OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-g1-report-qwen4 DONE exit 0
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 6:53 PM | ~7:48 PM | kinmere-g1-proof-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-g1-proof-qwen4
+Local agent 'kinmere-g1-proof-qwen4' finished: exit 0, watcher ok, 1,214 s, turns 23, tool errors 8. Result: <DSH> Outputs\local-agent\kinmere-g1-proof-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-g1-proof-qwen4 (qwen4-128k): exit 0, watcher ok, 1214 s, 23 turns, 8 tool errors, success
+SAID  G1 PROOF OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kinmere-g1-proof-qwen4 DONE exit 0
+MODEL STILL LOADED: unload qwen4-128k
+BATCH DONE 7 steps, 0 review failures
+RUN_BATCH exit 0

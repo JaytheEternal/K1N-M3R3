@@ -1,0 +1,28 @@
+# batch 12/14 FC part 3 (spec-FC v2 STORE CAP; qwen4-128k per the context-full rule). FC-CODE2 edits fc_code, then the
+# two files go into fc_wire (whose wiring edits are done + checked; Claude added forest_store_max to GlobeParams = B rule),
+# the smoke must now pass with forests on, then the spec-only proof. Last job runs the full suite and unloads.
+model qwen4-128k
+window KINMERE
+check python -B run_checks.py
+
+JOB kinmere-fc-code2-qwen4
+brief briefs/brief-FC-CODE2.txt
+workdir proofwork/fc_code
+test python -B forest_world.py --selftest
+turns 30
+minutes 45
+note FC-CODE2: tree store cap (spec FC v2) (batch 12/14 FC3 1/2)
+
+GATE FC SELFTEST OK | proofwork/fc_code | python -B forest_world.py --selftest
+COPY proofwork/fc_wire | proofwork/fc_code/forest_energy.wgsl | proofwork/fc_code/forest_world.py
+GATE FC WIRE OK | proofwork/fc_wire | python -B fc_wire_smoke.py
+
+JOB kinmere-fc-proof-qwen4
+brief briefs/brief-FC-PROOF.txt
+workdir proofwork/fc_wire
+test python -B test_fc.py
+turns 40
+minutes 75
+note FC-PROOF: spec-only proof of forest energy v2 + wiring (batch 12/14 FC3 2/2, full suite, unload)
+
+GATE FC PROOF OK | proofwork/fc_wire | python -B test_fc.py

@@ -1,0 +1,38 @@
+12/12 3:06 PM START T3-FIX5 kin-st-t3-fix5-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 3:06 PM | ~3:46 PM | kin-st-t3-fix5-1
+Local agent 'kin-st-t3-fix5-1' finished: exit 0, watcher ok, 183 s, turns 6, tool errors 0. Result: <DSH> Outputs\local-agent\kin-st-t3-fix5-1.json
+RUN exit 0
+OK: forced_clean
+OK: g_network
+OK: good
+OK: missing_test
+TEST CHECK SELFTEST OK
+CHECK PASS
+RUN   kin-st-t3-fix5-1 (qwen4-64k): exit 0, watcher ok, 183 s, 6 turns, 0 tool errors, success
+SAID  TEST CHECK SELFTEST OK  all three edits made to test_check.py only: `import copy` added in a-z order, `tree = copy.deepcopy(tree)` as the first statement of `make_forced_copy`, and `first.body = body
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t3-fix5-1 DONE exit 0
+12/12 3:09 PM END T3-FIX5 exit 0
+12/12 3:09 PM START T3-PROOF5 kin-st-t3-proof5-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 3:09 PM | ~3:49 PM | kin-st-t3-proof5-1
+Local agent 'kin-st-t3-proof5-1' finished: exit 0, watcher ok, 638 s, turns 20, tool errors 2. Result: <DSH> Outputs\local-agent\kin-st-t3-proof5-1.json
+RUN exit 0
+OK: forced_clean
+OK: g_network
+OK: good
+OK: missing_test
+TEST CHECK SELFTEST OK
+CHECK PASS
+RUN   kin-st-t3-proof5-1 (qwen4-64k): exit 0, watcher ok, 638 s, 20 turns, 2 tool errors, success
+SAID  TEST CHECK SELFTEST OK  added case_e6_tableonly, case_e7_dictliteral, case_e8_gitkey, case_e9_checkfuncread (E7/E8 needed their own spec text with an INTERFACE TABLE so check f runs); no other files 
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kin-st-t3-proof5-1 DONE exit 0
+12/12 3:20 PM END T3-PROOF5 exit 0
+BATCH DONE

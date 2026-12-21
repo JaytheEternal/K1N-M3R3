@@ -1,0 +1,31 @@
+
+API you may use (exact, already working): import numpy as np, brain, globe_cpu as gc, globe_gpu.
+  brain.layout(H) -> dict with keys BW and numbers.  brain.I == 64, brain.O == 8.
+  cpu = brain.CpuBrains(H, capacity, seed);  gpu = brain.GpuBrains(H, capacity, seed, per=per)   (per 0 = auto)
+  both: randomize(slots, key); copy_mutate(children, parents, key, rate16, size); think(slots, X) -> int32 (n, 8);
+        get_state() -> (W uint32 (capacity, BW), HS int32 (capacity, H)).  X = int32 array (n, 64) in -127..127.
+  q = gc.GlobeParams(N=32, F=4, n0=400, capacity=3000, seed=3, sun_total=4000.0, brains=1, brain_H=96);
+  c = gc.CpuGlobe(q); g = globe_gpu.GpuGlobe(q); L = c.step() (a dict: L['error'], L['births'] are ints);
+  c.get_parts(), c.get_field() (numpy arrays, same on g); c.brains.get_state() (same on g.brains).
+
+CHECKS (print OK: checkN <name>; on failure FAIL: checkN <got vs want> and exit 1; last line BRAIN BIG OK).
+rng = np.random.default_rng(5) for every random array; X = rng.integers(-127, 128, size=(n, 64)).astype(np.int32).
+1 layout: (BW, numbers) for H 64 = (2248, 8776), H 72 = (2672, 10448), H 96 = (4136, 16232), H 128 = (6536, 25736).
+  brain.layout(H) raises AssertionError for each of H = 132, 130, 2, 0.
+2 GPU == CPU, module level: for (H, cap, per) in ((16, 600, 0), (64, 700, 0), (72, 700, 250), (96, 700, 0),
+  (128, 700, 200)): cpu = CpuBrains(H, cap, 7), gpu = GpuBrains(H, cap, 7, per=per); slots = np.arange(600);
+  randomize(slots, 11) on both; 3 rounds of think(slots, X) with a NEW X each round: outputs equal (np.array_equal)
+  every round; then get_state equal (W and HS); then copy_mutate(np.arange(300, 600), np.arange(0, 300), 5, 6000, 4)
+  on both -> get_state equal; one more think round -> outputs equal. Print the H in the OK line.
+3 table must fit 4 buffers: brain.GpuBrains(96, 1000, 1, per=200) raises AssertionError (it would need 5 buffers);
+  brain.GpuBrains(96, 1000, 1, per=250) works (exactly 4 buffers).
+4 world, H 96: the GlobeParams q above; c and g; 30 steps, each c.step() and g.step(); every L['error'] == 0 on both;
+  after steps 10, 20 and 30: get_parts equal AND get_field equal; at the end c.brains.get_state() equals
+  g.brains.get_state() (W and HS); the sum of c's L['births'] over the 30 steps > 0.
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command (a longer command can be cut off and
+lost). First part cat > test_brain_big.py <<'EOF' , next parts cat >> test_brain_big.py <<'EOF' . Never write { and "
+together. No backslashes in the file. The ONLY command you may run is:  python -B test_brain_big.py
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BRAIN BIG OK (or after 3 tries that fail only because the code breaks the spec;
+rerunning an unchanged test is not a try): one line.

@@ -1,0 +1,21 @@
+# batch 12/18 BV2 v2 job 2/2 (REF2). SENSE2 hit max turns but its selftest passes on Claude rerun (BV2 SENSE OK).
+# No real runs here: Claude reruns every test, then runs the V1 calibration after the model is unloaded.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+JOB kinmere-bv2-ref2-qwen4
+brief briefs/brief-BV2-REF2.txt
+task briefs/task-BV2-REF2.txt
+review reviews/task-BV2-V2-review.txt
+review-note one review 12/18: TASKS OK
+workdir proofwork/bv2
+test python -B brain_v2_ref.py --selftest
+turns 45
+minutes 75
+note BV2-REF2: per-birth copy_mutate (V4 pool, fixed counts) + mut switch; bv2_evo 20 rows, --mut/--fseed, 3 counts (2/2)
+
+GATE BV2 REF SELFTEST OK | proofwork/bv2 | python -B brain_v2_ref.py --selftest
+GATE BV2 PROOF OK | proofwork/bv2 | python -B test_bv2_ref.py
+GATE BV2 EVO OK | proofwork/bv2 | python -B bv2_evo.py --selftest

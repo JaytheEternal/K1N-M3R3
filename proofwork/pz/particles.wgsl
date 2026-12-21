@@ -1,0 +1,593 @@
+// Kinmere particles (M4, spec specs\SPEC-M4-particles-gpu.md v1.0). Written by Claude 2026-12-08. Workers: NEVER edit.
+// One world step = the M3 field step (field.wgsl), then these entry points in this order, in ONE compute pass:
+//   p_demand, p_grant, p_apply, p_write, p_move_death, s_local, s_blocks (1 group), s_scatter, s_birth,
+//   sum_parts, sum_field.   (math_check = test helper only.)
+// Everything is integer math (u32 / u64 / i64), so results never depend on thread order: the GPU equals the CPU
+// answer key (world_cpu.py) bit for bit. parts[r * cap + i] = row r of slot i (rows: spec section 2).
+// 64-bit rules used below: u32 -> i64 always goes through u64 (no sign extension); no 64-bit builtins
+// (min / abs / clamp are written out); kernels that do a workgroup sum never return early (barrier uniformity).
+
+struct PParams {
+    g: u32,         // grid side G
+    f: u32,         // channels F (2..64)
+    cap: u32,       // particle slots
+    gg: u32,        // G*G
+    n_blocks: u32,  // ceil(cap/256) scan blocks
+    pgx: u32,       // particle workgroups along x (2-D dispatch)
+    n_cells: u32,   // F*G*G
+    cgx: u32,       // cell workgroups along x
+    l: u32,         // position range L = G*65536
+    ar16: u32,      // absorb rate / 65536
+    wf16: u32,      // write fraction / 65536
+    tg16: u32,      // taxis gain / 65536
+    vd16: u32,      // velocity damping / 65536
+    n16: u32,       // noise sigma / 65536
+    vmax16: u32,    // speed limit (1/65536 cell per step)
+    cm16: u32,      // move cost / 65536
+    cb_q: u32,      // basal cost (quanta)
+    death_q: u32,   // dies below this (quanta)
+    split_q: u32,   // splits at or above this (quanta)
+    ms16: u32,      // mutation sigma / 65536
+    so16: u32,      // child offset sigma / 65536
+    pad0: u32,
+    pad1: u32,
+    pad2: u32,
+}
+
+struct PStep {
+    key: u32,       // fc.step_key(seed, t)
+    t: u32,
+    pad0: u32,
+    pad1: u32,
+}
+
+struct PTot {
+    absorbed: atomic<u64>,
+    written: atomic<u64>,
+    metabolism: atomic<u64>,
+    detritus: atomic<u64>,
+    deaths: atomic<u64>,
+    births: atomic<u64>,
+    field_sum: atomic<u64>,
+    parts_sum: atomic<u64>,
+    n_alive: atomic<u64>,
+    overflow: atomic<u64>,
+    n_split: atomic<u64>,
+    n_free: atomic<u64>,
+}
+
+@group(0) @binding(0) var<uniform> PP: PParams;
+@group(0) @binding(1) var<uniform> PS: PStep;
+@group(0) @binding(2) var<storage, read_write> fld: array<atomic<u32>>;       // CURRENT field buffer
+@group(0) @binding(3) var<storage, read_write> parts: array<u32>;            // (NROWS, cap) row-major
+@group(0) @binding(4) var<storage, read_write> demand: array<atomic<u64>>;   // F*G*G, zero between steps
+@group(0) @binding(5) var<storage, read_write> T: PTot;
+@group(0) @binding(6) var<storage, read_write> scan: array<vec2<u32>>;       // per slot: (split, free) local rank | flag<<31
+@group(0) @binding(7) var<storage, read_write> blocks: array<vec2<u32>>;     // per block sums -> exclusive offsets; [n_blocks] = totals
+@group(0) @binding(8) var<storage, read_write> free_list: array<u32>;        // free slots, lowest first
+
+const M64: u64 = 4294967295lu;      // u32 max as u64
+const VLIM: i64 = 1073741824li;     // 2^30 velocity clip
+const FLAG: u32 = 2147483648u;      // bit 31
+const LOW31: u32 = 2147483647u;
+const ROW_PX: u32 = 0u;
+const ROW_PY: u32 = 1u;
+const ROW_VX: u32 = 2u;
+const ROW_VY: u32 = 3u;
+const ROW_E: u32 = 4u;
+const ROW_ALIVE: u32 = 5u;
+const ROW_A: u32 = 6u;              // w rows start at ROW_A + F, gr rows at ROW_A + 2F
+
+var<workgroup> wa: array<u64, 256>;
+var<workgroup> wv: array<vec2<u32>, 256>;
+
+// ------------------------------------------------------------------ helpers
+
+// PCG hash, same as field.wgsl and fc.pcg, bit for bit.
+fn pcg(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+
+// wc.hash3(slot, key, stream) with key = this step's key.
+fn h3(slot: u32, stream: u32) -> u32 {
+    return pcg(slot ^ pcg(PS.key ^ stream));
+}
+
+// wc.gauss: sum of four 16-bit pieces, centred and scaled; sigma ~ 65536, range -227069..227068.
+fn gauss(slot: u32, stream: u32) -> i64 {
+    let a = h3(slot, stream);
+    let b = h3(slot, stream + 1u);
+    let s = i32((a & 65535u) + (a >> 16u) + (b & 65535u) + (b >> 16u));
+    return i64(((s - 131070) * 1774) >> 10u);
+}
+
+fn ix(r: u32, i: u32) -> u32 {
+    return r * PP.cap + i;
+}
+
+fn u2i(x: u32) -> i64 {
+    return i64(u64(x));
+}
+
+fn vget(bits: u32) -> i64 {
+    return i64(bitcast<i32>(bits));
+}
+
+fn vbits(v: i64) -> u32 {
+    return bitcast<u32>(i32(v));
+}
+
+// np.mod(x, L): result in [0, L).
+fn wrapl(x: i64) -> u32 {
+    let l = u2i(PP.l);
+    var r = x % l;
+    if (r < 0li) {
+        r = r + l;
+    }
+    return u32(u64(r));
+}
+
+fn slot_id(gid: vec3<u32>) -> u32 {
+    return gid.y * (PP.pgx * 256u) + gid.x;
+}
+
+fn is_alive(i: u32) -> bool {
+    if (i >= PP.cap) {
+        return false;
+    }
+    return parts[ix(ROW_ALIVE, i)] == 1u;
+}
+
+fn cell_of(i: u32) -> u32 {
+    return (parts[ix(ROW_PX, i)] >> 16u) * PP.g + (parts[ix(ROW_PY, i)] >> 16u);
+}
+
+// Exact floor(sqrt(x)) for x < 2^62 (digit by digit).
+fn isqrt64(x: u64) -> u64 {
+    var op = x;
+    var res = 0lu;
+    var one = 1lu << 62u;
+    while (one > op) {
+        one = one >> 2u;
+    }
+    while (one != 0lu) {
+        if (op >= res + one) {
+            op = op - (res + one);
+            res = (res >> 1u) + one;
+        } else {
+            res = res >> 1u;
+        }
+        one = one >> 2u;
+    }
+    return res;
+}
+
+// sign(v) * ((|v| * vm) // s), truncating toward zero. s >= 1.
+fn scale_v(v: i64, vm: i64, s: u64) -> i64 {
+    var a = v;
+    if (a < 0li) {
+        a = -a;
+    }
+    let q = i64((u64(a) * u64(vm)) / s);
+    if (v < 0li) {
+        return -q;
+    }
+    return q;
+}
+
+// Workgroup sum of v (all 256 invocations must call it, in uniform control flow).
+fn reduce_add(li: u32, v: u64) -> u64 {
+    wa[li] = v;
+    workgroupBarrier();
+    for (var s = 128u; s > 0u; s = s >> 1u) {
+        if (li < s) {
+            wa[li] = wa[li] + wa[li + s];
+        }
+        workgroupBarrier();
+    }
+    let r = wa[0];
+    workgroupBarrier();
+    return r;
+}
+
+// Inclusive workgroup prefix sum of v (Hillis-Steele; uniform control flow only).
+fn scan256(li: u32, v: vec2<u32>) -> vec2<u32> {
+    wv[li] = v;
+    workgroupBarrier();
+    for (var off = 1u; off < 256u; off = off << 1u) {
+        var t = wv[li];
+        if (li >= off) {
+            t = t + wv[li - off];
+        }
+        workgroupBarrier();
+        wv[li] = t;
+        workgroupBarrier();
+    }
+    let r = wv[li];
+    workgroupBarrier();
+    return r;
+}
+
+// wc.mutate16 for one child: rows r0..r0+F-1 of parent i -> same rows of child j (columns sum to 65536).
+fn mutate_into(i: u32, j: u32, r0: u32, base: u32) {
+    var x: array<i64, 64>;
+    var s: i64 = 0li;
+    var best: i64 = -1li;
+    var m: u32 = 0u;
+    let ms = u2i(PP.ms16);
+    for (var c = 0u; c < PP.f; c += 1u) {
+        var y = u2i(parts[ix(r0 + c, i)]) + ((gauss(i, base + 2u * c) * ms) >> 16u);
+        if (y < 0li) {
+            y = 0li;
+        }
+        x[c] = y;
+        s = s + y;
+        if (y > best) {         // strict: the FIRST max wins (np.argmax)
+            best = y;
+            m = c;
+        }
+    }
+    if (s == 0li) {
+        let q = 65536u / PP.f;
+        for (var c = 0u; c < PP.f; c += 1u) {
+            parts[ix(r0 + c, j)] = q;
+        }
+        parts[ix(r0, j)] = q + (65536u - PP.f * q);
+    } else {
+        var tot = 0u;
+        for (var c = 0u; c < PP.f; c += 1u) {
+            let y = u32((u64(x[c]) * 65536lu) / u64(s));
+            parts[ix(r0 + c, j)] = y;
+            tot = tot + y;
+        }
+        parts[ix(r0 + m, j)] = parts[ix(r0 + m, j)] + (65536u - tot);
+    }
+}
+
+// ------------------------------------------------------------------ 4. ABSORB
+
+// 4a. Every alive particle adds its request to demand[c, cell].
+@compute @workgroup_size(256)
+fn p_demand(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (!is_alive(i)) {
+        return;
+    }
+    let cell = cell_of(i);
+    for (var c = 0u; c < PP.f; c += 1u) {
+        let k = c * PP.gg + cell;
+        let fv = u64(atomicLoad(&fld[k]));
+        let req = (fv * (u64(parts[ix(ROW_A + c, i)]) * u64(PP.ar16))) >> 32u;
+        if (req != 0lu) {
+            atomicAdd(&demand[k], req);
+        }
+    }
+}
+
+// 4b. Grant = request, or the fair share req*fv//D when the cell is over-asked. Energy goes up.
+@compute @workgroup_size(256)
+fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
+           @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var tot: u64 = 0lu;
+    if (is_alive(i)) {
+        let cell = cell_of(i);
+        let rgr = ROW_A + 2u * PP.f;
+        for (var c = 0u; c < PP.f; c += 1u) {
+            let k = c * PP.gg + cell;
+            let fv = u64(atomicLoad(&fld[k]));
+            let req = (fv * (u64(parts[ix(ROW_A + c, i)]) * u64(PP.ar16))) >> 32u;
+            let d = atomicLoad(&demand[k]);
+            var gr = req;
+            if (d > fv) {
+                gr = (req * fv) / d;
+            }
+            parts[ix(rgr + c, i)] = u32(gr);
+            tot = tot + gr;
+        }
+        let en = u64(parts[ix(ROW_E, i)]) + tot;
+        if (en > M64) {
+            atomicOr(&T.overflow, 1lu);
+        }
+        parts[ix(ROW_E, i)] = u32(en & M64);
+    }
+    let s = reduce_add(li, tot);
+    if (li == 0u) {
+        atomicAdd(&T.absorbed, s);
+    }
+}
+
+// 4c. Take the grants out of the field; reset demand to zero for the next step.
+@compute @workgroup_size(256)
+fn p_apply(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (!is_alive(i)) {
+        return;
+    }
+    let cell = cell_of(i);
+    let rgr = ROW_A + 2u * PP.f;
+    for (var c = 0u; c < PP.f; c += 1u) {
+        let k = c * PP.gg + cell;
+        let gr = parts[ix(rgr + c, i)];
+        if (gr != 0u) {
+            atomicSub(&fld[k], gr);
+        }
+        atomicStore(&demand[k], 0lu);
+    }
+}
+
+// ------------------------------------------------------------------ 5. WRITE
+
+@compute @workgroup_size(256)
+fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
+           @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var tot: u64 = 0lu;
+    if (is_alive(i)) {
+        let cell = cell_of(i);
+        let rw = ROW_A + PP.f;
+        let e = u64(parts[ix(ROW_E, i)]);
+        let amount = (e * u64(PP.wf16)) >> 16u;
+        for (var c = 0u; c < PP.f; c += 1u) {
+            let wr = (amount * u64(parts[ix(rw + c, i)])) >> 16u;
+            if (wr != 0lu) {
+                let old = atomicAdd(&fld[c * PP.gg + cell], u32(wr));
+                if (u64(old) + wr > M64) {
+                    atomicOr(&T.overflow, 1lu);
+                }
+            }
+            tot = tot + wr;
+        }
+        parts[ix(ROW_E, i)] = u32(e - tot);
+    }
+    let s = reduce_add(li, tot);
+    if (li == 0u) {
+        atomicAdd(&T.written, s);
+    }
+}
+
+// ------------------------------------------------------------------ 6. MOVE + PAY, 7. DEATH
+
+@compute @workgroup_size(256)
+fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
+                @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var paid: u64 = 0lu;
+    var det: u64 = 0lu;
+    var dead: u64 = 0lu;
+    if (is_alive(i)) {
+        let g = PP.g;
+        let px = parts[ix(ROW_PX, i)];
+        let py = parts[ix(ROW_PY, i)];
+        let cx = px >> 16u;
+        let cy = py >> 16u;
+        let xm = (cx + g - 1u) % g;
+        let xp = (cx + 1u) % g;
+        let ym = (cy + g - 1u) % g;
+        let yp = (cy + 1u) % g;
+        // channel 0 gradient (after absorb + write); death only writes channel 1, so no race.
+        let fxp = u2i(atomicLoad(&fld[xp * g + cy]));
+        let fxm = u2i(atomicLoad(&fld[xm * g + cy]));
+        let fyp = u2i(atomicLoad(&fld[cx * g + yp]));
+        let fym = u2i(atomicLoad(&fld[cx * g + ym]));
+        let tg = u2i(PP.tg16);
+        let tx = ((fxp - fxm) * tg) >> 21u;
+        let ty = ((fyp - fym) * tg) >> 21u;
+        let vd = u2i(PP.vd16);
+        let nz = u2i(PP.n16);
+        var vx = ((vget(parts[ix(ROW_VX, i)]) * vd) >> 16u) + tx + ((gauss(i, 1u) * nz) >> 16u);
+        var vy = ((vget(parts[ix(ROW_VY, i)]) * vd) >> 16u) + ty + ((gauss(i, 3u) * nz) >> 16u);
+        if (vx > VLIM) {
+            vx = VLIM;
+        }
+        if (vx < -VLIM) {
+            vx = -VLIM;
+        }
+        if (vy > VLIM) {
+            vy = VLIM;
+        }
+        if (vy < -VLIM) {
+            vy = -VLIM;
+        }
+        let vm = u2i(PP.vmax16);
+        let s2 = vx * vx + vy * vy;
+        if (s2 > vm * vm) {
+            let s = isqrt64(u64(s2));
+            vx = scale_v(vx, vm, s);
+            vy = scale_v(vy, vm, s);
+        }
+        parts[ix(ROW_VX, i)] = vbits(vx);
+        parts[ix(ROW_VY, i)] = vbits(vy);
+        let npx = wrapl(u2i(px) + vx);
+        let npy = wrapl(u2i(py) + vy);
+        parts[ix(ROW_PX, i)] = npx;
+        parts[ix(ROW_PY, i)] = npy;
+        // pay: basal + move cost on the FINAL velocity
+        let s2c = u64(vx * vx + vy * vy);
+        let cost = u64(PP.cb_q) + ((s2c * u64(PP.cm16)) >> 28u);
+        var e = u64(parts[ix(ROW_E, i)]);
+        var pay = cost;
+        if (e < pay) {
+            pay = e;
+        }
+        e = e - pay;
+        paid = pay;
+        if (e < u64(PP.death_q)) {
+            // leftover energy -> detritus channel 1 at the NEW cell
+            if (e != 0lu) {
+                let nc = (npx >> 16u) * g + (npy >> 16u);
+                let old = atomicAdd(&fld[PP.gg + nc], u32(e));
+                if (u64(old) + e > M64) {
+                    atomicOr(&T.overflow, 1lu);
+                }
+            }
+            det = e;
+            dead = 1lu;
+            e = 0lu;
+            parts[ix(ROW_ALIVE, i)] = 0u;
+        }
+        parts[ix(ROW_E, i)] = u32(e);
+    }
+    let s_paid = reduce_add(li, paid);
+    let s_det = reduce_add(li, det);
+    let s_dead = reduce_add(li, dead);
+    if (li == 0u) {
+        atomicAdd(&T.metabolism, s_paid);
+        atomicAdd(&T.detritus, s_det);
+        atomicAdd(&T.deaths, s_dead);
+    }
+}
+
+// ------------------------------------------------------------------ 8-9. SPLIT FLAGS + BIRTHS (prefix sum)
+
+// 8a. Per-block ranks: scan[i] = (rank among splitters, rank among free slots) inside the block, bit 31 = flag.
+@compute @workgroup_size(256)
+fn s_local(@builtin(global_invocation_id) gid: vec3<u32>,
+           @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var fl = vec2<u32>(0u, 0u);
+    if (i < PP.cap) {
+        let al = parts[ix(ROW_ALIVE, i)];
+        if (al == 1u && parts[ix(ROW_E, i)] >= PP.split_q) {
+            fl.x = 1u;
+        }
+        if (al == 0u) {
+            fl.y = 1u;
+        }
+    }
+    let inc = scan256(li, fl);
+    let exc = inc - fl;
+    if (i < PP.cap) {
+        scan[i] = vec2<u32>(exc.x | (fl.x << 31u), exc.y | (fl.y << 31u));
+    }
+    let b = i >> 8u;
+    if (li == 255u && b < PP.n_blocks) {
+        blocks[b] = inc;
+    }
+}
+
+// 8b. ONE workgroup: block sums -> exclusive block offsets; blocks[n_blocks] = (n_split, n_free).
+@compute @workgroup_size(256)
+fn s_blocks(@builtin(local_invocation_index) li: u32) {
+    let nb = PP.n_blocks;
+    let ch = (nb + 255u) / 256u;
+    let j0 = li * ch;
+    let j1 = min(j0 + ch, nb);
+    var acc = vec2<u32>(0u, 0u);
+    for (var j = j0; j < j1; j += 1u) {
+        acc = acc + blocks[j];
+    }
+    let inc = scan256(li, acc);
+    var run = inc - acc;
+    for (var j = j0; j < j1; j += 1u) {
+        let v = blocks[j];
+        blocks[j] = run;
+        run = run + v;
+    }
+    if (li == 255u) {
+        blocks[nb] = inc;
+        atomicAdd(&T.n_split, u64(inc.x));
+        atomicAdd(&T.n_free, u64(inc.y));
+    }
+}
+
+// 8c. free_list[k] = the k-th free slot (lowest first).
+@compute @workgroup_size(256)
+fn s_scatter(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (i >= PP.cap) {
+        return;
+    }
+    let sc = scan[i].y;
+    if ((sc & FLAG) != 0u) {
+        free_list[(sc & LOW31) + blocks[i >> 8u].y] = i;
+    }
+}
+
+// 9. The k-th splitter (slot order) fills free_list[k] if k < n_free. Uses ONLY the scan flags (never another
+// slot's live alive/e), and a child slot is never a parent, so no two threads touch the same slot.
+@compute @workgroup_size(256)
+fn s_birth(@builtin(global_invocation_id) gid: vec3<u32>,
+           @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var born: u64 = 0lu;
+    if (i < PP.cap) {
+        let sc = scan[i].x;
+        if ((sc & FLAG) != 0u) {
+            let k = (sc & LOW31) + blocks[i >> 8u].x;
+            if (k < blocks[PP.n_blocks].y) {
+                let j = free_list[k];
+                let e = parts[ix(ROW_E, i)];
+                let ce = e >> 1u;
+                parts[ix(ROW_E, i)] = e - ce;
+                parts[ix(ROW_E, j)] = ce;
+                parts[ix(ROW_ALIVE, j)] = 1u;
+                parts[ix(ROW_VX, j)] = 0u;
+                parts[ix(ROW_VY, j)] = 0u;
+                let so = u2i(PP.so16);
+                parts[ix(ROW_PX, j)] = wrapl(u2i(parts[ix(ROW_PX, i)]) + ((gauss(i, 5u) * so) >> 16u));
+                parts[ix(ROW_PY, j)] = wrapl(u2i(parts[ix(ROW_PY, i)]) + ((gauss(i, 7u) * so) >> 16u));
+                mutate_into(i, j, ROW_A, 16u);
+                mutate_into(i, j, ROW_A + PP.f, 144u);
+                born = 1lu;
+            }
+        }
+    }
+    let s = reduce_add(li, born);
+    if (li == 0u) {
+        atomicAdd(&T.births, s);
+    }
+}
+
+// ------------------------------------------------------------------ 10. TOTALS
+
+@compute @workgroup_size(256)
+fn sum_parts(@builtin(global_invocation_id) gid: vec3<u32>,
+             @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var ev: u64 = 0lu;
+    var al: u64 = 0lu;
+    if (is_alive(i)) {
+        ev = u64(parts[ix(ROW_E, i)]);
+        al = 1lu;
+    }
+    let s_e = reduce_add(li, ev);
+    let s_al = reduce_add(li, al);
+    if (li == 0u) {
+        atomicAdd(&T.parts_sum, s_e);
+        atomicAdd(&T.n_alive, s_al);
+    }
+}
+
+@compute @workgroup_size(256)
+fn sum_field(@builtin(global_invocation_id) gid: vec3<u32>,
+             @builtin(local_invocation_index) li: u32) {
+    let i = gid.y * (PP.cgx * 256u) + gid.x;
+    var v: u64 = 0lu;
+    if (i < PP.n_cells) {
+        v = u64(atomicLoad(&fld[i]));
+    }
+    let s = reduce_add(li, v);
+    if (li == 0u) {
+        atomicAdd(&T.field_sum, s);
+    }
+}
+
+// ------------------------------------------------------------------ test helper
+
+// Rows 0-2 of slot i = gauss(i, stream 1) as int32 bits, isqrt(n_i), (n_i // d_i) & M (spec section 5).
+// OVERWRITES the particle state.
+@compute @workgroup_size(256)
+fn math_check(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (i >= PP.cap) {
+        return;
+    }
+    parts[ix(0u, i)] = vbits(gauss(i, 1u));
+    let n = (u64(pcg(i)) << 22u) | u64(i);
+    parts[ix(1u, i)] = u32(isqrt64(n));
+    let d = u64(pcg(i ^ 0x5bd1e995u) | 1u);
+    parts[ix(2u, i)] = u32((n / d) & M64);
+}

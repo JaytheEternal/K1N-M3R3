@@ -1,0 +1,12 @@
+REFERENCE PASS | G1 PROOF OK
+CAUGHT PU read from row 1 | FAIL T6.alive_sq2 | expected 27 | got 31
+CAUGHT push rounds toward zero | FAIL T1.chem_push | expected (752, -121) | got (752, -120)
+CAUGHT exposure null not stratified | FAIL T3.case1.EA | expected 1.6 | got 1.5384615384615385
+CAUGHT segregation ignores A neighbours | FAIL T4.m3 | expected 0.6363636363636364 | got 0.36363636363636365
+CAUGHT segregation mask ignores cover | FAIL T4.m3_cover32 | expected 0.5714285714285714 | got 0.6363636363636364
+CAUGHT forest edge counted as forest | FAIL T2.habitat | expected [2, 2, 0, 0, 1] | got [2, 2, 0, 0, 2]
+CAUGHT reuse uses >= | FAIL T6.reuse_count | expected 1 | got 2
+CAUGHT bootstrap resamples single points | FAIL T7.alternating | expected 0.0 | got 0.07789570362438142
+CAUGHT P3 10 percent strict | FAIL T8c.1100_ok | expected (True, 'PASS') | got (False, 'FAIL')
+CAUGHT VOID ignores the same-sign rule | FAIL T8h.void_mixed_sign | expected (False, 'PASS') | got (True, 'VOID')
+MUTANTS 10/10 CAUGHT

@@ -1,0 +1,16 @@
+# batch 12/13 d: first real use of tools/run_batch.py. The JOB loads Qwen4 (kept loaded with --keep-loaded-at-end),
+# then two code reviews on the warm model; Claude unloads after (REVIEW steps cannot load a model themselves).
+model qwen4-64k
+window KINMERE
+
+JOB kinmere-lint-tidy-qwen4
+brief briefs/brief-LINT-TIDY.txt
+workdir proofwork/bt_proof
+test python -B test_run_batch.py
+turns 15
+minutes 20
+note LINT-TIDY: dead helper in test_run_batch (batch d, via run_batch.py)
+
+GATE BT PROOF OK | proofwork/bt_proof | python -B test_run_batch.py
+REVIEW reviews/code-FB-review-prompt.txt | reviews/code-FB-review.txt
+REVIEW reviews/code-BT-review-prompt.txt | reviews/code-BT-review.txt

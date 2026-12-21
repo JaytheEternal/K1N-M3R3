@@ -1,0 +1,74 @@
+You are reviewing TWO SPECS before a coder implements them (both are NEW files; no existing code is involved). Do NOT write code. List ONLY what is impossible, contradictory or ambiguous (numbered, one line each, quote the words, name SPEC 1 or SPEC 2). AT MOST 5, most serious first. If there is nothing, reply exactly: SPEC OK
+
+=== SPEC 1: code_lint.py ===
+WHY: a housekeeping helper. It REPORTS clutter in a Python project (it never changes or deletes anything): leftover
+copies of files, imports nobody uses, functions and classes nobody calls. A human decides what to remove.
+
+CLI:  python -B code_lint.py --root FOLDER     or     python -B code_lint.py --selftest
+  No --root (and no --selftest), or FOLDER is not a folder: print CODE LINT FAIL <reason>, exit 1. Otherwise exit 0.
+
+WHAT IT SCANS: every *.py file under FOLDER, recursively, EXCEPT inside any folder named __pycache__, .git, saves,
+proofwork or archive (at any depth). Paths in the output are relative to FOLDER with / separators.
+
+FINDINGS (one line each):
+1 COPY: a file whose NAME matches the regex ^(.+)\.([A-Z][A-Z0-9]*)\.py$ (e.g. world_cpu.CC1.py, test_globe.TW.py) is
+  a leftover copy. base = the group-1 name + .py in the SAME folder.
+    COPY <path> (of <base path>)     when the base file exists
+    COPY <path> (no base)            when it does not
+  A lowercase tag (x.v2.py) is NOT a copy. COPY files are still scanned by checks 2-4 like any other file.
+2 IMPORT: parse each file with ast. For every ast.Import and ast.ImportFrom anywhere in the module, each alias binds a
+  name: alias.asname if given; else for ast.Import the part of alias.name before the first dot (import xml.dom binds
+  xml); else (ImportFrom) alias.name. Skip alias.name == '*'. Skip files named __init__.py. The bound name is USED if
+  it is the id of any ast.Name node in the module, or a string in a module-level __all__ = [...] list. Unused:
+    IMPORT <path>:<line of the import statement> unused <bound name>
+3 DEAD: every TOP-LEVEL ast.FunctionDef, ast.AsyncFunctionDef or ast.ClassDef (direct child of the module body), except
+  the name main. Count whole-word matches of the name (regex \b + re.escape(name) + \b) in the TEXT of ALL scanned
+  files together. Count == 1 (only its own def line) ->
+    DEAD <path>:<line of the def> def <name>      (ClassDef prints class instead of def)
+4 PARSE: a file that ast cannot parse -> PARSE <path> <first line of the error message>; skip checks 2-3 for it (its
+  text still counts for check 3's word counts of other files).
+
+OUTPUT: all finding lines sorted by (kind, path, line number) with kinds in alphabetical order (COPY, DEAD, IMPORT,
+PARSE), then a last line CODE LINT: <number of finding lines> findings. Read files as UTF-8 with errors='replace'.
+
+SELFTEST (--selftest): build a small project in tempfile.mkdtemp() (write files with open().write), run the checks on
+it, compare with the exact expected lines; print CODE LINT SELFTEST OK or CODE LINT SELFTEST FAIL <what>, exit 0 or 1.
+Cover: one COPY with base, one without, one lowercase tag; one unused import + one used; one dead def + one used def;
+one file that does not parse; a skipped saves folder.
+
+
+=== SPEC 2: mem_lint.py ===
+WHY: a housekeeping helper for a project's memory notes (markdown files a long-running AI session re-reads after its
+context is compacted). It REPORTS problems; it never changes a file: notes grown too big, too many STATUS lines left
+unfolded, live notes pointing at files that do not exist, and a memory folder whose index is out of step.
+
+CLI:  python -B mem_lint.py --root FOLDER [--memory MEMFOLDER] [--also DIR ...] [--live NAMES] [--kb-max 40]
+      [--status-max 3]          or      python -B mem_lint.py --selftest
+  --also may be given several times (action='append'). --live = comma-separated file names, default COMPACT-SUMMARY.md.
+  No --root (and no --selftest), or a given folder that does not exist: print MEMORY LINT FAIL <reason>, exit 1.
+  Otherwise exit 0.
+
+CHECKS (only the *.md files DIRECTLY in FOLDER, not subfolders; read as UTF-8, errors='replace', BOM stripped):
+1 SIZE: file size in bytes / 1024 > kb-max ->  SIZE <name> <size KB with 1 decimal> KB > <kb-max> KB
+2 STATUS: count the lines that start with exactly '- STATUS ' (no leading spaces). Count > status-max ->
+     STATUS <name> <count> STATUS lines > <status-max>
+3 POINTER (only files whose name is in --live): find paths in the text, line by line.
+  RELATIVE: regex (?<![\w/.:-])((?:[A-Za-z0-9_-]+/)+[A-Za-z0-9_.-]+\.(?:py|md|txt|csv|ps1|wgsl|json|mp4|png))
+    it is OK if os.path.exists(os.path.join(DIR, path)) for DIR = FOLDER or any --also DIR.
+  ABSOLUTE: regex (?<!\w)([A-Za-z]:[\\/][^\s"'`<>|,;()*]+?\.(?:py|md|txt|csv|ps1|wgsl|json|mp4|png))(?!\w)
+    it is OK if os.path.exists(path).
+  Not OK ->  POINTER <name>:<line number from 1> missing <path as written>   (one line per occurrence)
+4 MEMORY FOLDER (only with --memory): MEMORY.md must exist there, else  INDEX missing MEMORY.md  (and skip the rest).
+  Links in MEMORY.md = every match of the regex \]\(([^)]+\.md)\)  ->  each target file must exist in MEMFOLDER, else
+     INDEX missing <target>
+  Every other *.md file in MEMFOLDER must be a link target, else  INDEX unlisted <file name>
+  Every *.md file in MEMFOLDER except MEMORY.md must start with a front-matter block: first line '---', then lines up
+  to the next '---' line. Inside it, for each key name, description, type: it is present if some line, after
+  .strip(), starts with key + ':'. Missing ->  FRONT <file name> missing <key>   (no block at all = all 3 missing)
+
+OUTPUT: all finding lines sorted (plain string sort), then a last line MEMORY LINT: <number of finding lines> findings.
+
+SELFTEST (--selftest): build a root folder and a memory folder in tempfile.mkdtemp() (write files with open().write),
+run the checks, compare with the exact expected lines; print MEMORY LINT SELFTEST OK or MEMORY LINT SELFTEST FAIL
+<what>, exit 0 or 1. Cover one case of every finding kind and one OK case of each.
+

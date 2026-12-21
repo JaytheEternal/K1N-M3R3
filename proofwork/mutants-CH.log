@@ -1,0 +1,23 @@
+REFERENCE PASS | CH PROOF OK
+MISSED gain not sign-extended | CH PROOF OK
+MISSED gain byte position shifted | CH PROOF OK
+MISSED push shift 15 not 16 | CH PROOF OK
+MISSED y push uses x sum | CH PROOF OK
+MISSED u slope sign flipped | CH PROOF OK
+MISSED here read from channel 0 | CH PROOF OK
+MISSED v slope scale and floor swapped | CH PROOF OK
+CAUGHT birth copies only the first genome word | CH PROOF FAILED 1 of 8 checks
+CAUGHT birth copies child onto itself | CH PROOF FAILED 1 of 8 checks
+CAUGHT genome buffer sized for gains only | CH PROOF FAILED 5 of 8 checks
+CAUGHT preset not applied at reset | CH PROOF FAILED 1 of 8 checks
+CAUGHT CpuGlobe guard misses chemistry | CH PROOF FAILED 1 of 8 checks
+MISSED savegame chemistry guard removed | CH PROOF OK
+CAUGHT preset mut_sigma guard removed | CH PROOF FAILED 1 of 8 checks
+CAUGHT chem_floor 0 allowed | CH PROOF FAILED 1 of 8 checks
+CAUGHT unpack drops the sign | CH PROOF FAILED 1 of 8 checks
+CAUGHT B founders get +gain | CH PROOF FAILED 1 of 8 checks
+CAUGHT preset 3 makes A founders | CH PROOF FAILED 1 of 8 checks
+CAUGHT random founders get a channel-1 gain | CH PROOF FAILED 1 of 8 checks
+CAUGHT preset absorb ch3 missing | CH PROOF FAILED 2 of 8 checks
+CAUGHT pack accepts 128 | CH PROOF FAILED 1 of 8 checks
+MUTANTS 13/21 CAUGHT

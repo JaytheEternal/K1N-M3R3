@@ -1,0 +1,33 @@
+SPEC CT1 - competition-test hook: food-slope FOLLOWERS vs WANDERERS in one world (Claude, 12/13 3:43 AM)
+Owner OK 12/13 3:41 AM ("Proceed with numbers 1-3 in order": 1 = competition test). Code Claude; proof by a Sonnet
+subagent from THIS spec + pre-CT1 code (git show HEAD:...) only. gpu/globe_cpu.py untouched (no new world option).
+
+## GOAL
+Population said following the food slope lowers carrying capacity (taxis test 12/13). Whether a follower out-breeds a
+non-follower INSIDE one world is a different question (what selection sees). CT1 lets one world hold both kinds:
+whole FAMILIES (LS1 family IDs, inherited at birth) are followers or wanderers.
+
+## FACTS THAT DO NOT CHANGE
+- p_move_death (particles_globe.wgsl), alive i: tx = ((fxp - fxm) * tg) >> 21, ty likewise (taxis pull from channel 0 of
+  the 4 neighbour squares; tg = PP.tg16 = taxis_gain * 65536); if PP.brains != 0 the brain push replaces tx, ty.
+- LS1: fam[i] = family ID (founder slot), copied parent -> child in s_birth; GpuGlobe.family() / set_family(arr).
+- PParams is 28 u32 (112 bytes); its last u32 (pad_a) was unused.
+- Low slots win births when the world is full (s_birth rank in slot order) and founders sit in slots 0..n0-1, so a rule
+  "families below k follow" would hand followers a slot-order birth edge. CT1 uses fam % 10 to interleave them.
+
+## PART C1
+- wgsl: PParams last field pad_a -> follow: u32. In p_move_death right after tx, ty are computed (BEFORE the brains
+  override): if PP.follow != 0 and (fam[i] % 10) >= PP.follow -> tx = 0, ty = 0.
+- globe_gpu.py: GpuGlobe.follow = 0 (set in __init__ before the first _write_pparams); _write_pparams writes it as the
+  28th u32; GpuGlobe.set_follow(tenths): assert int 0..10 (AssertionError otherwise), store, rewrite PParams.
+  0 = today bit for bit; 10 = everyone follows = 0; 1..9 = families with fam % 10 < tenths follow.
+- NOT a world option, NOT saved (a loaded world has follow 0). Experiment hook only.
+
+## TEST LIST (gpu/test_follow.py; last line FOLLOW OK; every test runs, FAIL: lines, exit 1 on failure)
+World T: gc.GlobeParams(N=32, F=4, n0=400, capacity=6000, seed=4, sun_total=4000.0, brains=0)   (taxis_gain default 0.5)
+| test | checks | can fail because |
+|------|--------|------------------|
+| t_default | GpuGlobe(T) never given set_follow == one given set_follow(0) == one given set_follow(10): parts+field equal for 60 steps | hook changes today / 10 != all |
+| t_split | from ONE saved state at t=20 (parts, field, family, t), three worlds: A = T (all follow), B = T with taxis_gain=0.0, C = T + set_follow(5); each restored with set_field, set_parts, set_family, world.t = 20; ONE step each. For every slot alive in A, B and C before and after the step: C's ROW_VX/ROW_VY == A's when family % 10 < 5, == B's otherwise. >= 100 slots of each kind compared; >= 50 % of followers have A's velocity != B's (the fixture really feels the pull) | wrong families, wrong side of the test, pull not removed, fixture blind |
+| t_inherit | C stepped 80 more steps: alive followers (fam % 10 < 5) and wanderers both > 0; family() of alive < 400 (no NO_FAMILY creature) | IDs lost -> everyone treated as one kind |
+| t_param | set_follow(11), set_follow(-1), set_follow(2.5) -> AssertionError; a save/load (savegame) of C gives a world with follow == 0 | checks; hook leaks into saves |

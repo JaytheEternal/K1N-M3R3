@@ -1,0 +1,47 @@
+# batch 12/19 BV2 GPU build part 2 (spec BV2 v2 jobs (a) world side, (i) upkeep, (e) sense rows, (f) scrambled senses)
+# in proofwork/bv2w (copy of gpu/ + brain_v2 from part 1). One task review (reviews/task-BV2-W-review.txt).
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB kinmere-bv2-wire-qwen4
+brief briefs/brief-BV2-WIRE.txt
+task briefs/task-BV2-WIRE.txt
+review reviews/task-BV2-W-review.txt
+review-note one task review 12/19
+workdir proofwork/bv2w
+test python -B test_bv2_wire.py
+turns 65
+minutes 120
+note BV2-WIRE: brain_v2 settings, GpuBrainsV2 in the world, 16 outputs, upkeep (i) + brainup total
+
+JOB kinmere-bv2-senseg-qwen4
+brief briefs/brief-BV2-SENSEG.txt
+task briefs/task-BV2-SENSEG.txt
+review reviews/task-BV2-W-review.txt
+review-note one task review 12/19
+workdir proofwork/bv2w
+test python -B test_bv2_senseg.py
+turns 65
+minutes 120
+note BV2-SENSEG: clevel kind, energy/trees/crowd layers, crowd pass, bv2_table, CPU = GPU on the v14 save
+
+JOB kinmere-bv2-scramble-qwen4
+brief briefs/brief-BV2-SCRAMBLE.txt
+task briefs/task-BV2-SCRAMBLE.txt
+review reviews/task-BV2-W-review.txt
+review-note one task review 12/19
+workdir proofwork/bv2w
+test python -B test_bv2_scramble.py
+turns 65
+minutes 120
+note BV2-SCRAMBLE: ordered living list + donor rows (V6 R8), read_senses(scrambled)
+
+GATE BV2 WIRE OK | proofwork/bv2w | python -B test_bv2_wire.py
+GATE BV2 SENSEG OK | proofwork/bv2w | python -B test_bv2_senseg.py
+GATE BV2 SCRAMBLE OK | proofwork/bv2w | python -B test_bv2_scramble.py
+GATE BP SMOKE OK | proofwork/bv2w | python -B bp_smoke.py
+GATE SENSES S1 OK | proofwork/bv2w | python -B test_senses_s1.py
+GATE BRAIN SETTINGS OK | proofwork/bv2w | python -B test_brain_settings.py

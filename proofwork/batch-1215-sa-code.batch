@@ -1,0 +1,17 @@
+# batch 12/15 SA-CODE (Study A toxin + gene mutation, spec-SA v2 Part 1; qwen4-128k). Code + smoke only; the proof
+# (test_sa.py A1-A9) is the next job. NO suite here: Claude runs run_checks.py in gpu/ after install, model unloaded.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-sa-code-qwen4
+brief briefs/brief-SA-CODE.txt
+task briefs/task-SA-CODE.txt
+review reviews/task-SA-CODE-review.txt
+review-note one review 12/15 afternoon: 2 findings; 1 NOT real (step() clears the WHOLE ptot buffer with enc.clear_buffer, so new counters reset each step); 2 applied (sa_smoke imports chem_world)
+workdir proofwork/sa
+test python -B sa_smoke.py
+turns 50
+minutes 75
+note SA-CODE: toxin options (params/chem_world/shader/GpuGlobe/savegame) + gene mutation + smoke (batch 12/15 SA 1/2, unload)

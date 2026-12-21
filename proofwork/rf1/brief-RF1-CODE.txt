@@ -1,0 +1,73 @@
+SIM code job RF1-CODE. Edit ONLY these files in this folder: baseline_run.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+This is the CODE job of spec RF1 (recorder: food eaten per row -> runs/<name>/eaten.csv). Only baseline_run.py
+changes. Every edit is given in full below; each block sits between a line "----- BEGIN BLOCK -----" and a line
+"----- END BLOCK -----" (those marker lines are NOT code). Read baseline_run.py lines 18-24 and 64-95 only.
+For each numbered edit: find the FIRST block (exactly once in the file) and replace it with the SECOND block.
+  EDIT 1. replace:
+----- BEGIN BLOCK -----
+CROWD = 100                       # a square with >= 100 creatures counts as a crowd (as in track_clusters)
+----- END BLOCK -----
+     with:
+----- BEGIN BLOCK -----
+EATEN_COLUMNS = ["t", "n_alive", "steps", "eaten_q"]   # spec RF1: runs/<name>/eaten.csv
+CROWD = 100                       # a square with >= 100 creatures counts as a crowd (as in track_clusters)
+----- END BLOCK -----
+  EDIT 2. replace:
+----- BEGIN BLOCK -----
+    new_file = not os.path.exists(log_path)
+----- END BLOCK -----
+     with:
+----- BEGIN BLOCK -----
+    new_file = not os.path.exists(log_path)
+    eat_path = os.path.join(os.path.dirname(log_path), "eaten.csv")   # spec RF1
+    eat_new = not os.path.exists(eat_path)
+    eaten = 0
+    t_last = world.t
+----- END BLOCK -----
+  EDIT 3. replace:
+----- BEGIN BLOCK -----
+    with open(log_path, "a", newline="") as fh:
+        out = csv.writer(fh)
+        if new_file:
+            out.writerow(columns(p.F, p.brains))
+----- END BLOCK -----
+     with:
+----- BEGIN BLOCK -----
+    with open(log_path, "a", newline="") as fh, open(eat_path, "a", newline="") as fe:
+        out = csv.writer(fh)
+        eout = csv.writer(fe)
+        if new_file:
+            out.writerow(columns(p.F, p.brains))
+        if eat_new:
+            eout.writerow(EATEN_COLUMNS)
+----- END BLOCK -----
+  EDIT 4. replace:
+----- BEGIN BLOCK -----
+            acc["sun"] += int(L["sun_in"])
+----- END BLOCK -----
+     with:
+----- BEGIN BLOCK -----
+            acc["sun"] += int(L["sun_in"])
+            eaten += int(L["absorbed"])
+----- END BLOCK -----
+  EDIT 5. replace:
+----- BEGIN BLOCK -----
+                fh.flush()
+----- END BLOCK -----
+     with:
+----- BEGIN BLOCK -----
+                fh.flush()
+                eout.writerow([world.t, row[2], world.t - t_last, eaten])
+                fe.flush()
+                eaten = 0
+                t_last = world.t
+----- END BLOCK -----
+Nothing else changes: not columns(), not snapshot_row(), not any other file.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B ../proofwork/rf1/smoke_rf1.py
+Done = it prints RF1 SMOKE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints RF1 SMOKE OK: one line.

@@ -1,0 +1,9 @@
+1. **Section C's claim that a CPU load of an S1 save "fails with the plain ValueError above" is unsupported:** the quoted wrap is only "`savegame.load` wraps `GlobeParams(**settings)` errors already", but the ValueError is raised in `CpuGlobe.__init__` (reached via `make`), and whether `load` lets that escape is not shown — so E-5's "raises ValueError" check may not pass on correct code.
+
+2. **Section D requires behaviour with no listed change:** "The viewer's CPU mode with `--brain-senses 1` shows the D1 error and exits (no silent S0)" — but the only viewer change listed is the flag, and nothing says `Viewer`/`make_world` catches the `ValueError` from `gc.CpuGlobe(p)` instead of crashing.
+
+3. **The `--resume` path silently ignores the new flag**, contradicting the "no silent S0" intent of D: in the pasted code the flag would be "passed into GlobeParams exactly where `--brain-gain` is passed today", i.e. only in the `else` branch, while `world, _ = savegame.load(a.resume, "gpu")` reuses the saved `brain_senses` — `--resume x --brain-senses 1` does nothing, with no error.
+
+4. **Section C contradicts itself about the file's status:** "CPU WORLD (gpu/globe_cpu.py, **FROZEN** since v0.5)" vs. the same section mandating "two small changes in globe_cpu.py" (and Section A's assert "because GlobeParams lives in the frozen file"); if frozen means "do not edit", A and C are unsatisfiable.
+
+5. **Section A/C rely on an `assert` for a value the spec calls an OWNER DECISION check:** "asserts it (the assert is part of the OWNER DECISION D1)" — asserts are stripped under `python -O`, so `GlobeParams(..., brain_senses=2)` would not raise and E-5's "[D1 yes] ... raises AssertionError" is only true in non-optimized runs.

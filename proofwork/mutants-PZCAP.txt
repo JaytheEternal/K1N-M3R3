@@ -1,0 +1,39 @@
+=== MUTANT mixed uses > not >= (gate1_capture.py) ===
+OLD:
+    mixed = (tot > 0) & (10 * mn >= tot)
+NEW:
+    mixed = (tot > 0) & (10 * mn > tot)
+=== MUTANT mixed counts the minority only (gate1_capture.py) ===
+OLD:
+    s = int(tot[mixed].sum())
+NEW:
+    s = int(mn[mixed].sum())
+=== MUTANT arm_params drops poison (gate1_capture.py) ===
+OLD:
+    return dataclasses.replace(p, poison_f16=poison)
+NEW:
+    return dataclasses.replace(p, poison_f16=0)
+=== MUTANT run_arm ignores its poison argument (gate1_capture.py) ===
+OLD:
+    p = arm_params(preset, k, scr, seed, spinup, poison, world_kw)
+NEW:
+    p = arm_params(preset, k, scr, seed, spinup, 0, world_kw)
+=== MUTANT pz-full 1/4 arm at 1/16 (gate1_capture.py) ===
+OLD:
+           ('k 4096', 1, 4096, 0, 0), ('k 4096 scrambled', 1, 4096, 1, 0)],
+    'pz-full': [('poison off', 1, 0, 0, 0), ('poison 1/16', 1, 0, 0, 4096),
+                ('poison 1/4', 1, 0, 0, 16384), ('poison FULL', 1, 0, 0, 65536)],
+NEW:
+           ('k 4096', 1, 4096, 0, 0), ('k 4096 scrambled', 1, 4096, 1, 0)],
+    'pz-full': [('poison off', 1, 0, 0, 0), ('poison 1/16', 1, 0, 0, 4096),
+                ('poison 1/4', 1, 0, 0, 4096), ('poison FULL', 1, 0, 0, 65536)],
+=== MUTANT write_info header wrong order (gate1_capture.py) ===
+OLD:
+        f.write('t,alive,A,B,share,mixed\n')
+NEW:
+        f.write('t,alive,B,A,share,mixed\n')
+=== MUTANT info mixed from the wrong counts (gate1_capture.py) ===
+OLD:
+                mixed=mixed_share(nA, nB))
+NEW:
+                mixed=mixed_share(nA, nA))

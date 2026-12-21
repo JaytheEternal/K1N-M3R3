@@ -1,0 +1,18 @@
+# batch 12/15 PZ-CAP-FIX1: selftest-only fix (planted 4/7: run_arm poison + frame mixed counts) (qwen4-128k). Turns 30.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-pz-cap-fix1-qwen4
+brief briefs/brief-PZ-CAP-FIX1.txt
+task briefs/task-PZ-CAP-FIX1.txt
+review reviews/task-PZ-CAP-FIX1-review.txt
+review-note one review 12/15: 1 finding VALID (run_arm never makes folder0 -> add os.makedirs), applied; it also noted the C3 code must sit before 'del world' (added)
+workdir proofwork/pz
+test python -B gate1_capture.py --selftest
+turns 30
+minutes 35
+note PZ-CAP-FIX1: stronger selftest C3 + C7 (batch 12/15 PZ-CAP fix 1, unload)
+
+GATE G1 CAPTURE SELFTEST OK | proofwork/pz | python -B gate1_capture.py --selftest

@@ -1,0 +1,54 @@
+=== MUTANT border counts empty squares (pz_run.py) ===
+OLD:
+    border = int(((tot > 0) & hasA & hasB).sum())
+NEW:
+    border = int((hasA & hasB).sum())
+=== MUTANT border ignores the square itself (pz_run.py) ===
+OLD:
+    hasA = (nA + nA[nbr].sum(axis=1)) > 0
+    hasB = (nB + nB[nbr].sum(axis=1)) > 0
+NEW:
+    hasA = (nA[nbr].sum(axis=1)) > 0
+    hasB = (nB[nbr].sum(axis=1)) > 0
+=== MUTANT mixed uses > (pz_run.py) ===
+OLD:
+        mixed = float(tot[occ & (10 * np.minimum(nA, nB) >= tot)].sum()) / sum_tot
+NEW:
+        mixed = float(tot[occ & (10 * np.minimum(nA, nB) > tot)].sum()) / sum_tot
+=== MUTANT late window closed at day 7 (pz_run.py) ===
+OLD:
+    slate = [r for r in srows if lo_l < r['t'] <= hi_l]
+NEW:
+    slate = [r for r in srows if lo_l <= r['t'] <= hi_l]
+=== MUTANT stall threshold 0.1 (pz_run.py) ===
+OLD:
+    elif not (math.isnan(b4) or math.isnan(b8)) and abs(b8 - b4) < 0.05:
+NEW:
+    elif not (math.isnan(b4) or math.isnan(b8)) and abs(b8 - b4) < 0.1:
+=== MUTANT gap compare without abs (pz_run.py) ===
+OLD:
+                       and abs(gap_late) <= abs(gap_early))
+NEW:
+                       and gap_late <= gap_early)
+=== MUTANT minority picks the majority (pz_run.py) ===
+OLD:
+    minority = 'A' if rows[-1]['nA'] <= rows[-1]['nB'] else 'B'
+NEW:
+    minority = 'A' if rows[-1]['nA'] >= rows[-1]['nB'] else 'B'
+=== MUTANT gaps_t stamps the previous row's t (pz_run.py) ===
+OLD:
+            out.append((cur['t'], rate_a - rate_b))
+NEW:
+            out.append((prev['t'], rate_a - rate_b))
+=== MUTANT space never written (pz_run.py) ===
+OLD:
+                    sfh.write('%d,%.6f,%d,%d\n' % (int(world.t), mixed_s,
+NEW:
+                    sfh.write('' and '%d,%.6f,%d,%d\n' % (int(world.t), mixed_s,
+=== MUTANT STALL counts MID arms in front_predictions (pz_run.py) ===
+OLD:
+    stall_count = sum(1 for (f16, _k, _s), v in vmap.items()
+                      if f16 == 65536 and v['stall_holds'])
+NEW:
+    stall_count = sum(1 for (f16, _k, _s), v in vmap.items()
+                      if f16 == 4096 and v['stall_holds'])

@@ -1,0 +1,72 @@
+PASS T7 uniform ledger
+PASS T7 uniform total
+PASS T7 uniform_stays_uniform
+PASS T7 blob total_exact
+PASS T7 blob_all_faces
+time T7_diffusion 0.7s
+PASS T8 sun_vector_t0
+PASS T8 sun_vector_quarter_day
+PASS T8 sun_vector_sz_t20
+PASS T8 sum_beam1 d=1,0,0
+PASS T8 dark_half d=1,0,0
+PASS T8 brightest d=1,0,0
+PASS T8 sum_beam1 d=0,1,0
+PASS T8 dark_half d=0,1,0
+PASS T8 brightest d=0,1,0
+PASS T8 sum_beam1 d=0,0,1
+PASS T8 dark_half d=0,0,1
+PASS T8 brightest d=0,0,1
+PASS T8 sum_beam1 d=0,0,-1
+PASS T8 dark_half d=0,0,-1
+PASS T8 brightest d=0,0,-1
+PASS T8 sum_beam1 d=1,1,1
+PASS T8 dark_half d=1,1,1
+PASS T8 brightest d=1,1,1
+PASS T8 sum_beam1 d=-1,1,-1
+PASS T8 dark_half d=-1,1,-1
+PASS T8 brightest d=-1,1,-1
+PASS T8 sum_beam1 d=1,1,0
+PASS T8 dark_half d=1,1,0
+PASS T8 brightest d=1,1,0
+PASS T8 sum_beam1 d=0.8,-0.3,0.52
+PASS T8 dark_half d=0.8,-0.3,0.52
+PASS T8 brightest d=0.8,-0.3,0.52
+PASS T8 sum_beam8 d=1,0,0
+PASS T8 sum_beam8 d=0,1,0
+PASS T8 sum_beam8 d=0,0,1
+PASS T8 sum_beam8 d=0,0,-1
+PASS T8 sum_beam8 d=1,1,1
+PASS T8 sum_beam8 d=-1,1,-1
+PASS T8 sum_beam8 d=1,1,0
+PASS T8 sum_beam8 d=0.8,-0.3,0.52
+time T8_sun 0.0s
+PASS T9a case1_f0_plus_u
+PASS T9a case2_f0_plus_v
+PASS T9a case3_f4_plus_u
+PASS T9a case4_corner_double
+time T9a_crossing 0.0s
+PASS T9b two_creatures
+PASS T9b child_is_slot1
+PASS T9b child_place
+PASS T9b parent_energy
+PASS T9b child_energy
+time T9b_birth 0.0s
+PASS T9c ledger_error_zero
+PASS T9c no_overflow
+PASS T9c births_positive
+PASS T9c deaths_positive
+PASS T9c n_alive_positive
+info T9c final_n_alive=1884 births=403 deaths=519 per_face=[347, 323, 320, 331, 296, 267]
+time T9c_ledger 1.0s
+PASS T9d determinism
+time T9d_determinism 0.3s
+PASS T10a field
+time T10a_field 1.6s
+PASS T10 full beam=1
+PASS T10 full beam=8
+time T10_full 2.1s
+PASS T11 determinism
+time T11_determinism 0.5s
+PASS T12 crossing stress
+time T12_crossing 0.5s
+ALL TESTS PASSED

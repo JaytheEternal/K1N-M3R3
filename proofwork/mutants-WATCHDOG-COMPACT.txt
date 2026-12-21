@@ -1,0 +1,18 @@
+=== MUTANT compacting only warns (job_watchdog.py) ===
+OLD:
+            emit('FATAL', 'context full: the agent started compacting')
+            fatal = True
+NEW:
+            emit('WARN', 'context full: the agent started compacting')
+
+=== MUTANT every status is fatal (job_watchdog.py) ===
+OLD:
+        if obj.get('status') == 'compacting':
+NEW:
+        if True:
+
+=== MUTANT compacting ignored (job_watchdog.py) ===
+OLD:
+        if obj.get('status') == 'compacting':
+NEW:
+        if obj.get('status') == 'compacted':

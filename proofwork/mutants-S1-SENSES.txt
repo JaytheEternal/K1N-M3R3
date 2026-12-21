@@ -1,0 +1,108 @@
+=== MUTANT floor instead of cut toward zero (particles_globe.wgsl) ===
+OLD:
+    var m = d;
+    if (m < 0li) {
+        m = -m;
+    }
+    m = m >> 10u;
+    if (m > 127li) {
+        m = 127li;
+    }
+    if (d < 0li) {
+        m = -m;
+    }
+    return i32(m);
+NEW:
+    var m = d >> 10u;
+    if (m > 127li) {
+        m = 127li;
+    }
+    if (m < -127li) {
+        m = -127li;
+    }
+    return i32(m);
+=== MUTANT cap 128 (particles_globe.wgsl) ===
+OLD:
+    if (m > 127li) {
+        m = 127li;
+    }
+NEW:
+    if (m > 128li) {
+        m = 128li;
+    }
+=== MUTANT no cap (particles_globe.wgsl) ===
+OLD:
+    if (m > 127li) {
+        m = 127li;
+    }
+NEW:
+=== MUTANT shift 9 (particles_globe.wgsl) ===
+OLD:
+    m = m >> 10u;
+    if (m > 127li) {
+NEW:
+    m = m >> 9u;
+    if (m > 127li) {
+=== MUTANT sign lost (particles_globe.wgsl) ===
+OLD:
+    if (d < 0li) {
+        m = -m;
+    }
+    return i32(m);
+NEW:
+    return i32(m);
+=== MUTANT u and v swapped (particles_globe.wgsl) ===
+OLD:
+            bx[i * 64u + 1u] = bitcast<u32>(slope_sense(du));
+            bx[i * 64u + 2u] = bitcast<u32>(slope_sense(dv));
+NEW:
+            bx[i * 64u + 1u] = bitcast<u32>(slope_sense(dv));
+            bx[i * 64u + 2u] = bitcast<u32>(slope_sense(du));
+=== MUTANT +u and -u swapped (particles_globe.wgsl) ===
+OLD:
+            let du = u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]])) - u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]]));
+NEW:
+            let du = u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]])) - u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]]));
+=== MUTANT dead slots sensed (particles_globe.wgsl) ===
+OLD:
+        if (PP.senses >= 1u && is_alive(i)) {
+NEW:
+        if (PP.senses >= 1u) {
+=== MUTANT senses even when PP.senses is 0 (particles_globe.wgsl) ===
+OLD:
+        if (PP.senses >= 1u && is_alive(i)) {
+NEW:
+        if (is_alive(i)) {
+=== MUTANT u sense written into slot 0 (particles_globe.wgsl) ===
+OLD:
+            bx[i * 64u + 1u] = bitcast<u32>(slope_sense(du));
+NEW:
+            bx[i * 64u + 0u] = bitcast<u32>(slope_sense(du));
+=== MUTANT i32 difference overflows (particles_globe.wgsl) ===
+OLD:
+            let du = u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]])) - u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]]));
+NEW:
+            let du = i64(bitcast<i32>(atomicLoad(&fld[nbr[sq * 4u + 0u]])) - bitcast<i32>(atomicLoad(&fld[nbr[sq * 4u + 1u]])));
+=== MUTANT PParams word left 0 (globe_gpu.py) ===
+OLD:
+p.push_q, int(p.brain_senses)], dtype=np.uint32)
+NEW:
+p.push_q, 0], dtype=np.uint32)
+=== MUTANT CPU guard dropped (globe_cpu.py) ===
+OLD:
+        if p.brain_senses != 0: raise ValueError("sense stage S1 is GPU-only: the CPU world thinks with S0 senses")
+NEW:
+=== MUTANT assert dropped (globe_cpu.py) ===
+OLD:
+        assert self.brain_senses in (0, 1), "brain_senses must be 0 or 1"
+NEW:
+=== MUTANT baseline_run flag not passed (baseline_run.py) ===
+OLD:
+brain_gain=a.brain_gain, brain_senses=a.brain_senses)
+NEW:
+brain_gain=a.brain_gain)
+=== MUTANT viewer flag not passed (viewer.py) ===
+OLD:
+brain_senses=getattr(args, "brain_senses", 0))
+NEW:
+brain_senses=0)

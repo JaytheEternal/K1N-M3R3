@@ -1,0 +1,606 @@
+You are reviewing ONE SPEC for three small tools (T5 a PowerShell job wrapper, T2 and T1 Python brief tools). The current code they start from or call is pasted below the spec. Do NOT write code. List ONLY what is impossible, contradictory, ambiguous, would break today's behaviour of the copied wrapper when the new options are not used, or would make a listed PROOF case unable to pass on correct code (numbered, one line each, quote the words). AT MOST 5, most serious first. If there is nothing, reply exactly: SPEC OK
+
+SPEC SHARED-TOOLS v1 - tools for EVERY Claude-Project window (Owner 12/12 ~4:35 AM via the DeadLeagueBot window;
+build order OK'd by the Owner 12/12 before 4:40 AM: T5, T2, T1 now; T3 test_check later). Claude (Kinmere window), 12/12 4:40 AM.
+Status: DRAFT -> Qwen4 spec review -> local team builds (Qwen4 code, Qwen3.8 proof) -> planted bugs -> install.
+
+SHARED-TOOL PATTERN (all tools here)
+- Built and proven in a STAGING folder (Kinmere proofwork/shared-tools/), then Claude copies the proven files into
+  <CODER-BENCH>/tools/ as NEW files (nothing there is overwritten). Those are the ORIGINALS.
+- Each original starts with a short "WHAT TO CHANGE FOR YOUR PROJECT" comment block (paths, names, template lines).
+- Other windows COPY an original into their own project and adapt it; every copy's first line is:
+    copied from <tool> (coder-bench) on <date>; changed: <what>
+  Nobody edits another window's copy or the original's behaviour without the Owner.
+- Plain ASCII files. Python 3, standard library only. No network.
+
+======================================================================================================
+T5. run-job-priority.ps1 - run-job.ps1 that knows GPU PRIORITY, WAITS instead of giving up, treats an IDLE line
+    as free, and refuses to start on top of a model another window left loaded.
+WHY: the booking rules lived in each Claude's memory and went stale (a standing BOT line said ACTIVE after the bot
+  had released; run-job refused even IDLE lines; nobody saw the loaded model). The tool now carries the rules.
+STARTING POINT: Claude copies <CODER-BENCH>/prompts/run-job.ps1 (219 lines, proven) to
+  <staging>/run-job-priority.ps1 and adds the header line. The coder changes ONLY what is listed below.
+  run-job.ps1 itself is NOT changed (other windows use it).
+
+T5.1 New parameters (added to the param block, after $FreezeDir):
+    [int]$WaitMinutes = 0,       # 0 = today: busy -> exit 3 at once. N = keep checking for up to N minutes.
+    [int]$PollSeconds = 30,      # pause between checks while waiting
+    [int]$GraceSeconds = 90,     # NON-priority windows only: after the GPU looks free, wait this long and check again
+    [string]$PriorityFile = '<HANDOFFS>\GPU-PRIORITY.txt',
+    [switch]$AfterKeepLoaded,    # the model loaded now is OURS (the previous job of this batch used -KeepLoaded)
+    [string]$StatusJson = ''     # TEST HOOK: read the Studio status from this JSON file instead of HTTP
+T5.2 PRIORITY: Get-PriorityWindow reads $PriorityFile: the first non-empty line, trimmed. Missing file or no
+  non-empty line = '' (no priority). This window is the priority window when that name equals $Window exactly.
+  Print once, before the first check:  PRIORITY <name>   (or  PRIORITY none ).
+T5.3 WHO IS BUSY (replaces today's $others loop). A booking line counts as ACTIVE OTHER when ALL of:
+  it does not start with '#', it contains ' | ', it does not start with "$Window |", and it does NOT match the
+  regex 'IDLE since|idle until' (PowerShell -match, case-insensitive). Lines that are IDLE stay in the file
+  untouched (they are someone else's line).
+T5.4 LOADED MODEL: when -StatusJson is given, the status is (Get-Content -Raw $StatusJson | ConvertFrom-Json);
+  else when -NoStudio is NOT given, the status is today's Invoke-RestMethod "$StudioUrl/api/inference/status"
+  (with today's header). With -NoStudio and no -StatusJson there is no model check. A model is LOADED when the
+  status has a non-empty string model_identifier. LOADED and not -AfterKeepLoaded = busy (reason: model <id>).
+  (Today's STUDIO DOWN check, exit 4, stays as it is and runs before this check when HTTP is used.)
+T5.5 THE CHECK LOOP (replaces today's single busy check; runs AFTER the lint and freeze checks, BEFORE booking):
+    busy = ACTIVE OTHER lines (T5.3) or a LOADED model (T5.4)
+    if busy and WaitMinutes = 0: print  BUSY <line>  for each active line and/or  BUSY model <id> ,
+       then  JOB <Label> DONE exit 3 , exit 3 (exactly today's behaviour; the booking file is not written).
+    if busy and WaitMinutes > 0: print  WAIT <reason>  (only when the reason text differs from the last WAIT line),
+       sleep PollSeconds, check again; give up after WaitMinutes minutes counted from the first check: print the
+       BUSY lines and exit 3 as above.
+    when free: if this window is NOT the priority window AND the priority name is not '': print  GRACE <n> s ,
+       sleep GraceSeconds, check ONCE more: busy again -> back into the wait loop (the time limit keeps running);
+       free -> go on. (Why: a priority batch releases its line between jobs and books the next one seconds later;
+       the grace lets it go first.) The priority window, and every window when there is no priority, has no grace.
+    if the window had to wait at least once: print  FREE after <s> s  (whole seconds since the first check).
+  Then today's booking, run, check, after-run, release and unload follow unchanged.
+T5.6 Header comment: today's 4 header lines stay, plus one line listing the new parameters and the new printed
+  words (PRIORITY, WAIT, GRACE, FREE). Everything else in the file stays exactly as it is.
+
+T5 PROOF (test_run_job_priority.py, Python, staging folder). Everything in a fresh temp folder per case; the test
+  NEVER touches the real booking file, runs.csv, Studio or the after-run script. Every run passes:
+    powershell -NoProfile -ExecutionPolicy Bypass -File run-job-priority.ps1 -Window KTEST -PromptFile <tmp brief>
+    -WorkDir <tmp> -Label t5-<case> -Model fake-model -RunnerScript <tmp fake_runner.ps1> -AfterRunScript
+    <tmp fake_after.ps1> -BookingFile <tmp booking.md> -PriorityFile <tmp prio.txt> -RunsCsv <tmp runs.csv>
+    -NoStudio -SkipLint -PollSeconds 1 -GraceSeconds 2 [+ case flags]
+  fake_runner.ps1: param($PromptFile,$WorkDir,$Label,$Role,$Model,$MaxTurns,$TestCmd,$StallMinutes,$MaxMinutes)
+    then it appends the CURRENT booking file text to <WorkDir>/seen.txt (so the test sees the line it booked),
+    then exit 0.  fake_after.ps1: param($Label,$Note,$ReleaseBooking,$TestFile,$ApprovedTest) then exit 0.
+  Booking file = UTF-8 WITH BOM, CRLF, header line '# GPU booking ...'. Cases (OK: caseN / FAIL: caseN):
+   1 FREE: header only -> exit 0; seen.txt holds a line starting 'KTEST | fake-model |'; afterwards the booking
+     file bytes equal the starting bytes (line released, BOM + CRLF kept).
+   2 BUSY NO WAIT: + 'BOT | m | x | y | ACTIVE since 3:38 AM' -> exit 3, output has 'BUSY BOT |', booking bytes
+     unchanged, no seen.txt.
+   3 IDLE IS FREE: the BOT line says 'IDLE since 4:00 AM' -> exit 0, the BOT line still in the file afterwards
+     (bytes equal the start).  3b same with 'idle until ~5 AM' -> exit 0.
+   4 WAIT THEN GO: ACTIVE BOT line; a helper (Python thread) removes it after 3 s; -WaitMinutes 1 -> exit 0, output
+     has 'WAIT' and 'FREE after'. 4b never removed, -WaitMinutes 0 -> exit 3 at once (< 10 s).
+   5 MODEL: -StatusJson <tmp s.json> with '{ "model_identifier": "other-model" }' -> exit 3, output 'BUSY model
+     other-model'; same + -AfterKeepLoaded -> exit 0; with '{ "model_identifier": "" }' -> exit 0.
+   6 PRIORITY: prio.txt = 'OTHERWIN' (we are NOT priority), free file -> exit 0 and output has 'GRACE 2 s';
+     6b prio.txt = 'KTEST' -> exit 0, no 'GRACE' in the output; 6c no prio.txt -> exit 0, 'PRIORITY none', no GRACE;
+     6d prio.txt = 'OTHERWIN', -WaitMinutes 1, and a helper ADDS 'OTHERWIN | m | x | y | job' 0.5 s after start and
+     removes it 4 s after start -> exit 0, output has 'GRACE' then 'WAIT' (the grace re-check saw the new line).
+  Last line: RUN JOB PRIORITY OK. Planted bugs (Claude): idle lines busy again; idle regex case-sensitive; grace for
+  the priority window; no grace re-check; WaitMinutes ignored; AfterKeepLoaded ignored; empty model_identifier
+  counted as loaded; priority from a missing file = '' broken (crash).
+
+======================================================================================================
+T2. brief_fix.py - fixes the MECHANICAL brief_lint problems, then runs brief_lint as the final word.
+  Command: python -B brief_fix.py BRIEF [--model M] [--testcmd CMD] [--workdir DIR] [--dry-run] [--no-lint]
+  Top of file: WHAT TO CHANGE FOR YOUR PROJECT block with the constants below (a copy may change them).
+T2.1 FIXES, in this order, each counted; print one line per rule that changed anything:  FIX <rule>: <n>
+  a. nonascii: replace from this exact table (constant ASCII_MAP):
+     U+00B7 -> '.'   U+2018 U+2019 -> "'"   U+201C U+201D -> '"'   U+2013 U+2014 U+2212 -> '-'   U+2192 -> '->'
+     U+2190 -> '<-'  U+2264 -> '<='  U+2265 -> '>='  U+00D7 -> 'x'  U+2026 -> '...'  U+00A0 -> ' '  U+2248 -> '~'
+     n = number of characters replaced. Any OTHER non-ASCII character stays and is reported (not counted):
+       LEFT nonascii: line L col C U+XXXX      (brief_lint will then fail on it: a person must decide)
+  b. braces: every '{"' becomes '{ "'. n = number of places.
+  c. tools (lean workers have Read, Edit and Bash only), whole words, case-sensitive, in this order:
+     'the Write tool' -> 'cat > in Bash';  'Write tool' -> 'cat > in Bash';  'the Grep tool' -> 'grep -n in Bash';
+     'Grep' -> 'grep -n in Bash';  'the Glob tool' -> 'ls in Bash';  'Glob' -> 'ls in Bash'.
+     Whole word = regex \b...\b, so 'GlobeParams' and 'grep' are never touched. n = replacements.
+  d. missing lines, appended at the END in this order, each only when its NEEDLE is absent (constant END_LINES):
+     needle 'SPEC PROBLEM'   -> 'If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.'
+     needle 'Reply AS SOON AS' -> 'Reply AS SOON AS the test command passes: one line.'
+     and when --testcmd is given and that exact text is absent:
+                              -> 'The ONLY command you may run is exactly:  ' + CMD
+     n = lines added. (A window whose briefs need a PERMISSIONS line adds it to END_LINES in its copy.)
+T2.2 WRITING: the file is read as bytes and decoded UTF-8; CRLF or LF kept as found (a file with any CRLF is
+  written with CRLF everywhere it had line ends). Changes -> the file is rewritten (not with --dry-run) and the
+  last fix line is  FIXED <total> changes ; no changes -> NO FIXES and the file bytes are not touched at all.
+  Running brief_fix twice gives NO FIXES the second time (idempotent).
+T2.3 LINT: unless --no-lint, run brief_lint.py from the SAME folder as brief_fix.py (python -B, same interpreter:
+  sys.executable) with BRIEF and the given --model/--testcmd/--workdir; print its output lines unchanged; exit with
+  its exit code. With --no-lint: exit 0. With --dry-run the lint runs on the FIXED TEXT written to a temp copy.
+T2 PROOF (test_brief_fix.py, staging folder, temp files only; brief_lint.py is copied next to brief_fix.py for the
+  test): each table character fixed (all 15 code points) and an unknown one (U+00E9) LEFT and lint fails (exit 1);
+  '{"' fixed; 'Grep', 'the Grep tool', 'Glob', 'Write tool' fixed while 'GlobeParams' and 'grep -n' are untouched;
+  END_LINES appended in order only when missing; --testcmd line appended; CRLF file stays CRLF (no lone LF) and
+  LF stays LF; second run NO FIXES and bytes unchanged; --dry-run leaves bytes unchanged but prints the FIX lines;
+  a brief with only mechanical problems -> exit 0 and 'BRIEF LINT OK'; exit code follows brief_lint.
+  Last line: BRIEF FIX OK. Planted bugs: map entry dropped; '{"' not fixed; \b dropped (GlobeParams hit); order of
+  END_LINES; CRLF lost; file rewritten on NO FIXES; exit code always 0.
+
+======================================================================================================
+T1. brief_make.py - writes a brief with ALL the boilerplate; Claude writes only the task part.
+  Command: python -B brief_make.py --job NAME --kind code|proof --files F [F ...] --test-cmd "CMD" --ok "OK LINE"
+           --task TASKFILE --out BRIEF [--freeze PATH ...] [--model ALIAS] [--workdir DIR]
+  Top of file: WHAT TO CHANGE FOR YOUR PROJECT block: PREFIX = 'SIM' (job kind word, e.g. 'BOT' for DeadLeagueBot),
+  the header and footer texts below as constants.
+T1.1 BRIEF LAYOUT (lines joined with LF; '{files}' = the --files names joined with ', ' in the given order):
+  code:  line 1: '<PREFIX> code job <NAME>. Edit ONLY these files in this folder: {files}. Do not edit any other file.'
+         line 2: 'They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change
+                  first. The SPEC wins over anything else.'   (one line in the output)
+  proof: line 1: '<PREFIX> proof job <NAME>. Write ONE new file, <first --files name>, in this folder. Do not edit
+                  any other file.'
+         line 2: 'If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never
+                  weaken a check.'
+         line 3: 'Do not open ANY code file: everything you need is in this brief. Plan and write ONE part at a
+                  time, starting with part 1 right away.'
+         (--kind proof with more than one --files name -> error, exit 2.)
+  then one empty line, then the TASKFILE text exactly (trailing whitespace lines removed), then one empty line, then
+  freeze (only with --freeze): 'These test files are FROZEN (do not edit them): ' + paths with every backslash
+         turned into '/' joined with ', '
+  then the footer:
+  code:  'HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to
+          each other.'
+  proof: 'HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part
+          cat > <file> <<'EOF' , next parts cat >> <file> <<'EOF' . Never write { and " together. No backslashes
+          in the file.'
+  both:  'The ONLY command you may run is exactly:  <CMD>'
+         'Done = it prints <OK LINE>. Rerunning an unchanged test is not a try.'
+         'If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.'
+         'Reply AS SOON AS it prints <OK LINE>: one line.'
+  (In the texts above, line breaks inside quotes are only for this spec: each quoted item is ONE output line.)
+T1.2 After writing --out (ASCII check: a non-ASCII character in the TASKFILE is kept; brief_fix handles it),
+  run brief_fix.py from the same folder on --out with --model/--testcmd CMD/--workdir passed on; print its output;
+  exit with its exit code. Missing TASKFILE or an empty one -> error message, exit 2, no --out written.
+T1 PROOF (test_brief_make.py, staging folder, temp files; brief_fix.py + brief_lint.py copied next to it): code and
+  proof layouts line by line for a 2-line task; files order kept; freeze paths with backslashes -> '/' (freeze paths must be REAL temp files: brief_lint checks that every drive path exists); proof with 2
+  files -> exit 2; empty task -> exit 2 and no file; a task with '{"' and a curly quote -> output fixed by brief_fix
+  and 'BRIEF LINT OK', exit 0; the made brief contains the CMD exactly once (lint --testcmd passes).
+  Last line: BRIEF MAKE OK. Planted bugs: prefix hard-coded; files joined wrong; freeze slashes kept; proof
+  multi-file allowed; brief_fix not run; exit code ignored.
+
+======================================================================================================
+T4. SPEC TEMPLATE (Claude writes it directly: a document, not code): coder-bench/tools/SPEC-TEMPLATE.md.
+
+T3. test_check.py: NEXT batch, own spec (fail-before-code + approval hash need design). Not in this job.
+
+=== CURRENT CODE: coder-bench/prompts/run-job.ps1 (T5 starts as a copy of this) ===
+# run-job.ps1 - one-command wrapper for a local-agent job: book the GPU in GPU-BOOKING.md, run the worker, run a check, call after-run, release the booking, unload the model.
+# Usage: powershell -NoProfile -ExecutionPolicy Bypass -File run-job.ps1 -Window KINTEST -PromptFile C:\work\brief.txt -WorkDir C:\work -Label job-x -Model qwen4-32k
+# It prints Write-Host lines (BUSY, STUDIO DOWN, BOOK, RUN, CHECK, AFTER-RUN, RELEASE, UNLOAD, JOB <Label> DONE exit <code>) and exits 0/1/3/4/5.
+# 5 = the brief failed coder-bench\tools\brief_lint.py (checked FIRST: nothing booked, nothing run; -SkipLint to override).
+param(
+    [Parameter(Mandatory = $true)][string]$Window,
+    [Parameter(Mandatory = $true)][string]$PromptFile,
+    [Parameter(Mandatory = $true)][string]$WorkDir,
+    [Parameter(Mandatory = $true)][string]$Label,
+    [Parameter(Mandatory = $true)][string]$Model,
+    [string]$Role = 'coder',
+    [int]$MaxTurns = 30,
+    [string]$TestCmd = '',
+    [int]$StallMinutes = 6,
+    [int]$MaxMinutes = 20,
+    [string]$CheckCmd = '',
+    [string]$Note = '',
+    [string]$TestFile = '',
+    [string]$ApprovedTest = '',
+    [switch]$KeepLoaded,
+    [switch]$NoStudio,
+    [switch]$DryRun,
+    [string]$RunnerScript = '<CODER-BENCH>\prompts\run-local-agent.ps1',
+    [string]$AfterRunScript = '<CODER-BENCH>\prompts\after-run.ps1',
+    [string]$BookingFile = '<HANDOFFS>\GPU-BOOKING.md',
+    [string]$StudioUrl = 'http://127.0.0.1:8888',
+    [string]$RunsCsv = '<DSH> Outputs\local-agent\runs.csv',
+    [string]$LintScript = '<CODER-BENCH>\tools\brief_lint.py',
+    [switch]$SkipLint,
+    # -FreezeTest <fixed test>: copied BEFORE the run; after it, a changed test = exit 1 (and after-run's hash check)
+    [string]$FreezeTest = '',
+    [string]$FreezeDir = '<DSH> Outputs\local-agent'
+)
+
+$script:bomChecked = $false
+$script:hadBom = $false
+
+function Read-Booking {
+    $bytes = [IO.File]::ReadAllBytes($BookingFile)
+    $hasBom = ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
+    if (-not $script:bomChecked) {
+        $script:bomChecked = $true
+        $script:hadBom = $hasBom
+    }
+    if ($hasBom) {
+        $text = [Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3)
+    } else {
+        $text = [Text.Encoding]::UTF8.GetString($bytes)
+    }
+    $result = @()
+    foreach ($ln in ($text -split "`r`n|`n")) {
+        if ($ln -ne '') { $result += $ln }
+    }
+    return $result
+}
+
+function Write-Booking {
+    param([string[]]$Lines)
+    $text = ($Lines -join "`r`n") + "`r`n"
+    $bytes = (New-Object Text.UTF8Encoding($false)).GetBytes($text)
+    if ($script:hadBom) {
+        $out = New-Object byte[] ($bytes.Length + 3)
+        $out[0] = 0xEF
+        $out[1] = 0xBB
+        $out[2] = 0xBF
+        [Array]::Copy($bytes, 0, $out, 3, $bytes.Length)
+        [IO.File]::WriteAllBytes($BookingFile, $out)
+    } else {
+        [IO.File]::WriteAllBytes($BookingFile, $bytes)
+    }
+}
+
+if (-not $SkipLint) {
+    $lintArgs = @('-B', $LintScript, $PromptFile, '--model', $Model, '--workdir', $WorkDir)
+    if ($TestCmd) { $lintArgs += @('--testcmd', $TestCmd) }
+    $lintOut = & python @lintArgs 2>&1
+    $lintCode = $LASTEXITCODE
+    foreach ($ln in @($lintOut)) { Write-Host "LINT $ln" }
+    if ($lintCode -ne 0) {
+        Write-Host "JOB $Label DONE exit 5"
+        exit 5
+    }
+}
+if ($FreezeTest -and -not (Test-Path -LiteralPath $FreezeTest)) {
+    Write-Host "FREEZE MISSING $FreezeTest"
+    Write-Host "JOB $Label DONE exit 5"
+    exit 5
+}
+$lines = Read-Booking
+$others = @()
+foreach ($ln in $lines) {
+    if ($ln.StartsWith("$Window |")) { continue }
+    if ($ln.StartsWith('#')) { continue }
+    if ($ln.Contains(' | ')) { $others += $ln }
+}
+if ($others.Count -gt 0) {
+    foreach ($o in $others) { Write-Host "BUSY $o" }
+    Write-Host "JOB $Label DONE exit 3"
+    exit 3
+}
+if (-not $NoStudio) {
+    $key = [Environment]::GetEnvironmentVariable('UNSLOTH_API_KEY', 'User')
+    $hd = @{ Authorization = "Bearer $key" }
+    try {
+        Invoke-RestMethod "$StudioUrl/api/inference/status" -Headers $hd -TimeoutSec 10 | Out-Null
+    } catch {
+        Write-Host "STUDIO DOWN $($_.Exception.Message)"
+        Write-Host "JOB $Label DONE exit 4"
+        exit 4
+    }
+}
+$since = Get-Date -Format 'M/d h:mm tt'
+$end = (Get-Date).AddMinutes($MaxMinutes + 5).ToString('h:mm tt')
+$bookLine = "$Window | $Model | $since | ~$end | $Label"
+if ($DryRun) {
+    Write-Host "DRY book: $bookLine"
+    Write-Host "DRY run: $RunnerScript $Label $Model"
+    Write-Host "DRY check: $CheckCmd"
+    Write-Host "DRY after-run: release $Window"
+    Write-Host "DRY unload"
+    if ($FreezeTest) { Write-Host "DRY freeze: $FreezeTest" }
+    Write-Host "JOB $Label DONE exit 0"
+    exit 0
+}
+$keep = @()
+foreach ($ln in $lines) {
+    if (-not $ln.StartsWith("$Window |")) { $keep += $ln }
+}
+$keep += $bookLine
+Write-Booking -Lines $keep
+Write-Host "BOOK $bookLine"
+$frozen = ''
+if ($FreezeTest) {
+    $frozen = Join-Path $FreezeDir ("$Label.frozen" + [IO.Path]::GetExtension($FreezeTest))
+    Copy-Item -LiteralPath $FreezeTest -Destination $frozen -Force
+    Write-Host "FREEZE $FreezeTest -> $frozen"
+}
+$runExit = 0
+$checkWord = 'none'
+try {
+    $global:LASTEXITCODE = 0
+    # the real runner never calls exit: its exit code is in the runs.csv row it appends (fakes use exit instead)
+    $csvBefore = 0
+    if (Test-Path -LiteralPath $RunsCsv) { $csvBefore = @(Import-Csv -LiteralPath $RunsCsv | Where-Object { $_.label -eq $Label }).Count }
+    try {
+        & $RunnerScript -PromptFile $PromptFile -WorkDir $WorkDir -Label $Label -Role $Role -Model $Model -MaxTurns $MaxTurns -TestCmd $TestCmd -StallMinutes $StallMinutes -MaxMinutes $MaxMinutes
+        $runExit = $LASTEXITCODE
+        if (Test-Path -LiteralPath $RunsCsv) {
+            $rows = @(Import-Csv -LiteralPath $RunsCsv | Where-Object { $_.label -eq $Label })
+            if ($rows.Count -gt $csvBefore -and "$($rows[-1].exit)" -match '^-?\d+$') { $runExit = [int]$rows[-1].exit }
+        }
+    } catch {
+        $runExit = 99
+        Write-Host "RUN crashed: $($_.Exception.Message)"
+    }
+    Write-Host "RUN exit $runExit"
+    if (-not $CheckCmd) {
+        Write-Host "CHECK none"
+    } else {
+        Push-Location $WorkDir
+        $out = cmd.exe /c "$CheckCmd 2>&1"
+        $code = $LASTEXITCODE
+        Pop-Location
+        foreach ($ln in (@($out) | Select-Object -Last 5)) { Write-Host $ln }
+        if ($code -eq 0) {
+            $checkWord = 'PASS'
+            Write-Host "CHECK PASS"
+        } else {
+            $checkWord = 'FAIL'
+            Write-Host "CHECK FAIL (exit $code)"
+        }
+    }
+} finally {
+    if ($Note) {
+        $fullNote = "$Note (check $checkWord)"
+    } else {
+        $fullNote = "auto (check $checkWord)"
+    }
+    $ar = @{ Label = $Label; Note = $fullNote; ReleaseBooking = $Window }
+    if ($TestFile) { $ar.TestFile = $TestFile }
+    if ($ApprovedTest) { $ar.ApprovedTest = $ApprovedTest }
+    if ($frozen) { $ar.TestFile = $FreezeTest; $ar.ApprovedTest = $frozen }
+    try {
+        & $AfterRunScript @ar
+    } catch {
+        Write-Host "AFTER-RUN failed: $($_.Exception.Message)"
+    }
+    $keep = @()
+    foreach ($ln in (Read-Booking)) {
+        if (-not $ln.StartsWith("$Window |")) { $keep += $ln }
+    }
+    Write-Booking -Lines $keep
+    Write-Host "RELEASE $Window"
+    if (-not $KeepLoaded -and -not $NoStudio) {
+        try {
+            $st = Invoke-RestMethod "$StudioUrl/api/inference/status" -Headers $hd -TimeoutSec 10
+            $body = ConvertTo-Json @{ model_path = $st.model_identifier }
+            Invoke-RestMethod -Method Post "$StudioUrl/api/inference/unload" -Headers $hd -ContentType 'application/json' -Body $body -TimeoutSec 60 | Out-Null
+            Write-Host "UNLOAD $($st.model_identifier)"
+        } catch {
+            Write-Host "UNLOAD failed: $($_.Exception.Message)"
+        }
+        $key = $null
+        $hd = $null
+    }
+}
+$testChanged = $false
+if ($frozen -and (Test-Path -LiteralPath $frozen)) {
+    $testChanged = (-not (Test-Path -LiteralPath $FreezeTest)) -or
+        ((Get-FileHash -LiteralPath $FreezeTest).Hash -ne (Get-FileHash -LiteralPath $frozen).Hash)
+    if ($testChanged) { Write-Host "FREEZE CHANGED: the worker edited the frozen test $FreezeTest (copy: $frozen)" }
+}
+if ($runExit -eq 0 -and $checkWord -ne 'FAIL' -and -not $testChanged) {
+    $final = 0
+} else {
+    $final = 1
+}
+Write-Host "JOB $Label DONE exit $final"
+exit $final
+
+=== CURRENT CODE: coder-bench/tools/brief_lint.py (T2 runs it; T1 runs T2) ===
+import argparse
+import os
+import re
+import sys
+
+
+def check_braces(text):
+    problems = []
+    lines = text.split('\n')
+    for i, line in enumerate(lines, 1):
+        if '{"' in line:
+            problems.append(('ERROR', 'braces',
+                "line %d: '{' followed by '\" (Qwen's tools cannot write it; put a space after the brace)" % i))
+    return problems
+
+
+def check_nonascii(text):
+    problems = []
+    lines = text.split('\n')
+    for i, line in enumerate(lines, 1):
+        for j, ch in enumerate(line, 1):
+            if ord(ch) > 127:
+                problems.append(('ERROR', 'nonascii',
+                    'line %d col %d U+%04X' % (i, j, ord(ch))))
+    return problems
+
+
+def check_size(text, model):
+    problems = []
+    words = len(text.split())
+    if '128k' in model:
+        warn_limit = 2400
+        err_limit = 4000
+    elif '64k' in model:
+        warn_limit = 1200
+        err_limit = 2000
+    else:
+        warn_limit = 600
+        err_limit = 1000
+    if words > err_limit:
+        problems.append(('ERROR', 'size',
+            '%d words is too long for %s (limit %d): split the job into parts' % (words, model, err_limit)))
+    elif words > warn_limit:
+        problems.append(('WARN', 'size',
+            '%d words is near the limit for %s (warn above %d)' % (words, model, warn_limit)))
+    return problems
+
+
+def check_testcmd(text, testcmd):
+    problems = []
+    if testcmd is not None and testcmd not in text:
+        problems.append(('ERROR', 'testcmd',
+            "the test command '%s' is not in the brief" % testcmd))
+    return problems
+
+
+def check_ending(text):
+    problems = []
+    if 'Reply AS SOON AS' not in text:
+        problems.append(('WARN', 'ending',
+            "no 'Reply AS SOON AS ...' line (workers keep thinking after the test passes)"))
+    return problems
+
+
+def check_specproblem(text):
+    problems = []
+    if 'SPEC PROBLEM' not in text:
+        problems.append(('ERROR', 'specproblem',
+            "no 'SPEC PROBLEM' exit line (add: If a spec rule cannot be true, stop after "
+            "3 tries and reply SPEC PROBLEM: one line)"))
+    return problems
+
+
+def check_tools(text):
+    problems = []
+    found = []
+    for name in ('Write tool', 'Grep', 'Glob'):
+        # whole words only: 'GlobeParams' is not the Glob tool
+        if re.search(r'\b' + re.escape(name) + r'\b', text):
+            found.append(name)
+    if found:
+        problems.append(('WARN', 'tools',
+            'mentions %s: lean workers have Read, Edit and Bash only' % ', '.join(found)))
+    return problems
+
+
+def check_edit(text, workdir):
+    problems = []
+    pat = re.compile(r'^=== EDIT (\d+) \((.+?)\) ===\s*$')
+    lines = text.split('\n')
+    blocks = []
+    i = 0
+    while i < len(lines):
+        m = pat.match(lines[i])
+        if not m:
+            i += 1
+            continue
+        num = int(m.group(1))
+        name = m.group(2)
+        j = i + 1
+        old_idx = None
+        new_idx = None
+        while j < len(lines) and not lines[j].startswith('==='):
+            if old_idx is None and lines[j] == 'OLD:':
+                old_idx = j
+            elif old_idx is not None and new_idx is None and lines[j] == 'NEW:':
+                new_idx = j
+            j += 1
+        blocks.append((num, name, old_idx, new_idx, j))
+        i = j
+    if not blocks:
+        return problems
+    if workdir is None:
+        problems.append(('WARN', 'edit', 'no --workdir given: EDIT blocks not checked'))
+        return problems
+    contents = {}
+    for num, name, old_idx, new_idx, end in blocks:
+        path = os.path.join(workdir, name)
+        if name not in contents:
+            if not os.path.isfile(path):
+                problems.append(('ERROR', 'edit',
+                    'EDIT %d: file %s not found in %s' % (num, name, workdir)))
+                continue
+            with open(path, 'r', encoding='utf-8') as f:
+                contents[name] = f.read().replace('\r\n', '\n')
+        if old_idx is None or new_idx is None:
+            problems.append(('ERROR', 'edit', 'EDIT %d: no OLD:/NEW: lines' % num))
+            continue
+        old_text = '\n'.join(lines[old_idx + 1:new_idx])
+        new_lines = lines[new_idx + 1:end]
+        while new_lines and new_lines[-1] == '':
+            new_lines.pop()
+        new_text = '\n'.join(new_lines)
+        if old_text == '':
+            count = 0
+        else:
+            count = contents[name].count(old_text)
+        if count == 0:
+            problems.append(('ERROR', 'edit',
+                'EDIT %d (%s): OLD text not found' % (num, name)))
+            continue
+        if count > 1:
+            problems.append(('ERROR', 'edit',
+                'EDIT %d (%s): OLD text found %d times (must be exactly 1)' % (num, name, count)))
+            continue
+        contents[name] = contents[name].replace(old_text, new_text, 1)
+    return problems
+
+
+def check_heredoc(text):
+    problems = []
+    # only a real write of a .ps1 file (cat > x.ps1 / cat >> x.ps1), not a brief that merely names both
+    if re.search(r'cat >>?\s*\S+\.ps1\b', text):
+        problems.append(('ERROR', 'heredoc',
+            'PowerShell (.ps1) written with a cat > heredoc: Bash refuses PowerShell braces; add the code with the Edit tool at a marker line'))
+    return problems
+
+
+def check_paths(text):
+    problems = []
+    seen = set()
+    # (?<![A-Za-z]) = a real drive letter, so the 'p:' of 'http://' is not taken for a path
+    for match in re.findall(r"(?<![A-Za-z])[A-Za-z]:[\\/][^\s'\"<>|]*", text):
+        path = match.rstrip('.,;:)')
+        if '...' in path or '<' in path:
+            continue
+        if path in seen:
+            continue
+        seen.add(path)
+        if not os.path.exists(path):
+            problems.append(('ERROR', 'path', '%s does not exist' % path))
+    return problems
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('BRIEF')
+    parser.add_argument('--model', default='unknown')
+    parser.add_argument('--testcmd', default=None)
+    parser.add_argument('--workdir', default=None)
+    args = parser.parse_args()
+
+    with open(args.BRIEF, 'r', encoding='utf-8') as f:
+        text = f.read()
+
+    problems = []
+    problems.extend(check_braces(text))
+    problems.extend(check_nonascii(text))
+    problems.extend(check_size(text, args.model))
+    problems.extend(check_testcmd(text, args.testcmd))
+    problems.extend(check_ending(text))
+    problems.extend(check_specproblem(text))
+    problems.extend(check_tools(text))
+
+    problems.extend(check_edit(text, args.workdir))
+    problems.extend(check_heredoc(text))
+    problems.extend(check_paths(text))
+
+    errors = sum(1 for level, _, _ in problems if level == 'ERROR')
+    warnings = sum(1 for level, _, _ in problems if level == 'WARN')
+
+    for level, rule, msg in problems:
+        print('%s %s: %s' % (level, rule, msg))
+
+    if errors == 0:
+        print('BRIEF LINT OK (%d warnings)' % warnings)
+        sys.exit(0)
+    else:
+        print('BRIEF LINT FAIL (%d errors, %d warnings)' % (errors, warnings))
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()

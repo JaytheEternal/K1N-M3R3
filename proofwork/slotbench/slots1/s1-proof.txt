@@ -1,0 +1,9 @@
+1. Check 3 cannot prove its stated claim: "CpuBrains.think(arange(3000), X_expected) equals the GPU outputs read back from g.brains.OUT ... for every slot. (Proves the sense reaches think.)" — the CPU model is fed the very slots it is being tested on, so this also passes if the GPU ignores slots 1/2 entirely; a differential (slots 1/2 zeroed) test is what would actually prove it.
+
+2. Check 1 is self-referential and vacuous: "the proof's own sense(d) gives every example in the list above" — it only re-runs the reference formula, so the planted bug "floor instead of cut toward zero" can pass every check: no check ever exercises a small negative difference (-1023 < d < 0), which is exactly the case the floor version corrupts, and check 2b's huge positive du is identical under both.
+
+3. Check 3's "before one step (step 10)" contradicts the world it shares: section E builds one world for checks 2-5, but check 2 runs "BRUTE FORCE, 25 steps" on it (and 2b steps it once more), so step 10 has already happened — the check needs a fresh world or an explicitly different step number.
+
+4. Check 3 is under-specified for the test writer: "copy the brains (g.brains.get_state()) into a CpuBrains(16, 3000, 3) (set_state)" — the third constructor argument ("3") is never defined anywhere in the spec, and neither is how a (3000, 64) int32 X_expected is presented to a CPU brain whose own input width is not stated.
+
+5. Check 5 requires "the loaded GPU world steps on to the same parts and field as g after 5 more steps" while section D says "savegame.py: NO change" — with brains=1 the parts depend on the brain state, so this is only possible if the round trip already serialises brains.X (and all RNG/pcg state); the spec never says what the save contains, so the check may be unattainable on correct code.

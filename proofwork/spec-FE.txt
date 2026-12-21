@@ -1,0 +1,83 @@
+SPEC FE - forest saves, forest logging, 'trees' sense row (FP1 parts F4 + F10 + F7). Claude 12/13 11:5x PM (stamp.py 11:57), BURN-MODE
+queue. STATUS: FE-a v1 INSTALLED 12/16 10:45 PM (Owner: no CS review needed; Qwen4 task review + batch, gpu/fe_smoke.py). FE-b, FE-c still SKETCH.
+Needed before BP-1 (Owner 12/16 A: branch worlds start from a saved day-0 forest world) and the D8' study. Three
+separate team jobs, each with its own proof; each 'off' path is bit-identical to today.
+
+FE-a SAVES v1 (savegame.py + small helpers in forest_world.py / globe_gpu.py). Scope: forest worlds only. The
+chemistry guard (chem_k, chem_preset, chem_scramble, poison_f16, tox_on) STAYS. BP-1 worlds pass it (bp_on needs
+tox_on 0 and poison_f16 0 and no genome), and their dials (sun_split16, bp_*) are GlobeParams fields, so the
+existing settings JSON already carries them: no BP code in this job.
+
+  Forest state found in today's code (everything a loaded world needs to continue exactly):
+    S1 cover, soil: rig.cover[rig.cur], rig.soil[rig.cur] (forest_gpu.ForestRig.read() returns both).
+    S2 store: ForestWorld.store (get_store / set_store exist).
+    S3 tick_no: ForestWorld.tick_no (n_spin + ticks done; the tick key uses it, so it is saved, not derived).
+    NOT saved: kq (pure function of the seed: forest_ref.init_state(seed, S)[2], recomputed on load); rig.cur (load
+       uploads into buffer 0 and sets cur = 0); the step's phase (t % 43 comes from world.t, already saved);
+       forest totals buffer (cleared every step by _prepare); the tick's light map (ForestRig.light = fixed
+       light16 from the geometry, forest.wgsl binding 4); this step's sunlight fld.light_buf (forest_energy reads it
+       in the SAME pass right after sun_planet writes it). Claude probe 12/16 10:2x PM: zeroing light_buf before a
+       tick step (t = 430) left cover and field byte-identical, so it is not carried state.
+    Weather multiplier (fld 'lm', FP1 D9): NOT saved, BY DESIGN (set_light_mult docstring: experiment hook, a loaded
+       world starts at all 65536). Only test_fp1s.py sets it. Unchanged by this job (draft refusal dropped 12/16).
+
+  save (p.forests == 1): replace the 'not supported yet (spec FC)' raise. Extra keys in the same .kin file:
+    fcover, fsoil, fstore = uint32 arrays of shape (S,); ftick = int64 scalar. FORMAT numbers unchanged
+    (the keys are optional, like 'fam'). forests == 0: no new keys, file byte-identical to today.
+  load: after world.reset() and BEFORE set_field / set_parts (they recompute _total, which includes the store):
+    if p.forests: all four keys must be present with the right shapes, else ValueError("save file has forests
+    switched on but holds no forest state") / ("save file forest state does not match its settings"); then
+    world.set_forest_state(fcover, fsoil, fstore, ftick). Forest keys in a forests-0 save -> ValueError
+    ("save file holds forest state but its settings have forests switched off"). kind='cpu' with forests = the
+    existing CpuGlobe guard ValueError (unchanged; forests are GPU-only).
+  New helpers:
+    ForestWorld.set_state(cover, soil, store, tick_no): kq = fr.init_state(self.p.seed, self.S)[2]; rig.cur = 0;
+      rig.upload(cover, soil, kq); set_store(store); self.tick_no = int(tick_no). Shape / range errors = ValueError.
+      Place it AFTER cover_soil() at the end of the class, so BP-CODE1's forest_world.py anchors (params buffer,
+      _prepare) stay valid; Claude rechecks those anchors after FE-a is installed.
+    GpuGlobe.set_forest_state(cover, soil, store, tick_no): ValueError if forests are off; calls
+      forest.set_state, then self._total = self._recompute_total().
+  Proof (fe_smoke.py; N=16, F=4, n0=200, capacity 800, seed 3, forests 1, forest_share 0.5, forest_spinup 1.0):
+    P1 exact continue, two save points: A = 430 (the next step is a tick step) and B = 451 (mid-tick). Run 0->A,
+       save, load, run both the loaded and the unbroken world 3 ticks (129 steps) more: field, parts, store, cover,
+       soil byte-identical, tick_no equal. Same for B.
+    P2 the check can fail: a load that skips set_forest_state (forest left as reset() spun it up) must DIFFER in
+       field and store after the 129 steps. (Claude probe 12/16: by step 430 soil changed on 1521 of 1536 squares,
+       store total 6 463 232 246, and this no-restore load differed in field and store. A tick_no off by one did NOT
+       change cover within 3 ticks at N=16, so tick_no is proven by the P1 equality, not by a P2 difference.)
+    PROTOTYPE (Claude 12/16, proofwork/fe/fe_probe.py + fe_probe2.py + s4_probe.py, hand restore = the set_state recipe above): P1 at 430 and 451
+       -> field, parts, store, cover, soil, tick_no all identical; _total after load equal (P6).
+    P3 forests-0 round trip: savegame._selftest() still prints SAVEGAME OK; a forests-0 save has no f* keys.
+    P4 bad files: forests-1 save with the f* keys removed, wrong-shape fcover, f* keys in a forests-0 save,
+       set_forest_state on a forests-0 world, kind='cpu' load of a forest save -> each a ValueError.
+    P5 fingerprints unchanged (100 steps, the 4 settings of record): plain 13dad523..., chem_k=1024 ebcb316d...,
+       forests 0cb27a72..., tox 13b9c9b5... (save/load code must not touch the step).
+    P6 energy: after the load, world._total equals the unbroken world's _total at the same step.
+  Off path: forest_world.py and globe_gpu.py gain methods only; no step code changes.
+
+FE-b LOGGING (baseline_run.py log rows; viewer graphs later)
+  - per log row when forests are on: forest_cover (share of squares), store_total, captured / drip / dumped summed
+    since the last row, fruit_per_forest_square vs food_per_open_square (channel 0 means), day/night flag of the row.
+  - FOREST OCCUPANCY (Claude Science 09's primary measure): share of living creatures standing on forest squares /
+    forest cover share (1 = random, > 1 = they stay); overall and per family for the top families (family.csv column).
+    Creature square = the square index the particle code already computes (find the CPU helper that maps a creature's
+    position to its square; the proof checks it against a hand-placed creature).
+  - STRUCTURE MEASURES (CS consult 14; shared by the chemistry v1 studies and the brain v2 panel M3/M4): crowding index
+    (Morisita on counts per square), cluster size distribution (connected occupied regions above a density threshold:
+    count, mean, largest), family segregation (mean top-family share per square vs a shuffled-label null),
+    co-movement (neighbour-velocity correlation within 1-2 squares). Offline functions on a parts + geom read-back,
+    prototyped by Claude on saves first (RF1 lesson), then a team job.
+  - Proof: a hand-built state (creatures placed on known squares, known cover) -> occupancy exact; forests off -> log
+    columns absent and the log file byte-identical to today's format.
+
+FE-c 'trees' SENSE ROW (senses.py + particles_globe.wgsl b_senses + GpuGlobe bindings)
+  - senses.py: 'trees' leaves NOT_YET; layer code 33. A row 'level trees' reads cover (0 / 255) >> shift (shift=1 ->
+    0 / 127 as spec-FP1 says).
+  - the particles pipeline gets binding 16 = the forest's current cover buffer (rig.cover[rig.cur]; bind group per
+    (field c, cover r) = 4 groups instead of 2), or a 4-byte zero buffer when forests are off (layout stays the same).
+    A 'trees' row in a forests-off world = ValueError at world creation (plain message).
+  - Proof: a creature on a forest square reads 127, on bare ground 0, after a forest tick the reading follows the new
+    cover; default sense table worlds byte-identical to today (C1-style fingerprint).
+  - This edits inside the big live shader: an FE-c WIRE job with exact anchors (team), not a B-rule edit.
+
+ORDER: FE-a (saves) -> FE-b (logging) -> D8' study can run -> FE-c (sense row, needed for brain v2, not for D8').

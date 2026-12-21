@@ -1,0 +1,15 @@
+This is a PROOF job. test_test_check.py is the proof of spec-T3.txt; parts 1-2 exist (helpers, fixtures SPEC/MOD,
+cases good, a_noexit, a_dynamic, a_helper) but there is NO runner yet. The last job ran out of memory, so:
+read spec-T3.txt section T3 PROOF and only lines 1-80 of test_test_check.py (helpers + SPEC fixture); do NOT read
+the rest, and do NOT open test_check.py (run it only as a program through the run_tc helper).
+APPEND to the end of test_test_check.py (cat >> test_test_check.py <<'EOF' , at most 150 lines per command):
+  part 3: cases for checks b, c, d from T3 PROOF: 'def test_p1(): pass' flags b while a test calling an asserting
+          helper passes; "assert f() == 'K/D/A'" flags c; --old-dir whose code already passes the P1 test flags d
+          naming the P1 test.
+  part 4: cases for checks e, f: spec part P3 without a test flags e; mod.invented_name flags f while
+          mod.real_name, obj.json() pass; payload dict wrong_key flags f.
+  runner, LAST in the file: a line  # == RUNNER ==  then a function main() that calls case(name, fn) for EVERY
+          case_ function in order (the 4 that exist + yours), prints TEST CHECK SELFTEST OK if all passed
+          (sys.exit(0)), else sys.exit(1); then  if __name__ == '__main__': main()
+A later job adds checks g, CLAUDE READ, --approve: do not write those. Each case in its own write_fixture folder.
+If test_check.py disagrees with the spec, the SPEC wins: keep the check and report the mismatch.

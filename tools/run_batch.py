@@ -17,9 +17,13 @@ import book as booklib  # shared booking-file helpers (foreign-line rule lives t
 # never from the current folder.
 ROOT = None
 BOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "book.py")
-RUNNER_PS1 = r"<DEV-ROOT>\Documents\coder-bench\prompts\run-job-priority.ps1"
-STAMP_PY = r"<DEV-ROOT>\Documents\coder-bench\prompts\stamp.py"
-REVIEW_CALL = r"<DEV-ROOT>\Documents\coder-bench\prompts\tools\review_call.py"
+# Shared workspace = the folder two levels above the repo (override: env KINMERE_WORKSPACE).
+_WS = os.environ.get("KINMERE_WORKSPACE") or os.path.normpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+_PROMPTS = os.path.join(_WS, "coder-bench", "prompts")
+RUNNER_PS1 = os.path.join(_PROMPTS, "run-job-priority.ps1")
+STAMP_PY = os.path.join(_PROMPTS, "stamp.py")
+REVIEW_CALL = os.path.join(_PROMPTS, "tools", "review_call.py")
 
 REVIEW_MIN_BYTES = 200
 GPU_WAIT_MAX_MIN = 120

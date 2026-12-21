@@ -1,10 +1,10 @@
-﻿ROOT <DEV-ROOT>\Documents\deepseek-harness\Kinmere\.claude\worktrees\kinmere-phase-c2-analysis-277842
-ROOT <DEV-ROOT>\Documents\deepseek-harness\Kinmere\.claude\worktrees\kinmere-phase-c2-analysis-277842
+﻿ROOT <KINMERE>\.claude\worktrees\kinmere-phase-c2-analysis-277842
+ROOT <KINMERE>\.claude\worktrees\kinmere-phase-c2-analysis-277842
 LINT BRIEF LINT OK (0 warnings)
 PRIORITY KINMERE
 BOOK KINMERE | qwen4-128k | 12/15 1:30 PM | ~2:15 PM | kinmere-pz-front-fix1-qwen4
 STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-pz-front-fix1-qwen4
-Local agent 'kinmere-pz-front-fix1-qwen4' finished: exit 0, watcher ok, 387 s, turns 10, tool errors 1. Result: <DEV-ROOT>\Documents\DSH Outputs\local-agent\kinmere-pz-front-fix1-qwen4.json
+Local agent 'kinmere-pz-front-fix1-qwen4' finished: exit 0, watcher ok, 387 s, turns 10, tool errors 1. Result: <DSH> Outputs\local-agent\kinmere-pz-front-fix1-qwen4.json
 RUN exit 0
 CHECK none
 RUN   kinmere-pz-front-fix1-qwen4 (qwen4-128k): exit 0, watcher ok, 387 s, 10 turns, 1 tool errors, success

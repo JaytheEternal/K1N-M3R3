@@ -1,0 +1,53 @@
+=== MUTANT CPU get_memories returns a view (brain.py) ===
+OLD:
+        return HS.astype(np.int8)
+NEW:
+        return HS.view(np.int8)[:, ::4]
+
+=== MUTANT CPU range check missing (brain.py) ===
+OLD:
+        HS = self.HS
+        if np.any((HS < -127) | (HS > 127)):
+NEW:
+        HS = self.HS
+        if False:
+
+=== MUTANT GPU range check allows 128 (brain.py) ===
+OLD:
+        if np.any((raw < -127) | (raw > 127)):
+NEW:
+        if np.any((raw < -127) | (raw > 128)):
+
+=== MUTANT CPU set_memories ignores the shape check (brain.py) ===
+OLD:
+        if M.shape != (self.capacity, self.H):
+            raise ValueError("memories have the wrong shape")
+        self.HS[...] = M.astype(np.int32)
+NEW:
+        self.HS[:M.shape[0]] = M.astype(np.int32)
+
+=== MUTANT GPU set_memories also clears the weights (brain.py) ===
+OLD:
+        self.device.queue.write_buffer(self.HSb, 0, np.ascontiguousarray(M, np.int32))
+NEW:
+        self.device.queue.write_buffer(self.HSb, 0, np.ascontiguousarray(M, np.int32))
+        self.device.queue.write_buffer(self.blocks[0], 0, np.zeros(self.L["BW"], np.uint32))
+
+=== MUTANT GPU set_memories writes int8 bytes (brain.py) ===
+OLD:
+        self.device.queue.write_buffer(self.HSb, 0, np.ascontiguousarray(M, np.int32))
+NEW:
+        self.device.queue.write_buffer(self.HSb, 0, np.ascontiguousarray(M, np.int8))
+
+=== MUTANT GPU get_memories reads one slot short (brain.py) ===
+OLD:
+        raw = np.frombuffer(self.device.queue.read_buffer(self.HSb, 0, self.capacity * self.H * 4), np.int32)
+NEW:
+        raw = np.frombuffer(self.device.queue.read_buffer(self.HSb, 0, (self.capacity - 1) * self.H * 4), np.int32)
+        raw = np.concatenate([raw, np.zeros(self.H, np.int32)])
+
+=== MUTANT CPU set_memories clips to 100 (brain.py) ===
+OLD:
+        self.HS[...] = M.astype(np.int32)
+NEW:
+        self.HS[...] = np.clip(M.astype(np.int32), -100, 100)

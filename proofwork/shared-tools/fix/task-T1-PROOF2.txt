@@ -1,0 +1,7 @@
+This is a PROOF job: test_brief_make.py is the proof of spec-T1.txt and passes today. ADD ONE CASE to it: the
+'PREFIX case' paragraph in spec-T1.txt T1 PROOF (read that paragraph first). Do not open brief_make.py: the spec
+gives everything (the line to replace is exactly  PREFIX = 'SIM'  ). Put the new case just BEFORE the line
+for d in TEMPDIRS: , using the helpers the file already has (mkdtemp, write_file, check_eq, TEMPDIRS). Run the copy
+with sys.executable, '-B' and the copied brief_make.py path; give it brief_lint.py from
+<CODER-BENCH>/tools/brief_lint.py and brief_fix.py from this folder (copy both next to it).
+If the copy disagrees with the spec, the SPEC wins: keep the check and report the mismatch. Never weaken a check.

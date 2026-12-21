@@ -3,7 +3,7 @@ READ ORDER after a compaction: (1) this file top to bottom, (2) KINMERE-DOCKET.m
 NK-NOTES.md (the detailed log). Old version of this file (22 stacked NOW blocks + history):
 archive/COMPACT-SUMMARY.ARCHIVE-2026-12-09.md - read only if an old detail is needed.
 HOW TO UPDATE: REPLACE section 1 (never stack a second NOW block); add durable rules to 2-3, lessons to 5; put the
-step-by-step history in NK-NOTES.md (log lines), not here. TIMESTAMPS: never typed by hand -- use <DEV-ROOT>\Documents\coder-bench\prompts\stamp.py
+step-by-step history in NK-NOTES.md (log lines), not here. TIMESTAMPS: never typed by hand -- use <CODER-BENCH>\prompts\stamp.py
   INSIDE the writing command (or write the placeholder NOW wrapped in double curly braces, then run stamp.py --fill <file>; never write that
   placeholder literally in rule text: --fill replaces EVERY copy in the file, 12/9 10:09 PM slip). Rule since 12/9 9:31 PM (3 slips 12/9).
 
@@ -110,7 +110,7 @@ Updated 12/10 5:20 AM. Usage at last screenshot: 5-hour <n>% (resets 5:20 AM), w
   try computer-use screenshots at the next visual check.
 
 ## 2. HARD RULES (Owner)
-- Work ONLY in <DEV-ROOT>\Documents\deepseek-harness\Kinmere (from 12/9 the session itself starts here).
+- Work ONLY in <KINMERE> (from 12/9 the session itself starts here).
   Kinmere memory = this file + NK-NOTES.md + KINMERE-DOCKET.md; NEVER the shared bot memory folder.
 - The Owner decides everything and COMMITS (Claude never commits). Claude gives a paste-ready commit command at each
   passing job, then PUSHES after every Owner commit and checks the anonymous view = 404 (private repo
@@ -179,7 +179,7 @@ HOUSEKEEPING (Owner 12/10 5:11 AM): the CODE gets the same periodic care as the 
 - WORKER: MCP load_model model unsloth/Qwen4-35B-A3B-GGUF, variant UD-IQ2_XXS, max_seq_length 65536, kv_cache_type
   q8_0, kind llm, device gpu (RELOAD this way after any review panel: auto-loads come back with a smaller context).
   Run (Bash, run_in_background): cd gpu && powershell -NoProfile -ExecutionPolicy Bypass -File
-  "<DEV-ROOT>\Documents\coder-bench\prompts\run-local-agent.ps1" -PromptFile <brief> -WorkDir "...\Kinmere\gpu"
+  "<CODER-BENCH>\prompts\run-local-agent.ps1" -PromptFile <brief> -WorkDir "...\Kinmere\gpu"
   -Label kinmere-XX -Role coder -TestCmd "<exact>" -Model "unsloth/Qwen4-35B-A3B-GGUF" -MaxTurns N -StallMinutes N
   -MaxMinutes N. Only the TestCmd may run. Result: DSH Outputs\local-agent\<label>.json (utf-8-sig).
   "MODEL MISMATCH served <synthetic>" + exit 1 -> look for "Prompt is too long" (context overflow).
@@ -189,7 +189,7 @@ HOUSEKEEPING (Owner 12/10 5:11 AM): the CODE gets the same periodic care as the 
   if something else is broken, STOP and report"; for big files = Claude copies a proven template, worker makes
   TARGETED edits (quoted old -> new); say when "FAILS: N" is the expected success.
 - AFTER EVERY RUN: powershell -NoProfile -ExecutionPolicy Bypass -File
-  "<DEV-ROOT>\Documents\coder-bench\prompts\after-run.ps1" -Label <l> -Note "<..>" [-Lesson "<..>"]
+  "<CODER-BENCH>\prompts\after-run.ps1" -Label <l> -Note "<..>" [-Lesson "<..>"]
   [-ReleaseBooking KINMERE]; plus a LOCAL-TEAM-SCORECARD.md row per job.
 - REVIEW PANEL (DeadLeagueBot method): reviews/<job>/build_prompts.py (header = what + design WHYs + allowed ranges
   FROM THE CODE'S ASSERTS; one question per Qwen4 call, --max-tokens 30000 --timeout 2400) + run-panel.ps1

@@ -1,0 +1,40 @@
+=== MUTANT prefix hard-coded (brief_make.py) ===
+OLD:
+    '<PREFIX> code job <NAME>. Edit ONLY these files in this folder: <FILES>. Do not edit any other file.',
+NEW:
+    'SIM code job <NAME>. Edit ONLY these files in this folder: <FILES>. Do not edit any other file.',
+=== MUTANT files joined wrong (brief_make.py) ===
+OLD:
+        ('FILES', ', '.join(args.files)),
+NEW:
+        ('FILES', ' '.join(args.files)),
+=== MUTANT freeze slashes kept (brief_make.py) ===
+OLD:
+        frozen = ', '.join(path.replace(chr(92), '/') for path in args.freeze)
+NEW:
+        frozen = ', '.join(path for path in args.freeze)
+=== MUTANT proof multi-file allowed (brief_make.py) ===
+OLD:
+    if args.kind == 'proof' and len(args.files) > 1:
+NEW:
+    if args.kind == 'proof' and len(args.files) > 99:
+=== MUTANT proof .ps1 allowed (brief_make.py) ===
+OLD:
+    if args.kind == 'proof' and not args.files[0].endswith('.py'):
+NEW:
+    if args.kind == 'proof' and not args.files[0].endswith(('.py', '.ps1')):
+=== MUTANT brief_fix not run (brief_make.py) ===
+OLD:
+    run_brief_fix(args)
+NEW:
+    sys.exit(0)
+=== MUTANT exit code ignored (brief_make.py) ===
+OLD:
+    sys.exit(r.returncode)
+NEW:
+    sys.exit(0)
+=== MUTANT interface lines dropped (brief_make.py) ===
+OLD:
+        lines.extend(strip_trailing_blank(read_lines(args.interface)))
+NEW:
+        pass

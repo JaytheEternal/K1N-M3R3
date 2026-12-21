@@ -1,0 +1,8 @@
+Q1 trim gives too much -> CAUGHT FAIL E3 capped grants != greedy trim of uncapped grants (56 values differ)
+Q2 room never shrinks -> CAUGHT FAIL E3 capped grants != greedy trim of uncapped grants (51 values differ)
+Q3 cap ignored -> CAUGHT FAIL E3 capped grants != greedy trim of uncapped grants (151981 values differ)
+Q4 cap sent doubled -> CAUGHT FAIL E3 capped grants != greedy trim of uncapped grants (9306 values differ)
+Q5 trim runs when off -> CAUGHT FAIL E3 the cap trimmed (almost) nobody: the check would be weak
+Q6 CPU world accepts a cap -> CAUGHT FAIL E6 the CPU world accepted an energy cap
+Q7 bad caps accepted -> CAUGHT FAIL E6 energy_cap 0.5 accepted
+PLANTED 7/7 caught; all files restored (md5)

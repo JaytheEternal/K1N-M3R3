@@ -1,0 +1,57 @@
+12/12 5:52 PM START S1-CODE2 kin-s1-code2-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 5:52 PM | ~6:12 PM | kin-s1-code2-1
+Local agent 'kin-s1-code2-1' finished: exit 0, watcher ok, 155 s, turns 8, tool errors 0. Result: <DSH> Outputs\local-agent\kin-s1-code2-1.json
+RUN exit 0
+OK 1 option + CPU guard
+OK 2 GPU senses match the formula for 3 steps
+OK 3 S0 unchanged
+OK 4 flags
+S1 SMOKE OK
+CHECK PASS
+RUN   kin-s1-code2-1 (qwen4-64k): exit 0, watcher ok, 155 s, 8 turns, 0 tool errors, success
+SAID  S1 SMOKE OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-s1-code2-1 DONE exit 0
+12/12 5:55 PM END S1-CODE2 exit 0
+12/12 5:55 PM START S1-PROOF-A kin-s1-proof-a-1
+LINT WARN size: 1446 words is near the limit for qwen4-64k (warn above 1200)
+LINT BRIEF LINT OK (1 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 5:55 PM | ~6:40 PM | kin-s1-proof-a-1
+Local agent 'kin-s1-proof-a-1' finished: exit 0, watcher ok, 273 s, turns 23, tool errors 2. Result: <DSH> Outputs\local-agent\kin-s1-proof-a-1.json
+RUN exit 0
+OK 1 example table (literal pairs + symmetry)
+OK 2 brute force X == expected, all 3000 rows, 25 steps, fixtures a-e
+OK 2b steep
+OK 3 brain receives senses
+SENSES S1 PART A OK
+CHECK PASS
+RUN   kin-s1-proof-a-1 (qwen4-64k): exit 0, watcher ok, 273 s, 23 turns, 2 tool errors, success
+SAID  SENSES S1 PART A OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-s1-proof-a-1 DONE exit 0
+12/12 5:59 PM END S1-PROOF-A exit 0
+12/12 5:59 PM START S1-PROOF-B kin-s1-proof-b-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 5:59 PM | ~6:44 PM | kin-s1-proof-b-1
+Local agent 'kin-s1-proof-b-1' finished: exit 0, watcher ok, 1,321 s, turns 18, tool errors 5. Result: <DSH> Outputs\local-agent\kin-s1-proof-b-1.json
+RUN exit 0
+OK 4 OFF UNCHANGED: GPU equals CPU at steps 10 and 20 for brain_senses 0 and default
+OK 5 SAVES: S1 save round-trips and keeps running, key defaults to 0, S1 refused on CPU
+OK 6 REPEATABLE: two fresh S1 worlds identical for 30 steps
+OK 7 FLAGS: help texts carry the flag, Viewer keeps it, CPU viewer refuses, run save loads S1
+SENSES S1 OK
+CHECK PASS
+RUN   kin-s1-proof-b-1 (qwen4-64k): exit 0, watcher ok, 1321 s, 18 turns, 5 tool errors, success
+SAID  SENSES S1 OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kin-s1-proof-b-1 DONE exit 0
+12/12 6:22 PM END S1-PROOF-B exit 0
+BATCH DONE

@@ -1,0 +1,143 @@
+SPEC BV2 SKETCH - brain v2, CPU PROTOTYPE track (Owner-approved 12/14 12:31 AM: "v2 CPU prototype in parallel"). Claude-Project,
+12/14 ~10:15 AM. SKETCH for Claude Science, then Qwen4 spec review, then the local team codes it. No gpu/ code changes in this track.
+Sources: CS 08 (draft), CS 12 (decision sheet + Part 4 build order), Owner choices 12/14 12:01 AM (HANDOFF-DEEP #owner), CS 13 (panel,
+memory growth), runs/brain_rework/EVOLVABILITY.md (bg_evo.py results + CS 07 corrected bars), gpu/brain.py (today's maths).
+
+OWNER CHOICES THIS BUILDS ON: (1) H32 default, a SETTING; growing memory later = new units with RANDOM incoming, ZERO outgoing weights.
+(2) RANDOM founders every time, no seeded yardstick arm. (3) small steps + rare big jumps, a setting. (4) neighbour sense built into the
+brain from the start. (5) 16 outputs reserved now. (6) no thinking cost (setting, off). (7) success = a broader PANEL (CS 13).
+
+WHY A PROTOTYPE FIRST: every technical number (reflex scale, leak, jump size/rate, sense scales) is picked here on the CPU, offline,
+against measures that can fail; the GPU jobs later copy an answer key whose numbers are already chosen (forest_ref.py pattern).
+
+PART 1 - THE V2 BRAIN (integer answer key, new file brain_v2_ref.py; numpy only; today's brain.py untouched)
+  Sizes: I = 64 inputs (sense-table slots), H = 32 (setting: 16/32/64), O = 16 outputs, R = 8 reflex outputs (0-7).
+  Numbers per brain: W_in I x H, W_hh H x H, W_out H x O, W_r I x R (int8); b_h H, b_o O (int32). H32: 2048+1024+512+512+48 = 4144
+  (today H64: 8776 -> 0.47x; CS 12 estimate 150-180 s per 4-day run vs 256 s).
+  THINK (all int64, SHIFT 9, rnd = +256 before each shift when rounding is on, as today):
+    a  = clip((b_h + x.W_in + h.W_hh + rnd) >> 9, -127, 127)           (today's hidden update)
+    h' = h + ((a - h) >> LEAK)  if LEAK > 0, else h' = a                 (leaky memory; LEAK setting, 0 = today; >> = floor)
+    q  = b_o + h'.W_out                                                  (O = 16 values)
+    q[0:8] += (x.W_r) * RMUL                                             (reflex; RMUL setting, 0 = no reflex)
+    out = clip((q + rnd) >> 9, -127, 127)
+  OUTPUTS: 0 push u, 1 push v, 2 ready to split (as today); 3 child share; 4-7 field-write modulators (CS 14: MODULATE the genome
+  write, not replace); 8-11 bond; 12-15 message. Only 0-2 are read by the world in study 1; the rest are computed and logged.
+  FOUNDERS (random, as today's randomize, own hash streams): W_in/W_hh/W_out uniform -127..127 with today's fair scale on W_hh and
+  W_out; W_r uniform -R0..R0 (R0 setting); biases as today. Memory growth rule (CS 13) documented, built later.
+  MUTATION at birth: each int8 number: with p = rate16/65536 add uniform -size..size (today: 655, 4); THEN, independently, with
+  p = jump16/65536 add uniform -JUMP..JUMP (jump16 0 = today); clip -127..127. Biases: today's rule. All via hash3 with fixed salts.
+  ZERO = IDENTICAL: with LEAK 0, RMUL 0, jump16 0 and outputs 0-7 only, v2 must equal today's CpuBrains.think maths with O = 8
+  (proof: same weights in, same outputs out, on random inputs).
+
+PART 2 - THE V2 SENSE TABLE (CPU computation of each row from a snapshot; rows map to input slots)
+  0 noise (amplitude: technical) | 1-2 relative food slope u/v (ch0, rel_sense) | 3 constant 64 | 4 tree cover here | 5 light here
+  6 own energy (vs the E1 cap) | 7 food here (relative) | 8 neighbours here (count) | 9-10 neighbour slope u/v (relative)
+  11-12 chemistry slope u/v (ch2, ch3: relative; for the chemistry world) | 13-63 reserved (0).
+  CALIBRATION RUN (GPU world, existing code only: forests on, spin-up S days as in spec-G1, brains 0, smell 0.5, N 128, 1 day,
+  snapshots every 1/24 day): for every row, the raw value distribution over living creatures -> scale so median |sense| ~ 32 and
+  <= 15 % saturate at 127 (the CH calib rule). Printed into the spec. The snapshots are SAVED as .npz (fields, parts, cover), so
+  Part 3 can draw real inputs.
+
+PART 3 - EVOLVABILITY (the bg_evo.py measures, CS 07 corrected bars), on REAL inputs drawn from the Part 2 snapshots
+  Designs: v2 at H 16 / 32 / 64, LEAK {0, 2}, RMUL ladder {0, 1, 4, 16} (picked by this test, not guessed), jump {0, 1/100 x +-32}.
+  Per design: V, L, V/L (vs today), M, M/V, split-half correlation of the lifetime-mean response, and per-row response (twin test one
+  input at a time, CS 13). Read rule (pre-registered): pick the SMALLEST H and simplest settings with V/L >= 2x today, M/V >= 0.03,
+  split-half >= 0.8; H32 preferred (Owner default) when H32 passes. No design passes -> report all, no pick, back to CS.
+  Speed: numbers per brain + a CPU think-time ratio (v2 vs today, same n) as the proxy until the GPU job exists.
+
+PART 4 - WHAT COMES AFTER (not in this track): GPU jobs (a) layout v2 + version in saves, (b) reflex, (c) leak, (d) jumps,
+  (e) neighbour/chem sense rows, each "zero = identical"; then the v2 study with CS 13's panel (3 arms: full / food-scrambled /
+  neighbour-scrambled, 10 paired seeds, Holm).
+
+LOCAL-TEAM JOBS (after the reviews): BV2-REF (brain_v2_ref.py + selftest incl. the zero = identical check), BV2-PROOF (spec-only),
+  BV2-SENSE (calibration runner, existing GPU code only, writes .npz + a table), BV2-EVO (the evolvability runner on the .npz).
+
+QUESTIONS FOR CLAUDE SCIENCE
+  Q1 Owner choice 4 says neighbour sense "built into the brain from the start"; CS 13 planned 3 arms because it is ON in study 1.
+     Anything in the prototype that changes because of that (e.g. the neighbour rows must be calibrated now, not later)?
+  Q2 Reflex onto outputs 0-7 only (push, split, child share, writes), or all 16? Bonds/messages reflexes seem premature.
+  Q3 RMUL ladder {0, 1, 4, 16}: does the bg_evo finding "+-32 >> 8 too small" put the useful range there, or higher?
+  Q4 LEAK as a world setting (fixed) vs a per-creature evolvable number (one more byte in the genome)?
+  Q5 I = 64 input slots vs I = 32 (W_in halves; 13 rows used today): worth the speed now, given memory growth is easy but INPUT
+     growth changes the layout?
+  Q6 Real inputs from saved snapshots (Part 3) vs today's synthetic twin trials: any trap (e.g. snapshot inputs are correlated
+     across rows, which is the point, but makes per-row response harder to read)?
+  Q7 Anything missing before the GPU jobs can copy this answer key?
+
+REVISION v1 12/14 10:04 AM after Claude Science 20 (reviews/20-brain-v2-prototype-sketch_answer_claude_science.md) - OVERRIDES the text above:
+W1 INPUTS I = 32 (not 64): W_in is half the brain at H32; I 32 saves ~25 % of the numbers; 13 rows used. GROWTH PATH (inputs and
+   memory): save layout version with I, H, O, R in the header; new input rows / memory units start with ZERO OUTGOING effect (new
+   input rows: zero W_in and W_r weights; new memory units: random incoming, zero outgoing), so behaviour is identical at the switch.
+   (Technical per CS; flagged to the Owner in case he prefers headroom over speed.)
+W1b OWNER 12/14 1:20 PM: PROTOTYPE I = 32, REAL BRAINS I >= 64. The prototype must also prove the growth path: a 32-input brain
+   widened to 64 with zero W_in/W_r rows gives byte-identical outputs (BV2-PROOF check). WATCH in every prototype read
+   (what changes at 64): (a) the hidden sum runs over up to 2x the informative rows, so the >> 9 activation shift and
+   saturation share may need retuning; report saturation per run; (b) a fixed per-weight mutation rate gives ~2x the
+   mutations per birth in W_in at 64: report results per mutated weight AND per birth; (c) brain time and memory per
+   creature: report the 32-input cost and the 64-input estimate together.
+W2 REFLEX = INFORMATIVE ROWS ONLY: W_r covers rows 1-2 and 4-12 (food slope, cover, light, energy, food here, neighbours, chem);
+   NOT row 0 (noise) or row 3 (constant). Targets outputs 0-7 only. R0 64; RMUL ladder {0, 1, 2, 4, 8} (one weight x sense 32 gives
+   ~4 x RMUL output units; the smell push is ~3).
+W3 LEAK ROUNDED: with rounding on, h' = h + (((a - h) + (1 << (LEAK - 1))) >> LEAK) (plain >> drifts negative, v1's bug class).
+   LEAK a world setting; one genome byte reserved for an evolvable per-creature leak later (not built now).
+W4 CALIBRATION with SMELL 0 (and brains 0): smell 0.5 makes crowds brain worlds never have. Calibrate rows 8-10 (neighbours) now.
+W5 CONSECUTIVE-STEP TRACES: besides the hourly snapshots, record 3 windows of 128 consecutive steps for ~2,000 tracked creatures,
+   STRATIFIED by habitat (bare / edge / forest), sense rows computed every step. Memory designs are warmed up and tested on these.
+W6 MEASURES PER ROW: V/L and M/V per input row (twin flips ONE row at a time: food slope and neighbour slope flipped separately),
+   split-half >= 0.8, and LOOP GAIN reported per design (H and leak are confounded: H32 alone is ~0.8, already calm).
+W7 READ RULE applies to the study-1 rows (food slope, tree cover, neighbour slope), not the total. Smallest H that passes; H32 preferred.
+W8 SALT TABLE: one fixed table of hash salts for W_r founders, jumps and leak, written once in the answer key (CPU and GPU match).
+W9 SPEED: report numbers per brain (trusted: the GPU is memory-bound) AND numpy timings.
+W10 ZERO = IDENTICAL also for O = 16: the world reads only outputs 0-2 in study 1; outputs 3-15 must never change a step's result.
+
+=== V2 REVIEW FIXES (Qwen4 spec review 12/14 12:5x PM, reviews/spec-BV2-review.txt: 6 findings; ONE review, fixed, moving on) ===
+F1 (rows not computable) The sense rows are computed by the prototype's OWN CPU code (BV2-SENSE, new file) from the saved
+   snapshot (fields, parts, forest cover), never by gpu/senses.py (its NOT_YET 'crowd'/'trees' guards stay as they are).
+   'Existing GPU code only' in Part 2 means the CALIBRATION WORLD runs on today's GPU code; every row is CPU-computed.
+F2 (reflex scale) ONE placement, the spec's: q[0:8] += (x.W_r) * RMUL BEFORE the >> 9 (bg_evo.py's post-shift '>> 8' is
+   history, not the reference). Typical size at RMUL 1: one weight 64 x sense 32 = 2048 -> 4 output units; 11 random-sign
+   rows ~ 13 units; the worst case (all rows at 127, same sign) clips. Ladder now {0, 1, 2, 4}; every run REPORTS the share
+   of reflex outputs at +-127 (a pick with > 15 % saturated is flagged, not chosen).
+F3 (leak) LEAK = 0 means h' = a exactly (Part 1 already says so); the rounded formula of W3 applies for LEAK >= 1 only.
+   BV2-EVO imports think() from brain_v2_ref.py; it never re-implements a brain (bg_evo.py's unrounded '>> 2' leak = history).
+F4 (sizes) brain_v2_ref.py takes I as a SETTING (32 or 64). Numbers per brain (int8 weights + 48 int32 biases):
+   I 32: W_in 1024 + W_hh 1024 + W_out 512 + W_r 256 + 48 = 2864 (0.33x today's H64 8776);
+   I 64: 2048 + 1024 + 512 + 512 + 48 = 4144 (0.47x). Prototype default I 32 (Owner W1b); W1's '~25 %' is replaced: I 32 is
+   ~31 % smaller than I 64. Every save/answer-key header carries I, H, O, R.
+F5 (identity) ZERO = IDENTICAL runs at I 64 (today's brain.py has I = 64, O = 8): v2 with I 64, O 16, LEAK 0, RMUL 0,
+   jump16 0, W_out columns 0-7 = today's W_out, must give today's 8 outputs exactly in its outputs 0-7, on random inputs
+   (columns 8-15 any; they never feed 0-7). GROWTH (W1b): an I 32 brain padded to I 64 with zero W_in and W_r rows gives
+   byte-identical outputs 0-15.
+F6 (measures) Rows 0 (noise) and 3 (constant 64) are exempt from the calibration targets. V, L, M and split-half are
+   bg_evo.py quiz() definitions, unchanged, run per input row: a twin pair = two copies with the SAME hidden state whose
+   inputs differ only in the SIGN of that one row; per trial d = sg x (out_a - out_b) / 2 on the output of the matching axis;
+   r = mean d over 24 trials; V = std of r over brains; L = loudness = mean (|out0| + |out1|) / 2 over 16 plain steps;
+   M = mean |r_child - r_parent| over 200 parents x 20 kids; split-half = Pearson correlation of r computed from trials
+   1-12 vs 13-24 over the same brains. LOOP GAIN = mean |h'(t+1) - h'(t)| with the input held fixed, after 64 warm-up steps.
+   Bars as W7: V/L >= 2x today's and M/V >= 0.03 on the study-1 rows; split-half >= 0.8.
+TASK TEXTS 12/14 ~4:05 PM (Opus subagent, Owner OK for burn mode; Claude checked): briefs/task-BV2-{REF,PROOF,SENSE,EVO}.txt,
+  choices C1-C14 listed in reviews/task-BV2-review-prompt.txt. Claude's decisions on the subagent's spec flags:
+  T1 LEVEL-ROW TWINS: W6's sign flip is for slope rows only; level rows (cover, light, energy, food here, crowd) are never
+     negative, so their twins see hi = max(v, 127 - v) vs lo = min(v, 127 - v) (inside 0..127, "more vs less").
+  T2 W3 "no drift" = BOUNDED: rounding leaves a +0.5 mean offset (band (-2^(L-1), 2^(L-1)]); plain floor drifts to
+     -(2^L - 1)/2. P5 pins the exact numbers (Claude recomputed all 6 independently).
+  T3 EVO cost: the full grid (~250M thinks) runs groups food,cover,nbr first (the STUDY1 rows that decide the read rule).
+CLAUDE SCIENCE 21 (12/14 ~4:35 PM, reviews/21-brain-v2-task-texts_answer_claude_science.md) - OVERRIDES T1 above:
+  CS1 LEVEL ROWS CENTRED: value = sign(c) * (|c| // DIV) clipped, c = (raw - MED) * 32, MED = median, DIV = MAD (+ the 15 %
+      saturation rule). 0 = typical; level rows stop acting as hidden biases (matters more at I >= 64). Twins: the plain
+      sign flip for every row (T1's hi/lo mirror DROPPED: its contrast ran 127 at the edges to 1 near 63 - CS right).
+  CS2 'today' = v2 all-off with rounding (yardstick, as bg_evo); 'today-floor' (rnd 0 = real v1 maths) reported only.
+  CS3 the I 32 pick must ALSO pass the read rule re-run at I 64, else NO PICK.
+  CS4 chemistry rows 11-12 PROVISIONAL (out of every pass bar; recalibrate from Gate 1's k-0 world, then Study A).
+  CS5 recalibrate the sense rows once after the first GPU v2 run (brain-0 creatures move by noise only).
+QWEN4 TASK REVIEW 12/14 5:22 PM (ONE round, 2 split prompts, anti-overthink line; reviews/task-BV2-A-review.txt, -B-review.txt):
+  4 of 6 REJECTED after recomputing from the rules (python): A1 leak table (Qwen4 used +1, the spec rounds with
+  1 << (L-1); Claude's independent sim matches the table), A2 worked example (it dropped the reflex input 32*64 = 2048:
+  outputs 1/5/9 and 4 are right), A3 numbers(32,16) = 1312 (its own terms sum to 1312), B1 calib_slope case (the shrink
+  loop stops at CS 84 = [112, -3, 0, 5], not at CS 1). VALID wording: B2 saturation loop also ends at CS 1; B3 ms64 =
+  fresh I-64 founders of the same design.
+SENSE-FIX TASK REVIEW 12/14 9:33 PM (reviews/task-BV2-SENSE-FIX-review.txt): 1 finding REJECTED - FIX 1's OLD line is line 251 exactly (Qwen4 read line 248, the bank_raws test).
+CODE REVIEWS 12/14 11:24 PM (reviews/code-BV2-*-review.txt): REF, SENSE, EVO = CODE OK. PROOF: 1 finding REJECTED - Qwen4 dropped HS (=4) from HS*wout and X (=32) from wr*X*rmul; spec rule gives (400 + 2048K + 256) >> 9 = 1, 5, 9 and rnd 0 K 1 (400+2048) >> 9 = 4, all as the proof says. No brain v2 fix round needed.
+SENSE REAL RUN 12/14 11:33 PM (runs/bv2/sense, 91 s, world == task WORLD line, 10 settings): 24 snapshots, 480 000 bank samples, 6003 tracks. Exact-zero shares (CS 22 ask): food_u/v 0.017, food_here 0.016, light 0.014, energy 0.016, crowd 0.071, crowd_u/v 0.11, ch2 0.017, cover 0.817 (habitat bare 0.743 / edge 0.142 / forest 0.116). Relative slope senses stay informative where raw smell is 90 % zero. cover = SAT-ADJUSTED (binary row).
+EVO STUDY 1 12/14 11:55 PM (runs/bv2/evo_food_cover_nbr.md, 21 min CPU): NO PICK. Passes: food 2/50, nbr 6/50, cover 0/50; failing bar = M/V >= 0.03; every pass is a jump (J1) design; closest = H32 L0 R0 J1 (fails only cover M/V 0.0135). Per spec -> back to CS: consult 23 sent.
+CS 23 12/14 11:56 PM: record NO PICK. Proposed (Owner to decide): Q3 diagnostic = today + H32 L0 R0 J1 x cover encodings {as-is, half, centred}: M, V, M/V, share at +-127, M/V by habitat; read rule written first (>= 0.03 when saturation falls -> encoding artefact -> adopt, re-run unchanged rule on fresh founders; else cover genuinely slow -> keep NO PICK for cover). Post-hoc 'relative bar' = AMENDMENT only, CS advises against. GPU design regardless: jumps ON; mutation rate per birth, not per weight.

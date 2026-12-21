@@ -1,0 +1,85 @@
+=== MUTANT tri y swaps the two sines (sa_report.py) ===
+OLD:
+    y = r * SIN120 + s * SIN240
+NEW:
+    y = r * SIN240 + s * SIN120
+=== MUTANT wrap sends exact pi to minus pi (sa_report.py) ===
+OLD:
+        if d > math.pi:
+NEW:
+        if d >= math.pi:
+=== MUTANT winding in half turns (sa_report.py) ===
+OLD:
+    return tot / (2 * math.pi)
+NEW:
+    return tot / math.pi
+=== MUTANT winding about the origin not the mean (sa_report.py) ===
+OLD:
+    cx = sum(p[0] for p in pts) / n
+NEW:
+    cx = 0.0
+=== MUTANT null uses the 5th percentile (sa_report.py) ===
+OLD:
+    return float(np.percentile(ws, 95))
+NEW:
+    return float(np.percentile(ws, 5))
+=== MUTANT day window shifted one row early (sa_report.py) ===
+OLD:
+    return [r for r in rows if lo < r['t'] <= hi]
+NEW:
+    return [r for r in rows if lo <= r['t'] < hi]
+=== MUTANT persist needs only CTRL level (sa_report.py) ===
+OLD:
+                ps = _ge(a['w3_16'], 2 * c['w3_16'])
+NEW:
+                ps = _ge(a['w3_16'], 1 * c['w3_16'])
+=== MUTANT coexist floor 0.5 (sa_report.py) ===
+OLD:
+                co = all(_ge(a['share16'][x], 0.05)
+NEW:
+                co = all(_ge(a['share16'][x], 0.5)
+=== MUTANT one wins at 0.75 (sa_report.py) ===
+OLD:
+                ow = any(_ge(a['share16'][x], 0.95) for x in CLASSES)
+NEW:
+                ow = any(_ge(a['share16'][x], 0.75) for x in CLASSES)
+=== MUTANT cycle forgets the CTRL comparison (sa_report.py) ===
+OLD:
+                cy = _ge(a['W'], 1.0) and _gt(a['W'], a['W95']) and _gt(a['W'], c['W'])
+NEW:
+                cy = _ge(a['W'], 1.0) and _gt(a['W'], a['W95'])
+=== MUTANT extend excludes W 0.5 (sa_report.py) ===
+OLD:
+                ex = (not math.isnan(a['W'])) and 0.5 <= a['W'] < 1
+NEW:
+                ex = (not math.isnan(a['W'])) and 0.5 < a['W'] < 1
+=== MUTANT pred rps needs 3 seeds (sa_report.py) ===
+OLD:
+                                           if v['COEXIST'] and v['CYCLE']) >= 2)
+NEW:
+                                           if v['COEXIST'] and v['CYCLE']) >= 3)
+=== MUTANT avoid forgets SCR (sa_report.py) ===
+OLD:
+            if _gt(do, 0.0) and _gt(do, ds):
+NEW:
+            if _gt(do, 0.0):
+=== MUTANT control expects tau to rise (sa_report.py) ===
+OLD:
+            if not (_gt(c['tau0'], c['tau16'])
+NEW:
+            if not (_gt(c['tau16'], c['tau0'])
+=== MUTANT speed matters when equal (sa_report.py) ===
+OLD:
+        if any(V['SLOW']['arms'][arm][k] != V['FAST']['arms'][arm][k]
+NEW:
+        if any(V['SLOW']['arms'][arm][k] == V['FAST']['arms'][arm][k]
+=== MUTANT tod keeps the day-7 row (sa_report.py) ===
+OLD:
+        if 7 * DAY < r['t'] <= 16 * DAY:
+NEW:
+        if 7 * DAY <= r['t'] <= 16 * DAY:
+=== MUTANT cycle points start day 3 (sa_report.py) ===
+OLD:
+           for d in range(4, 17)]
+NEW:
+           for d in range(3, 17)]

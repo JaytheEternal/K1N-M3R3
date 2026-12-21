@@ -1,0 +1,7 @@
+test_check.py crashes on every --old-dir run:  ERROR FileExistsError: [WinError 183] ... tc_old_...
+Cause: line 386 makes the folder with tempfile.mkdtemp, then line 388 calls shutil.copytree into that SAME
+existing folder, and copytree refuses an existing target unless told otherwise. Make exactly this edit at line 388:
+  shutil.copytree(args.old_dir, tmp, ignore=skip_names)
+  ->  shutil.copytree(args.old_dir, tmp, ignore=skip_names, dirs_exist_ok=True)
+Change nothing else. Change only test_check.py, with the Edit tool. The test command below must pass afterwards
+(it is the full proof; every case passes once this edit is in).

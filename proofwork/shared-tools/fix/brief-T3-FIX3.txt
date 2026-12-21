@@ -1,0 +1,17 @@
+SIM code job T3-FIX3. Edit ONLY these files in this folder: test_check.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+test_check.py crashes on every --old-dir run:  ERROR FileExistsError: [WinError 183] ... tc_old_...
+Cause: line 386 makes the folder with tempfile.mkdtemp, then line 388 calls shutil.copytree into that SAME
+existing folder, and copytree refuses an existing target unless told otherwise. Make exactly this edit at line 388:
+  shutil.copytree(args.old_dir, tmp, ignore=skip_names)
+  ->  shutil.copytree(args.old_dir, tmp, ignore=skip_names, dirs_exist_ok=True)
+Change nothing else. Change only test_check.py, with the Edit tool. The test command below must pass afterwards
+(it is the full proof; every case passes once this edit is in).
+
+These test files are FROZEN (do not edit them): test_test_check.py
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B test_test_check.py
+Done = it prints TEST CHECK SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints TEST CHECK SELFTEST OK: one line.

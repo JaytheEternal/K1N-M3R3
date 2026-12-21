@@ -1,0 +1,6 @@
+
+HOW TO WORK: change the two files with the Edit tool, one small edit per CHANGE (1-6). Never write { and " next to
+each other. The ONLY command you may run is exactly:  python -B brain.py --selftest
+Done = it prints BRAIN SELFTEST OK (it now also checks H 96 and H 128). Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BRAIN SELFTEST OK: one line.

@@ -1,0 +1,73 @@
+=== MUTANT undo entries oldest first (rewind.py) ===
+OLD:
+                for ut, slots, W in reversed(self.items[i][4]):
+NEW:
+                for ut, slots, W in self.items[i][4]:
+
+=== MUTANT target's own undo list skipped (rewind.py) ===
+OLD:
+            for i in range(len(self.items) - 1, k - 1, -1):
+NEW:
+            for i in range(len(self.items) - 1, k, -1):
+
+=== MUTANT rewind resets the brains (rewind.py) ===
+OLD:
+            world.reset(keep_brains=True)
+NEW:
+            world.reset()
+
+=== MUTANT memories not restored (rewind.py) ===
+OLD:
+            world.brains.set_memories(mem)
+NEW:
+            pass
+
+=== MUTANT budget drops at equal (rewind.py) ===
+OLD:
+        while len(self.items) > 1 and self.nbytes() > self.budget:
+NEW:
+        while len(self.items) > 1 and self.nbytes() >= self.budget:
+
+=== MUTANT keep one too many (rewind.py) ===
+OLD:
+        while len(self.items) > self.keep:
+NEW:
+        while len(self.items) > self.keep + 1:
+
+=== MUTANT nbytes ignores undo rows (rewind.py) ===
+OLD:
+                    total += slots.nbytes + W.nbytes
+NEW:
+                    total += 0
+
+=== MUTANT world gets a new undo list after rewind (rewind.py) ===
+OLD:
+            undo.clear()   # the target's log starts empty again; world.undo stays the SAME list
+NEW:
+            undo = []
+
+=== MUTANT rewind target may equal now (rewind.py) ===
+OLD:
+            if self.items[i][0] < world.t:
+NEW:
+            if self.items[i][0] <= world.t:
+
+=== MUTANT take never attaches the undo list (rewind.py) ===
+OLD:
+            world.undo = undo   # the SAME list object: every later birth appends to it
+NEW:
+            pass
+
+=== MUTANT GPU reset ignores keep_brains (globe_gpu.py) ===
+OLD:
+        if not keep_brains and self.brains is not None:
+NEW:
+        if self.brains is not None:
+
+=== MUTANT CPU reset ignores keep_brains (globe_cpu.py) ===
+OLD:
+        if not keep_brains:
+            self.brains = None
+NEW:
+        if True:
+            self.brains = None

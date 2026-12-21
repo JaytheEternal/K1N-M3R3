@@ -1,0 +1,251 @@
+// brain_v2.wgsl -- Kinmere creature brains, brain v2 (spec BV2 V11). One whole-number (i8) recurrent brain per slot,
+// with a per-creature active width h in {4, 8, ..., HMAX} kept in the row's own OFF_H word.
+// The driver (brain_v2.py, class GpuBrainsV2) binds these; I = 64 senses, O = 16 outputs, R = 8 reflex rows.
+// a_j = clamp((b_h[j] + x.W_in + m.W_hh + r) >> 9, -127, 127);  m' = a_j, or m + (a - m) >> leak when leak > 0;
+// q_o = b_o[o] + m'.W_out (+ rmul * x.W_r for o < 8);  out_o = clamp((q_o + r) >> 9, -127, 127);  r = 256 if rnd.
+// One row of BW u32 words per slot (4 signed bytes per word, byte p = bits 8p..8p+7):
+//   W_in : word OFF_WIN  + q*HMAX + j  holds W_in[4q + p][j]     (q < I/4,  j < HMAX)
+//   W_hh : word OFF_WHH  + q*HMAX + j  holds W_hh[4q + p][j]     (q < HMAX/4, j < HMAX)
+//   W_out: word OFF_WOUT + q*O    + o  holds W_out[4q + p][o]    (q < HMAX/4, o < O)
+//   W_r  : word OFF_WR   + q*R    + r  holds W_r[4q + p][r]      (q < I/4,  r < R)
+//   b_h  : word OFF_BH + j (i32);  b_o : word OFF_BO + o (i32);  h: word OFF_H (u32, the active width)
+// Slot s lives in block buffer W<c>, c = s / P.per, at word (s - c * P.per) * BW (up to 4 blocks).
+// LIST holds pairs: LIST[2k] = the slot (or child), LIST[2k + 1] = the parent. HV holds one u32 per slot = its h.
+// P.mode = 1: every slot thinks and slot k is row k of X and OUT (the world's upkeep path).
+
+const I: u32 = 64u;
+const HMAX: u32 = 32u;
+const O: u32 = 16u;
+const R: u32 = 8u;
+const SHIFT: u32 = 9u;
+const OFF_WIN: u32 = 0u;
+const OFF_WHH: u32 = (I / 4u) * HMAX;                  // 512
+const OFF_WOUT: u32 = OFF_WHH + (HMAX / 4u) * HMAX;   // 768
+const OFF_WR: u32 = OFF_WOUT + (HMAX / 4u) * O;       // 896
+const OFF_BH: u32 = OFF_WR + (I / 4u) * R;            // 1024
+const OFF_BO: u32 = OFF_BH + HMAX;                    // 1056
+const OFF_H: u32 = OFF_BO + O;                        // 1072
+const BW: u32 = OFF_H + 1u;                           // 1073
+
+// founders (kind found): one salt per weight block, in the order of BLOCKS in brain_v2.py
+const S_WIN: u32 = 0xF0D50000u;
+const S_WHH: u32 = 0xF0D50001u;
+const S_WOUT: u32 = 0xF0D50002u;
+const S_WR: u32 = 0xF0D50003u;
+const S_BH: u32 = 0xF0D50004u;
+const S_BO: u32 = 0xF0D50005u;
+
+struct Params {
+    count: u32,     // slots in LIST
+    per: u32,       // slots per block buffer
+    key: u32,       // randomness key of this call
+    rate16: u32,    // copy_mutate: chance per number, out of 65536
+    size: u32,      // copy_mutate: largest change
+    seed: u32,      // world seed
+    mode: u32,      // 0 = listed slots (LIST pairs), 1 = every slot (slot k = row k)
+    fair: u32,      // randomize: size-fair factor 1..256, 256 = unchanged
+    rnd: u32,       // 0 = act floors, 1 = act rounds to nearest
+    leak: u32,      // 0 = no leak, else m2 = m + (a - m) shifted right by leak (rnd 1 rounds)
+    rmul: u32,      // reflex gain, 0 = no reflex term
+    h0: u32,        // randomize: founder width (4..HMAX)
+    r0: u32,        // randomize: reflex step, W_r in -r0..r0
+    grow16: u32,    // copy_mutate: chance of growing, out of 65536
+    jump16: u32,    // copy_mutate: chance of a jump draw, out of 65536
+    jump: u32,      // copy_mutate: largest jump
+}
+
+@group(0) @binding(0) var<uniform> P: Params;
+@group(0) @binding(1) var<storage, read_write> W0: array<u32>;
+@group(0) @binding(2) var<storage, read_write> W1: array<u32>;
+@group(0) @binding(3) var<storage, read_write> W2: array<u32>;
+@group(0) @binding(4) var<storage, read_write> W3: array<u32>;
+@group(0) @binding(5) var<storage, read_write> X: array<u32>;     // senses, row k (i32)
+@group(0) @binding(6) var<storage, read_write> HS: array<u32>;    // memories, row = slot (i32)
+@group(0) @binding(7) var<storage, read_write> OUT: array<u32>;   // outputs, row k (i32)
+@group(0) @binding(8) var<storage, read_write> LIST: array<u32>;
+@group(0) @binding(9) var<storage, read_write> HV: array<u32>;    // one u32 per slot: the active width h
+
+var<workgroup> xi: array<i32, I>;
+var<workgroup> hi: array<i32, HMAX>;
+var<workgroup> hni: array<i32, HMAX>;
+
+fn mix32(x0: u32) -> u32 {
+    var x = x0;
+    x = x ^ (x >> 16u);
+    x = x * 0x7feb352du;
+    x = x ^ (x >> 15u);
+    x = x * 0x846ca68bu;
+    x = x ^ (x >> 16u);
+    return x;
+}
+
+fn hash3(a: u32, b: u32, c: u32) -> u32 {
+    return mix32(a ^ mix32(b ^ mix32(c)));
+}
+
+fn is_reflex(i: u32) -> bool {
+    return i == 1u || i == 2u || (i >= 4u && i <= 19u);   // REFLEX_ROWS
+}
+
+fn dot4(word: u32, a: i32, b: i32, c: i32, d: i32) -> i32 {
+    let w = bitcast<i32>(word);
+    return extractBits(w, 0u, 8u) * a + extractBits(w, 8u, 8u) * b
+         + extractBits(w, 16u, 8u) * c + extractBits(w, 24u, 8u) * d;
+}
+
+fn wget(s: u32, i: u32) -> u32 {
+    let c = s / P.per;
+    let o = (s - c * P.per) * BW + i;
+    switch c {
+        case 0u: { return W0[o]; }
+        case 1u: { return W1[o]; }
+        case 2u: { return W2[o]; }
+        default: { return W3[o]; }
+    }
+}
+
+fn wset(s: u32, i: u32, v: u32) {
+    let c = s / P.per;
+    let o = (s - c * P.per) * BW + i;
+    switch c {
+        case 0u: { W0[o] = v; }
+        case 1u: { W1[o] = v; }
+        case 2u: { W2[o] = v; }
+        default: { W3[o] = v; }
+    }
+}
+
+// ---- randomize: one thread per (listed slot, word). A founder of width h0 in the top-left, everything else 0.
+@compute @workgroup_size(64)
+fn randomize(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+    let idx = gid.x + gid.y * nwg.x * 64u;
+    if (idx >= P.count * BW) {
+        return;
+    }
+    let k = idx / BW;
+    let w = idx % BW;
+    let s = LIST[2u * k];
+    let h0 = P.h0;
+    var word = 0u;
+    if (w < OFF_WIN + (I / 4u) * HMAX) {                     // W_in: hash index i * h0 + j
+        let q = (w - OFF_WIN) / HMAX;
+        let j = (w - OFF_WIN) % HMAX;
+        if (j < h0) {
+            for (var p = 0u; p < 4u; p++) {
+                let hh = hash3(S_WIN, s, (4u * q + p) * h0 + j);
+                let v = i32(hh % 255u) - 127;
+                word = word | ((bitcast<u32>(v) & 0xffu) << (8u * p));
+            }
+        }
+    } else if (w < OFF_WOUT) {                               // W_hh: index k * h0 + j, size fair scaled
+        let q = (w - OFF_WHH) / HMAX;
+        let j = (w - OFF_WHH) % HMAX;
+        if (j < h0) {
+            for (var p = 0u; p < 4u; p++) {
+                let hh = hash3(S_WHH, s, (4u * q + p) * h0 + j);
+                var v = i32(hh % 255u) - 127;
+                v = sign(v) * ((abs(v) * i32(P.fair) + 128) >> 8u);
+                word = word | ((bitcast<u32>(v) & 0xffu) << (8u * p));
+            }
+        }
+    } else if (w < OFF_WR) {                                 // W_out: index k * O + o, size fair scaled
+        let q = (w - OFF_WOUT) / O;
+        let o = (w - OFF_WOUT) % O;
+        for (var p = 0u; p < 4u; p++) {
+            let hh = hash3(S_WOUT, s, (4u * q + p) * O + o);
+            var v = i32(hh % 255u) - 127;
+            v = sign(v) * ((abs(v) * i32(P.fair) + 128) >> 8u);
+            word = word | ((bitcast<u32>(v) & 0xffu) << (8u * p));
+        }
+    } else if (w < OFF_BH) {                                 // W_r: reflex rows only, step r0
+        let q = (w - OFF_WR) / R;
+        let r = (w - OFF_WR) % R;
+        for (var p = 0u; p < 4u; p++) {
+            let i = 4u * q + p;
+            var v = 0;
+            if (is_reflex(i)) {
+                v = i32(hash3(S_WR, s, i * R + r) % (2u * P.r0 + 1u)) - i32(P.r0);
+            }
+            word = word | ((bitcast<u32>(v) & 0xffu) << (8u * p));
+        }
+    } else if (w < OFF_BO) {                                 // b_h: only j < h0 gets a value
+        let j = w - OFF_BH;
+        if (j < h0) {
+            word = bitcast<u32>(i32(hash3(S_BH, s, j) % 129u) - 64);
+        }
+    } else if (w < OFF_H) {                                  // b_o: all O outputs
+        let o = w - OFF_BO;
+        word = bitcast<u32>(i32(hash3(S_BO, s, o) % 129u) - 64);
+    } else {                                                 // h: the founder width
+        word = h0;
+    }
+    wset(s, w, word);
+    if (w < HMAX) {
+        HS[s * HMAX + w] = 0u;                               // a founder memory is 0
+    }
+}
+
+// ---- think: one workgroup of 64 threads per slot. Inner loops stop at h, so an h=16 slot does h=16 work.
+@compute @workgroup_size(64)
+fn think(@builtin(workgroup_id) wid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>,
+         @builtin(local_invocation_index) j: u32) {
+    let k = wid.x + wid.y * nwg.x;
+    if (k >= P.count) {
+        return;
+    }
+    let s = select(LIST[2u * k], k, P.mode == 1u);
+    if (j < I) {
+        xi[j] = bitcast<i32>(X[k * I + j]);
+    }
+    if (j < HMAX) {
+        hi[j] = bitcast<i32>(HS[s * HMAX + j]);
+    }
+    if (j == 0u) {
+        HV[s] = wget(s, OFF_H);                              // the world upkeep step reads h back
+    }
+    workgroupBarrier();
+    let r = select(0, 256, P.rnd == 1u);
+    let h = i32(wget(s, OFF_H));
+    if (j < HMAX) {
+        var m2 = 0;
+        if (i32(j) < h) {
+            var acc = bitcast<i32>(wget(s, OFF_BH + j));
+            for (var q = 0u; q < I / 4u; q++) {
+                acc = acc + dot4(wget(s, OFF_WIN + q * HMAX + j), xi[4u * q], xi[4u * q + 1u],
+                                 xi[4u * q + 2u], xi[4u * q + 3u]);
+            }
+            for (var q = 0u; q < u32(h / 4); q++) {
+                acc = acc + dot4(wget(s, OFF_WHH + q * HMAX + j), hi[4u * q], hi[4u * q + 1u],
+                                 hi[4u * q + 2u], hi[4u * q + 3u]);
+            }
+            let a = clamp((acc + r) >> SHIFT, -127, 127);
+            m2 = a;
+            if (P.leak != 0u) {
+                if (P.rnd == 1u) {
+                    m2 = hi[j] + (((a - hi[j]) + i32(1u << (P.leak - 1u))) >> P.leak);
+                } else {
+                    m2 = hi[j] + ((a - hi[j]) >> P.leak);
+                }
+            }
+        }
+        hni[j] = m2;
+    }
+    workgroupBarrier();
+    if (j < HMAX) {
+        HS[s * HMAX + j] = bitcast<u32>(hni[j]);
+    }
+    if (j < O) {
+        var acc = bitcast<i32>(wget(s, OFF_BO + j));
+        for (var q = 0u; q < u32(h / 4); q++) {
+            acc = acc + dot4(wget(s, OFF_WOUT + q * O + j), hni[4u * q], hni[4u * q + 1u],
+                             hni[4u * q + 2u], hni[4u * q + 3u]);
+        }
+        if (j < 8u && P.rmul != 0u) {
+            for (var q = 0u; q < I / 4u; q++) {
+                acc = acc + i32(P.rmul) * dot4(wget(s, OFF_WR + q * R + j), xi[4u * q], xi[4u * q + 1u],
+                                               xi[4u * q + 2u], xi[4u * q + 3u]);
+            }
+        }
+        OUT[k * O + j] = bitcast<u32>(clamp((acc + r) >> SHIFT, -127, 127));
+    }
+}

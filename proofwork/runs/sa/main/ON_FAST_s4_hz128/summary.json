@@ -1,0 +1,18 @@
+{
+ "arm": "ON",
+ "speed": "FAST",
+ "seed": 4,
+ "hz16": 128,
+ "mk16": 26070,
+ "tc16": 6287,
+ "days": 16.0,
+ "steps": 68800,
+ "every": 179,
+ "rows": 385,
+ "secs": 209.88583859999198,
+ "max_err": 0,
+ "overflow": false,
+ "births_total": 23908679,
+ "cb_q": 10486,
+ "fingerprint": "be88a9d07d26bfe3a0ae379812e8b3ee"
+}

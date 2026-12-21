@@ -1,0 +1,15 @@
+SIM code job T3-FIX2. Edit ONLY these files in this folder: test_check.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+test_check.py crashes on every --old-dir run:  ERROR TypeError: skip_names() takes 1 positional argument but 2 were given
+Cause: line 388 passes skip_names as the ignore= function of shutil.copytree, and copytree calls it as
+ignore(folder, names). Make exactly this edit at line 361:
+  def skip_names(names):   ->   def skip_names(folder, names):
+Change nothing else. Change only test_check.py, with the Edit tool. The test command below must pass afterwards.
+
+These test files are FROZEN (do not edit them): smoke_t3.py
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B smoke_t3.py
+Done = it prints SMOKE T3 OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints SMOKE T3 OK: one line.

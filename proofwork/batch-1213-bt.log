@@ -1,0 +1,33 @@
+﻿LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-64k | 12/13 6:58 PM | ~7:53 PM | kinmere-bt-code-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-bt-code-qwen4
+Local agent 'kinmere-bt-code-qwen4' finished: exit 0, watcher ok, 333 s, turns 9, tool errors 1. Result: 
+<DSH> Outputs\local-agent\kinmere-bt-code-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-bt-code-qwen4 (qwen4-64k): exit 0, watcher ok, 333 s, 9 turns, 1 tool errors, success
+SAID  PLAN 4 steps, 2 jobs, model qwen4-64k — first JOB shows -KeepLoaded only, second shows -AfterKeepLoaded only.
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-bt-code-qwen4 DONE exit 0
+BATCH dry-run tail: PLAN 4 steps, 2 jobs, model qwen4-64k
+LINT WARN size: 1620 words is near the limit for qwen4-64k (warn above 1200)
+LINT BRIEF LINT OK (1 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-64k | 12/13 7:04 PM | ~7:59 PM | kinmere-bt-proof-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-bt-proof-qwen4
+Local agent 'kinmere-bt-proof-qwen4' finished: exit 0, watcher ok, 590 s, turns 24, tool errors 4. Result: 
+<DSH> Outputs\local-agent\kinmere-bt-proof-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-bt-proof-qwen4 (qwen4-64k): exit 0, watcher ok, 590 s, 24 turns, 4 tool errors, success
+SAID  SPEC PROBLEM: run_batch.py exits 0 with PLAN on a batch containing no JOB steps instead of exit 2 PARSE ERROR as 
+spec requires.
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kinmere-bt-proof-qwen4 DONE exit 0
+BATCH DONE

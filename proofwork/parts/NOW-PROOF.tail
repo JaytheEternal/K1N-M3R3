@@ -1,0 +1,40 @@
+
+HELPERS: NL = chr(10). R = tempfile.mkdtemp(). git(*args) = subprocess.run(['git', '-C', R] + list(args),
+capture_output=True, text=True). Setup: git('init', '-q'); git('config', 'user.name', 't'); git('config',
+'user.email', 't@t'); git('config', 'core.autocrlf', 'false'). commit() = git('add', '-A'); git('commit', '-q', '-m',
+'m'); return git('rev-parse', '--short=7', 'HEAD').stdout.strip(). put(rel, text) writes R/rel (make folders).
+summary(s1, s2) = put('COMPACT-SUMMARY.md', '# t' NL '## 1. NOW' NL s1 NL '## 2. RULES' NL s2 NL).
+nowlines(root, extra) = run mem_lint.py --root root --now-check + extra; return the stdout lines that start 'NOW '.
+Print OK: checkN <name>; on failure FAIL: checkN <got vs want> and exit 1. Last line MEM LINT NOW PROOF OK. At the end
+shutil.rmtree(folder, ignore_errors=True) for every temp folder (git files can be read-only on Windows).
+
+CHECKS (in this order, on the same repo R):
+1 summary('- nothing yet', '- rule'); put('gpu/a.py', 'x = 1' NL); put('NK-NOTES.md', 'log' NL); C1 = commit().
+  nowlines == ['NOW COMPACT-SUMMARY.md names no commit of HEAD history']; WITHOUT --now-check no line starts 'NOW '.
+2 summary('- pushed ' + C1, '- rule') -> nowlines == [] and the last stdout line is MEMORY LINT: 0 findings.
+3 put('gpu/a.py', 'x = 2' NL); put('gpu/b.py', 'y = 1' NL); C2 = commit() -> nowlines ==
+  ['NOW COMPACT-SUMMARY.md stale: 2 files changed since ' + C1 + ' outside memory, first gpu/a.py']
+4 memory-only commit: summary('- pushed ' + C2, '- rule'); put('NK-NOTES.md', 'log 2' NL); put('archive/old.md',
+  'x' NL); C3 = commit() -> nowlines == []
+5 a .md inside a folder is NOT memory: put('docs/x.md', 'x' NL); C4 = commit() -> nowlines ==
+  ['NOW COMPACT-SUMMARY.md stale: 1 files changed since ' + C2 + ' outside memory, first docs/x.md']
+6 newest wins: summary('- old ' + C1 + ' new ' + C4, '- rule') -> []; summary('- new ' + C4 + ' old ' + C1,
+  '- rule') -> []
+7 only section 2 names it: summary('- none', '- ' + C4) -> ['NOW COMPACT-SUMMARY.md names no commit of HEAD history']
+8 not real tokens: summary('- abcdef1', '- rule') -> names no commit (same line as check 7);
+  summary('- x' + C4, '- rule') -> names no commit (a letter right before the hash).
+9 put('COMPACT-SUMMARY.md', '# t' NL '## 2. RULES' NL) -> ['NOW COMPACT-SUMMARY.md has no section 1'];
+  delete R/COMPACT-SUMMARY.md -> ['NOW COMPACT-SUMMARY.md missing'];
+  nowlines(R, ['--live', 'X.md,COMPACT-SUMMARY.md']) -> ['NOW X.md missing']
+10 not a repo: N = tempfile.mkdtemp(); write N/COMPACT-SUMMARY.md the same way with section 1 '- pushed ' + C4 ->
+  nowlines(N, []) == ['NOW COMPACT-SUMMARY.md no git HEAD in root']
+11 subfolder root: write R/gpu/COMPACT-SUMMARY.md the same way with section 1 '- pushed ' + C3 (do not commit it) ->
+  nowlines(R/gpu, []) == []   (docs/x.md changed after C3 but lies OUTSIDE gpu, so --relative leaves it out)
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command (a longer command can be cut off and
+lost). First part cat > test_mem_lint_now.py <<'EOF' , next parts cat >> test_mem_lint_now.py <<'EOF' . Never write
+{ and " together. No backslashes in the file (use chr(10) for a newline). The ONLY command you may run is:
+python -B test_mem_lint_now.py
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints MEM LINT NOW PROOF OK (or after 3 tries that fail only because the code breaks the spec;
+rerunning an unchanged test is not a try): one line.

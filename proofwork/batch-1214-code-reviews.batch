@@ -1,0 +1,14 @@
+# batch 12/14 CODE REVIEWS: one Qwen4 review per change (Gate 1 x4, brain v2 REF + PROOF), fresh load each. qwen4-128k.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+REVIEW reviews/code-G1-MEAS-review-prompt.txt | reviews/code-G1-MEAS-review.txt
+REVIEW reviews/code-G1-RUN-review-prompt.txt | reviews/code-G1-RUN-review.txt
+REVIEW reviews/code-G1-REPORT-review-prompt.txt | reviews/code-G1-REPORT-review.txt
+REVIEW reviews/code-G1-PROOF-review-prompt.txt | reviews/code-G1-PROOF-review.txt
+REVIEW reviews/code-BV2-REF-review-prompt.txt | reviews/code-BV2-REF-review.txt
+REVIEW reviews/code-BV2-PROOF-review-prompt.txt | reviews/code-BV2-PROOF-review.txt
+REVIEW reviews/code-BV2-SENSE-review-prompt.txt | reviews/code-BV2-SENSE-review.txt
+REVIEW reviews/code-BV2-EVO-review-prompt.txt | reviews/code-BV2-EVO-review.txt

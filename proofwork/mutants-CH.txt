@@ -1,0 +1,125 @@
+=== MUTANT gain not sign-extended (particles_globe.wgsl) ===
+OLD:
+    return i64(bitcast<i32>(w << (24u - 8u * (c % 4u))) >> 24u);
+NEW:
+    return i64((w << (24u - 8u * (c % 4u))) >> 24u);
+
+=== MUTANT gain byte position shifted (particles_globe.wgsl) ===
+OLD:
+    return i64(bitcast<i32>(w << (24u - 8u * (c % 4u))) >> 24u);
+NEW:
+    return i64(bitcast<i32>(w << (24u - 8u * ((c + 1u) % 4u))) >> 24u);
+
+=== MUTANT push shift 15 not 16 (particles_globe.wgsl) ===
+OLD:
+            tx = tx + ((sx * i64(CH.k)) >> 16u);
+NEW:
+            tx = tx + ((sx * i64(CH.k)) >> 15u);
+
+=== MUTANT y push uses x sum (particles_globe.wgsl) ===
+OLD:
+            ty = ty + ((sy * i64(CH.k)) >> 16u);
+NEW:
+            ty = ty + ((sx * i64(CH.k)) >> 16u);
+
+=== MUTANT u slope sign flipped (particles_globe.wgsl) ===
+OLD:
+                    let ru = rel_sense(layer_at(c, nbr[sq * 4u + 0u]) - layer_at(c, nbr[sq * 4u + 1u]), here, CH.scale, CH.flr);
+NEW:
+                    let ru = rel_sense(layer_at(c, nbr[sq * 4u + 1u]) - layer_at(c, nbr[sq * 4u + 0u]), here, CH.scale, CH.flr);
+
+=== MUTANT here read from channel 0 (particles_globe.wgsl) ===
+OLD:
+                    let here = layer_at(c, sq);
+NEW:
+                    let here = layer_at(0u, sq);
+
+=== MUTANT v slope scale and floor swapped (particles_globe.wgsl) ===
+OLD:
+                    let rv = rel_sense(layer_at(c, nbr[sq * 4u + 2u]) - layer_at(c, nbr[sq * 4u + 3u]), here, CH.scale, CH.flr);
+NEW:
+                    let rv = rel_sense(layer_at(c, nbr[sq * 4u + 2u]) - layer_at(c, nbr[sq * 4u + 3u]), here, CH.flr, CH.scale);
+
+=== MUTANT birth copies only the first genome word (particles_globe.wgsl) ===
+OLD:
+                for (var w = 0u; w < CH.words; w++) {   // spec CH1: the child copies the WHOLE chemistry genome
+NEW:
+                for (var w = 0u; w < 1u; w++) {   // spec CH1: the child copies the WHOLE chemistry genome
+
+=== MUTANT birth copies child onto itself (particles_globe.wgsl) ===
+OLD:
+                    gene[j * CH.words + w] = gene[i * CH.words + w];
+NEW:
+                    gene[j * CH.words + w] = gene[j * CH.words + w];
+
+=== MUTANT genome buffer sized for gains only (globe_gpu.py) ===
+OLD:
+        self.gwords = cw.genome_words(p.F) if self.chem_on else 0
+NEW:
+        self.gwords = cw.words(p.F) if self.chem_on else 0
+
+=== MUTANT preset not applied at reset (globe_gpu.py) ===
+OLD:
+        cw.apply_preset(parts0, self.p)   # spec CH1 (no change when the preset is off)
+NEW:
+        pass
+
+=== MUTANT CpuGlobe guard misses chemistry (globe_cpu.py) ===
+OLD:
+                or p.energy_cap != 0.0 or p.forests != 0 or p.chem_k != 0 or p.chem_preset != 0):   # spec LS1 P1; spec FP1 S1, E1
+NEW:
+                or p.energy_cap != 0.0 or p.forests != 0):   # spec LS1 P1; spec FP1 S1, E1
+
+=== MUTANT savegame chemistry guard removed (savegame.py) ===
+OLD:
+    if getattr(world.p, "chem_k", 0) or getattr(world.p, "chem_preset", 0):   # spec CH1
+NEW:
+    if False:   # spec CH1
+
+=== MUTANT preset mut_sigma guard removed (globe_cpu.py) ===
+OLD:
+            assert self.F >= 4 and self.mut_sigma == 0.0, "chem_preset needs F >= 4 and mut_sigma 0"
+NEW:
+            pass
+
+=== MUTANT chem_floor 0 allowed (globe_cpu.py) ===
+OLD:
+        assert 1 <= self.chem_floor <= 2 ** 31
+NEW:
+        assert 0 <= self.chem_floor <= 2 ** 31
+
+=== MUTANT unpack drops the sign (chem_world.py) ===
+OLD:
+        out[:, c] = np.where(b >= 128, b - 256, b).astype(np.int32)
+NEW:
+        out[:, c] = b.astype(np.int32)
+
+=== MUTANT B founders get +gain (chem_world.py) ===
+OLD:
+        g[:, 2] = np.where(founder_is_a(p), gain, -gain)
+NEW:
+        g[:, 2] = np.where(founder_is_a(p), gain, gain)
+
+=== MUTANT preset 3 makes A founders (chem_world.py) ===
+OLD:
+        return np.zeros(int(p.n0), dtype=bool)
+NEW:
+        return np.ones(int(p.n0), dtype=bool)
+
+=== MUTANT random founders get a channel-1 gain (chem_world.py) ===
+OLD:
+        for c in range(2, F):
+NEW:
+        for c in range(1, F):
+
+=== MUTANT preset absorb ch3 missing (chem_world.py) ===
+OLD:
+    parts[7 + 3, :n0] = np.uint32(2048)
+NEW:
+    parts[7 + 3, :n0] = np.uint32(0)
+
+=== MUTANT pack accepts 128 (chem_world.py) ===
+OLD:
+        if int(g.min()) < -127 or int(g.max()) > 127:
+NEW:
+        if int(g.min()) < -127 or int(g.max()) > 128:

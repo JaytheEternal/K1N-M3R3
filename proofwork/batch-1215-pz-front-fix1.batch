@@ -1,0 +1,18 @@
+# batch 12/15 PZ-FRONT-FIX1-FIX1: front_predictions + selftest F1b F3c F5 (planted 7/10) (qwen4-128k). Turns 30.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-pz-front-fix1-qwen4
+brief briefs/brief-PZ-FRONT-FIX1.txt
+task briefs/task-PZ-FRONT-FIX1.txt
+review reviews/task-PZ-FRONT-FIX1-review.txt
+review-note one review 12/15: 1 finding, half valid - after the refactor the swap lives in front_predictions (F5 catches it; task clarified); front_run's 2-line glue call stays untested (accepted, visible in the printed report)
+workdir proofwork/pz
+test python -B pz_run.py --selftest
+turns 30
+minutes 40
+note PZ-FRONT-FIX1: three sharper checks (batch 12/15 PZ-FRONT fix 1, unload)
+
+GATE PZ RUN SELFTEST OK | proofwork/pz | python -B pz_run.py --selftest

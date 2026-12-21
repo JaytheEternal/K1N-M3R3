@@ -1,0 +1,17 @@
+SIM code job T2-FIX. Edit ONLY these files in this folder: brief_fix.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+brief_fix.py already exists and mostly works. The proof test_brief_fix.py (FROZEN, written from the spec) fails 3 cases:
+  FAIL: EDIT block unchanged     - text inside an === EDIT n (name) === block was changed (braces and tool words)
+  FAIL: CMD line unchanged       - the line starting 'The ONLY command' had its tool word rewritten
+  FAIL: protected no tools double - fixes were counted on protected lines
+The rule is spec-T2.txt section T2.0: protected lines are NEVER changed and NEVER counted by any fix rule.
+brief_fix.py prints 'SKIP edit blocks: n' but the fix rules a-d still run on those lines. Make every fix rule skip
+protected lines. Change only brief_fix.py, with the Edit tool, small edits. Do not change anything that already passes.
+
+These test files are FROZEN (do not edit them): test_brief_fix.py
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B test_brief_fix.py
+Done = it prints BRIEF FIX OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BRIEF FIX OK: one line.

@@ -1,0 +1,11 @@
+CAUGHT stable time ignored        FAIL 3b waited for stable time  [dt=0.69]
+CAUGHT new-only ignored           FAIL 4 old file ignored with --new-only  [FOUND <HOME>\Ap
+CAUGHT move overwrites            FAIL 9 move refused when target exists  [FOUND <HOME>\App
+CAUGHT timeout exits 0            FAIL 1 timeout exit 2  [TIMEOUT 1.5]
+CAUGHT empty files count          FAIL 2 empty file ignored  [FOUND <HOME>\AppData\Local\Te
+CAUGHT main checkout dropped      FAIL 12b consult watches the main checkout  [WATCH <DEV-ROOT>\Docume
+CAUGHT consult not new-only       FAIL 12c consult = new-only + move into this checkout  [WATCH <DEV-ROOT>
+CAUGHT same-folder move refused   FAIL 10 file already in target stays  [FOUND <HOME>\AppDa
+CAUGHT usage error exits 0        FAIL 11 no pattern -> 64  [usage: _watch_mut.py [-h] [--consult CONSUL
+CAUGHT growth not reset           FAIL 7 growing file reported only when complete  [FOUND <HOME>
+PLANTED: 10/10 caught

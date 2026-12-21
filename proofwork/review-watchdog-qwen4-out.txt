@@ -1,0 +1,33 @@
+1. Contradiction: "every line starts WATCHDOG: ." but the selftest must "Print WATCHDOG SELFTEST OK or WATCHDOG SELFTEST FAIL <what>" — those lines have no "WATCHDOG: ".
+
+2. Contradiction: the state field is described as "ctx (last context size)" while rule 1 sets it to usage, not model size: "if c > 0: ctx = c".
+
+3. Impossible: "printed ONCE per job (key ctx90 in said)" cannot hold in replay mode, since "Without --state: read the whole log fresh and keep nothing (replay mode)" and `said` is not carried.
+
+4. Contradiction: "Exit code 2 when fatal is true" vs "A missing LOG: print nothing, exit 0" — undefined which applies when the state says fatal but the log is gone.
+
+5. Unspecified: what happens if the state file "created if missing" exists but is corrupt JSON or has wrong types (the "Use .get() everywhere" rule is stated only for the log).
+
+6. Ambiguous: "said (list of warning keys already printed)" names only `ctx90`, yet rule 5 is "printed every time it happens" — unclear whether the long-Bash warning is also recorded/deduped.
+
+7. Contradiction: "open with encoding utf-8-sig" vs the reading rule "open the log in binary ... Decode each line as UTF-8 (strip a BOM)" — a BOM can only appear on the first line, so per-line stripping is wrong/undefined once `offset` moves past it.
+
+8. Ambiguous: for rule 3 "join their texts" — the separator/order of a `content` list is unstated, yet equality is compared ("if its text == err_text").
+
+9. Ambiguous: "a Bash tool_use has input['command']" — no rule for a non-dict `input` or a missing `command` key.
+
+10. Ambiguous: "first 80 characters of the text" — whether it is truncated silently or with an ellipsis, and whether "the text" is the joined error content.
+
+11. Ambiguous: whether `--selftest` may be combined with `--log`/`--state`/`--context`, and whether it may invoke the CLI as a subprocess given "The ONLY command you may run is exactly: python -B parse_check.py".
+
+12. Ambiguous: "Bad arguments: exit 1" does not say whether a missing `--log` without `--selftest` is bad, nor whether a negative `--context` (which the runner clamps with "$ctxTok = 0") is legal.
+
+13. Unspecified: log rotation/truncation — "seek to offset, read the rest" when the file is smaller than the stored `offset`.
+
+14. Unspecified: the intra-turn order of "type system with subtype thinking_tokens" relative to the assistant usage event that does "Then think = 0".
+
+15. Ambiguous (SPEC 2): the EDIT 2 anchor "OLD: $watch = 'ok'" does not show whether the block containing "Remove-Item -LiteralPath $wdState -Force" runs once per job or on every 15 s pass; per-pass deletion would reset `offset` and re-print every warning.
+
+16. Ambiguous (SPEC 2): "$ContextTokens" and "$Model" are used without being shown as defined/in scope at the insertion point.
+
+17. Ambiguous (SPEC 2): only "$LASTEXITCODE -eq 2" is handled, so exit 1 ("Bad arguments: exit 1") and any python failure are silently treated as "$watch = 'ok'" although the comment says "exit 2 = doomed, kill now".

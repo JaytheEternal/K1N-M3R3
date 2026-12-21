@@ -1,0 +1,189 @@
+SPEC FC - forest ENERGY + wiring into the GPU sim (FP1 part F, job F-c). Claude 12/13 ~11:45 PM. Owner OK on the job
+order (F-a -> F-b -> F-c -> F-d -> study) and on the split (logic in a team MODULE, thin wiring; 11 PM talk). Decisions
+used: spec-FP1 D2 (capture and release), D4 (own random stream), D5 (rule W), F5 (spin-up). Answer key for the forest
+layer = gpu/forest_ref.py (proven); the GPU cover/soil pass = gpu/forest_gpu.py ForestRig (proven). Neither changes.
+
+PLAIN ENGLISH: when forests are on, forest squares bank a share of their sunlight in a TREE STORE instead of the
+ground; every step the store drops a small fixed fraction as fruit (food, channel 0) on the same square, day and night;
+when a forest square goes bare, its whole store falls as detritus (channel 1). Nothing is created or lost: the store
+is counted in the world total. Forests off (the default) = today's sim, bit for bit.
+
+V2 12/14 2:17 AM (STORE CAP, Claude; v1 kept as spec-FC.v1.txt): the v1 smoke overflowed the u32 tree store at step 477
+(N16 sun 6000: richest square banks ~9.5M per step, equilibrium store ~1.6e11). Fix = a tree store is FULL at
+smax = p.forest_store_max (default 2^30): a full forest square banks nothing more, the sunlight simply stays on the
+ground as food. Store stays u32, and a dropped store (<= 2^30) fits channel 1. Changes: FEParams.pad -> smax, the cap
+line of rule 1, section 2 (smax), section 3 (one field), proof C3 / C5 / C11. Jobs FC-CODE2 (edit the two files),
+FC-PROOF on qwen4-128k.
+
+JOBS: FC-CODE (new files 1 + 2), FC-WIRE (edits 3-6), FC-PROOF (new file 7, sees THIS spec only). Saves of forest
+worlds, the 'trees' sense row, logging and the viewer layer are NOT in F-c (F-d / F-e).
+
+-------------------------------------------------------------------------------------------------------------------
+1. NEW FILE gpu/forest_energy.wgsl (integer only; u64 allowed: device feature shader-int64)
+  struct FEParams { S: u32, share16: u32, dq32: u32, smax: u32 }
+  struct FETotals { store: atomic<u64>, captured: atomic<u64>, drip: atomic<u64>, dumped: atomic<u64>,
+                    overflow: atomic<u64> }                        (40 bytes)
+  @group(0) @binding(0) var<uniform> FE: FEParams;
+  binding 1 field  array<u32> read_write   (the sim field: F channels, channel c of square sq at index c*S + sq)
+  binding 2 light  array<u32> read         (this step's sunlight per square = FieldRig.light_buf, written by sun_planet)
+  binding 3 cover  array<u32> read         (0 = bare, 255 = forest)
+  binding 4 store  array<u32> read_write   (tree store per square, energy quanta)
+  binding 5 T      FETotals   read_write
+  @compute @workgroup_size(64) fn forest_energy(...): one thread per square sq = global_invocation_id.x; sq >= FE.S
+  does nothing. All maths in u64. Per square, with f0 = field[sq], f1 = field[FE.S + sq], L = light[sq],
+  st = store[sq] (all read BEFORE any write):
+    if cover[sq] == 255u:
+        room = smax - st if st < smax else 0             (u64; FE.smax as u64; a full store banks nothing)
+        cap  = min((L * FE.share16) >> 16, f0, room)    (never more than channel 0 holds, never past smax)
+        st2  = st + cap
+        drip = (st2 * FE.dq32) >> 32
+        st3  = st2 - drip
+        f0n  = f0 - cap + drip ;  f1n = f1 ;  dump = 0
+    else:
+        cap = 0 ; drip = 0 ; dump = st ; st3 = 0 ; f0n = f0 ; f1n = f1 + st
+    overflow (atomicOr T.overflow with 1) if st3 > 0xFFFFFFFF or f0n > 0xFFFFFFFF or f1n > 0xFFFFFFFF; then store the
+    low 32 bits: field[sq] = u32(f0n & 0xFFFFFFFF); field[FE.S + sq] = u32(f1n & ...); store[sq] = u32(st3 & ...).
+    Totals (exact u64 sums over all squares, any summing method): T.store += (st3 & 0xFFFFFFFF) (the value actually
+    STORED, so T.store always equals the sum of the store buffer, review fix 12/14), T.captured += cap,
+    T.drip += drip, T.dumped += dump. Only square sq's own values are read or written (no races).
+  Channels 2.. and squares' other channels are never touched. WGSL has NO min/max (or other builtins) on u64: write
+  min with `if` or select(). Dispatch (S+63)//64 workgroups; ForestWorld raises ValueError if that exceeds 65535.
+
+2. NEW FILE gpu/forest_world.py (numpy + wgpu + forest_ref + forest_gpu; no other sim imports)
+  Constants: DQ_DEN = 4 (fruit = about 1/4 of the store per day). TICK_STEPS = forest_ref.TICK_STEPS (43).
+  class ForestWorld:
+    __init__(self, device, p, geom, fld)
+        p    : GlobeParams-like object; uses p.S, p.F, p.seed, p.day_steps, p.forest_share, p.forest_spinup,
+               getattr(p, "forest_store_max", 2**30) as smax
+        geom : dict with geom["nbr"] (S, 4) ints and geom["centre"] (S, 3) floats
+        fld  : object with fld.fields (list of TWO wgpu buffers, each 4 * F * S bytes) and fld.light_buf (4 * S bytes)
+        ValueError if not (0.0 <= p.forest_share <= 1.0) or p.forest_spinup < 0 or p.F < 2 or not (1 <= smax <= 2**31).
+        self.smax    = int(smax)
+        self.share16 = round(p.forest_share * 65536)          (0 .. 65536)
+        self.dq32    = (2**32) // (DQ_DEN * p.day_steps)       (day_steps 4300 -> 249707)
+        self.n_spin  = round(p.forest_spinup * 100)            (forest ticks before step 0; 1 tick = 0.01 day)
+        self.rig = forest_gpu.ForestRig(device, nbr = geom["nbr"] as int64 (S, 4), light16 = forest_ref.light16(geom["centre"]))
+        own buffers: store (4*S bytes, STORAGE|COPY_SRC|COPY_DST), params uniform (16 bytes), totals (40 bytes,
+        STORAGE|COPY_SRC|COPY_DST). ONE bind group per (field buffer index c in 0,1) x (rig cover index r in 0,1):
+        binding 1 = fld.fields[c], 2 = fld.light_buf, 3 = rig.cover[r], 4 = store, 5 = totals.
+        self.tick_no = 0. Does NOT call reset() (the owner calls it).
+    reset(self): cover, soil, kq = forest_ref.init_state(p.seed, S); rig.cur = 0; rig.upload(cover, soil, kq);
+        store = all 0; then rig.tick(p.seed, t) for t = 0 .. n_spin - 1 (spin-up: no energy moves); tick_no = n_spin.
+    encode(self, cp, c, t): called by FieldRig.step INSIDE its open compute pass, right after sun_planet, with
+        c = index of the field buffer sun_planet just wrote (FieldRig.cur at that moment) and t = the sim step.
+        (a) if t % TICK_STEPS == 0: rig.tick(p.seed, self.tick_no); self.tick_no += 1   (its own submit, now)
+        (b) queue.write_buffer(params, [S, share16, dq32, smax]); queue.write_buffer(totals, 40 zero bytes)
+        (c) cp.set_pipeline(energy pipeline); cp.set_bind_group(0, bg[c][rig.cur]); cp.dispatch_workgroups((S+63)//64, 1, 1)
+        It never submits the caller's encoder.
+    energy_step(self, c): the same as encode's (b) + (c) in its OWN encoder + compute pass, submitted; no cover tick.
+        Returns read_totals(). (For tests: runs the energy rule once on fld.fields[c].)
+    read_totals(self) -> dict {"store": int, "captured": int, "drip": int, "dumped": int, "overflow": bool}
+        (reads the totals buffer; valid after the submit that held the dispatch)
+    store_total(self) -> int  (reads the store buffer, exact sum as Python int)
+    get_store(self) -> np.uint32 (S,) copy ;  set_store(self, arr): ValueError unless shape (S,) and 0 <= values < 2**32
+    cover_soil(self) -> (cover, soil) = rig.read()
+
+-------------------------------------------------------------------------------------------------------------------
+WIRING (job FC-WIRE). Edit ONLY the lines named; every other line stays byte-identical.
+3. gpu/globe_cpu.py, class GlobeParams: after the line `energy_cap: float = 0.0 ...` add three fields:
+     forests: int = 0           # spec FC: 1 = forests on (gpu/forest_world.py); 0 = today
+     forest_share: float = 0.5  # spec FC (D2): share of the sunlight a forest square banks in its tree store
+     forest_spinup: float = 0.0 # spec FC (F5): days of forest-only growth before step 0
+     forest_store_max: int = 1 << 30  # spec FC v2: a tree store is full at this (sunlight then stays on the ground)
+   In __post_init__ add: assert self.forests in (0, 1); assert 0.0 <= self.forest_share <= 1.0;
+   assert self.forest_spinup >= 0.0; assert 1 <= self.forest_store_max <= 2 ** 31.  In CpuGlobe.__init__'s GPU-only guard add `or p.forests != 0` to the condition
+   and the word "forests" to the message (the CPU world has no forests).
+4. gpu/globe_gpu.py:
+   a. imports: add `import forest_world as fw   # spec FC` after `import senses`.
+   b. FieldRig.__init__, last line of the method: `self.forest = None   # spec FC: GpuGlobe sets it when forests are on`
+   c. FieldRig.step: right after the sun_planet dispatch line (`cp.dispatch_workgroups(self.sgx, self.sgy, 1)`) and
+      BEFORE `cp.set_pipeline(self.pipe_diff)`:
+          if self.forest is not None:   # spec FC: capture, fruit, dead-tree detritus (between sun and diffuse)
+              self.forest.encode(cp, c, t)
+   d. GpuGlobe.__init__: right after `self.device_name = self.fld.device_name`:
+          self.forest = fw.ForestWorld(self.device, p, self.geom, self.fld) if p.forests else None   # spec FC
+          self.fld.forest = self.forest
+   e. GpuGlobe.reset: right BEFORE `self._total = self._recompute_total()`:
+          if self.forest is not None:   # spec FC
+              self.forest.reset()
+   f. GpuGlobe._recompute_total: the returned total also adds `self.forest.store_total()` when self.forest is not None.
+   g. GpuGlobe.step: right after `Lf = self.fld.step(t, self.K)`:
+          Fo = self.forest.read_totals() if self.forest is not None else None   # spec FC
+      `total_after = field_sum + parts_sum` becomes `... + (Fo["store"] if Fo is not None else 0)`;
+      the overflow line also ORs `(Fo is not None and Fo["overflow"])`; the returned dict gets one more key
+      "forest": Fo  (None when forests are off). The "error" formula is NOT changed (the store is inside the totals).
+5. gpu/savegame.py, function save: first line of the body:
+      if getattr(world.p, "forests", 0):   # spec FC: forest state is not saved until F-e
+          raise ValueError("saving a forests world is not supported yet (spec FC)")
+6. gpu/baseline_run.py: three flags after --energy-cap, passed into GlobeParams(... forests=a.forests,
+   forest_share=a.forest_share, forest_spinup=a.forest_spinup):
+      --forests (int, default 0, help "1 = forests on (spec FC); 0 = today; GPU only")
+      --forest-share (float, default 0.5, dest forest_share, help "share of sunlight forest squares bank (spec FC D2)")
+      --forest-spinup (float, default 0.0, dest forest_spinup, help "days of forest-only growth before step 0 (spec FC F5)")
+
+-------------------------------------------------------------------------------------------------------------------
+7. PROOF (job FC-PROOF): NEW FILE gpu/test_fc.py, sees this spec only; writes its OWN numpy reference of rule 1.
+   Prints "FC PROOF OK" and exits 0 only if every check passes; any failure prints FAIL <check> and exits 1.
+   World settings for C3-C8 unless stated: GlobeParams(N=16, F=4, n0=2000, capacity=8000, seed=3, sun_total=6000.0,
+   forests=1). ONE wgpu device per world is fine (GpuGlobe makes its own).
+   C1 forests off == before F-c: the file fc_fingerprints.json ALREADY EXISTS in the same folder as test_fc.py (made
+      by Claude 12/13 11:40 PM with the pre-F-c code, repeat-identical). Schema: a JSON object, one key per world name
+      ("plain", "brains"), each value an object with "params" (GlobeParams keyword arguments), "steps" (300) and
+      "sha256_field_then_parts" (hex). For each world: GpuGlobe(GlobeParams(**params)), steps x step(),
+      sha256(get_field().tobytes() + get_parts().tobytes()).hexdigest() == sha256_field_then_parts.
+   C2 forests on with share 0 == forests off: world A forests=0, world B forests=1 forest_share=0.0, same other
+      settings; 430 steps; field bytes and parts bytes identical; B's store all 0; every step's "forest" dict of B has
+      captured == drip == dumped == 0.
+   C3 ledger (world.total() is an existing GpuGlobe method = the total after the last step): 1000 steps (forest_share 0.5, forest_spinup 5.0): every step "error" == 0 and "overflow" False; after the run
+      world.total() == field sum + living energy + store_total() (recomputed from read-backs).
+   C4 energy rule exact (standalone, no GpuGlobe): device = forest_gpu.make_device(); geom = globe_geom.build_geom(8)
+      (S = geom["S"] = 384); p = types.SimpleNamespace(S=S, F=4, seed=1, day_steps=4300, forest_share=0.5,
+      forest_spinup=0.0); a stand-in fld = types.SimpleNamespace(fields=[two buffers of 4*F*S bytes], light_buf=a
+      buffer of 4*S bytes), usage STORAGE | COPY_SRC | COPY_DST; fw = ForestWorld(device, p, geom, fld); fw.reset().
+      Random (numpy default_rng) field (< 2^31), light (< 2^24), cover (0/255, random half), store (< 2^31); write
+      field / light with device.queue.write_buffer; cover via fw.rig.upload(cover, soil, kq) with soil, kq from
+      forest_ref.init_state(1, S); store via fw.set_store. energy_step(c) for c = 0 and c = 1 (each on its own random
+      data); field (all channels), store and the five totals == the numpy reference exactly; channels 2-3 unchanged.
+   C5 edge values: cap limited by f0 (f0 = 5, L huge, share 1.0 -> cap 5, f0n = drip); share 1.0 -> cap == L when
+      f0 >= L; with dq32 = 249707: st2 = 17200 drips 0, st2 = 17201 drips 1; overflow: st = 0xFFFFFFF0, cover 255, share 1.0,
+      L = 2^24, f0 = 2^24 -> cap 2^24, drip 250682, st3 = 4311493814 > 0xFFFFFFFF -> T.overflow true and
+      store[sq] == 0x00FC2CB6 (the low 32 bits).  V2 REPLACES this overflow case (the store can no longer pass smax):
+      overflow via channel 1: cover 0, st = 1000, f1 = 0xFFFFFFF0 -> dump 1000, f1n = 4294968280 > 0xFFFFFFFF ->
+      T.overflow true and field channel 1 == 984 (the low 32 bits); store 0.
+   C6 forest layer on schedule: after T = 431 steps (forest ticks at t = 0, 43, ..., 430 -> 11 ticks) the world's
+      cover_soil() == forest_ref.run(init_state(seed), light16, kq, nbr, seed, 0, 11) cover and soil, exactly.
+   C7 spin-up: forest_spinup = 0.5 -> right after GpuGlobe(...) (its __init__ ends with self.reset(): existing line,
+      so a new world is reset, t = 0), world.forest.cover_soil() == forest_ref after 50 ticks
+      and store all 0; after 43 more steps (1 tick, t = 0) == forest_ref after 51 ticks.
+   C8 own stream (D4): two worlds, same seed and forests=1, different creatures (n0 2000 vs 500; taxis_gain 0.5 vs 0.0);
+      after 430 steps cover and soil identical.
+   C9 GPU-only + params: GlobeParams(forests=2) raises; forest_share 1.5 raises; forest_spinup -1 raises; CpuGlobe with
+      forests=1 raises ValueError; savegame.save of a forests world raises ValueError.
+   C11 store cap (v2): smax = 1000 (p.forest_store_max = 1000 in the C4 setup), cover 255, share 1.0, L = 500,
+      f0 = 10**6: st = 990 -> room 10, cap 10; st = 1000 -> cap 0; st = 5000 (set_store above smax) -> cap 0 and drip
+      still taken from 5000; st = 0 -> cap 500. ForestWorld with forest_store_max 0 or 2**31 + 1 raises ValueError;
+      GlobeParams(forest_store_max=0) raises. And in the C3 run: max(get_store()) <= 2**30 at the end.
+   C10 energy moves: in the C3 run, sum of captured over all steps > 0, sum of drip > 0, and some step has dumped > 0
+      OR the forest lost cover at some tick (report which); store_total() > 0 at the end.
+
+V2 PROOF FIXES 12/14 3:22 AM (Claude; the FC-PROOF run on v2: C1 C2 C4 C5 C8 C9 C11 PASS; the failures were spec slips):
+  C3 world = the C3-C8 settings but sun_total=100.0 (measured: sun 6000 at N=16 = 64x the real per-square sunlight
+     overflows the FIELD at step 490 even with forests=0; sun 100 runs 1000 steps clean with forests on).
+  C6/C7 exact reference call (the forest_ref.run signature is (cover, soil, light16, kq32, nbr, seed, t0, n_ticks) and it
+     returns (cover, soil, shares)): c0, s0, kq = forest_ref.init_state(seed, S); nbr = np.asarray(world.geom["nbr"],
+     np.int64); l16 = forest_ref.light16(world.geom["centre"]); rc, rs, _ = forest_ref.run(c0, s0, l16, kq, nbr, seed, 0, n).
+     Claude checked C6 this way: cover and soil identical after 11 ticks.
+  C10: the 'dumped > 0 or cover lost' part is REPORT ONLY (no forest loss in 1000 steps is normal; the dump path is
+     proven by C4/C5). captured > 0, drip > 0, store > 0 stay checks.
+C12 (added 12/14 3:31 AM after planted bugs: 'forest overflow ignored' was MISSED): world-level overflow. World = the C3-C8
+   settings with sun_total=100.0, forests=1 (spin-up 0). cov, soil = world.forest.cover_soil(); sq = first index with
+   cov == 0 (a bare square); store = zeros(S, uint32) with store[sq] = 1000 -> world.forest.set_store(store);
+   f = world.get_field() reshaped (F, S); f[1, sq] = 0xFFFFFFF0; world.set_field(f in the original shape); L = world.step().
+   Checks: L["forest"]["overflow"] is True AND L["overflow"] is True. (Claude ran this: both True.)
+REVIEW 12/14 (Qwen4, medium reasoning): 5 claims; 3 fixed (fingerprint schema C1, T.store = stored values, C4 setup),
+2 clarified (reset in GpuGlobe.__init__, world.total() exists: both were outside the code excerpt).
+After an overflow the world is broken (as everywhere in the sim): totals are only checked when overflow is False.
+
+FACTS THAT DO NOT CHANGE: forests off = bit-identical (C1); sun_in is unchanged by forests (capture happens after the
+sun is counted); the forest's dice never read creature state (C8); the CPU twin is untouched (only its params class
+and guard line); forest_ref.py and forest_gpu.py are not edited.

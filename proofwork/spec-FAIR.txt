@@ -1,0 +1,95 @@
+SPEC v0.6 F1 - SIZE-FAIR WIRING (Owner decision 12/11 7:43 PM: option B, a WORLD OPTION, OFF by default)
+Claude, 12/11 PM. Probe: proofwork/fair_probe.py (real CpuBrains + stand-in scale step, results below).
+
+WHY
+Today every new brain draws its numbers uniform -127..127 and sums are divided by 2^9. The memory loop's gain is then
+about 73.6 * sqrt(H) / 512, so bigger brains are LOUDER, not smarter (H64 gain 1.22: 20% of memories stuck at +-127).
+Size-fair wiring shrinks the memory weights (W_hh) and output weights (W_out) of NEW random brains by a size factor so
+every size starts at the same loop gain. W_in and the two bias lists are NOT changed. Births (copy_mutate) are NOT
+changed: children copy their parent as today. Saved worlds keep their numbers. Option off = today, bit for bit.
+
+PROBE (12/11 PM, 2,000 random brains x 300 steps, S0 senses; measured loop gain = spectral radius of W_hh / 512)
+| H   | today: gain / |memory| / at +-127 / |push| | brain_gain 90: f / gain / |memory| / at +-127 / |push| |
+| 16  | 0.60 / 10.1 / 0.0% /  5.6                   | 256 (capped = today)                                    |
+| 32  | 0.86 / 15.3 / 0.1% / 12.4                   | 256 (capped = today)                                    |
+| 48  | 1.06 / 49.9 / 6.8% / 46.6                   | 231 / 0.95 / 24.3 / 0.9% / 21.3                         |
+| 64  | 1.22 / 69.5 / 20.1% / 66.5                  | 200 / 0.95 / 23.2 / 0.7% / 20.4                         |
+| 96  | 1.48 / 82.6 / 34.9% / 81.4                  | 164 / 0.95 / 21.6 / 0.2% / 19.4                         |
+| 128 | 1.72 / 89.4 / 43.8% / 89.0                  | 142 / 0.95 / 20.6 / 0.1% / 18.3                         |
+brain_gain 57 makes ALL sizes 16..128 equal (gain 0.60, push 5.6) but quiet. Measured gain ~ 1.05 x the nominal value.
+
+A. NEW FUNCTION in gpu/brain.py (module level, after layout):
+    SIGMA = float(np.sqrt((255 ** 2 - 1) / 12.0))     # 73.6115932898254 = spread of uniform -127..127
+
+    def fair_scale(H, gain100):
+        """Size-fair wiring (spec v0.6 F1): the factor f (1..256, out of 256) for W_hh and W_out of NEW random brains.
+        gain100 = 0 -> 256 (today's brains, unchanged). Else the factor that gives loop gain gain100/100 at size H,
+        capped at 256 because numbers cannot grow past +-127."""
+        assert isinstance(gain100, (int, np.integer)) and 0 <= gain100 <= 200, "brain_gain must be a whole number 0..200"
+        if gain100 == 0:
+            return 256
+        return int(min(256, max(1, np.floor(gain100 * 512 * 256 / (100 * SIGMA * np.sqrt(H)) + 0.5))))
+  Exact values (the proof checks these):
+    gain100 90 : H4 256, H8 256, H16 256, H32 256, H40 253, H48 231, H64 200, H72 189, H96 164, H128 142
+    gain100 57 : H4 256, H8 256, H16 254, H32 179, H40 160, H48 146, H64 127, H72 120, H96 104, H128 90
+    gain100 100: H48 256, H64 223, H72 210, H96 182, H128 157
+    gain100 1  : H4 9, H16 4, H64 2, H128 2
+    gain100 200: 256 for every H.   gain100 0: 256 for every H.
+    gain100 -1, 201 and 90.0 (a float) raise AssertionError.
+
+B. THE SCALE STEP (both CPU and GPU, inside randomize only)
+  For every signed byte v of words OFF_WHH .. OFF_BH - 1 (W_hh then W_out), AFTER drawing it exactly as today:
+      v_new = sign(v) * ((|v| * f + 128) >> 8)        (sign(0) = 0; |v| <= 127, f <= 256 -> |v_new| <= 127)
+  Round-half-up on the SIZE, then the sign back: symmetric, so +v and -v always give +-same. f = 256 gives v_new = v
+  exactly ((|v|*256 + 128) >> 8 = |v|), so OFF needs no special branch. Bytes of words 0 .. OFF_WHH - 1 (W_in) and
+  the bias words OFF_BH .. BW - 1 are NOT touched. Examples: f 200: 127 -> 99, -127 -> -99, 1 -> 1, -2 -> -2;
+  f 142: 127 -> 70, 3 -> 2, -3 -> -2; f 127: 1 -> 0 (127 + 128 = 255 >> 8 = 0), -1 -> 0; f 90: 2 -> 1.
+
+C. CpuBrains (gpu/brain.py)
+  - __init__(self, H, capacity, seed, gain100=0): also self.gain100 = gain100; self.fair = fair_scale(H, gain100).
+  - randomize: after v is drawn (the int8 array shaped (slots, OFF_BH words, 4 bytes)), apply B to the word range
+    [OFF_WHH, OFF_BH) of v (int32 maths, then back to int8) before it is packed into blk. Everything else unchanged.
+
+D. GpuBrains (gpu/brain.py + gpu/brain.wgsl)
+  - __init__(self, H, capacity, seed, device=None, per=0, gain100=0): same two lines as CpuBrains.
+  - Params word 7 (today 'pad1', always 0) becomes 'fair'. Params word 6 ('pad0') is ALREADY USED (think: pad0 = 1 =
+    every slot thinks) - do not touch it. brain.wgsl struct Params: rename pad1 -> fair (comment: randomize: size-fair
+    factor 1..256, 256 = unchanged).
+  - _run: write self.fair as word 7: np.array([count, self.per, key & M, rate16, size, self.seed, 0, self.fair], ...).
+    prepare_think_all and mutate_listed write word 7 as 0 today: change both to self.fair too (harmless, keeps the
+    uniform honest).
+  - brain.wgsl randomize, inside the existing loop over p (w < OFF_BH branch), replace the line that sets v with:
+        var v = i32(h % 255u) - 127;
+        if (w >= OFF_WHH) {
+            v = sign(v) * ((abs(v) * i32(P.fair) + 128) >> 8u);
+        }
+    (the shift amount is u32 = 8u, WGSL rule). Nothing else changes.
+
+E. WORLD OPTION (GlobeParams lives in gpu/globe_cpu.py; GPU worlds and saves use the same class)
+  - GlobeParams: new field right after brain_push:
+        brain_gain: int = 0       # spec v0.6 F1: size-fair wiring of NEW random brains (hundredths of loop gain); 0 = off
+  - globe_gpu.py line ~289: brain.GpuBrains(p.brain_H, cap, p.seed, device=d, gain100=p.brain_gain)
+  - globe_cpu.py line ~235: brain.CpuBrains(self.p.brain_H, self.p.capacity, self.p.seed, gain100=self.p.brain_gain)
+    [Owner OK 12/11 PM: the CPU sim stays frozen EXCEPT this one-argument pass-through, so a CPU world given brain_gain
+    does not silently ignore it and GPU vs CPU world cross-checks work with the option ON. Change nothing else there.]
+  - savegame.py: NO change needed (settings = every GlobeParams field; old saves lack brain_gain -> default 0).
+  - baseline_run.py and viewer.py: new flag  --brain-gain  (int, default 0, dest brain_gain), passed into GlobeParams
+    exactly where --brain-H is passed today. Help text: "size-fair wiring of new brains: loop gain x100 (0 = off; 90 =
+    every size starts near 0.9; spec v0.6 F1)".
+
+F. PROOF ANCHORS (proof writer works from this spec only; GPU parts need a booked line)
+  1. fair_scale exact table (section A) incl. the three AssertionError cases.
+  2. OFF UNCHANGED: CpuBrains(H, 300, seed=11) default AND gain100=0, randomize(range(0, 300, 3), key 5): zlib.crc32 of
+     W.tobytes() = 0xce8da0a6 (H16), 0xe3c171b3 (H64), 0x88c46f80 (H128). Same crc for GpuBrains get_state()[0].
+  3. CPU BRUTE FORCE: for H 64 and 128, gain100 90: brain A = gain 0, brain B = gain 90, same seed/slots/key. Every
+     W_in byte and bias word of B equals A; every W_hh/W_out byte of B equals the section B formula applied to A's byte
+     (plain Python ints, byte by byte, for at least 3 slots); HS rows are 0.
+  4. GPU == CPU: gain100 in (90, 57, 200) x H in (16, 64, 72, 96, 128), several blocks (per = small), randomize then 3
+     think rounds with asymmetric senses: W and outputs identical.
+  5. Effect: gain100 90, H 64/96/128, 200 brains: mean spectral radius of W_hh/512 in 0.88..1.02; gain 0 at H128 > 1.5.
+  6. World: GpuGlobe small world brains=1 brain_H=64 brain_gain=90: brains of the first n0 slots = CpuBrains(64, cap,
+     seed, gain100=90).randomize(arange(n0), BRAIN_KEY). savegame round trip keeps brain_gain = 90; GlobeParams(**old
+     settings without brain_gain) gives 0.
+
+G. NOT IN THIS JOB: copy_mutate, think, the CPU world's other behaviour, any default change. Phase C (S1 food slope)
+   is a separate spec.

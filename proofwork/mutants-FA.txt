@@ -1,0 +1,126 @@
+=== MUTANT spread constant off by one (forest_ref.py) ===
+OLD:
+A16      = 5243
+NEW:
+A16      = 5244
+=== MUTANT refill constant wrong (forest_ref.py) ===
+OLD:
+K32      = 8589935
+NEW:
+K32      = 8589934
+=== MUTANT fseed xor wrong (forest_ref.py) ===
+OLD:
+    return fc.pcg(np.array([seed ^ 0xF0E57]))[0]
+NEW:
+    return fc.pcg(np.array([seed ^ 0xF0E58]))[0]
+=== MUTANT init_key top bit missing (forest_ref.py) ===
+OLD:
+    return fc.pcg(np.array([int(fseed(seed)) ^ (0x80000000 | salt)]))[0]
+NEW:
+    return fc.pcg(np.array([int(fseed(seed)) ^ salt]))[0]
+=== MUTANT tick_key uses t + 1 (forest_ref.py) ===
+OLD:
+    return fc.pcg(np.array([int(fseed(seed)) ^ int(t)]))[0]
+NEW:
+    return fc.pcg(np.array([int(fseed(seed)) ^ (int(t) + 1)]))[0]
+=== MUTANT soil init shift 15 (forest_ref.py) ===
+OLD:
+    soil = (fc.pcg(sq ^ np.uint64(init_key(seed, 1))) >> np.uint64(16)).astype(np.uint32)
+NEW:
+    soil = (fc.pcg(sq ^ np.uint64(init_key(seed, 1))) >> np.uint64(15)).astype(np.uint32)
+=== MUTANT seeds = largest hashes (forest_ref.py) ===
+OLD:
+    first = np.lexsort((np.arange(S), h2))[:seeds]
+NEW:
+    first = np.lexsort((np.arange(S), h2))[-seeds:]
+=== MUTANT seeds argument ignored (forest_ref.py) ===
+OLD:
+    first = np.lexsort((np.arange(S), h2))[:seeds]
+NEW:
+    first = np.lexsort((np.arange(S), h2))[:SEEDS]
+=== MUTANT disorder shift 31 (forest_ref.py) ===
+OLD:
+    kq32 = (np.int64(K32) + ((np.int64(K32) * np.int64(DIS16) * x) >> np.int64(32))).astype(np.uint64)
+NEW:
+    kq32 = (np.int64(K32) + ((np.int64(K32) * np.int64(DIS16) * x) >> np.int64(31))).astype(np.uint64)
+=== MUTANT disorder one-sided (forest_ref.py) ===
+OLD:
+    x = 2 * (fc.pcg(sq ^ np.uint64(init_key(seed, 3))) >> np.uint64(16)).astype(np.int64) - 65535
+NEW:
+    x = (fc.pcg(sq ^ np.uint64(init_key(seed, 3))) >> np.uint64(16)).astype(np.int64)
+=== MUTANT light uses x axis (forest_ref.py) ===
+OLD:
+    cosl = np.sqrt(np.maximum(0.0, 1.0 - c[:, 2] ** 2))
+NEW:
+    cosl = np.sqrt(np.maximum(0.0, 1.0 - c[:, 0] ** 2))
+=== MUTANT light truncates instead of rounding (forest_ref.py) ===
+OLD:
+    return np.round(cosl / cosl.mean() * 65536.0).astype(np.uint32)
+NEW:
+    return (cosl / cosl.mean() * 65536.0).astype(np.uint32)
+=== MUTANT only 3 neighbours counted (forest_ref.py) ===
+OLD:
+    n = (cover[nb] == COVER).sum(axis=1).astype(np.uint64)
+NEW:
+    n = (cover[nb[:, :3]] == COVER).sum(axis=1).astype(np.uint64)
+=== MUTANT any nonzero cover counts as forest neighbour (forest_ref.py) ===
+OLD:
+    n = (cover[nb] == COVER).sum(axis=1).astype(np.uint64)
+NEW:
+    n = (cover[nb] > 0).sum(axis=1).astype(np.uint64)
+=== MUTANT spread linear in n (forest_ref.py) ===
+OLD:
+    p_spread = (a * n * n) >> np.uint64(4)
+NEW:
+    p_spread = (a * n * np.uint64(4)) >> np.uint64(4)
+=== MUTANT sprout uses soil squared not fourth power (forest_ref.py) ===
+OLD:
+    p_sprout = (np.uint64(B32) * s4) >> np.uint64(16)
+NEW:
+    p_sprout = (np.uint64(B32) * s2) >> np.uint64(16)
+=== MUTANT no cap on p_grow (forest_ref.py) ===
+OLD:
+    p_grow = np.minimum(p_spread + p_sprout, np.uint64(0xFFFFFFFF))
+NEW:
+    p_grow = p_spread + p_sprout
+=== MUTANT grow edge uses <= (forest_ref.py) ===
+OLD:
+    p_grow = np.where(su < np.uint64(S_GROW16), np.uint64(0), p_grow)
+NEW:
+    p_grow = np.where(su <= np.uint64(S_GROW16), np.uint64(0), p_grow)
+=== MUTANT die edge uses <= (forest_ref.py) ===
+OLD:
+    p_die = np.where(su < np.uint64(S_DIE16), np.uint64(P_DIE32), np.uint64(0))
+NEW:
+    p_die = np.where(su <= np.uint64(S_DIE16), np.uint64(P_DIE32), np.uint64(0))
+=== MUTANT death never happens (forest_ref.py) ===
+OLD:
+    new_cover = np.where(((cover == COVER) & ~died) | born, np.uint32(COVER), np.uint32(0))
+NEW:
+    new_cover = np.where((cover == COVER) | born, np.uint32(COVER), np.uint32(0))
+=== MUTANT refill ignores disorder (forest_ref.py) ===
+OLD:
+    ku = kq32.astype(np.uint64)
+NEW:
+    ku = np.full(S, K32, dtype=np.uint64)
+=== MUTANT soil use shift 31 (forest_ref.py) ===
+OLD:
+                        su - ((np.uint64(U32) * su) >> np.uint64(32)),
+NEW:
+                        su - ((np.uint64(U32) * su) >> np.uint64(31)),
+=== MUTANT input soil changed in place (forest_ref.py) ===
+OLD:
+    return new_cover.astype(np.uint32), new_soil.astype(np.uint32)
+NEW:
+    soil[:] = new_soil
+    return new_cover.astype(np.uint32), new_soil.astype(np.uint32)
+=== MUTANT run starts one tick late (forest_ref.py) ===
+OLD:
+    for t in range(t0, t0 + n_ticks):
+NEW:
+    for t in range(t0 + 1, t0 + n_ticks + 1):
+=== MUTANT run share counts bare ground (forest_ref.py) ===
+OLD:
+        shares.append(float((cover == COVER).mean()))
+NEW:
+        shares.append(float((cover == 0).mean()))

@@ -1,0 +1,9 @@
+test_check.py already exists (730 lines) but the job ran out of context before testing it. smoke_t3.py fails:
+  ERROR AttributeError: 'str' object has no attribute 'match'
+  FAIL: good file: exit 2, want 0 + TEST CHECK OK + CLAUDE READ: lines 6
+  FAIL: runner without sys.exit: exit 2, want 1 + FLAG failexit
+Cause of the first error: lines 31-32 keep PLACEHOLDER_RE and PART_RE as plain strings (as spec-T3.txt writes them),
+but line 73 calls PART_RE.match(line). Use re.match(PART_RE, line) / re.search(PLACEHOLDER_RE, s) at every use
+(search the file for _RE to find them all). Then run the smoke again and fix the next error, if any.
+The file is long: read ONLY the line ranges you need, never the whole file at once. spec-T3.txt wins if unsure.
+Change only test_check.py, with the Edit tool, small edits. Do not rewrite parts that work.

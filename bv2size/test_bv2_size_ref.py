@@ -20,7 +20,7 @@ from bv2_size_ref import (
     pool_size,
 )
 
-OLD_KEY_SCRIPT = r'<DEV-ROOT>\Documents\deepseek-harness\Kinmere\proofwork\bv2\brain_v2_ref.py'
+OLD_KEY_SCRIPT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'proofwork', 'bv2', 'brain_v2_ref.py'))
 fails = []
 
 

@@ -1,0 +1,47 @@
+SPEC BT2 - tools/run_batch.py v2 (fixes + v2 ideas). Claude 12/13 by 11:57 PM (stamp.py), BURN-MODE queue. Source: independent Opus
+code review 12/13 ~11:50 PM (4 real findings; findings 1 and 4 re-checked by Claude: both reproduce) + the v2 idea list
+(NK-NOTES 12/13). Everything not named here stays as spec-BT says. Jobs: BT2-CODE (edits tools/run_batch.py only),
+BT2-PROOF (adds checks to tools/test_run_batch.py from THIS spec; old checks stay).
+
+FIXES
+X1 GATE command split: shlex.split(cmd) in POSIX mode eats backslashes ('D:\proj\x.py' -> 'D:projx.py'). Use
+   shlex.split(cmd, posix=False) and then strip ONE pair of matching outer quotes ("..." or '...') from each part.
+   Check: GATE ok | . | python -B <a Windows-style path with backslashes to a script that prints ok> passes.
+X2 No uncaught crash, ever: any exception while running a step (ValueError from splitting, FileNotFoundError /
+   OSError from starting a process, UnicodeDecodeError, anything else) = that step FAILS: print
+   'BATCH STOP: <step> <ExceptionName>: <message>', print the MODEL STILL LOADED line if its rule (X5) says so, exit 3.
+   Never a Python traceback.
+   This includes the REVIEW step's booking delete in its finally block (book.py del failing to start = print
+   'REVIEW booking delete FAILED: <reason>' and go on; found by Qwen4's code review 12/14).
+X3 REVIEW and the stamp call decode output with errors="replace" (like JOB and GATE). A REVIEW still never stops the
+   batch (its failure prints 'REVIEW <out> FAILED: <reason>' and the batch goes on).
+X4 Parse error 'no JOB step' when the batch has no step of kind JOB (today only an EMPTY batch is refused: a batch with
+   only GATE/COPY/REVIEW steps is wrongly accepted). Exit 2 as for any parse error.
+X5 MODEL STILL LOADED rule, corrected: print 'MODEL STILL LOADED: unload <model>' at the end of a batch (stop or not)
+   when the model is believed loaded: loaded = True at start if --after-keep-loaded; after each JOB that RAN, loaded =
+   (that job had -KeepLoaded); REVIEW steps set loaded = True (the endpoint loads the model by name, see V2).
+X6 Batch file read with encoding utf-8-sig (a BOM no longer breaks line 1).
+X7 --runner FILE: a .py runner runs with the Python interpreter; any other file runs with powershell -NoProfile
+   -ExecutionPolicy Bypass -File (spec-BT wording; today every runner runs with Python).
+X8 JOB keys turns and minutes must be positive integers (parse error otherwise); brief must be non-empty.
+
+V2 IDEAS
+V1 REVIEW failure text: when review_call exits non-zero, print its last 3 stderr lines after 'REVIEW <out> FAILED'.
+V2 REVIEW may run with the model unloaded: the Studio chat endpoint loads 'qwen4-64k' by name (seen 12/13 11:4x PM: a
+   bare review_call loaded Qwen4). So a batch may START with REVIEW steps (spec review first, the runbook order);
+   no change to the runner except X5's 'REVIEW -> loaded'.
+V3 Optional unload at the end: new batch line 'unload yes' (default no). When yes and the model is believed loaded at
+   the end (X5), call the Studio unload the same way run-job-priority.ps1 does (POST /api/inference/unload with the
+   key from the process env) and print 'UNLOADED <model>' or 'UNLOAD FAILED: <reason>' (then MODEL STILL LOADED).
+
+PROOF CHECKS (BT2-PROOF; fake runner as today; no real model, no network: V3's unload goes through a function the
+test can replace, named unload_model(model) -> (ok: bool, reason: str))
+P1 X1 backslash path GATE passes; P2 X2 GATE 'echo don't' -> BATCH STOP + exit 3, no 'Traceback' in output; P3 X2 a
+missing runner file -> BATCH STOP exit 3; P4 X3 a REVIEW whose tool prints bytes 0xE2 0x80 0x9D -> batch continues;
+P5 X4 GATE-only batch -> exit 2 'no JOB step'; P6 X5 the four cases: (a) last JOB without keep -> no line; (b) a JOB
+with keep then GATE fails -> line; (c) --after-keep-loaded + COPY fails before any JOB -> line; (d) REVIEW only after
+the last JOB unloaded -> line; P7 X6 BOM file parses; P8 X7 .ps1 runner path uses powershell (check the argv);
+P9 X8 'turns x' -> exit 2; P10 V1 stderr tail printed; P11 V3 unload yes + loaded -> unload_model called once, 'UNLOADED';
+unload yes + not loaded -> not called. Prints 'BT2 PROOF OK'.
+
+ADD 12/14 3:23 AM (Claude, from batch FC3): X9 run-job ran -CheckCmd (full suite) while qwen4-128k was still loaded -> 12/34 GPU MemoryError false FAILs. Fix: unload the model BEFORE the suite (or check free VRAM first and say so); a suite FAIL line that reads MemoryError must be labelled 'GPU memory', not a test failure.

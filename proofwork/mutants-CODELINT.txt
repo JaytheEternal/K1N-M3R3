@@ -1,0 +1,59 @@
+=== MUTANT saves folder scanned (code_lint.py) ===
+OLD:
+SKIP_DIRS = ('__pycache__', '.git', 'saves', 'proofwork', 'archive')
+NEW:
+SKIP_DIRS = ('__pycache__', '.git', 'proofwork', 'archive')
+
+=== MUTANT lowercase tag is a copy (code_lint.py) ===
+OLD:
+COPY_RE = re.compile(r'^(.+)\.([A-Z][A-Z0-9]*)\.py$')
+NEW:
+COPY_RE = re.compile(r'^(.+)\.([A-Za-z][A-Za-z0-9]*)\.py$')
+
+=== MUTANT import a.b binds a.b (code_lint.py) ===
+OLD:
+                    name = alias.name.split('.')[0]
+NEW:
+                    name = alias.name
+
+=== MUTANT main not exempt (code_lint.py) ===
+OLD:
+        if isinstance(node, kinds) and node.name != 'main':
+NEW:
+        if isinstance(node, kinds):
+
+=== MUTANT dead threshold 2 (code_lint.py) ===
+OLD:
+            if word_count(name, texts) == 1:
+NEW:
+            if word_count(name, texts) <= 2:
+
+=== MUTANT class printed as def (code_lint.py) ===
+OLD:
+            label = 'class' if isinstance(node, ast.ClassDef) else 'def'
+NEW:
+            label = 'def'
+
+=== MUTANT init files not skipped (code_lint.py) ===
+OLD:
+        if rel.split('/')[-1] != '__init__.py':
+NEW:
+        if True:
+
+=== MUTANT kinds sorted backwards (code_lint.py) ===
+OLD:
+    rows.sort(key=lambda row: (row[0], row[1], row[2]))
+NEW:
+    rows.sort(key=lambda row: (row[0], row[1], row[2]), reverse=True)
+
+=== MUTANT count line off by one (code_lint.py) ===
+OLD:
+    print('CODE LINT: ' + str(len(lines)) + ' findings')
+NEW:
+    print('CODE LINT: ' + str(len(lines) + 1) + ' findings')
+
+=== MUTANT __all__ ignored (code_lint.py) ===
+OLD:
+            if isinstance(target, ast.Name) and target.id == '__all__':
+NEW:
+            if isinstance(target, ast.Name) and target.id == '__any__':

@@ -1,4 +1,4 @@
-﻿ROOT <DEV-ROOT>\Documents\deepseek-harness\Kinmere\.claude\worktrees\kinmere-phase-c2-analysis-277842
+﻿ROOT <KINMERE>\.claude\worktrees\kinmere-phase-c2-analysis-277842
 powershell : python : usage: {"prompt_tokens": 16198, "completion_tokens": 13354, "total_tokens": 29552, 
 "prompt_tokens_details": 
 At line:1 char:417
@@ -9,7 +9,7 @@ At line:1 char:417
  
 {"cached_tokens": 13, "audio_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 12522, "audio_tokens": 0, 
 "accepted_prediction_tokens": 0, "rejected_prediction_tokens": 0}}
-At <DEV-ROOT>\Documents\deepseek-harness\Kinmere\.claude\worktrees\kinmere-phase-c2-analysis-277842\tools\run-review.
+At <KINMERE>\.claude\worktrees\kinmere-phase-c2-analysis-277842\tools\run-review.
 ps1:19 char:1
 + python -B $rc --model $Model --prompt-file $Prompt --max-tokens $Toke ...
 + ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

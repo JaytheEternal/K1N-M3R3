@@ -1,0 +1,12 @@
+This is a PROOF job. test_test_check.py is the proof of spec-T3.txt and holds cases for checks a-f plus a runner
+after the line  # == RUNNER ==  . Read spec-T3.txt section T3 PROOF, lines 1-80 of test_test_check.py (helpers),
+and the lines from # == RUNNER == to the end. Do NOT read the rest, and do NOT open test_check.py.
+ADD these cases with the Edit tool, inserting them just ABOVE the line  # == RUNNER ==  (one case per edit),
+and add each new case_ function to main():
+  g: a test opening socket.create_connection(('example.com', 80)) -> FLAG network naming example.com (the guard
+     raises first, nothing leaves); a test that imports socket only for socket.timeout passes.
+  CLAUDE READ: "expected = 'x'; assert out == expected" -> that line is listed in the CLAUDE READ line.
+  --approve: writes one line holding the file's right sha256 (hashlib) and the flag count.
+  forced copy: no file named _tc_forced_* remains in the fixture folder after a run.
+  missing --test -> exit 2 (run_bare helper).
+If test_check.py disagrees with the spec, the SPEC wins: keep the check and report the mismatch.

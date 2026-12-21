@@ -1,0 +1,11 @@
+REFERENCE PASS | PZ PROOF OK
+CAUGHT poison shift 15 not 16 | FAIL Z2 ledger: bad steps 163 (step 121 error 4294967296 overflow True), poison_out over steps 201-300 = 50374692310358, over all 300 = 63218134076222
+CAUGHT poison divides by 128 | TypeError: can only concatenate str (not "list") to str
+CAUGHT creature credited the full grant | FAIL Z2 ledger: bad steps 299 (step 1 error 1941 overflow False), poison_out over steps 201-300 = 16648534103, over all 300 = 34808293776
+CAUGHT sens reads the gains word | TypeError: can only concatenate str (not "list") to str
+CAUGHT births_b counted as births_a | FAIL Z7 births per family: births_a 25505 births_b 0 births 25505, mismatching steps 0
+CAUGHT A founders sensitive to their OWN trail | FAIL Z4 founders: A slots wrong 200, B slots wrong 0, g2 wrong 0; first four s [[0, 0, 127, 0], [0, 0, 127, 0], [0, 0, 127, 0], [0, 0, 127, 0]]
+CAUGHT poison genes set even when poison is off | FAIL Z1 world(1,0) genome word 1: nonzero 400 of 30000 slots, shape (30000, 3)
+CAUGHT ledger forgets poison | FAIL Z2 ledger: bad steps 299 (step 1 error -1941 overflow False), poison_out over steps 201-300 = 11030493811, over all 300 = 25511701263
+CAUGHT strength never reaches the shader | FAIL Z2 ledger: bad steps 0, poison_out over steps 201-300 = 0, over all 300 = 0
+MUTANTS 9/9 CAUGHT

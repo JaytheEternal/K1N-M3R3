@@ -1,0 +1,163 @@
+You are reviewing ONE SPEC for a change to existing, working, proven GPU code (Python + WGSL). The current code it touches is pasted below the spec. Do NOT write code. List ONLY what is impossible, contradictory, ambiguous, or would break bit-for-bit GPU == CPU equality or the existing sizes (numbered, one line each, quote the words). AT MOST 5, most serious first. If there is nothing, reply exactly: SPEC OK
+
+SPEC B: BIGGER BRAINS (H up to 128) in gpu/brain.py + gpu/brain.wgsl (change to existing, working, proven code)
+WHY: the Owner wants brains as big as the sim can afford. Today H (memory neurons) is capped at 64 because the GPU
+think pass gives each creature ONE workgroup of 64 threads (thread j = memory neuron j) with 64-slot scratch arrays.
+The CPU answer key (CpuBrains, numpy) already works for any H. Raise the cap to 128; sizes 4..64 must stay exactly
+as they are today (same shader text after substitution, same numbers).
+
+FACTS (do not change): I = 64 sense slots, O = 8 outputs, SHIFT = 9, weights are i8 packed 4 per u32 word, layout(H)
+gives the word offsets (OFF_WIN, OFF_WHH, OFF_WOUT, OFF_BH, OFF_BO, BW) and numbers = I*H + H*H + H*O + H + O. The
+brain table is split into at most 4 GPU buffers (W0..W3) of at most 2 GiB each (GpuBrains.per slots per buffer).
+GPU sums are i32 and cannot overflow up to H 128 (worst case 32767 + 192*127*127 = 3.1 million).
+
+CHANGES:
+1. brain.py layout(H): the assert becomes  assert H % 4 == 0 and 4 <= H <= 128, "H must be 4..128 and divisible by 4"
+   (nothing else in layout changes).
+2. brain.wgsl, ONLY the think entry point and the workgroup arrays:
+   a. the line @compute @workgroup_size(64) directly above fn think becomes @compute @workgroup_size(__WG__)
+      (randomize and copy_mutate keep @workgroup_size(64): their dispatch math divides by 64).
+   b. var<workgroup> xi: array<i32, 64>;  becomes  var<workgroup> xi: array<i32, I>;
+      var<workgroup> hi: array<i32, 64>;  becomes  var<workgroup> hi: array<i32, H>;
+      var<workgroup> hni: array<i32, 64>; becomes  var<workgroup> hni: array<i32, H>;
+   c. in think, the unguarded load  xi[j] = bitcast<i32>(X[k * I + j]);  becomes
+      if (j < I) { xi[j] = bitcast<i32>(X[k * I + j]); }
+      (with more than 64 threads, j can be >= I). Every other line of think stays as it is.
+3. brain.py GpuBrains.__init__: the shader text gets BOTH substitutions:
+   code = f.read().replace("__H__", str(int(H))).replace("__WG__", str(max(I, int(H))))
+   so H <= 64 -> 64 threads (today's shader exactly), H 72 -> 72 threads, H 128 -> 128 threads.
+4. Keep the existing check in GpuBrains.__init__ that the table needs at most 4 buffers (assert nblocks <= 4); it
+   must run BEFORE any buffer is created (it already does: keep that order).
+5. brain.py selftest (python -B brain.py --selftest): its size loop
+   for H, cap, per in ((16, 600, 0), (40, 600, 250), (64, 900, 300)):
+   becomes
+   for H, cap, per in ((16, 600, 0), (40, 600, 250), (64, 900, 300), (96, 700, 0), (128, 700, 200)):
+   It must still print BRAIN SELFTEST OK.
+6. Update the comments that say 64 is the limit (file header lines) so they say 4..128. Change nothing else.
+
+=== CURRENT CODE: brain.py layout() ===
+I = 64                 # sense slots (senses are added one at a time; unused slots read 0)
+O = 8                  # outputs (v0.5 uses 3: push u, push v, ready to split)
+SHIFT = 9
+M = 0xFFFFFFFF
+ROWS_CHUNK = 16384     # rows per piece when moving many brains at once (keeps memory use small)
+
+
+def layout(H):
+    assert H % 4 == 0 and 4 <= H <= 64, "H must be 4..64 and divisible by 4"
+    L = {"OFF_WIN": 0, "OFF_WHH": (I // 4) * H}
+    L["OFF_WOUT"] = L["OFF_WHH"] + (H // 4) * H
+    L["OFF_BH"] = L["OFF_WOUT"] + (H // 4) * O
+    L["OFF_BO"] = L["OFF_BH"] + H
+    L["BW"] = L["OFF_BO"] + O
+    L["numbers"] = I * H + H * H + H * O + H + O
+    return L
+
+=== CURRENT CODE: brain.py GpuBrains.__init__ ===
+class GpuBrains:
+    def __init__(self, H, capacity, seed, device=None, per=0):
+        import wgpu
+        self.wgpu = wgpu
+        self.H, self.capacity, self.seed = H, capacity, seed & M
+        self.L = layout(H)
+        BW = self.L["BW"]
+        if device is None:
+            adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance")
+            device = adapter.request_device_sync(required_limits={
+                "max-buffer-size": adapter.limits["max-buffer-size"],
+                "max-storage-buffer-binding-size": adapter.limits["max-storage-buffer-binding-size"],
+                "max-storage-buffers-per-shader-stage": max(8, adapter.limits["max-storage-buffers-per-shader-stage"]),
+            })
+        self.device = device
+        lim = min(device.limits["max-buffer-size"], device.limits["max-storage-buffer-binding-size"])
+        self.per = per if per else max(1, lim // (BW * 4))
+        nblocks = (capacity + self.per - 1) // self.per
+        assert nblocks <= 4, "brain table needs more than 4 blocks: lower H or the capacity"
+        st = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST
+        self.blocks = []
+        for b in range(4):
+            n = min(self.per, capacity - b * self.per) if b < nblocks else 1
+            self.blocks.append(device.create_buffer(size=max(4, n * BW * 4), usage=st))
+        self.X = device.create_buffer(size=capacity * I * 4, usage=st)
+        self.HSb = device.create_buffer(size=capacity * H * 4, usage=st)
+        self.OUT = device.create_buffer(size=capacity * O * 4, usage=st)
+        self.LIST = device.create_buffer(size=capacity * 8, usage=st)
+        self.P = device.create_buffer(size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain.wgsl")
+        with open(path, "r") as f:
+            code = f.read().replace("__H__", str(int(H)))
+        module = device.create_shader_module(code=code)
+        entries = [{"binding": 0, "visibility": wgpu.ShaderStage.COMPUTE,
+                    "buffer": {"type": wgpu.BufferBindingType.uniform}}]
+        for b in range(1, 9):
+            entries.append({"binding": b, "visibility": wgpu.ShaderStage.COMPUTE,
+                            "buffer": {"type": wgpu.BufferBindingType.storage}})
+        bgl = device.create_bind_group_layout(entries=entries)
+        pl = device.create_pipeline_layout(bind_group_layouts=[bgl])
+        self.pipes = {name: device.create_compute_pipeline(layout=pl, compute={"module": module, "entry_point": name})
+                      for name in ("randomize", "copy_mutate", "think")}
+        bufs = [self.P] + self.blocks + [self.X, self.HSb, self.OUT, self.LIST]
+        self.bg = device.create_bind_group(layout=bgl, entries=[
+            {"binding": i, "resource": {"buffer": b, "offset": 0, "size": b.size}} for i, b in enumerate(bufs)])
+
+=== CURRENT CODE: brain.wgsl constants, workgroup arrays, helpers wget, think ===
+const I: u32 = 64u;
+const H: u32 = __H__u;
+const O: u32 = 8u;
+const SHIFT: u32 = 9u;
+const OFF_WIN: u32 = 0u;
+const OFF_WHH: u32 = (I / 4u) * H;
+const OFF_WOUT: u32 = OFF_WHH + (H / 4u) * H;
+const OFF_BH: u32 = OFF_WOUT + (H / 4u) * O;
+const OFF_BO: u32 = OFF_BH + H;
+const BW: u32 = OFF_BO + O;
+var<workgroup> xi: array<i32, 64>;
+var<workgroup> hi: array<i32, 64>;
+var<workgroup> hni: array<i32, 64>;
+fn wget(s: u32, i: u32) -> u32 {
+    let c = s / P.per;
+    let o = (s - c * P.per) * BW + i;
+    switch c {
+        case 0u: { return W0[o]; }
+        case 1u: { return W1[o]; }
+        case 2u: { return W2[o]; }
+        default: { return W3[o]; }
+    }
+}
+@compute @workgroup_size(64)
+fn think(@builtin(workgroup_id) wid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>,
+         @builtin(local_invocation_index) j: u32) {
+    let k = wid.x + wid.y * nwg.x;
+    if (k >= P.count) {
+        return;
+    }
+    let s = select(LIST[2u * k], k, P.pad0 == 1u);   // pad0 = 1: every slot thinks, slot k = row k (world use)
+    xi[j] = bitcast<i32>(X[k * I + j]);
+    if (j < H) { hi[j] = bitcast<i32>(HS[s * H + j]); }
+    workgroupBarrier();
+    if (j < H) {
+        var acc = bitcast<i32>(wget(s, OFF_BH + j));
+        for (var q = 0u; q < I / 4u; q++) {
+            acc = acc + dot4(wget(s, OFF_WIN + q * H + j), xi[4u * q], xi[4u * q + 1u], xi[4u * q + 2u], xi[4u * q + 3u]);
+        }
+        for (var q = 0u; q < H / 4u; q++) {
+            acc = acc + dot4(wget(s, OFF_WHH + q * H + j), hi[4u * q], hi[4u * q + 1u], hi[4u * q + 2u], hi[4u * q + 3u]);
+        }
+        hni[j] = act(acc);
+    }
+    workgroupBarrier();
+    if (j < H) { HS[s * H + j] = bitcast<u32>(hni[j]); }
+    if (j < O) {
+        var acc = bitcast<i32>(wget(s, OFF_BO + j));
+        for (var q = 0u; q < H / 4u; q++) {
+            acc = acc + dot4(wget(s, OFF_WOUT + q * O + j), hni[4u * q], hni[4u * q + 1u], hni[4u * q + 2u], hni[4u * q + 3u]);
+        }
+        OUT[k * O + j] = bitcast<u32>(act(acc));
+    }
+
+=== CURRENT CODE: brain.py selftest size loop ===
+def selftest():
+    rng = np.random.default_rng(7)
+    for H, cap, per in ((16, 600, 0), (40, 600, 250), (64, 900, 300)):
+        cpu = CpuBrains(H, cap, seed=11)
+        gpu = GpuBrains(H, cap, seed=11, per=per)

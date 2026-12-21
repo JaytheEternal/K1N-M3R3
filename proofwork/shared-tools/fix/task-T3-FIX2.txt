@@ -1,0 +1,5 @@
+test_check.py crashes on every --old-dir run:  ERROR TypeError: skip_names() takes 1 positional argument but 2 were given
+Cause: line 388 passes skip_names as the ignore= function of shutil.copytree, and copytree calls it as
+ignore(folder, names). Make exactly this edit at line 361:
+  def skip_names(names):   ->   def skip_names(folder, names):
+Change nothing else. Change only test_check.py, with the Edit tool. The test command below must pass afterwards.

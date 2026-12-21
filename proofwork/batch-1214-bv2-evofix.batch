@@ -1,0 +1,15 @@
+# batch 12/14 brain v2 EVO-FIX: selftest-only fixes (synthetic data axis, 2 expectations, debug prints); Claude-diagnosed.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-bv2-evofix-qwen4
+brief briefs/brief-BV2-EVO-FIX.txt
+task briefs/task-BV2-EVO-FIX.txt
+review reviews/task-BV2-EVO-FIX-review.txt
+workdir proofwork/bv2
+test python -B bv2_evo.py --selftest
+turns 20
+minutes 25
+note BV2-EVO-FIX: 6 selftest block fixes (batch 12/14 BV2-evofix 1/1, unload)

@@ -1,0 +1,17 @@
+SIM proof job T5-PROOF. Write ONE new file, test_run_job_priority.py, in this folder. Do not edit any other file.
+The SPEC is spec-T5.txt in this folder: read ALL of it first. Your test proves its PROOF part (the cases listed there), exactly.
+If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.
+Do not open ANY .py or .ps1 file in this folder except the ones named here: none (run run-job-priority.ps1 and stop-job.ps1 only as programs with powershell -NoProfile -ExecutionPolicy Bypass -File, exactly as the spec shows).
+Every case prints OK: <case> or FAIL: <case> <got vs want>; run EVERY case (one failure does not stop the others); the last line is RUN JOB PRIORITY OK only when all pass; exit 1 on any failure. Use only temp folders (tempfile.mkdtemp).
+Plan the file as these parts and write ONE part at a time, starting with part 1 right away:
+  1 helpers: temp folder per case, booking file (BOM + CRLF), fake_runner.ps1 + fake_after.ps1 text, run helper with Popen line by line
+  2 cases 1, 2, 3, 3b, 3c
+  3 cases 4, 4b, 5, 5b, 5c, 5d
+  4 cases 6, 6b, 6c, 6d
+  5 stop-job cases 7, 8, 9, 9b
+  6 cases 10, 10b, 10c; summary line
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > test_run_job_priority.py <<'EOF' , next parts cat >> test_run_job_priority.py <<'EOF' . Fix mistakes with the Edit tool. Never write { and " together.
+The ONLY command you may run is exactly:  python -B test_run_job_priority.py
+Done = it prints RUN JOB PRIORITY OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints RUN JOB PRIORITY OK: one line (or after 3 failed tries: the last 10 output lines).

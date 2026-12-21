@@ -1,0 +1,15 @@
+# batch 12/15 Gate 1 capture: four-panel family timelapse (Owner: timelapses + tables). New file only.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-g1-capture-qwen4
+brief briefs/brief-G1-CAPTURE.txt
+task briefs/task-G1-CAPTURE.txt
+review reviews/task-G1-CAPTURE-review.txt
+workdir proofwork/g1
+test python -B gate1_capture.py --selftest
+turns 30
+minutes 35
+note G1-CAPTURE: new gate1_capture.py (batch 12/15 g1-capture 1/1, unload)

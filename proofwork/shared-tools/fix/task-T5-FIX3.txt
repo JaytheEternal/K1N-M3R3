@@ -1,0 +1,4 @@
+stop-job.ps1 LEFTOVER step: spec-T5.txt T5.7 step 4 now excludes ONLY command lines holding 'unsloth' (the word
+'studio' is dropped: every -NoStudio command line holds it, which hid proof case 10d). Make exactly this edit:
+    (-not ($_.CommandLine -match 'unsloth|studio'))   ->   (-not ($_.CommandLine -match 'unsloth'))
+Change nothing else. Change only stop-job.ps1, with the Edit tool. The proof must still pass afterwards.

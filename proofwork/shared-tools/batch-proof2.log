@@ -1,0 +1,57 @@
+12/12 1:30 PM START T1-PROOF2 kin-st-t1-proof2-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 1:30 PM | ~2:10 PM | kin-st-t1-proof2-1
+Local agent 'kin-st-t1-proof2-1' finished: exit 0, watcher ok, 381 s, turns 13, tool errors 3. Result: <DSH> Outputs\local-agent\kin-st-t1-proof2-1.json
+RUN exit 0
+OK: prefix-copy-one-line
+OK: prefix-code-first-line
+OK: prefix-proof-first-line
+OK: prefix-no-sim-lines
+BRIEF MAKE OK
+CHECK PASS
+RUN   kin-st-t1-proof2-1 (qwen4-64k): exit 0, watcher ok, 381 s, 13 turns, 3 tool errors, success
+SAID  BRIEF MAKE OK  PREFIX case added (4 new checks all pass: exactly one `PREFIX = 'SIM'` line in the copy, replaced with `BOT`, code/proof brief first lines start with `BOT ...`, no `SIM ` lines).
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t1-proof2-1 DONE exit 0
+12/12 1:37 PM END T1-PROOF2 exit 0
+12/12 1:37 PM START T5-PROOF2 kin-st-t5-proof2-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 1:37 PM | ~2:17 PM | kin-st-t5-proof2-1
+Local agent 'kin-st-t5-proof2-1' finished: exit 0, watcher ok, 167 s, turns 7, tool errors 0. Result: <DSH> Outputs\local-agent\kin-st-t5-proof2-1.json
+RUN exit 0
+OK: 10
+OK: 10b
+OK: 10c
+OK: 10d
+RUN JOB PRIORITY OK
+CHECK PASS
+RUN   kin-st-t5-proof2-1 (qwen4-64k): exit 0, watcher ok, 167 s, 7 turns, 0 tool errors, success
+SAID  RUN JOB PRIORITY OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t5-proof2-1 DONE exit 0
+12/12 1:40 PM END T5-PROOF2 exit 0
+12/12 1:40 PM START T3-PROOF2 kin-st-t3-proof2-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 1:40 PM | ~2:20 PM | kin-st-t3-proof2-1
+WATCHDOG: WARN context 90% (used of context tokens)
+Local agent 'kin-st-t3-proof2-1' finished: exit 0, watcher ok, 1,925 s, turns 28, tool errors 7. Result: <DSH> Outputs\local-agent\kin-st-t3-proof2-1.json
+RUN exit 0
+OK: e_missing
+OK: f_invented
+OK: f_payload
+OK: good
+FAIL: 2 cases failed
+CHECK FAIL (exit 1)
+RUN   kin-st-t3-proof2-1 (qwen4-64k): exit 0, watcher ok, 1925 s, 28 turns, 7 tool errors, success
+SAID  SPEC PROBLEM: d_oldpass impossible  test_check.py crashes `ERROR TypeError: skip_names() takes 1 positional argument but 2 were given` on every --old-dir run (cannot edit test_check.py); a_helper imp
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t3-proof2-1 DONE exit 1
+12/12 2:12 PM END T3-PROOF2 exit 1
+SKIP T3-PROOF3: T3-PROOF2 exit 1 (no runner to extend)
+BATCH DONE

@@ -1,0 +1,43 @@
+﻿LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 7:28 AM | ~8:18 AM | kinmere-ch-code2-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-ch-code2-qwen4
+Local agent 'kinmere-ch-code2-qwen4' finished: exit 0, watcher ok, 351 s, turns 10, tool errors 0. Result: <DSH> Outputs\local-agent\kinmere-ch-code2-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-ch-code2-qwen4 (qwen4-128k): exit 0, watcher ok, 351 s, 10 turns, 0 tool errors, success
+SAID  CH SELFTEST OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-ch-code2-qwen4 DONE exit 0
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 7:34 AM | ~8:54 AM | kinmere-ch-wire-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-ch-wire-qwen4
+Local agent 'kinmere-ch-wire-qwen4' finished: exit 0, watcher ok, 1,453 s, turns 36, tool errors 2. Result: <DSH> Outputs\local-agent\kinmere-ch-wire-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-ch-wire-qwen4 (qwen4-128k): exit 0, watcher ok, 1453 s, 36 turns, 2 tool errors, success
+SAID  CH WIRE OK — all four checks passed (chem_off, chem_on, preset, guards), smoke test exit 0.
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-ch-wire-qwen4 DONE exit 0
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 7:58 AM | ~9:33 AM | kinmere-ch-proof-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-ch-proof-qwen4
+WATCHDOG: WARN context 90% (used of context tokens)
+Local agent 'kinmere-ch-proof-qwen4' finished: exit 0, watcher ok, 1,910 s, turns 37, tool errors 10. Result: <DSH> Outputs\local-agent\kinmere-ch-proof-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-ch-proof-qwen4 (qwen4-128k): exit 0, watcher ok, 1910 s, 37 turns, 10 tool errors, success
+SAID  CH PROOF OK — all 8 checks (G1–G8) pass on the first clean run of the finished file.
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kinmere-ch-proof-qwen4 DONE exit 0
+BATCH DONE 7 steps
+RUN_BATCH exit 0

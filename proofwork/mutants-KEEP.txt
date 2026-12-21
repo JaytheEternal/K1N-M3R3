@@ -1,0 +1,80 @@
+=== MUTANT prefix without the space (code_lint.py) ===
+OLD:
+            if finding == pattern or finding.startswith(pattern + ' '):
+NEW:
+            if finding == pattern or finding.startswith(pattern):
+
+=== MUTANT bad line silently skipped (code_lint.py) ===
+OLD:
+        if cut < 0:
+            bad.append((number, text))
+            continue
+NEW:
+        if cut < 0:
+            continue
+
+=== MUTANT stale lines never reported (code_lint.py) ===
+OLD:
+        if pattern not in kept_patterns:
+NEW:
+        if False:
+
+=== MUTANT line numbers skip comments (code_lint.py) ===
+OLD:
+        number = index + 1
+NEW:
+        number = len(valid) + len(bad) + 1
+
+=== MUTANT kept counts patterns not findings (code_lint.py) ===
+OLD:
+            kept_count += 1
+NEW:
+            kept_count = len(kept_patterns)
+
+=== MUTANT keep lines not sorted (code_lint.py) ===
+OLD:
+    entries.sort(key=lambda item: item[0])
+NEW:
+    pass
+
+=== MUTANT default keep file ignored (code_lint.py) ===
+OLD:
+        default = os.path.join(root, 'code_lint_keep.txt')
+NEW:
+        default = os.path.join(root, 'keep.txt')
+
+=== MUTANT keep form even without a keep file (code_lint.py) ===
+OLD:
+        if not os.path.isfile(default):
+            report(findings)
+            return 0
+        keep_text = read_keep(default)
+NEW:
+        keep_text = read_keep(default) if os.path.isfile(default) else ''
+
+=== MUTANT total excludes keep lines (code_lint.py) ===
+OLD:
+    print('CODE LINT: ' + str(len(lines)) + ' findings (' + str(kept_count) + ' kept on purpose)')
+NEW:
+    print('CODE LINT: ' + str(len(findings) - kept_count) + ' findings (' + str(kept_count) + ' kept on purpose)')
+
+=== MUTANT BOM kept (code_lint.py) ===
+OLD:
+    with open(path, 'r', encoding='utf-8-sig') as handle:
+NEW:
+    with open(path, 'r', encoding='utf-8') as handle:
+
+=== MUTANT missing keep file not an error (code_lint.py) ===
+OLD:
+        if not os.path.isfile(keep_path):
+            print('CODE LINT FAIL keep file missing: ' + keep_path)
+            return 1
+NEW:
+        if not os.path.isfile(keep_path):
+            keep_path = os.path.join(root, 'code_lint_keep.txt')
+
+=== MUTANT comment lines treated as patterns (code_lint.py) ===
+OLD:
+        if not text or text.startswith('#'):
+NEW:
+        if not text:

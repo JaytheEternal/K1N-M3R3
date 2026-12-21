@@ -1,0 +1,19 @@
+# batch 12/15 PZ-PROOF (spec-PZ Part 1 proof Z1-Z8; qwen4-128k). New file test_pz.py only, spec-only (independent of the
+# code). Turns 60 (lesson from PZ-CODE). Claude runs mutate.py (>= 8 planted bugs) after, with the model unloaded.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-pz-proof-qwen4
+brief briefs/brief-PZ-PROOF.txt
+task briefs/task-PZ-PROOF.txt
+review reviews/task-PZ-PROOF-review.txt
+review-note one review 12/15: 1 finding, recomputed NOT real (w << (24-8c) >> 24 = byte c from the bottom = the task rule; checked with values 10/20/30/127)
+workdir proofwork/pz
+test python -B test_pz.py
+turns 60
+minutes 75
+note PZ-PROOF: test_pz.py Z1-Z8 (batch 12/15 PZ 2/2, unload)
+
+GATE PZ PROOF OK | proofwork/pz | python -B test_pz.py

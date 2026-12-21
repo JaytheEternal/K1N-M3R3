@@ -1,0 +1,15 @@
+﻿LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 3:22 AM | ~4:12 AM | kinmere-fc-proof2-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-fc-proof2-qwen4
+Local agent 'kinmere-fc-proof2-qwen4' finished: exit 0, watcher ok, 275 s, turns 7, tool errors 0. Result: <DSH> Outputs\local-agent\kinmere-fc-proof2-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-fc-proof2-qwen4 (qwen4-128k): exit 0, watcher ok, 275 s, 7 turns, 0 tool errors, success
+SAID  FC PROOF OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kinmere-fc-proof2-qwen4 DONE exit 0
+JOB exit 0

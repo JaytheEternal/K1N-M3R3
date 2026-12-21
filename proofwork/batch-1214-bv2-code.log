@@ -1,0 +1,29 @@
+﻿ROOT <KINMERE>\.claude\worktrees\kinmere-phase-c2-analysis-277842
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 7:14 PM | ~8:19 PM | kinmere-bv2-ref-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-bv2-ref-qwen4
+Local agent 'kinmere-bv2-ref-qwen4' finished: exit 0, watcher ok, 2,112 s, turns 24, tool errors 4. Result: <DSH> Outputs\local-agent\kinmere-bv2-ref-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-bv2-ref-qwen4 (qwen4-128k): exit 0, watcher ok, 2112 s, 24 turns, 4 tool errors, success
+SAID  BV2 REF SELFTEST OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-bv2-ref-qwen4 DONE exit 0
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 7:49 PM | ~8:44 PM | kinmere-bv2-proof-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-bv2-proof-qwen4
+Local agent 'kinmere-bv2-proof-qwen4' finished: exit 1, watcher ok, 2,803 s, turns 36, tool errors 4. Result: <DSH> Outputs\local-agent\kinmere-bv2-proof-qwen4.json
+RUN exit 1
+CHECK none
+RUN   kinmere-bv2-proof-qwen4 (qwen4-128k): exit 1, watcher ok, 2803 s, 36 turns, 4 tool errors, error_max_turns
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-bv2-proof-qwen4 DONE exit 1
+BATCH STOP at step 3: exit 1
+MODEL STILL LOADED: unload qwen4-128k
+RUN_BATCH exit 3

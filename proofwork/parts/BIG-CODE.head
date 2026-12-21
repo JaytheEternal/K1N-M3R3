@@ -1,0 +1,4 @@
+SIM code job BIG-CODE. Edit TWO files in this folder (gpu): brain.py and brain.wgsl. Do not edit any other file.
+Both work today and are proven (GPU == CPU bit for bit). Make exactly the CHANGES in THE SPEC below; change nothing
+else. Read the parts of brain.py and brain.wgsl you change first. The SPEC wins over anything else.
+

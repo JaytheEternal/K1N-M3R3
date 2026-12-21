@@ -1,0 +1,66 @@
+SPEC SHARED-TOOLS v2, section T2 (whole spec: Kinmere proofwork/spec-SHARED-TOOLS.txt)
+
+SHARED-TOOL PATTERN (all tools here)
+- Built and proven in a STAGING folder (Kinmere proofwork/shared-tools/), then Claude copies the proven files into
+  <CODER-BENCH>/tools/ as NEW files (nothing there is overwritten). Those are the ORIGINALS.
+- Each original starts with a short "WHAT TO CHANGE FOR YOUR PROJECT" comment block (paths, names, template lines).
+- Other windows COPY an original into their own project and adapt it; every copy's first line is:
+    copied from <tool> (coder-bench) on <date>; changed: <what>
+  Nobody edits another window's copy or the original's behaviour without the Owner.
+- Plain ASCII files. Python 3, standard library only. No network (T5 talks only to the local Studio, as today).
+
+
+T2. brief_fix.py - fixes the MECHANICAL brief_lint problems, then runs brief_lint as the final word.
+  Command: python -B brief_fix.py BRIEF [--model M] [--testcmd CMD] [--workdir DIR] [--dry-run] [--no-lint]
+  Top of file: WHAT TO CHANGE FOR YOUR PROJECT block with the constants below (a copy may change them).
+T2.0 READING + PROTECTED LINES: read the file as bytes; has_crlf = the bytes contain b'\r\n'; decode UTF-8; turn
+  every '\r\n' into '\n' and split into lines. These lines are PROTECTED (no rule below changes them):
+    - EDIT blocks: from a line matching ^=== EDIT \d+ \(.+?\) ===\s*$ up to, NOT including, the next line that
+      starts with '===' (or the end). brief_lint compares their OLD text with the real file, so they stay as typed.
+    - every line that starts with 'The ONLY command you may run is exactly:' (the test command must stay exact).
+  When at least one EDIT block exists print  SKIP edit blocks: <count>  (information, not a change).
+T2.1 FIXES on the unprotected lines, in this order, each counted; print one line per rule whose n > 0:
+  FIX <rule>: <n>
+  a. nonascii: replace from this exact table (constant ASCII_MAP, 16 code points):
+     U+00B7 -> '.'   U+2018 U+2019 -> "'"   U+201C U+201D -> '"'   U+2013 U+2014 U+2212 -> '-'   U+2192 -> '->'
+     U+2190 -> '<-'  U+2264 -> '<='  U+2265 -> '>='  U+00D7 -> 'x'  U+2026 -> '...'  U+00A0 -> ' '  U+2248 -> '~'
+     n = number of characters replaced. Every OTHER non-ASCII character (also in protected lines) stays and gives
+     LEFT nonascii: line <L> col <C> U+<XXXX>     (L and C count from 1; XXXX = 4+ upper-case hex digits)
+  b. braces: every '{"' becomes '{ "'. n = number of places. (Runs AFTER a, so '{' + U+201C becomes '{ "'.)
+  c. tools (lean workers have Read, Edit and Bash only), regex \b...\b, case-sensitive, in THIS order:
+     'the Write tool' -> 'cat > in Bash';  'Write tool' -> 'cat > in Bash';  'the Grep tool' -> 'grep -n in Bash';
+     'Grep' -> 'grep -n in Bash';  'the Glob tool' -> 'ls in Bash';  'Glob' -> 'ls in Bash'.
+     So 'GlobeParams' and 'grep' are never touched, and 'the Grep tool' becomes 'grep -n in Bash' (not
+     'the grep -n in Bash tool'). n = replacements.
+  (Rule names printed in the FIX lines: nonascii, braces, tools, endlines.)
+  d. endlines: missing lines, appended at the END in this order, each only when its NEEDLE is absent from the whole
+     text (constant END_LINES):
+     needle 'SPEC PROBLEM'     -> 'If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.'
+     needle 'Reply AS SOON AS' -> 'Reply AS SOON AS the test command passes: one line.'
+     and when --testcmd is given and that exact text is absent:
+                                -> 'The ONLY command you may run is exactly:  ' + CMD
+     n = lines added. When the text does not end with a line break, one is added before the first appended line.
+T2.2 WRITING + OUTPUT ORDER: first the SKIP line (if any), then the FIX lines (rule order a-d), then the LEFT lines,
+  then  FIXED <total> changes  (total > 0) or  NO FIXES  (total = 0). total > 0 and not --dry-run -> the file is
+  rewritten: lines joined with '\r\n' when has_crlf else '\n', ending with one line break; UTF-8, no BOM. total = 0
+  -> the file bytes are not touched at all (also a mixed or BOM file). Running brief_fix twice gives NO FIXES the
+  second time (idempotent).
+T2.3 LINT: unless --no-lint, run brief_lint.py from the SAME folder as brief_fix.py (sys.executable -B) with the
+  brief path and the given --model/--testcmd/--workdir; print its output lines unchanged; exit with its exit code.
+  With --dry-run the lint runs on the fixed text written to a temp copy (deleted afterwards), and the real file is
+  never written. With --no-lint: exit 0.
+T2 PROOF (test_brief_fix.py, staging folder, temp files only; brief_lint.py is copied from
+  <CODER-BENCH>/tools/ next to brief_fix.py for the test). Cases:
+  each of the 16 table characters fixed (n = 16 for a line holding all of them once); U+00E9 -> a LEFT line with
+  'U+00E9' and lint exit 1; '{"' -> '{ "'; ORDER: '{' + U+201C + 'a' -> '{ "a'; 'use the Grep tool here' ->
+  'use grep -n in Bash here'; 'Glob' and 'Write tool' fixed while 'GlobeParams' and 'grep -n' are untouched;
+  END_LINES appended in order only when missing; --testcmd line appended; a CRLF file WITH a change stays CRLF
+  (no lone LF, appended lines CRLF too) and an LF file with a change stays LF; a file without a final line break
+  gets its appended lines on new lines; PROTECTED: an EDIT block holding '{"' and 'Grep' and a CMD line holding
+  'Grep' are unchanged and 'SKIP edit blocks: 1' is printed; second run NO FIXES and bytes unchanged; --dry-run
+  leaves the bytes unchanged but prints the FIX lines; a brief with only mechanical problems -> exit 0 and
+  'BRIEF LINT OK'; the exit code follows brief_lint.
+  Last line: BRIEF FIX OK (exit 0); any FAIL -> exit 1. Planted bugs: a map entry dropped; '{"' not fixed; braces
+  before nonascii; \b dropped (GlobeParams hit); 'Grep' before 'the Grep tool'; order of END_LINES; CRLF lost;
+  EDIT block changed; CMD line changed; file rewritten on NO FIXES; exit code always 0.
+

@@ -56,13 +56,13 @@ DRY-RUN PLAN LINES (exact; one per step; <i> counts all steps from 1):
   last line: PLAN <n steps> steps, <n jobs> jobs, model <model>
 
 RUNNING (no --dry-run): steps in order. JOB = powershell -NoProfile -ExecutionPolicy Bypass -File
-  <DEV-ROOT>\Documents\coder-bench\prompts\run-job-priority.ps1 <arguments>; its output streams through; read its
+  <CODER-BENCH>\prompts\run-job-priority.ps1 <arguments>; its output streams through; read its
   LAST line: JOB <label> DONE exit <n>; n != 0 (or no such line) -> BATCH STOP.
   REVIEW = book (BOOK = book.py in the SAME folder as run_batch.py: sys.executable -B BOOK add "<window> | <model> | <stamp> | ~+5 min | <window>-review"), then
-  python -B <DEV-ROOT>\Documents\coder-bench\prompts\tools\review_call.py --model <model> --prompt-file <p>
+  python -B <CODER-BENCH>\prompts\tools\review_call.py --model <model> --prompt-file <p>
   --max-tokens 12000 --timeout 1800 --out <o>, then BOOK del of the same line (ALWAYS, also when add or the review failed). Any REVIEW failure (missing prompt
   file, a nonzero exit) prints REVIEW FAILED step <i>: <reason> and the batch goes on;
-  stamp = stdout of python <DEV-ROOT>\Documents\coder-bench\prompts\stamp.py.
+  stamp = stdout of python <CODER-BENCH>\prompts\stamp.py.
   The key: UNSLOTH_API_KEY must already be in the environment (never read a file for it, never print it); missing ->
   print BATCH STOP: UNSLOTH_API_KEY not set, exit 4, before any step.
   BATCH STOP (any JOB / GATE / COPY failure): print BATCH STOP at step <i>: <reason>; THEN, only if a JOB that

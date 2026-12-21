@@ -1,0 +1,6 @@
+This is a PROOF job: test_run_job_priority.py is the proof of spec-T5.txt and passes today. ADD ONE CASE, 10d:
+read the 10d paragraph in spec-T5.txt T5 PROOF (just after 10c). Do not open stop-job.ps1 or run-job-priority.ps1.
+Write def case10d() just after case10c (same style: fresh tempfile.mkdtemp folder, a booking file and runs.csv made
+with the helpers write_booking and write_runs, rep(...) for the result), run the outer shell with subprocess.run
+(capture_output=True, text=True, timeout=120), and add ('10d', case10d) to the case list in main().
+If stop-job disagrees with the spec, the SPEC wins: keep the check and report the mismatch. Never weaken a check.

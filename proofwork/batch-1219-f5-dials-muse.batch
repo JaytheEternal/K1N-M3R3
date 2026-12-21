@@ -1,0 +1,21 @@
+# batch 12/19 consult 22 Q2 step 1: brain dials (pull / nogate) + bp_f5diag runner. MODEL TRIAL: Muse-Glimmer-1.5-30B
+# UD-Q2_K_XL text-only (alias muse-256k; Studio override disables vision), compared against Qwen4's usual results.
+model muse-256k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB kinmere-f5-dials-muse
+brief briefs/brief-F5-DIALS.txt
+task briefs/brief-F5-DIALS.txt
+review reviews/task-F5-DIALS-review.txt
+review-note Claude task check 12/19
+workdir proofwork/f5d
+test python -B test_f5_dials.py
+turns 80
+minutes 120
+note F5-DIALS: brain_pull / brain_nogate dials + bp_f5diag.py (Muse trial)
+
+GATE F5 DIALS OK | proofwork/f5d | python -B test_f5_dials.py
+GATE BP SMOKE OK | proofwork/f5d | python -B bp_smoke.py

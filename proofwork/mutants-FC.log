@@ -1,0 +1,21 @@
+REFERENCE PASS | FC PROOF OK
+CAUGHT capture share halved | FAIL C4-field-c0: field buffer mismatch
+CAUGHT no f0 limit | FAIL C5-field: field mismatch
+CAUGHT no store cap | FAIL C4-field-c0: field buffer mismatch
+CAUGHT room off by one | FAIL C4-field-c0: field buffer mismatch
+CAUGHT drip rounds up | FAIL C2-step0-field: field bytes differ
+CAUGHT dump lost | FAIL C4-field-c0: field buffer mismatch
+CAUGHT overflow check misses ch1 | FAIL C5-ovf: overflow flag mismatch
+CAUGHT T.store counts before drip | FAIL C3-error: error nonzero at step 0
+CAUGHT smax not sent to GPU | FAIL C4-field-c0: field buffer mismatch
+CAUGHT smax range unchecked | FAIL C11-sm0: smax 0 gave None
+CAUGHT spin-up 10x short | FAIL C7-init-cover: cover differs after spin-up
+CAUGHT store left out of the step total | FAIL C3-error: error nonzero at step 0
+CAUGHT forest energy pass skipped | FAIL C10-captured: no captured over the run
+CAUGHT forest not reset | FAIL C10-captured: no captured over the run
+MISSED forest overflow ignored | FC PROOF OK
+CAUGHT forests param unchecked | SyntaxError: invalid syntax
+CAUGHT store max param unchecked | SyntaxError: invalid syntax
+CAUGHT CPU world accepts forests | FAIL C9-cpu: CpuGlobe(forests=1) gave None
+CAUGHT forest saves allowed | FAIL C9-save: savegame.save gave None
+MUTANTS 18/19 CAUGHT

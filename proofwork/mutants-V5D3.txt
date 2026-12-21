@@ -1,0 +1,49 @@
+=== MUTANT split counts output 0 (baseline_run.py) ===
+OLD:
+            row += [f"{int((Oa[:, 2] > 0).sum()) / n:.5f}",
+NEW:
+            row += [f"{int((Oa[:, 2] >= 0).sum()) / n:.5f}",
+
+=== MUTANT push forgets brain_push (baseline_run.py) ===
+OLD:
+                    f"{float(push.mean()) * p.brain_push / 127.0:.5f}",
+NEW:
+                    f"{float(push.mean()) / 127.0:.5f}",
+
+=== MUTANT speed reads velocity unsigned (baseline_run.py) ===
+OLD:
+            vu = P[gc.ROW_VU, alive].view(np.int32).astype(np.float64)
+NEW:
+            vu = P[gc.ROW_VU, alive].astype(np.float64)
+
+=== MUTANT brains header missing (baseline_run.py) ===
+OLD:
+            out.writerow(columns(p.F, p.brains))
+NEW:
+            out.writerow(columns(p.F))
+
+=== MUTANT brains-off header grows (baseline_run.py) ===
+OLD:
+    if brains:
+        cols += ["split_share", "push_mean", "speed_mean"]
+NEW:
+    cols += ["split_share", "push_mean", "speed_mean"]
+
+=== MUTANT no final-step save (baseline_run.py) ===
+OLD:
+        if world.t % save_every != 0:   # spec v0.5 V5D3: always save the final step too
+NEW:
+        if False:
+
+=== MUTANT GPU outputs read as the wrong width (globe_gpu.py) ===
+OLD:
+        return np.frombuffer(raw, dtype=np.int32).reshape(self.p.capacity, 8).copy()
+NEW:
+        return np.frombuffer(raw, dtype=np.int32)[: self.p.capacity * 8].reshape(8, self.p.capacity).T.copy()
+
+=== MUTANT CPU keeps no outputs (globe_cpu.py) ===
+OLD:
+            self.last_out = out_all   # spec v0.5 V5D3: keep this step's outputs for the recorder
+NEW:
+            pass
+

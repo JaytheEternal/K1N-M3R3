@@ -1,0 +1,15 @@
+﻿LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 8:38 AM | ~9:28 AM | kinmere-ch-proof2-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-ch-proof2-qwen4
+Local agent 'kinmere-ch-proof2-qwen4' finished: exit 0, watcher ok, 1,856 s, turns 23, tool errors 1. Result: <DSH> Outputs\local-agent\kinmere-ch-proof2-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-ch-proof2-qwen4 (qwen4-128k): exit 0, watcher ok, 1856 s, 23 turns, 1 tool errors, success
+SAID  CH PROOF OK — all 8 checks pass with only test_ch.py edited (exact rel_sense rule, real non-zero G3/G4 pushes with per-case notes and the zero guard, G7 savegame via tempfile.gettempdir() with the Val
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kinmere-ch-proof2-qwen4 DONE exit 0
+JOB exit 0

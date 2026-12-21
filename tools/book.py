@@ -15,7 +15,10 @@ import re
 import sys
 import time
 
-DEFAULT_FILE = r"<DEV-ROOT>\Documents\Claude-Handoffs\GPU-BOOKING.md"
+# Shared workspace = the folder two levels above the repo (override: env KINMERE_WORKSPACE).
+_WS = os.environ.get("KINMERE_WORKSPACE") or os.path.normpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+DEFAULT_FILE = os.path.join(_WS, "Claude-Handoffs", "GPU-BOOKING.md")
 
 
 def booking_file():

@@ -1,0 +1,41 @@
+=== MUTANT workgroup stuck at 64 threads (brain.py) ===
+OLD:
+.replace("__WG__", str(max(I, int(H))))
+NEW:
+.replace("__WG__", "64")
+
+=== MUTANT workgroup = H even below 64 (brain.py) ===
+OLD:
+.replace("__WG__", str(max(I, int(H))))
+NEW:
+.replace("__WG__", str(int(H)))
+
+=== MUTANT memory scratch still 64 slots (brain.wgsl) ===
+OLD:
+var<workgroup> hi: array<i32, H>;
+NEW:
+var<workgroup> hi: array<i32, 64>;
+
+=== MUTANT new-memory scratch still 64 slots (brain.wgsl) ===
+OLD:
+var<workgroup> hni: array<i32, H>;
+NEW:
+var<workgroup> hni: array<i32, 64>;
+
+=== MUTANT sense load unguarded (brain.wgsl) ===
+OLD:
+if (j < I) { xi[j] = bitcast<i32>(X[k * I + j]); }
+NEW:
+xi[j] = bitcast<i32>(X[k * I + j]);
+
+=== MUTANT cap too high (brain.py) ===
+OLD:
+4 <= H <= 128
+NEW:
+4 <= H <= 132
+
+=== MUTANT four-buffer check dropped (brain.py) ===
+OLD:
+        assert nblocks <= 4, "brain table needs more than 4 blocks: lower H or the capacity"
+NEW:
+        pass

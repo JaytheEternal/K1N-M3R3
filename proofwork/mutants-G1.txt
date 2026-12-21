@@ -1,0 +1,50 @@
+=== MUTANT PU read from row 1 (gate1_measures.py) ===
+OLD:
+    PU = P[0, idx].astype(np.int64)
+NEW:
+    PU = P[1, idx].astype(np.int64)
+=== MUTANT push rounds toward zero (gate1_measures.py) ===
+OLD:
+    return (sx * k) >> 16, (sy * k) >> 16
+NEW:
+    return np.fix((sx * k) / 65536).astype(np.int64), np.fix((sy * k) / 65536).astype(np.int64)
+=== MUTANT exposure null not stratified (gate1_measures.py) ===
+OLD:
+        exp = float(sum(means[int(c)] for c in cp[sel]))
+NEW:
+        exp = float(val.mean() * sel.sum())
+=== MUTANT segregation ignores A neighbours (gate1_measures.py) ===
+OLD:
+        same = np.sum(av * (av - 1 + NA) + bv * (bv - 1 + NB))
+NEW:
+        same = np.sum(av * (av - 1) + bv * (bv - 1 + NB))
+=== MUTANT segregation mask ignores cover (gate1_measures.py) ===
+OLD:
+    m = (cover[sq] != 0) & (lin != 0)
+NEW:
+    m = (lin != 0)
+=== MUTANT forest edge counted as forest (gate1_measures.py) ===
+OLD:
+    out[f.all(axis=1)] = 2
+NEW:
+    out[f.all(axis=1) | c] = 2
+=== MUTANT reuse uses >= (gate1_measures.py) ===
+OLD:
+    return int(np.count_nonzero(mask & (e1 - e0 > split_q // 2)))
+NEW:
+    return int(np.count_nonzero(mask & (e1 - e0 >= split_q // 2)))
+=== MUTANT bootstrap resamples single points (gate1_measures.py) ===
+OLD:
+        sample = np.concatenate([x[s:s + block] for s in starts])[:n]
+NEW:
+        sample = x[rng.integers(0, n, n)]
+=== MUTANT P3 10 percent strict (gate1_measures.py) ===
+OLD:
+        P3 = P3 and abs(x['pop_mean'] - z['pop_mean']) <= 0.10 * z['pop_mean'] \
+NEW:
+        P3 = P3 and abs(x['pop_mean'] - z['pop_mean']) < 0.10 * z['pop_mean'] \
+=== MUTANT VOID ignores the same-sign rule (gate1_measures.py) ===
+OLD:
+    VOID = VOID and same_sign
+NEW:
+    VOID = VOID

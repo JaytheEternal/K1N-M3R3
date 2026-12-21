@@ -1,0 +1,10 @@
+﻿REFERENCE PASS | PZ RUN SELFTEST OK
+CAUGHT gap sign: minority minus majority | S5 tiny arm: PASS
+CAUGHT T1 uses 1 x S0 | S5 tiny arm: PASS
+CAUGHT T4 threshold 0.5 | S5 tiny arm: PASS
+MISSED f_mid = largest passing f | PZ RUN SELFTEST OK
+CAUGHT fixation at <= 1% | S5 tiny arm: PASS
+MISSED CS2 accepts equal fixation days | PZ RUN SELFTEST OK
+CAUGHT eff_families includes the cut row | S5 tiny arm: PASS
+MISSED mean_rate uses the current row's n_alive | PZ RUN SELFTEST OK
+MUTANTS 5/8 CAUGHT

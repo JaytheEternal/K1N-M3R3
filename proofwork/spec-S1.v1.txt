@@ -1,0 +1,148 @@
+SPEC v0.6 C1 - SENSE STAGE S1: THE FOOD SLOPE (Phase C of the brain-size study; senses ladder step 1)
+Claude, 12/12 2:54 AM. Probe: proofwork/slope_probe.py (12/11 8:36 PM, year-end saves; runs/BRAIN-SIZE-STUDY.md "S1 slope scale").
+Status: OWNER OK 12/12 4:07 AM: D1 = YES (2-line CPU guard), D2 = full plan G (3 arms x 3 seeds), D3 = local team
+(Qwen4 code, Qwen3.8 proof) when the GPU is free -> first Team Sylas co-author credit. Next: Qwen4 spec review.
+
+WHY
+Every brain so far is blind (stage S0): its only sense is a random number in slot 0; everything else it knows is its
+own memory. Phase A showed blind brains do not get better with size. S1 gives brains the one sense the old creatures
+used: the slope of the food (field channel 0) under them, in the two directions they can push. Then Phase C asks the
+real question: does a BIGGER brain use a sense better (H64 vs H96, both with size-fair wiring brain_gain 90)?
+
+WHAT A CREATURE FEELS (exactly the numbers the old food pull used, so nothing new is measured)
+Today, with brains OFF, p_move_death pulls a creature up the food slope using channel 0 of its 4 neighbour squares:
+    fxp = f0[nbr[sq*4+0]] (+u)   fxm = f0[nbr[sq*4+1]] (-u)   fyp = f0[nbr[sq*4+2]] (+v)   fym = f0[nbr[sq*4+3]] (-v)
+    sq = face*N*N + (pu >> 16)*N + (pv >> 16)       (cell_of: the creature's square; nbr crosses cube edges)
+S1 hands the same two differences to the brain, scaled into -127..127:
+    du = fxp - fxm        dv = fyp - fym        (64-bit signed: field values are u32, a difference can reach +-4.29e9)
+    sense(d) = sign(d) * min(127, |d| >> 10)    (cut toward ZERO, then capped; sign(0) = 0)
+  slot 1 = sense(du), slot 2 = sense(dv). Slot 0 stays the random number exactly as today. Slots 3..63 stay 0.
+  Directions match the outputs: output 0 pushes along +u, output 1 along +v (p_move_death: tx from bout[i*8+0],
+  ty from bout[i*8+1]), so "output 0 = slot 1" would be the old food pull.
+WHY >> 10 (probe): creatures feel |d| median ~22-26k in every world; brain-world 99th percentile 125-135k, and
+  127 << 10 = 130,048 sits right there: ~1% of brain-world creatures read the cap, ~4% read 0 (flat ground).
+WHY cut toward zero, not d >> 10: an arithmetic shift rounds toward minus infinity, so -1 .. -1023 would read -1 while
+  +1 .. +1023 read 0: every creature on flat ground would feel a small false pull toward -u / -v. Cutting toward
+  zero keeps the sense symmetric: sense(-d) = -sense(d) for every d.
+  Exact examples (the proof checks these with its own formula): 0 -> 0; 1023 -> 0; 1024 -> 1; -1 -> 0; -1023 -> 0;
+  -1024 -> -1; -2047 -> -1; 50000 -> 48; -50000 -> -48; 130048 -> 127; 131072 -> 127; 200000 -> 127;
+  -200000 -> -127; 4294967295 -> 127; -4294967295 -> -127.
+NOT ALIVE slots: slots 1 and 2 read 0 (their position is stale). Slot 0 = the random number for every slot, as today.
+
+WHEN (the step order does not change; gpu/globe_gpu.py GpuGlobe.step)
+  field step -> p_demand -> p_grant -> p_apply -> p_write -> b_senses -> think -> p_move_death -> births -> sums.
+  b_senses reads channel 0 AFTER p_write (creatures have eaten and given off this step) and BEFORE anyone moves: the
+  creatures' positions and alive flags are still those at the START of the step. Nothing after b_senses writes
+  channel 0 (p_move_death writes detritus to channel 1 only; births write no field), so channel 0 at the END of the
+  step equals what b_senses read. THE PROOF USES THIS: parts read before the step + channel 0 read after the step
+  give the exact senses.
+
+A. WORLD OPTION (gpu/globe_cpu.py GlobeParams; GPU worlds and saves use the same class)
+    brain_senses: int = 0     # spec v0.6 C1: senses ladder stage: 0 = S0 (random number only), 1 = S1 (+ food slope)
+  Field goes right after brain_gain. Valid values 0 and 1: GlobeParams.__post_init__ asserts it (the assert is part of
+  the OWNER DECISION D1 below, because GlobeParams lives in the frozen file). 0 = today, bit for bit.
+
+B. GPU (gpu/particles_globe.wgsl + gpu/globe_gpu.py)
+  1. struct PParams: the last word 'pad2' (always 0 today) becomes 'senses' (comment: spec v0.6 C1: 0 = S0, 1 = S1).
+  2. globe_gpu.py _write_pparams: the last value of the array (today 0) becomes int(p.brain_senses).
+  3. b_senses keeps today's lines and adds, inside if (i < PP.cap), AFTER the loop that zeroes slots 1..63:
+        if (PP.senses >= 1u && is_alive(i)) {      // spec v0.6 C1: S1 = the food slope
+            let sq = cell_of(i);
+            let du = u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]])) - u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]]));
+            let dv = u2i(atomicLoad(&fld[nbr[sq * 4u + 2u]])) - u2i(atomicLoad(&fld[nbr[sq * 4u + 3u]]));
+            bx[i * 64u + 1u] = bitcast<u32>(slope_sense(du));
+            bx[i * 64u + 2u] = bitcast<u32>(slope_sense(dv));
+        }
+     and a new helper next to u2i (64-bit rule of this file: no 64-bit builtins, abs/min written out):
+        // spec v0.6 C1: food slope -> sense, cut toward zero then capped: sign(d) * min(127, |d| >> 10)
+        fn slope_sense(d: i64) -> i32 {
+            var m = d;
+            if (m < 0li) {
+                m = -m;
+            }
+            m = m >> 10u;
+            if (m > 127li) {
+                m = 127li;
+            }
+            if (d < 0li) {
+                m = -m;
+            }
+            return i32(m);
+        }
+     The comment above b_senses gains one line: "S1 (PP.senses = 1): slot 1 = food slope along u, slot 2 along v."
+  No new bindings: the particles pipelines share one explicit layout that already holds fld (2), parts (3), nbr (9).
+  The brain kernels (brain.wgsl) do not change. brains off -> b_senses is not dispatched at all (unchanged).
+
+C. CPU WORLD (gpu/globe_cpu.py, FROZEN since v0.5) - OWNER DECISION D1
+  The CPU world stays S0 only (the CPU answer key is frozen; S1 is proven by brute force instead, section E). Without
+  a guard, a CPU world (or a GPU save cross-loaded into the CPU world) given brain_senses 1 would SILENTLY think with
+  S0 senses. Recommend (D1 = yes): two small changes in globe_cpu.py, nothing else:
+    - GlobeParams.__post_init__ first line: assert self.brain_senses in (0, 1), "brain_senses must be 0 or 1"
+    - CpuGlobe.__init__ first line:
+        if p.brain_senses != 0: raise ValueError("sense stage S1 is GPU-only: the CPU world thinks with S0 senses")
+  savegame.load wraps GlobeParams(**settings) errors already; a CPU load of an S1 save then fails with the plain
+  ValueError above (the viewer shows load errors as a message). If D1 = no: globe_cpu.py gets ONLY the field line
+  (section A) and the guard moves to savegame.make (kind "cpu") - one line there instead.
+
+D. FLAGS + SAVES
+  - baseline_run.py and viewer.py: new flag  --brain-senses  (int, choices 0 1, default 0, dest brain_senses),
+    passed into GlobeParams exactly where --brain-gain is passed today. Help: "senses ladder stage: 0 = S0 random
+    number only, 1 = S1 + food slope (GPU worlds only; spec v0.6 C1)". The viewer's CPU mode with --brain-senses 1
+    shows the D1 error and exits (no silent S0).
+  - savegame.py: NO change (settings = every GlobeParams field; old saves lack brain_senses -> 0).
+  - The recorder (baseline_run.py) columns do not change in this job.
+
+E. PROOF ANCHORS (one new test, gpu/test_senses_s1.py; GPU parts need a booked line or a BOT idle gap)
+  World for 2-5: q = GlobeParams(N=32, F=4, n0=400, capacity=3000, seed=3, sun_total=4000.0, brains=1, brain_H=16,
+  brain_senses=1); g = GpuGlobe(q). H16 keeps the think pass cheap; the senses do not depend on H.
+  1. sense formula: the proof's own sense(d) gives every example in the list above.
+  2. BRUTE FORCE, 25 steps: before each step P = g.get_parts(); after it F = g.get_field() and
+     X = int32 view of g.brains.X read back, shape (3000, 64). Expected, from P and F[0] in numpy (int64 maths):
+     slot 0 = (wc.hash3(arange(cap), fc.step_key(seed, t), 9) % 255) - 127 (t = the step number BEFORE the step),
+     slots 1/2 = sense(du)/sense(dv) for slots alive in P, 0 for the others; slots 3..63 = 0. X == expected, all
+     3000 rows, every step. Exact helpers (checked 12/12 4:09 AM): nbr = g.geom["nbr"].reshape(-1) (uint32, 4 per
+     square: +u, -u, +v, -v); rows gc.ROW_PU, gc.ROW_PV, gc.ROW_FACE, gc.ROW_ALIVE; sq = face*N*N + (pu >> 16)*N +
+     (pv >> 16); X = np.frombuffer(g.device.queue.read_buffer(g.brains.X), np.int32).reshape(cap, 64), OUT the same
+     with g.brains.OUT and (cap, 8); t = g.t read before the step. Over the 25 steps: slot 1 and slot 2 each show positive AND negative values, and at
+     least 50 alive creatures sit on a cube-edge square (u or v index 0 or N-1) at least once (edge crossing used).
+  2b STEEP (64-bit maths): after the 25 steps pick the lowest alive slot k; F = g.get_field(); set channel 0 of k's
+     +u neighbour square (nbr[sq*4+0]) to 3,000,000,000 (u32; as i32 it would be negative) with g.set_field(F); one
+     more step: the brute force of check 2 still matches AND slot 1 of k == 127 (if k died that step, pick again).
+  3. THE BRAIN GETS IT: before one step (step 10) copy the brains (g.brains.get_state()) into a
+     CpuBrains(16, 3000, 3) (set_state); after the step, CpuBrains.think(arange(3000), X_expected) equals the GPU
+     outputs read back from g.brains.OUT (int32, (3000, 8)) for every slot. (Proves the sense reaches think.)
+  4. OFF UNCHANGED: brain_senses = 0 (and default): GpuGlobe vs CpuGlobe, same q otherwise (H16), 20 steps:
+     get_parts, get_field and brains get_state equal after steps 10 and 20 (today's bit-for-bit promise).
+  5. SAVES: savegame round trip of g keeps brain_senses == 1 and the loaded GPU world steps on to the same parts and
+     field as g after 5 more steps; GlobeParams(**old settings without brain_senses) gives 0;
+     [D1 yes] GlobeParams(..., brain_senses=2) raises AssertionError; CpuGlobe(q with brain_senses=1) raises
+     ValueError; savegame.load(an S1 save, kind="cpu") raises ValueError.
+  6. REPEATABLE: two fresh S1 worlds, same q, 30 steps: identical parts, field and brain state.
+  Planted bugs (Claude, after the proof): floor instead of cut toward zero; cap 128 / no cap; >> 9; u and v swapped;
+  +u/-u swapped (sign flip); dead slots sensed; senses written for slot 0; the PParams word left 0; i32 instead of
+  i64 difference (overflow on steep slopes -> check 2b); CPU guard dropped.
+
+F. NOT IN THIS JOB: S2+ senses, wiring the first brains to copy the old food pull (spec D5 idea), recorder columns,
+   the New-world panel in the viewer (flag only), the CPU world's senses, any default change.
+
+G. AFTER THE PROOF: THE PHASE C RUNS (each run = one sim year on the recorder at the impact-study settings: N 128,
+   n0 5, cap 450,000, sun 6000; GPU only; needs ALL LLMs unloaded = Sunday night or long BOT gaps) - OWNER DECISION D2
+   Arms (all brain_gain 90 = size-fair wiring ON, seeds 1-3):
+     S1-H64, S1-H96 (the question), S0-H64 (control: does the sense change anything at all?).
+   Already on disk for comparison: no-brain baseline and S0 H64 without size-fair (impact study, Phase A).
+   GPU time from the year law (51,600 x (4.4 ms + 0.83 ms per KB of brain)): H64 ~10 min, H96 ~15 min per year
+   -> 3 arms x 3 seeds ~ 105 min. Analysis: impact_analyze.py / size_analyze.py measures + 2 new ones: food eaten per
+   creature per day, and how often output 0/1 has the same sign as slot 1/2 (does the brain follow the slope?).
+   PREDICTIONS (written before any run, so they can fail):
+     P1 brains learn to use the sense: in the S1 arms, among alive creatures whose slot 1 is not 0, output 0 has the
+        same sign as slot 1 for more than 55% of them by day 100 (the same for output 1 / slot 2). In the S0 control
+        the same agreement (slope computed offline from its saves, since its brains never see it) stays 45-55%.
+     P2 S1-H96 beats S1-H64 on food eaten per creature per day by more than the seed spread. If NOT, size does not
+        earn its cost even with a sense, and the default stays H64 (cheaper) - a real answer either way.
+     P3 no harm: no die-off, energy ledger error 0, in every run.
+
+OWNER DECISIONS IN THIS SPEC
+  D1 CPU guard: 2 lines in the frozen globe_cpu.py (recommend YES) vs the guard in savegame.make only.
+  D2 run plan G: 3 arms x 3 seeds (~105 min GPU, Sunday night or BOT gaps), or fewer arms/seeds.
+  D3 workers: local team (Qwen4 code, Qwen3.8 proof) when the GPU is free -> first Team Sylas co-author credit; or
+     Claude subagents now (code + CPU-checkable parts only; the proof is mostly GPU, so it waits for a gap either way).

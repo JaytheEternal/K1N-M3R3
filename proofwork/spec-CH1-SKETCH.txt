@@ -1,0 +1,73 @@
+SPEC CH1 SKETCH - chemistry v1 Gate 0 (unit proof) + Gate 1 (fixed-phenotype physics). Claude, 12/14 3:29 AM. SKETCH for review
+(CS + Qwen4 spec review) before it becomes a job spec. Source: CS answer 16 (revised plan), council packet 01.
+Needed on BOTH routes of the Owner's open choice (forces in the world vs senses only): Gate 1 is the physics probe.
+
+DESIGN (GPU only; CPU sim frozen -> CpuGlobe guard gains 'chem_k != 0'):
+D1 GENES WITHOUT TOUCHING THE CREATURE ROWS: a NEW buffer gene (cap u32 per slot) = 4 signed int8 force gains g0..g3
+   packed (byte c = channel c). parts layout, NROWS and get_parts bytes stay as today -> forests-off/chem-off worlds stay
+   byte-identical (fc_fingerprints C1 style proof). Only allocated / bound when chem_k != 0 (else a 4-byte dummy).
+D2 FORCE (in p_move_death, right after the smell pull, BEFORE the brain override, so brains=1 keeps today's rule
+   exactly unless chem_k != 0; with brains on the chem push is ADDED to the brain push - the Owner's fork decides
+   whether evolving worlds ever run chem_k != 0):
+     for c in 2..3 (v1 locks g0 = g1 = 0, council food trap): ru = rel_sense(f_c(+u) - f_c(-u), f_c(here), CS, CF),
+     rv likewise; tx += (sum_c g_c * ru_c * chem_k) >> CH_SHIFT; ty likewise. All i64, then the existing VLIM/vmax clamps
+     and the existing speed^2 cost: forces never move energy (ledger unchanged).
+     Params: chem_k (int, 0 = off, default 0), chem_scale CS (default 64), chem_floor CF (default 1024), CH_SHIFT 16.
+     CS/CF/k DEFAULTS = Gate 0 calibration on a saved mature world (printed slope histogram), not guessed.
+D3 INHERITANCE: in p_birth after mutate_into: gene[j] = mutate_gene(gene[i]) (each byte +-1 with prob chem_mut16/65536,
+   clamped -127..127, own hash salt); chem_mut16 = 0 -> exact copy. Founders: gene from the seed stream (uniform -127..127
+   for g2, g3; 0 for g0, g1) unless a preset says otherwise.
+D4 GATE 1 PRESET chem_preset = 1: founders split by fam % 2: A (even) = write recipe 100% ch2, g2 = +G, g3 = 0;
+   B (odd) = write recipe 100% ch3, g2 = -G, g3 = 0; absorb recipes unchanged (random as today); mutation_sigma 0 and
+   chem_mut16 0 (fixed phenotypes). G = chem_preset_gain (default 64).
+D5 MEASURES (in the F-e logging work, shared): segregation vs a LOCAL null (labels permuted within 2 squares), Morisita,
+   cluster lifetime, population. Gate 1 needs only these + timelapse.
+
+GATE 0 (unit proof, job CH-PROOF0): k = 0 byte-identical to today (fingerprints, brains on and off); a synthetic field
+   with a known ch2 slope and one creature with g2 = +64 -> velocity change == the integer formula exactly (both signs,
+   clamp at 127, cube-edge neighbour); ledger error 0 over 500 steps with chem_k on; genes copy exactly with chem_mut 0
+   and change by at most 1 per byte with chem_mut 65536; CpuGlobe(chem_k=1) raises.
+GATE 1 (study, pre-registered by CS 16): 2 seeds x 2 days, mature forest, smell 0, no brains, preset 1, k in
+   {low, mid, high} from the Gate 0 histogram + k = 0. PASS = for some k: A's segregation > local null and > k = 0,
+   cluster lifetime > k = 0, population within 10 % of k = 0, no square > 5x the k = 0 max. FAIL at all k -> no
+   evolving-force study (chemistry continues as senses + poison).
+
+OPEN for review: (1) is "fam % 2" a fair split (founder families are random already)? (2) one gene u32 caps F at 4
+   (fine for v1; 8 channels would need 2 words); (3) should the brain-on case ignore chem (k only with brains 0) until
+   the Owner's fork is decided? Default here = added, but k defaults to 0 so nothing changes unless asked.
+
+REVISION 12/14 3:33 AM after CS 17 (reviews/17-chemistry-gate-sketch_answer_claude_science.md) - these OVERRIDE the text above:
+R1 (D2 BUG, Claude's): the brain branch OVERWRITES tx/ty, so chem computed before it is lost. Compute cx, cy separately and
+   add AFTER the override: tx = (brains ? brain_push : smell_pull) + cx. chem_k = 0 -> cx = cy = 0 on both paths.
+R2 (D1): gene buffer = ceil(F/4) u32 words per slot (F stays a free parameter), not one word.
+R3 (D3): Study A mutation reuses the brain's scheme (rate + size settings + the Owner's rare jumps), hash keyed by child slot.
+R4 (D4 CONFOUND): Gate 1 preset gives EVERY founder the same absorb recipe (mostly ch0, ch2 = ch3 small) so A and B differ
+   only in write channel + force; write share 99.9 % if the w renormalisation cannot hold a 0 share (check (hash & 0xFFFF)+1).
+   Arms: preset k = 0 (zero-force arm) + k_low / k_mid / k_high.
+R5 (OPEN 3): chem_k != 0 REQUIRES brains = 0 (assert, clear message) until the Owner decides the fork.
+R6 (Gate 0 calibration): preset on, k = 0, mature forest, smell 0, 0.5 day, ~20 samples of f_here and neighbour diffs on
+   ch2/ch3. CF = 5th percentile of f_here; CS so median |rel_sense| ~ 32 and <= 15 % saturate; k_mid ~ 384 * 2^16 /
+   (64 * median |ru|) (= the built-in smell's typical push), k_low = k_mid / 4, k_high = 4 * k_mid. Printed into the spec.
+R7 (measures): segregation hourly on the CPU with a 5x5-square BLOCK shuffle null (5 shuffles); cluster lifetime from per-
+   square counts every ~20 steps in 2 sim-hour windows per day (median crowd life is 32 steps), linked as track_clusters.py.
+R8 (Gate 0 adds): cube-edge rel_sense signs; brains on + k 0 byte-identical; brains on + k != 0 raises; preset + k 0 ==
+   a world given the same recipes by hand.
+
+OWNER DECISION 12/14 3:55 AM: forces in the world. R5 is DROPPED (no brains-0 assert); with brains on, cx/cy are ADDED after the brain push (R1). Gate 0 keeps: brains on + k 0 byte-identical; adds: brains on + k != 0 = brain push + chem push exactly.
+
+QWEN4 SPEC REVIEW 12/14 4:36 AM (reviews/spec-CH1-review.txt, qwen4-64k medium, 6 findings) - Claude's verdicts; these OVERRIDE the text above:
+Q1 VALID (CF can be 0 -> rel_sense divides by here + 0 = 0 on an empty square): CF = max(1, 5th percentile of f_here); the
+   params assert chem_floor >= 1.
+Q2 PREMISE VALID, FIX WRONG: mutate_into with ms16 = 0 copies shares exactly (y * 65536 / 65536 = y, remainder 0), so a 0
+   share stays 0 and a 100 % write share is fine. DROP the "99.9 % / (hash & 0xFFFF)+1" clause in R4. Founders get the
+   preset A/W rows at world creation; births keep mutate_into (no bypass).
+Q3 VALID CONCERN, FORMULA WRONG (Qwen4 put 2^5 on the wrong side): CS's 384 is an estimate. MEASURE the anchor in the
+   calibration run: P = median |((f(+u) - f(-u)) * tg16) >> 21| on ch0 (the real smell push), then
+   k_mid = P * 2^16 / (G * median |ru|)   (chem push (G * ru * k) >> 16 == P). Print tg16, P, CS, CF, k into the spec.
+Q4 VALID: the follow switch zeroes only the SMELL pull; cx, cy are added after smell / follow / brain, always. Gates 0
+   and 1 run with follow = 0 (the default).
+Q5 VALID: D3 and R3 disagree. Gates 0 and 1 use fixed phenotypes, so CH1 builds the gene buffer + exact COPY at birth
+   only (gene[j] = gene[i], all words); the mutation rule is written in the Study A spec (CH2, R3). Gate 0 drops the
+   "at most 1 per byte" check.
+Q6 VALID: the exact-velocity check uses a test creature with velocity 0, noise n16 = 0, smell 0, brains 0, far from
+   VLIM / vmax and from cube edges for one step: expected vx = cx, vy = cy exactly. Clamp + cross keep the existing code.

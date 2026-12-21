@@ -1,0 +1,52 @@
+SPEC FB - GPU forest pass (FP1 part F, job F-b). Claude 12/13 ~6:45 PM. Owner OK on job order 12/13 (F-a -> F-b ->
+F-c -> F-d -> study). Answer key = gpu/forest_ref.py (spec-FA, proven by FA-PROOF). The GPU must match it SQUARE FOR
+SQUARE, bit for bit, every tick. Standalone: NOT wired into the sim yet (F-c does that with the energy). No other
+file changes.
+
+NEW FILE gpu/forest.wgsl (compute shader, integer only; u64 allowed: the device has feature shader-int64)
+  struct FParams { S: u32, key: u32, pad0: u32, pad1: u32 }       key = forest_ref.tick_key(seed, t), set per tick
+  @group(0) @binding(0) var<uniform> FP: FParams;
+  binding 1 cover_in  array<u32>  read        binding 5 nbr       array<u32>  read   (4 per square: nbr[4*sq + d])
+  binding 2 soil_in   array<u32>  read        binding 6 cover_out array<u32>  read_write
+  binding 3 kq        array<u32>  read        binding 7 soil_out  array<u32>  read_write
+  binding 4 light     array<u32>  read
+  The constants of spec-FA as WGSL consts (u64 where used in u64 maths). fn pcg(v: u32) -> u32 exactly as field_globe:
+    let s = v * 747796405u + 2891336453u; let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w;
+  (field_cpu.pcg masks its input to 32 bits and works mod 2^32, so it equals this u32 pcg; sq ^ key < 2^32.)
+  @compute @workgroup_size(64) fn forest_tick(@builtin(global_invocation_id) gid: vec3<u32>):
+    sq = gid.x; if (sq >= FP.S) return;
+    n = count of d in 0..3 with cover_in[nbr[4*sq+d]] == 255u
+    then PROBABILITIES and ONE TICK of spec-FA for this square, all in u64, reading ONLY cover_in / soil_in;
+    r = pcg(sq ^ FP.key); born / died / new soil / new cover -> cover_out[sq], soil_out[sq].
+  kq fits u32: max kq32 = K32 + ((K32 * DIS16 * 65535) >> 32) = 11166902 < 2^32.
+
+NEW FILE gpu/forest_gpu.py (numpy + wgpu + forest_ref; the --selftest also imports globe_geom; nothing else)
+  make_device() -> wgpu device: wgpu.gpu.request_adapter_sync(power_preference="high-performance")
+    .request_device_sync(required_features=["shader-int64", "shader-int64-atomic-all-ops"])
+  class ForestRig(device, nbr, light16):
+    nbr: int array (S, 4) (any int dtype; stored flat as u32); light16: uint32 (S,). S = nbr.shape[0];
+    ValueError if light16.shape != (S,) or any nbr value outside 0..S-1.
+    Buffers: params (16 bytes, UNIFORM | COPY_DST); cover[2] and soil[2] (4*S bytes each, STORAGE | COPY_SRC |
+    COPY_DST); kq, light, nbr (STORAGE | COPY_DST). Pipeline from forest.wgsl (path = folder of forest_gpu.py),
+    layout "auto", entry forest_tick. Two bind groups: bg[c] reads cover[c], soil[c], writes cover[1-c], soil[1-c].
+    self.S = S; self.cur = 0.
+    upload(cover, soil, kq32): shapes (S,); ValueError if a cover value is not 0 / 255, a soil value > 65536 or a
+      kq32 value >= 2^32. Writes cover/soil into buffers [cur] and kq32 (as uint32) into kq.
+    tick(seed, t): write params [S, int(forest_ref.tick_key(seed, t)), 0, 0] (uint32); one encoder, one compute pass,
+      dispatch_workgroups((S + 63) // 64, 1, 1); submit; cur = 1 - cur.
+    run(seed, t0, n_ticks): tick(seed, t) for t = t0 .. t0 + n_ticks - 1. Returns None (no shares: read() gives the state).
+    read() -> (cover uint32 (S,), soil uint32 (S,)): copies read from buffers [cur].
+  --selftest (python -B forest_gpu.py --selftest): N32 globe (globe_geom.build_geom(32); nbr = geom["nbr"]
+    .astype(np.int64).reshape(S, 4); light = forest_ref.light16(geom["centre"])), state = forest_ref.init_state(1, S);
+    GPU and forest_ref.tick side by side for 300 ticks from t = 0, seed 1; after every 50 ticks cover and soil equal.
+    Last line FB SELFTEST OK.
+
+FACTS THE PROOF CHECKS (FB-PROOF; exact worlds, seeds and arrays are in briefs/task-FB-PROOF.txt):
+  B1 compile + make_device; B2 ValueError cases (bad light shape, nbr out of range, cover 7, soil 65537, kq 2^32);
+  B3 upload then read == the uploaded arrays (no tick); B4 hand world one tick == forest_ref.tick (incl. p_grow cap
+  with light 2000000, soil edges 52428/52429 and 19660/19661, soil 0 and 65536); B5 random 3000-square world, 50
+  ticks, equal after EVERY tick, with births, deaths, kept forest and kept bare all >= 1 over the run; B6 N32 globe
+  from init_state(1), 1000 ticks, equal at ticks 1, 10, 100, 1000; B7 run(seed, t0, n) == n ticks; t0 matters;
+  seed matters; B8 two rigs on one device do not share state.
+SPEC REVIEW 12/13 6:5x PM (Qwen4, reviews/spec-FB-review.txt): 5 items -> fixed #2 self.S typo, #4 run returns None,
+#5 selftest import, #3 pointer to the proof's worlds; #1 (pcg width) already true in field_cpu (masks to 32 bits), stated.

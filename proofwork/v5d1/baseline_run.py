@@ -1,0 +1,142 @@
+# baseline_run.py -- spec v0.5 D1: the recorded NO-BRAIN baseline (default: one sim year at the Owner world).
+# Every --log-every steps one CSV row (population, births/deaths, energy error, crowds, gene averages);
+# every --save-every steps a .kin save. The sim is exact, so --resume from any save gives the same rows.
+#   python -B baseline_run.py                      (Owner world: N=128, sun 6000, room for 450,000, start 5)
+#   python -B baseline_run.py --resume FILE.kin    (continue a run from one of its saves)
+#   python -B baseline_run.py --selftest           (small world: exact-continue check, prints BASELINE SELFTEST OK)
+
+import argparse
+import csv
+import os
+import time
+
+import numpy as np
+
+import globe_cpu as gc
+import savegame
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CROWD = 100                       # a square with >= 100 creatures counts as a crowd (as in track_clusters)
+
+
+def columns(F):
+    cols = ["t", "clock", "n_alive", "births", "deaths", "max_abs_error", "sun_in",
+            "crowd_squares", "max_on_square"]
+    cols += [f"a{c}_mean" for c in range(F)] + [f"a{c}_sd" for c in range(F)]
+    cols += [f"w{c}_mean" for c in range(F)]
+    return cols
+
+
+def snapshot_row(world, acc):
+    """One CSV row: the world now + the counts summed since the last row."""
+    p = world.p
+    P = world.get_parts()
+    alive = P[gc.ROW_ALIVE] == 1
+    n = int(alive.sum())
+    sq = (P[gc.ROW_FACE, alive].astype(np.int64) * p.N * p.N
+          + (P[gc.ROW_PU, alive].astype(np.int64) >> 16) * p.N
+          + (P[gc.ROW_PV, alive].astype(np.int64) >> 16))
+    counts = np.bincount(sq, minlength=p.S) if n else np.zeros(p.S, np.int64)
+    a = P[gc.ROW_A:gc.ROW_A + p.F][:, alive].astype(np.float64) / 65536.0
+    w = P[gc.row_w(p.F):gc.row_w(p.F) + p.F][:, alive].astype(np.float64) / 65536.0
+    row = [world.t, gc.sim_clock(world.t, p), n, acc["births"], acc["deaths"], acc["err"], acc["sun"],
+           int((counts >= CROWD).sum()), int(counts.max()) if n else 0]
+    row += [f"{x:.5f}" for x in (a.mean(axis=1) if n else np.zeros(p.F))]
+    row += [f"{x:.5f}" for x in (a.std(axis=1) if n else np.zeros(p.F))]
+    row += [f"{x:.5f}" for x in (w.mean(axis=1) if n else np.zeros(p.F))]
+    return row
+
+
+def run(world, steps_to, log_path, save_dir, log_every, save_every, quiet=False):
+    """Step world until world.t == steps_to, appending rows to log_path and saves to save_dir."""
+    p = world.p
+    os.makedirs(save_dir, exist_ok=True)
+    new_file = not os.path.exists(log_path)
+    acc = {"births": 0, "deaths": 0, "err": 0, "sun": 0}
+    t0 = time.time()
+    with open(log_path, "a", newline="") as fh:
+        out = csv.writer(fh)
+        if new_file:
+            out.writerow(columns(p.F))
+        while world.t < steps_to:
+            L = world.step()
+            acc["births"] += int(L["births"])
+            acc["deaths"] += int(L["deaths"])
+            acc["err"] = max(acc["err"], abs(int(L["error"])))
+            acc["sun"] += int(L["sun_in"])
+            if world.t % log_every == 0:
+                row = snapshot_row(world, acc)
+                out.writerow(row)
+                fh.flush()
+                acc = {"births": 0, "deaths": 0, "err": 0, "sun": 0}
+                if not quiet:
+                    print(f"step {world.t} ({row[1]}) alive {row[2]} err {row[5]}", flush=True)
+            if world.t % save_every == 0:
+                savegame.save(world, os.path.join(save_dir, f"baseline_step{world.t:06d}.kin"))
+    return time.time() - t0
+
+
+def selftest():
+    """Exact continue: 300 steps straight == 150 steps, save, load, 150 more (same CSV rows)."""
+    import shutil
+    import tempfile
+    d = tempfile.mkdtemp(prefix="kin_baseline_")
+    try:
+        p = gc.GlobeParams(N=32, F=4, n0=5000, capacity=20000, seed=1, sun_total=4000.0)
+        wA = savegame.make("gpu", p)
+        run(wA, 300, os.path.join(d, "A.csv"), os.path.join(d, "A"), 50, 150, quiet=True)
+        wB, _ = savegame.load(os.path.join(d, "A", "baseline_step000150.kin"), "gpu")
+        run(wB, 300, os.path.join(d, "B.csv"), os.path.join(d, "B"), 50, 150, quiet=True)
+        with open(os.path.join(d, "A.csv")) as fa, open(os.path.join(d, "B.csv")) as fb:
+            ra, rb = list(csv.reader(fa)), list(csv.reader(fb))
+        if len(ra) != 7 or [r[0] for r in ra[1:]] != ["50", "100", "150", "200", "250", "300"]:
+            print(f"BASELINE SELFTEST FAIL rows {[r[0] for r in ra]}")
+            return 1
+        if ra[4:] != rb[1:]:
+            print("BASELINE SELFTEST FAIL continue from the step-150 save is not exact")
+            return 1
+        if any(int(r[5]) != 0 for r in ra[1:]):
+            print("BASELINE SELFTEST FAIL energy error")
+            return 1
+        if not (int(ra[-1][2]) > 0 and float(ra[-1][9]) > 0):
+            print("BASELINE SELFTEST FAIL empty world or gene columns")
+            return 1
+        print(f"BASELINE SELFTEST OK rows={len(ra) - 1} alive={ra[-1][2]} clock='{ra[-1][1]}'")
+        return 0
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--N", type=int, default=128)
+    ap.add_argument("--n0", type=int, default=5)
+    ap.add_argument("--cap", type=int, default=450000)
+    ap.add_argument("--sun", type=float, default=6000.0)
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--steps", type=int, default=0, help="stop at this step (default: one sim year)")
+    ap.add_argument("--log-every", type=int, default=100)
+    ap.add_argument("--save-every", type=int, default=10000)
+    ap.add_argument("--name", default="baseline_y1")
+    ap.add_argument("--resume", default="")
+    ap.add_argument("--selftest", action="store_true")
+    a = ap.parse_args()
+    if a.selftest:
+        return selftest()
+    if a.resume:
+        world, _ = savegame.load(a.resume, "gpu")
+    else:
+        p = gc.GlobeParams(N=a.N, F=4, n0=a.n0, capacity=a.cap, seed=a.seed, sun_total=a.sun)
+        world = savegame.make("gpu", p)
+    steps_to = a.steps if a.steps else world.p.day_steps * world.p.year_days
+    root = os.path.normpath(os.path.join(HERE, ".."))
+    log_path = os.path.join(root, "runs", a.name, "log.csv")
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    save_dir = os.path.join(root, "saves", a.name)
+    secs = run(world, steps_to, log_path, save_dir, a.log_every, a.save_every)
+    print(f"BASELINE DONE step {world.t} ({gc.sim_clock(world.t, world.p)}) in {secs:.0f} s -> {log_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

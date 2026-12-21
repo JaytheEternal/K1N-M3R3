@@ -1,0 +1,10 @@
+﻿powershell : usage: {"prompt_tokens": 9562, "completion_tokens": 24176, "total_tokens": 33738, 
+"prompt_tokens_details": {"cached_tokens": 13, "audio_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 
+23523, "audio_tokens": 0, "accepted_prediction_tokens": 0, "rejected_prediction_tokens": 0}}
+At line:1 char:302
++ ... tch {} } }; powershell -NoProfile -ExecutionPolicy Bypass -File "D:\C ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (usage: {"prompt...on_tokens": 0}}:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+SPEC-FC review exit 0

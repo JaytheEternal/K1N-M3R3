@@ -1,0 +1,15 @@
+SIM code job T5-PROOF2. Edit ONLY these files in this folder: test_run_job_priority.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+This is a PROOF job: test_run_job_priority.py is the proof of spec-T5.txt and passes today. ADD ONE CASE, 10d:
+read the 10d paragraph in spec-T5.txt T5 PROOF (just after 10c). Do not open stop-job.ps1 or run-job-priority.ps1.
+Write def case10d() just after case10c (same style: fresh tempfile.mkdtemp folder, a booking file and runs.csv made
+with the helpers write_booking and write_runs, rep(...) for the result), run the outer shell with subprocess.run
+(capture_output=True, text=True, timeout=120), and add ('10d', case10d) to the case list in main().
+If stop-job disagrees with the spec, the SPEC wins: keep the check and report the mismatch. Never weaken a check.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B test_run_job_priority.py
+Done = it prints RUN JOB PRIORITY OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints RUN JOB PRIORITY OK: one line.

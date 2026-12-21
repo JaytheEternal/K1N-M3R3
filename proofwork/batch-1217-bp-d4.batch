@@ -1,0 +1,21 @@
+# batch 12/17 BP-D4 (spec BP-1 v1.2; qwen4-128k). bp_detect.py: capacity 1M + day-window fix (Owner 12/17); NEW
+# bp_ladder.py (D4 hz ladder on version B). Claude checks the code, installs into gpu/, reruns detect, then runs D4.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB kinmere-bp-d4-qwen4
+brief briefs/brief-BP-D4.txt
+task briefs/task-BP-D4.txt
+review reviews/task-BP-D4-review.txt
+review-note one review 12/17 3:20 PM: 5 findings; 2 false (classes are per row on purpose; p.L = N*65536), 3 wording fixes applied (nan either side, live bd.DAY, 1M selftest)
+workdir proofwork/bp
+test python -B bp_ladder.py --selftest
+turns 60
+minutes 90
+note BP-D4: bp_detect capacity + day_rows; NEW bp_ladder.py (spin-up, hz ladder 0..1/2, P1-P3, hz_mid)
+
+GATE BP DETECT SELFTEST OK | proofwork/bp | python -B bp_detect.py --selftest
+GATE BP D4 SELFTEST OK | proofwork/bp | python -B bp_ladder.py --selftest

@@ -1,0 +1,31 @@
+
+V11 EVOLVABLE BRAIN SIZE: BUILT IN, OFF FOR F5 (Owner, 12/18 3:00 AM ET; consult 21 option B, CS run
+   run_aahnwmp38vy76xc3fkt7rf9snx; PROJECTS/consults/21-bv2-evolvable-size_answer_claude_science.md):
+   Why: Owner idea: H16 (V10 pick) is the STARTING size, not a cap; bigger brains must pay for themselves.
+   Mechanism (dials; grow16 0 and bc16 0 = fixed H16, byte-identical):
+   - SIZE GENE h per creature, h in {4, 8, ..., 32} (HMAX 32, HMIN 4, step 4), founders h0 = 16. Units 0..h-1 active;
+     every weight, bias and memory of units h..HMAX-1 is 0. Founders are H16 brains (fair scale of H 16) padded to HMAX.
+   - AT BIRTH, order: copy parent (h included) -> size step -> V4 draws -> bias step -> HS 0. Size step: hg = hash3(key ^
+     SZ_GROW, c, 0) & 0xFFFF < grow16, hs = hash3(key ^ SZ_SHRINK, c, 0) & 0xFFFF < grow16 (same p, symmetric);
+     grow if hg and not hs and h < HMAX; shrink if hs and not hg and h > HMIN. Default grow16 256 (1/256 each way).
+   - GROW (Owner choice 1 / CS 13 rule): 4 new units j = h..h+3 get RANDOM INCOMING (W_in[:, j] uniform -127..127;
+     W_hh[k, j] for old k < h at the founders' fair scale; bh[j] -64..64; hash3 with SZ_NEW salts, s = child slot) and
+     ZERO OUTGOING (W_out[j, :], W_hh[j, :] incl. self and other new units). Outputs byte-identical at the switch.
+   - SHRINK drops units h-4..h-1: all their weights (in and out), bias and memory set to 0.
+   - V4 POOL = ACTIVE weights only, in the same flat order as an H = h brain (W_in[:, :h], W_hh[:h, :h], W_out[:h],
+     W_r informative rows). Fixed 28 + 28 draws per birth for every h, so the rate per weight falls with size
+     (H16 1.67 %, H32 0.75 %): kept on purpose (genome-wide rate ~ constant). Bias step over active units only.
+   - UPKEEP COST (amends Owner choice 6 'no thinking cost' for the size study): paid with basal each step,
+     cost = cb_q + u * (h - 16) / 4, u = (cb_q * bc16) >> 16 (as the SA M5 tolerance cost). H16 pays exactly today's
+     basal. Default bc16 = 819 (a whole H16 brain = 5 % of basal; 1.25 % per 4-unit block). Report-only total.
+   Memory (V5): HMAX 32 at I 64 = 4,744 B per slot = 4.42 GiB at 1M (fixed H16 would be 2.39 GiB); one u32 per slot for
+   h in the brain table; layout v2 header carries HMAX; think loops to each slot's h. HMAX 64 does not fit at 1M
+   (9.90 GiB, 4-block max 854,888 slots) and is chaotic at today's wiring (loop gain 45.6): not now.
+   GPU jobs: (a) HMAX + h word + saves; (d) size step + active-only pool; NEW (i) upkeep line in the pay step. Checks:
+   grow16 0, bc16 0 inside the HMAX-32 layout = a fixed H16 run step for step; speed vs fixed H16 reported.
+   F5 (V6) UNCHANGED: fixed H16 (grow16 0, bc16 0). V1-V10 unchanged.
+   BV2-S (later, its own registered study, from the same brain-era day-0 saves): size on, cost ladder bc16 {0, 819, 3277}
+   (free / 5 % / 20 % of basal); the 0 arm is the control (neutral mean h stays 16, lineage sd ~3 units over ~67 gens).
+   Report mean h + histogram per guild, per-weight rates. Prediction to write before it runs (CS 21): consumers (g1, g3)
+   evolve larger h than the sun guilds at 5 %.
+   CPU answer key first: job BV2-SIZE-REF (AGY brief 001).

@@ -8,7 +8,7 @@ _BV2_DIR = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Kinmere', 'proofwork', 'bv2')
 )
 if not os.path.isdir(_BV2_DIR):
-    _BV2_DIR = r'<DEV-ROOT>\Documents\deepseek-harness\Kinmere\proofwork\bv2'
+    _BV2_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'proofwork', 'bv2'))
 if _BV2_DIR not in sys.path:
     sys.path.insert(0, _BV2_DIR)
 

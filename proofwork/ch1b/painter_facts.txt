@@ -1,0 +1,393 @@
+=== A ===
+globe_colors.py -- square_rgb (L31-49), creature_rgb (L80-122), LEGEND (L13-18)
+
+LEGEND (globe_colors.py L13-18):
+13	LEGEND = [("night", (12, 16, 40)),
+14	          ("day", (52, 56, 68)),
+15	          ("food", (0, 190, 40)),
+16	          ("detritus", (170, 90, 20)),
+17	          ("chemicals", (20, 40, 190)),
+18	          ("creature hue = diet genes (relative), brightness = energy", (255, 255, 255))]
+
+local row indices (globe_colors.py L9-11, mirror globe_cpu):
+ 9	_ROW_E = 4          # energy
+10	_ROW_ALIVE = 5      # alive flag
+11	_ROW_A = 7          # first diet-gene (affinity) row; there are F of them
+
+square_rgb (globe_colors.py L31-49):
+31	def square_rgb(field, geom, sun_dir, pct=99.5):
+32	    """(S, 3) uint8 background per square: night navy -> soft day, tinted by
+33	    per-area food / detritus / chemicals stretched over the 1..pct range."""
+34	    field = np.asarray(field)
+35	    F, S = field.shape
+36	    nq = np.asarray(geom["nq"], np.float64).reshape(-1, 3) / 32768.0
+37	    sd = np.asarray(sun_dir, np.float64).ravel()
+38	    sd /= np.linalg.norm(sd)
+39	    s = np.clip(nq @ sd, 0.0, 1.0)
+40	    img = np.array([12.0, 16.0, 40.0]) + s[:, None] * np.array([40.0, 40.0, 28.0])
+41	    aq = np.asarray(geom["aq"], np.float64)
+42	    food = _stretch(field[0].astype(np.float64) / aq, pct)
+43	    img += food[:, None] * np.array([0.0, 190.0, 40.0])
+44	    det = _stretch(field[1].astype(np.float64) / aq, pct)
+45	    img += det[:, None] * np.array([170.0, 90.0, 20.0])
+46	    if F > 2:
+47	        chem = _stretch(field[2:].astype(np.float64).sum(0) / aq, pct)
+48	        img += chem[:, None] * np.array([20.0, 40.0, 190.0])
+49	    return np.clip(img, 0.0, 255.0).astype(np.uint8)
+
+creature_rgb (globe_colors.py L80-122):
+80	def creature_rgb(parts, F, group=None, mode="relative"):
+81	    """For alive slots (ROW_ALIVE == 1) in slot order: (idx, (n, 3) uint8 RGB).
+82	    Hue comes from the diet genes so relatives match; `group` (array of group
+83	    ids, for future bonded bodies) overrides the hue. Value from energy.
+84	    mode="relative" shows SMALL genetic differences: hue from each creature's
+85	    angle relative to the population mean diet angle, ranked among the alive;
+86	    mode="absolute" is today's hue (angle of the diet vector itself)."""
+87	    parts = np.asarray(parts)
+88	    idx = np.flatnonzero(parts[_ROW_ALIVE] == 1)
+89	    n = int(idx.size)
+90	    if n == 0:
+91	        return idx, np.zeros((0, 3), np.uint8)
+92	    E = parts[_ROW_E][idx].astype(np.float64)
+93	    if group is None:
+94	        aff = parts[_ROW_A:_ROW_A + F].view(np.int32)      # (F, capacity)
+95	        a = aff[:, idx].astype(np.float64)                 # (F, n)
+96	        c = np.arange(F, dtype=np.float64)
+97	        x = (np.cos(2.0 * math.pi * c / F)[:, None] * a).sum(0)
+98	        y = (np.sin(2.0 * math.pi * c / F)[:, None] * a).sum(0)
+99	        if mode == "relative":
+100	            mx = x.mean()
+101	            my = y.mean()
+102	            if mx == 0.0 and my == 0.0:
+103	                hue = np.mod(np.arctan2(y, x) / (2.0 * math.pi), 1.0)
+104	            else:
+105	                d = np.arctan2(x * my - y * mx, x * mx + y * my)
+106	                r = np.argsort(np.argsort(d))
+107	                hue = 0.85 * r / max(n - 1, 1)
+108	        else:
+109	            hue = np.mod(np.arctan2(y, x) / (2.0 * math.pi), 1.0)
+110	    else:
+111	        hue = np.mod(np.asarray(group, np.float64) * 0.61803398875, 1.0)
+112	    sat = np.full(n, 0.85)
+113	    le = np.log1p(E)
+114	    lo = np.percentile(le, 5.0)
+115	    hi = np.percentile(le, 99.0)
+116	    if hi <= lo:
+117	        val = np.full(n, 0.75)
+118	    else:
+119	        val = 0.45 + 0.55 * np.clip((le - lo) / (hi - lo), 0.0, 1.0)
+120	    r, g, b = _hsv_to_rgb(hue, sat, val)
+121	    rgb = np.stack([r, g, b], -1)
+122	    return idx, np.clip(rgb * 255.0, 0.0, 255.0).astype(np.uint8)
+
+_support helper _stretch (globe_colors.py L21-28, used by square_rgb):
+21	def _stretch(x, pct):
+22	    """0..1 ramp of x between its 1st and pct percentiles."""
+23	    x = np.asarray(x, np.float64)
+24	    p1 = np.percentile(x, 1.0)
+25	    pP = np.percentile(x, pct)
+26	    if pP <= p1:
+27	        return np.zeros_like(x)
+28	    return np.clip((x - p1) / (pP - p1), 0.0, 1.0)
+
+=== B ===
+snap_globe.py -- dir_to_square (L17-29), sphere_camera (L32-47), sphere_dirs (L50-60), render (L63-139)
+consts: SPHERE_YAW = 60.0 (L13), SPHERE_PITCH = 20.0 (L14)
+
+dir_to_square (snap_globe.py L17-29):
+17	def dir_to_square(d, N):
+18	    """Unit directions (..., 3) -> square index face*N*N + ui*N + vi."""
+19	    dots = np.stack([(d * gg.FRAMES[f, 0]).sum(-1) for f in range(6)], 0)
+20	    mface = np.argmax(dots, 0)
+21	    nn = gg.FRAMES[mface]
+22	    dn = (d * nn[..., 0, :]).sum(-1)
+23	    du = (d * nn[..., 1, :]).sum(-1)
+24	    dv = (d * nn[..., 2, :]).sum(-1)
+25	    alpha = np.arctan(du / dn)
+26	    beta = np.arctan(dv / dn)
+27	    ui = np.clip(np.floor((alpha + np.pi / 4) / (np.pi / 2) * N), 0, N - 1).astype(np.int64)
+28	    vi = np.clip(np.floor((beta + np.pi / 4) / (np.pi / 2) * N), 0, N - 1).astype(np.int64)
+29	    return mface * N * N + ui * N + vi
+
+sphere_camera (snap_globe.py L32-47):
+32	def sphere_camera(world, yaw=None, pitch=None):
+33	    """(c, r, u) float64 unit vectors; the camera follows the sun.
+34	    yaw / pitch (degrees) override SPHERE_YAW / SPHERE_PITCH when given."""
+35	    if yaw is None:
+36	        yaw = SPHERE_YAW
+37	    if pitch is None:
+38	        pitch = SPHERE_PITCH
+39	    sun = gc.sun_vector(world.p, world.t)
+40	    sun = np.array(sun, dtype=np.float64)
+41	    sun /= np.linalg.norm(sun)
+42	    az = np.arctan2(sun[1], sun[0]) + np.radians(yaw)
+43	    el = np.radians(pitch)
+44	    c = np.array([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)])
+45	    r = np.array([-np.sin(az), np.cos(az), 0.0])
+46	    u = np.cross(c, r)
+47	    return c, r, u
+
+sphere_dirs (snap_globe.py L50-60):
+50	def sphere_dirs(D, c, r, u):
+51	    """(D, D, 3) float64 directions per pixel; nan outside the disk."""
+52	    R = D / 2 - 2
+53	    yy, xx = np.mgrid[0:D, 0:D]
+54	    X = (xx + 0.5 - D / 2) / R
+55	    Y = (D / 2 - (yy + 0.5)) / R
+56	    inside = X * X + Y * Y <= 1.0
+57	    Z = np.where(inside, np.sqrt(np.clip(1.0 - X * X - Y * Y, 0.0, 1.0)), 0.0)
+58	    dirs = X[..., None] * r + Y[..., None] * u + Z[..., None] * c
+59	    dirs[~inside] = np.nan
+60	    return dirs
+
+render (snap_globe.py L63-139) -- full function:
+63	def render(world, view, pct, px, hue="relative", yaw=None, pitch=None, dim=1.0):
+64	    """One frame picture: each square drawn as a px x px block; creature dots
+65	    (1 x 1 px) coloured by diet genes (globe_colors.creature_rgb), clipped to
+66	    the canvas. yaw / pitch orient the sphere camera; dim scales the ground
+67	    colours (1.0 = unchanged, creature dots never dimmed)."""
+68	    N = world.p.N
+69	    field = world.get_field()
+70	    F = field.shape[0]
+71	    sun = gc.sun_vector(world.p, world.t)
+72	    sun = np.array(sun, dtype=np.float64)
+73	    sun /= np.linalg.norm(sun)
+74	    colour = globe_colors.square_rgb(field, world.geom, sun, pct)
+75	    if dim != 1.0:
+76	        colour = (colour.astype(np.float32) * dim).astype(np.uint8)
+77	    P = world.get_parts()
+78	    live = P[gc.ROW_ALIVE] == 1
+79	    _, colr = globe_colors.creature_rgb(P, F, mode=hue)
+80	    pu = P[gc.ROW_PU][live]
+81	    pv = P[gc.ROW_PV][live]
+82	    cu = (pu >> 16) % N
+83	    cv = (pv >> 16) % N
+84	    cface = P[gc.ROW_FACE][live].astype(np.int64)
+85
+86	    if view == "net":
+87	        place = {3: (0, 1), 0: (1, 1), 1: (2, 1), 2: (3, 1), 4: (1, 0), 5: (1, 2)}
+88	        H, W = 3 * N * px, 4 * N * px
+89	        canvas = np.zeros((H, W, 3), np.uint8)
+90	        for face, (col, row) in place.items():
+91	            block = colour[face * N * N:(face + 1) * N * N].reshape(N, N, 3)
+92	            big = np.repeat(np.repeat(block, px, axis=0), px, axis=1)
+93	            canvas[row * N * px:(row * N + N) * px,
+94	                   col * N * px:(col * N + N) * px] = big
+95	        ccol = np.array([1, 2, 3, 0, 1, 1], dtype=np.int64)[cface]
+96	        crow = np.array([1, 1, 1, 1, 0, 2], dtype=np.int64)[cface]
+97	        x = (ccol * N + cu) * px + ((pu & 65535) * px >> 16)
+98	        y = (crow * N + N - 1 - cv) * px + (((65535 - (pv & 65535)) * px) >> 16)
+99	        yy = np.clip(y, 0, H - 1)
+100	        xx = np.clip(x, 0, W - 1)
+101	        canvas[yy, xx] = colr
+102	        return Image.fromarray(canvas)
+103
+104	    if view == "sphere":
+105	        # globe seen from space; the camera follows the sun so the planet turns
+106	        D = 3 * N * px
+107	        R = D / 2 - 2
+108	        c, r, u = sphere_camera(world, yaw, pitch)
+109	        dirs = sphere_dirs(D, c, r, u)
+110	        img = np.zeros((D, D, 3), np.uint8)
+111	        inside = ~np.isnan(dirs[..., 0])
+112	        img[inside] = colour[dir_to_square(dirs[inside], N)]
+113	        p = gg.pos_to_dir(cface, pu, pv, N * 65536)
+114	        front = (p @ c) > 0
+115	        pf = p[front]
+116	        xf = np.clip(np.floor(D / 2 + (pf @ r) * R).astype(np.int64), 0, D - 1)
+117	        yf = np.clip(np.floor(D / 2 - (pf @ u) * R).astype(np.int64), 0, D - 1)
+118	        img[yf, xf] = colr[front]
+119	        return Image.fromarray(img)
+120
+121	    # view "map": equirectangular on the px-scaled pixel grid
+122	    H, W = 2 * N * px, 4 * N * px
+123	    xs = np.arange(W)
+124	    ys = np.arange(H)
+125	    lon = -np.pi + (xs + 0.5)[None, :] * 2 * np.pi / W
+126	    lat = np.pi / 2 - (ys + 0.5)[:, None] * np.pi / H
+127	    cl = np.cos(lat)
+128	    sl = np.broadcast_to(np.sin(lat), (H, W))
+129	    d = np.stack([cl * np.cos(lon), cl * np.sin(lon), sl], -1)            # (H, W, 3)
+130	    img = colour[dir_to_square(d, N)]                                     # (H, W, 3)
+131	    p = gg.pos_to_dir(cface, pu, pv, N * 65536)
+132	    clon = np.arctan2(p[..., 1], p[..., 0])
+133	    clat = np.arcsin(np.clip(p[..., 2], -1.0, 1.0))
+134	    cx = np.clip(np.floor((clon + np.pi) / (2 * np.pi) * W), 0, W - 1).astype(np.int64)
+135	    cy = np.clip(np.floor((np.pi / 2 - clat) / np.pi * H), 0, H - 1).astype(np.int64)
+136	    yy = np.clip(cy, 0, H - 1)
+137	    xx = np.clip(cx, 0, W - 1)
+138	    img[yy, xx] = colr
+139	    return Image.fromarray(img)
+
+=== C ===
+globe_gpu.py -- class FieldRig and class GpuGlobe. Facts below; quoted lines have line numbers.
+
+(C1) EVERY BUFFER CREATED
+--- FieldRig.__init__ (globe_gpu.py L47-105). n_vals = p.F * S (L38); S = p.S = 6*N*N (globe_cpu L74).
+params_buf: size self.params_size = 32 (L48); UNIFORM | COPY_DST (L58); holds uint32 params
+  np.array([p.N, p.F, S, p.dk, p.sun_beam, self.groups_x, self.n_vals, self.sgx]) (L60-63).
+step_buf: size self.step_size = 32 (L49); UNIFORM | COPY_DST (L68); holds 3 int32 (sx,sy,sz) then
+  5 uint32 (key, K & 0xFFFFFFFF, K >> 32, 0, 0) written via _step_bytes (L168-171).
+fields: list of 2 buffers (L71-78); size field_size = 4 * self.n_vals (L51) each; usage
+  STORAGE | COPY_SRC | COPY_DST (L74-75); hold the field, uint32, shape (F, S); index 0/1 = A/B.
+nbr_buf: create_buffer_with_data(geom["nbr"] uint32 raveled) (L80-83); STORAGE; size 16*S bytes
+  (nbr_size, L52); (S, 4) uint32 neighbour list.
+wself_buf: create_buffer_with_data(geom["wself"] uint32 raveled) (L84-87); STORAGE; nbr_size bytes.
+win_buf: create_buffer_with_data(geom["win"] uint32 raveled) (L88-91); STORAGE; nbr_size bytes.
+nq_buf: create_buffer_with_data(geom["nq"] int32 raveled) (L92-95); STORAGE; nq_size = 12*S (L53);
+  (S, 3) int32 cube normals scaled by 32768 (cf. globe_colors L36).
+aq_buf: create_buffer_with_data(geom["aq"] uint32 raveled) (L96-99); STORAGE; aq_size = 4*S (L54).
+totals_buf: size self.totals_size = 32 (L50); STORAGE | COPY_SRC | COPY_DST (L102-104); uint64
+  totals read back in step(): totals[0..3] = total, decay, sunin, overflow (L192-198).
+--- GpuGlobe.__init__ (globe_gpu.py L250-285). st = STORAGE | COPY_SRC | COPY_DST (L252).
+  cap = p.capacity; n_cells = p.F * p.S (L245); n_blocks = (cap + 255) // 256 (L242).
+pparams_buf: size self.pparams_size = 96 (L254); UNIFORM | COPY_DST (L257); uint32 particle params
+  written by _write_pparams (L336-339): [p.N, p.F, p.capacity, p.S, n_blocks, pgx, n_cells, cgx,
+  p.L, p.ar16, p.wf16, p.tg16, p.vd16, p.n16, p.vmax16, p.cm16, p.cb_q, p.death_q, p.split_q,
+  p.ms16, p.so16, 0, 0, 0] -- 24 uint32 words.
+pstep_buf: size self.pstep_size = 16 (L259); UNIFORM | COPY_DST (L262); np.array([key, t, 0, 0],
+  dtype=np.uint32) (L343-344).
+parts_buf: size self.parts_size = 4 * p.NROWS * cap (L264); st (L265); the creature (parts) array,
+  uint32, shape (p.NROWS, p.capacity) (L348, L375-376).
+demand_buf: size self.demand_size = 8 * self.n_cells (L267); st (L268); per-cell demand, 8 bytes
+  (uint64) per cell.
+ptot_buf: size self.ptot_size = 96 (L270); st (L271); 12 uint64 totals read back after step()
+  (L429-431).
+scan_buf: size self.scan_size = 8 * cap (L273); st (L274); per-slot scan array, 8 bytes (uint64)
+  per slot.
+blocks_buf: size self.blocks_size = 8 * (self.n_blocks + 1) (L276); st (L277); per-block scan
+  array, 8 bytes (uint64) per block plus one sentinel.
+free_list_buf: size self.free_list_size = 4 * cap (L279); st (L280); free-slot list, uint32,
+  one word per slot.
+em_buf: create_buffer_with_data(self.em_data, usage=STORAGE) (L282-284); em_data = geom["EM"]
+  int32 raveled, "6*4*7 = 168 int32" (L282 comment); em_size = 4 * em_data.size; edge-map table.
+
+(C2) FIELD LAYOUT
+Field is uint32, shape (F, S): F channels (0=food, 1=detritus, 2..=chemicals; globe_colors
+L42-47), S = 6*N*N squares (globe_cpu L74); flat size 4 * F * S bytes (FieldRig field_size,
+globe_gpu L51). TWO buffers self.fields[0] and self.fields[1] ("A"/"B"); self.cur starts 0 (L45).
+FieldRig.step() reads fields[cur], writes fields[1-c], then flips: "self.cur = 1 - c" (L200), so
+after step() the CURRENT buffer self.fields[self.cur] holds the new state. GpuGlobe.step() says it
+explicitly at L402: bg = self.bg[self.fld.cur]  # the field buffer that is CURRENT after fld.step()
+get_field() reads self.fields[self.cur] (L165); set_field() writes self.fields[self.cur] (L162).
+
+(C3) CREATURE (PARTS) LAYOUT
+ONE uint32 array shape (NROWS, capacity) (globe_cpu L3, L153); NROWS = 7 + 3*F (globe_cpu L76:
+self.NROWS = 7 + 3 * self.F). Buffer parts_buf size 4 * p.NROWS * cap (globe_gpu L264).
+ROW_* names (globe_gpu usage: wc.ROW_ALIVE L349/L389, wc.ROW_E L351, wc.ROW_PX/ROW_PY/ROW_VX
+L470-472; snap_globe uses gc.ROW_ALIVE/ROW_PU/ROW_PV/ROW_FACE L78-84). globe_cpu defines the
+globe rows itself (quoted in section D). globe_gpu also imports world_cpu as wc (L10) whose
+names appear in _recompute_total and math_check.
+
+(C4) get_field()/get_parts() VERBATIM
+FieldRig.get_field (globe_gpu.py L164-166):
+164    def get_field(self):
+165        raw = self.device.queue.read_buffer(self.fields[self.cur])
+166        return np.frombuffer(raw, dtype=np.uint32).reshape(self.p.F, self.p.S).copy()
+GpuGlobe.get_field (globe_gpu.py L382-383):
+382    def get_field(self):
+383        return self.fld.get_field()
+GpuGlobe.get_parts (globe_gpu.py L373-376):
+373    def get_parts(self):
+374        raw = self.device.queue.read_buffer(self.parts_buf)
+375        return np.frombuffer(raw, dtype=np.uint32).reshape(
+376            self.p.NROWS, self.p.capacity).copy()
+
+(C5) COMPLETE PIPELINE + BIND GROUP LAYOUT + BIND GROUP + DISPATCH EXAMPLE (verbatim)
+--- GpuGlobe.__init__, particles_globe.wgsl module + explicit layout + pipelines (L288-308):
+288        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "particles_globe.wgsl")
+289        with open(path, "r") as f:
+290            module = d.create_shader_module(code=f.read())
+292        entries = []
+293        for b in range(11):
+294            if b < 2:
+295                bt = wgpu.BufferBindingType.uniform
+296            elif b >= 9:
+297                bt = wgpu.BufferBindingType.read_only_storage   # nbr, em: var<storage, read> in the shader
+298            else:
+299                bt = wgpu.BufferBindingType.storage
+300            entries.append({"binding": b, "visibility": wgpu.ShaderStage.COMPUTE,
+301                            "buffer": {"type": bt}})
+302        bgl = d.create_bind_group_layout(entries=entries)
+303        pl = d.create_pipeline_layout(bind_group_layouts=[bgl])
+305        self.pipe = {}
+306        for name in PIPE_NAMES:
+307            self.pipe[name] = d.create_compute_pipeline(
+308                layout=pl, compute={"module": module, "entry_point": name})
+--- bind groups, one per field-buffer A/B (L310-327):
+310        def e(b, buf, size):
+311            return {"binding": b, "resource": {"buffer": buf, "offset": 0, "size": size}}
+313        self.bg = []
+314        for c in range(2):
+315            self.bg.append(d.create_bind_group(layout=bgl, entries=[
+316                e(0, self.pparams_buf, self.pparams_size),
+317                e(1, self.pstep_buf, self.pstep_size),
+318                e(2, self.fld.fields[c], 4 * self.n_cells),
+319                e(3, self.parts_buf, self.parts_size),
+320                e(4, self.demand_buf, self.demand_size),
+321                e(5, self.ptot_buf, self.ptot_size),
+322                e(6, self.scan_buf, self.scan_size),
+323                e(7, self.blocks_buf, self.blocks_size),
+324                e(8, self.free_list_buf, self.free_list_size),
+325                e(9, self.fld.nbr_buf, 16 * p.S),
+326                e(10, self.em_buf, self.em_size),
+327            ]))
+--- dispatch inside GpuGlobe.step() (L391-408, then end/submit L426-427):
+391    def step(self):
+395        t = self.t
+396        Lf = self.fld.step(t, self.K)
+400        enc = self.device.create_command_encoder()
+401        enc.clear_buffer(self.ptot_buf)
+402        bg = self.bg[self.fld.cur]  # the field buffer that is CURRENT after fld.step()
+403        cp = enc.begin_compute_pass()
+405        def pg(name):
+406            cp.set_pipeline(self.pipe[name])
+407            cp.set_bind_group(0, bg)
+408            cp.dispatch_workgroups(self.pgx, self.pgy, 1)
+410        pg("p_demand")
+411        pg("p_grant")
+426        cp.end()
+427        self.device.queue.submit([enc.finish()])
+PIPE_NAMES (globe_gpu.py L14-15): ["p_demand", "p_grant", "p_apply", "p_write", "p_move_death",
+  "s_local", "s_blocks", "s_scatter", "s_birth", "sum_parts", "sum_field", "math_check"]
+FieldRig also uses layout="auto" pipelines (L111-119): pipe_sun (entry "sun_planet"), pipe_diff
+  ("diffuse_decay_globe"), pipe_hash ("hash_check"); bind groups via get_bind_group_layout(0)
+  (L131-156); dispatches at L182-190: cp.dispatch_workgroups(self.sgx, self.sgy, 1) then
+  cp.dispatch_workgroups(self.groups_x, self.groups_y, 1).
+
+=== D ===
+globe_cpu.py -- sun_vector() verbatim (L109-117) and the ROW_* constants (L89-104).
+
+ROW_* constants (globe_cpu.py L89-96):
+89	ROW_PU = 0
+90	ROW_PV = 1
+91	ROW_VU = 2
+92	ROW_VV = 3
+93	ROW_E = 4
+94	ROW_ALIVE = 5
+95	ROW_FACE = 6
+96	ROW_A = 7
+
+Row helpers (globe_cpu.py L99-104):
+99	def row_w(F):
+100	    return 7 + F
+101
+102
+103	def row_gr(F):
+104	    return 7 + 2 * F
+
+Related size constants (globe_cpu.py, GlobeParams/CpuGlobe setup):
+74	        self.S = 6 * self.N * self.N
+75	        self.L = self.N * 65536
+76	        self.NROWS = 7 + 3 * self.F
+
+sun_vector() verbatim (globe_cpu.py L109-117):
+109	def sun_vector(p, t):
+110	    """Sun direction as 3 Python ints (scaled by 32768). The spot moves WEST."""
+111	    spin = 2.0 * math.pi * (t % p.day_steps) / p.day_steps
+112	    year_steps = p.year_days * p.day_steps
+113	    decl = math.radians(p.tilt_deg) * math.sin(2.0 * math.pi * (t % year_steps) / year_steps)
+114	    sx = math.cos(decl) * math.cos(-spin)
+115	    sy = math.cos(decl) * math.sin(-spin)
+116	    sz = math.sin(decl)
+117	    return (int(round(32768 * sx)), int(round(32768 * sy)), int(round(32768 * sz)))

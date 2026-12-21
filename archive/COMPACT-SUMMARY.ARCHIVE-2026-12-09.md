@@ -154,7 +154,7 @@ USAGE 4:35 AM: 5-hour <n>%, weekly <n>% (reset #1 used 12/8 10:08 PM; 2 left by 
 MY SLIPS 12/9 (all fixed): stamps written before reading the clock (3x) -> ALWAYS read the clock in a SEPARATE step
   first; spec hand-values off by one (3) + T7 D=0 (caught before use); notes wrongly said 'no git repo'.
 
-WHO/WHERE: KINMERE window. Work ONLY in <DEV-ROOT>\Documents\deepseek-harness\Kinmere (session cwd = bot folder
+WHO/WHERE: KINMERE window. Work ONLY in <KINMERE> (session cwd = bot folder
 for technical reasons only). Also read NK-NOTES.md (Project/Environment/Three-window rules/Decisions + Log tail) and
 Claude-Handoffs\THREE-WINDOW-PLAN.md. Kinmere memory = THIS file + NK-NOTES.md, NEVER the shared bot memory folder.
 HARD RULES: Owner decides + commits (never commit). Kinmere git: see NOW block (branch main, private GitHub remote). Claude gives a paste-ready one-line
@@ -184,7 +184,7 @@ SendUserFile the sheet.png (status proactive). (3) Update this handoff + NK-NOTE
 WORKER RECIPE (proven 12/8 6:02 AM): alias -Model qwen4-64k is BROKEN (model_not_found, "served <synthetic>").
 Instead: MCP load_model model unsloth/Qwen4-35B-A3B-GGUF, variant UD-IQ2_XXS, max_seq_length 65536,
 kv_cache_type q8_0, kind llm, device gpu; then run (Bash, run_in_background):
-  cd gpu; powershell -NoProfile -ExecutionPolicy Bypass -File "<DEV-ROOT>\Documents\coder-bench\prompts\run-local-agent.ps1"
+  cd gpu; powershell -NoProfile -ExecutionPolicy Bypass -File "<CODER-BENCH>\prompts\run-local-agent.ps1"
   -PromptFile <brief> -WorkDir "...\Kinmere\gpu" -Label kinmere-M4-XX -Role coder -TestCmd "<exact cmd>"
   -Model "unsloth/Qwen4-35B-A3B-GGUF" -MaxTurns N -StallMinutes N -MaxMinutes N
 Workers have Read/Edit/Bash only: Claude creates the "# PLACEHOLDER" file first. Brief must say the ONLY command
@@ -308,7 +308,7 @@ USAGE 12/8 10:08 PM: OWNER USED RESET #1 -> 5-hour <n>%, WEEKLY <n>% (resets Sun
 ## (older header lines below = history)
 
 ## UPDATE 12/8 12:00 AM EST: PROJECT IS NOW "KINMERE" (said/styled "KIN-meer"); folder renamed to
-## <DEV-ROOT>\Documents\deepseek-harness\Kinmere. "Neural Kimchi" = Fraser's project (inspiration, credit line only).
+## <KINMERE>. "Neural Kimchi" = Fraser's project (inspiration, credit line only).
 ## Version order, toggleable layers, biome rule, rewind: see NK-NOTES.md log (12/7 11:38 PM onward).
 ## 12/8 1:04 AM: M2 DONE (wgpu 0.33.0; 7800 XT/Vulkan; 2 GiB buffers; 502 GB/s; int64 atomics). GPU unbooked.
 ## Next = M3 first WGSL kernel (diffuse+decay vs CPU answer key), effort xhigh suggested. Nothing committed; no git repo.
@@ -326,7 +326,7 @@ USAGE 12/8 10:08 PM: OWNER USED RESET #1 -> 5-hour <n>%, WEEKLY <n>% (resets Sun
 ## section 0 (fixed-point positions etc.). Then: Claude particles.wgsl -> workers. See NK-NOTES log 5:2x AM.
 
 ## UPDATE 12/7 (read this first; older sections below are history)
-- Window now runs ON THE HOST (GPU here). VM no longer used. Paths: <DEV-ROOT>\Documents\...
+- Window now runs ON THE HOST (GPU here). VM no longer used. Paths: <WORKSPACE>\...
 - Notes/memory for this project = NK-NOTES.md (this folder). Runbook = Claude-Handoffs\ENVIRONMENT-RUNBOOK-V2.md.
 - Local agents = Unsloth workers (run-local-agent.ps1); DSH overlays + fix-host-ip + switcher below are OBSOLETE.
 - Python 3.13.17 on host; numpy + wgpu not installed. GPU shared with local LLMs (Qwen4 ~15 GB loaded at 6:38 PM).

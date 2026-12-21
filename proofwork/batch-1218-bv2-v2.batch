@@ -1,0 +1,35 @@
+# batch 12/18 BV2 v2 CPU jobs (spec BV2 v2 block V8 step 2; qwen4-128k). One review 12/18: TASKS OK.
+# No real runs here: Claude reruns every test, then runs the V1 calibration after the model is unloaded.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB kinmere-bv2-sense2-qwen4
+brief briefs/brief-BV2-SENSE2.txt
+task briefs/task-BV2-SENSE2.txt
+review reviews/task-BV2-V2-review.txt
+review-note one review 12/18: TASKS OK
+workdir proofwork/bp
+test python -B bv2_sense.py --selftest
+turns 40
+minutes 60
+note BV2-SENSE2: 20 sense rows (ch1/ch3 slopes, ch1-3 here) + --from-save calibration (batch 12/18 BV2 v2 1/2)
+
+GATE BV2 SENSE OK | proofwork/bp | python -B bv2_sense.py --selftest
+
+JOB kinmere-bv2-ref2-qwen4
+brief briefs/brief-BV2-REF2.txt
+task briefs/task-BV2-REF2.txt
+review reviews/task-BV2-V2-review.txt
+review-note one review 12/18: TASKS OK
+workdir proofwork/bv2
+test python -B brain_v2_ref.py --selftest
+turns 45
+minutes 75
+note BV2-REF2: per-birth copy_mutate (V4 pool, fixed counts) + mut switch; bv2_evo 20 rows, --mut/--fseed, 3 counts (2/2)
+
+GATE BV2 REF SELFTEST OK | proofwork/bv2 | python -B brain_v2_ref.py --selftest
+GATE BV2 PROOF OK | proofwork/bv2 | python -B test_bv2_ref.py
+GATE BV2 EVO OK | proofwork/bv2 | python -B bv2_evo.py --selftest

@@ -1,0 +1,18 @@
+# batch 12/15 PZ-RUN-FIX1: planted bugs 5/8 on pz_run.py; 3 selftest gaps (smallest f_mid, equal fixation days,
+# mean_rate population row). Fix round 1: 3 new selftest checks only.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-pz-run-fix1-qwen4
+brief briefs/brief-PZ-RUN-FIX1.txt
+task briefs/task-PZ-RUN-FIX1.txt
+review reviews/task-PZ-RUN-FIX1-review.txt
+workdir proofwork/pz
+test python -B pz_run.py --selftest
+turns 30
+minutes 35
+note PZ-RUN-FIX1: 3 sharper selftest checks (fix round 1, unload)
+
+GATE PZ RUN SELFTEST OK | proofwork/pz | python -B pz_run.py --selftest

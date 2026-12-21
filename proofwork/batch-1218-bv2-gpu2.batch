@@ -1,0 +1,21 @@
+# batch 12/18 BV2 GPU build part 1b (GPU2 only; GPU1 hit max turns, Claude fixed 2 kernel + 2 test bugs, selftest OK)
+# was: part 1 (spec BV2 v2 jobs (a)-(d) + V11 size step): new GpuBrainsV2 in proofwork/bv2gpu,
+# GPU == CPU answer key (bv2size/bv2_size_ref.py). One task review 12/18 (reviews/task-BV2-GPU-review.txt).
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB kinmere-bv2-gpu2-qwen4
+brief briefs/brief-BV2-GPU2.txt
+task briefs/task-BV2-GPU2.txt
+review reviews/task-BV2-GPU-review.txt
+review-note one task review 12/18
+workdir proofwork/bv2gpu
+test python -B brain_v2.py --selftest
+turns 50
+minutes 90
+note BV2-GPU2: copy_mutate + mutate_listed (size step, V4 per-birth draws over the active pool, bias step)
+
+GATE BRAIN V2 SELFTEST OK | proofwork/bv2gpu | python -B brain_v2.py --selftest

@@ -1,0 +1,17 @@
+# batch 12/15 SA-PROOF (spec-SA v2 Part 1 proof A1-A9; qwen4-128k). New file test_sa.py only, spec-only (independent of
+# the code). Turns 60. Claude runs mutate.py (>= 10 planted bugs) after, with the model unloaded.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-sa-proof-qwen4
+brief briefs/brief-SA-PROOF.txt
+task briefs/task-SA-PROOF.txt
+review reviews/task-SA-PROOF-review.txt
+review-note one review 12/15: 2 findings; 1 NOT real (fair share req*fv//D already in p_demand/p_grant, reviewer saw only the SA-CODE task); 2 half-real (A5 repeat at mk16=0 now reruns all three equalities), applied
+workdir proofwork/sa
+test python -B test_sa.py
+turns 60
+minutes 90
+note SA-PROOF: test_sa.py A1-A9 (batch 12/15 SA 2/2, unload)

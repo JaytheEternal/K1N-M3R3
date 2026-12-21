@@ -1,0 +1,17 @@
+﻿ROOT <KINMERE>\.claude\worktrees\kinmere-phase-c2-analysis-277842
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/15 9:20 AM | ~10:00 AM | kinmere-pz-run-fix1-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-pz-run-fix1-qwen4
+Local agent 'kinmere-pz-run-fix1-qwen4' finished: exit 0, watcher ok, 162 s, turns 11, tool errors 1. Result: <DSH> Outputs\local-agent\kinmere-pz-run-fix1-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-pz-run-fix1-qwen4 (qwen4-128k): exit 0, watcher ok, 162 s, 11 turns, 1 tool errors, success
+SAID  PZ RUN SELFTEST OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kinmere-pz-run-fix1-qwen4 DONE exit 0
+BATCH DONE 2 steps, 0 review failures
+RUN_BATCH exit 0

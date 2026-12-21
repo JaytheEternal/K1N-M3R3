@@ -1,0 +1,66 @@
+=== MUTANT ring source c+1 not c+3 (particles_globe.wgsl) ===
+OLD:
+return u64(parts[ix(ROW_A + (c + 3u) % 4u, i)]);
+NEW:
+return u64(parts[ix(ROW_A + (c + 1u) % 4u, i)]);
+=== MUTANT immunity ignores the make share (particles_globe.wgsl) ===
+OLD:
+var imm = min(65536lu, u64(parts[ix(ROW_A + c, i)]) + wshare(i, c));
+NEW:
+var imm = min(65536lu, u64(parts[ix(ROW_A + c, i)]));
+=== MUTANT immunity not capped at 1 (particles_globe.wgsl) ===
+OLD:
+var imm = min(65536lu, u64(parts[ix(ROW_A + c, i)]) + wshare(i, c));
+NEW:
+var imm = min(131072lu, u64(parts[ix(ROW_A + c, i)]) + wshare(i, c)) & 65535lu;
+=== MUTANT no-immunity arm ignored (particles_globe.wgsl) ===
+OLD:
+        imm = 0lu;
+NEW:
+        imm = imm;
+=== MUTANT harm still removed from field (particles_globe.wgsl) ===
+OLD:
+parts[ix(rgr + c, i)] = u32(gr);
+NEW:
+parts[ix(rgr + c, i)] = u32(gr + rh);
+=== MUTANT harm still in the demand (particles_globe.wgsl) ===
+OLD:
+let req = req_of(i, c, fv);   // spec BP-1 v1.5 B4: demand is food only
+NEW:
+let req = req_of(i, c, fv) + bp_harm(i, c, fv);   // spec BP-1 v1.5 B4: demand is food only
+=== MUTANT harm scaled by the fair share (particles_globe.wgsl) ===
+OLD:
+hs = hs + rh;
+NEW:
+hs = hs + select(rh, (rh * fv) / max(d, 1lu), d > fv);
+=== MUTANT toxused still counts harm (particles_globe.wgsl) ===
+OLD:
+            var loss = hs;                // loses hs but never more than it has; the field keeps it
+NEW:
+            tu = hs;
+            var loss = hs;                // loses hs but never more than it has; the field keeps it
+=== MUTANT creature loses half the harm (particles_globe.wgsl) ===
+OLD:
+var loss = hs;
+NEW:
+var loss = hs / 2lu;
+=== MUTANT immunity counts half (particles_globe.wgsl) ===
+OLD:
+(65536lu - imm)) >> 16u;
+NEW:
+(65536lu - imm / 2lu)) >> 16u;
+=== MUTANT sun split puts a quarter on ch2 (field_globe.wgsl) ===
+OLD:
+part = (light * u64(S.ss16)) >> 16u;
+NEW:
+part = (light * u64(S.ss16)) >> 17u;
+=== MUTANT sun channel 2 harms when split (globe_gpu.py) ===
+OLD:
+hmask = 10 if p.sun_split16 else 14
+NEW:
+hmask = 14
+=== MUTANT unlink copies the same channel (bp_world.py) ===
+OLD:
+src[(j + 3) % 4, alive]
+NEW:
+src[j, alive]

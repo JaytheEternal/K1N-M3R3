@@ -1,0 +1,9 @@
+REFERENCE PASS | G1 CAPTURE SELFTEST OK
+CAUGHT mixed uses > not >= | C7 run_arm + write_info: PASS
+CAUGHT mixed counts the minority only | C7 run_arm + write_info: PASS
+CAUGHT arm_params drops poison | C7 run_arm + write_info: FAIL
+CAUGHT run_arm ignores its poison argument | C7 run_arm + write_info: FAIL
+CAUGHT pz-full 1/4 arm at 1/16 | C7 run_arm + write_info: PASS
+CAUGHT write_info header wrong order | C7 run_arm + write_info: FAIL
+CAUGHT info mixed from the wrong counts | C7 run_arm + write_info: PASS
+MUTANTS 7/7 CAUGHT

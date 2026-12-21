@@ -1,0 +1,468 @@
+# globe_cpu.py -- integer CPU answer key for the cube-sphere globe (SPEC-G1-globe.md).
+# numpy + math only. Hash/energy math in np.uint64; velocity/position/gauss/sun in np.int64.
+# Creatures: ONE uint32 array, shape (NROWS, capacity). Field: uint32, shape (F, S).
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+import field_cpu as fc
+import world_cpu as wc
+import globe_geom as gg
+import brain
+
+M = 0xFFFFFFFF
+BRAIN_KEY = 0x0B4A1E5   # randomness key for the first creatures' brains (spec v0.5 D5)
+
+
+# ---------------------------------------------------------------- section 2: parameters
+
+@dataclass
+class GlobeParams:
+    N: int = 320
+    F: int = 4
+    Q: int = 2 ** 20
+    D: float = 0.1
+    decay: float = 0.001
+    sun_total: float = 4000.0
+    sun_beam: int = 1
+    day_steps: int = 4300
+    tilt_deg: float = 0.0
+    year_days: int = 12
+    field_init: float = 0.01
+    seed: int = 1
+    n0: int = 300000
+    capacity: int = 400000
+    absorb_r: float = 0.5
+    write_frac: float = 0.01
+    c_basal: float = 0.01
+    c_move: float = 0.05
+    v_damp: float = 0.9
+    taxis_gain: float = 0.5
+    noise: float = 0.1
+    vmax: float = 1.0
+    split_at: float = 2.0
+    e_death: float = 1e-6
+    e_init: float = 1.0
+    mut_sigma: float = 0.05
+    split_sigma: float = 0.5
+    brains: int = 0           # spec v0.5: 1 = every creature has a brain (0 = the v0.4 sim, bit for bit)
+    brain_H: int = 64         # hidden neurons (= memory); 64 -> 8,776 numbers per brain
+    brain_rate16: int = 655   # chance per number to change at a birth, out of 65536 (~1%)
+    brain_size: int = 4       # largest change of one number at a birth
+    brain_push: float = 0.25  # strongest brain push (output 127), squares per step
+
+    def __post_init__(self):
+        wp = wc.WorldParams(G=self.N, F=self.F, Q=self.Q, n0=self.n0,
+                            capacity=self.capacity, absorb_r=self.absorb_r,
+                            write_frac=self.write_frac, c_basal=self.c_basal,
+                            c_move=self.c_move, v_damp=self.v_damp,
+                            taxis_gain=self.taxis_gain, noise=self.noise,
+                            vmax=self.vmax, split_at=self.split_at,
+                            e_death=self.e_death, e_init=self.e_init,
+                            mut_sigma=self.mut_sigma, split_sigma=self.split_sigma)
+        self.ar16 = wp.ar16
+        self.wf16 = wp.wf16
+        self.tg16 = wp.tg16
+        self.vd16 = wp.vd16
+        self.n16 = wp.n16
+        self.vmax16 = wp.vmax16
+        self.cm16 = wp.cm16
+        self.cb_q = wp.cb_q
+        self.death_q = wp.death_q
+        self.split_q = wp.split_q
+        self.e_init_q = wp.e_init_q
+        self.ms16 = wp.ms16
+        self.so16 = wp.so16
+        self.d16 = round(self.D * 65536)
+        assert 0 <= 4 * self.d16 <= 65536
+        self.dk = round(self.decay * 2 ** 32)
+        assert 0 <= self.dk < 2 ** 31
+        self.S = 6 * self.N * self.N
+        self.L = self.N * 65536
+        self.NROWS = 7 + 3 * self.F
+        assert self.Q == 2 ** 20
+        assert 2 <= self.N <= 2048
+        assert 2 <= self.F <= 64
+        assert 1 <= self.sun_beam <= 256
+        assert self.day_steps >= 1
+        assert self.year_days >= 1
+        assert 0.0 <= self.tilt_deg <= 45.0
+        assert self.sun_total >= 0.0
+        assert 1 <= self.capacity <= 16000000
+        assert 0 <= self.n0 <= self.capacity
+        self.push_q = round(self.brain_push * 65536 / 127)
+        assert self.brains in (0, 1)
+        assert 0 <= self.push_q * 127 <= 65536
+        assert 0 <= self.brain_rate16 <= 65536 and 0 <= self.brain_size <= 127
+
+
+ROW_PU = 0
+ROW_PV = 1
+ROW_VU = 2
+ROW_VV = 3
+ROW_E = 4
+ROW_ALIVE = 5
+ROW_FACE = 6
+ROW_A = 7
+
+
+def row_w(F):
+    return 7 + F
+
+
+def row_gr(F):
+    return 7 + 2 * F
+
+
+# ---------------------------------------------------------------- section 4: the planet sun
+
+def sim_clock(t, p):
+    """Sim time in human terms (spec v0.5 D11): 1 day = p.day_steps steps, 1 year = p.year_days days.
+    The time of day is the planet clock (00:00 at step 0)."""
+    days, into = divmod(int(t), p.day_steps)
+    year, day = divmod(days, p.year_days)
+    minutes = into * 1440 // p.day_steps
+    return f"day {day + 1} of year {year + 1}, {minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def sun_vector(p, t):
+    """Sun direction as 3 Python ints (scaled by 32768). The spot moves WEST."""
+    spin = 2.0 * math.pi * (t % p.day_steps) / p.day_steps
+    year_steps = p.year_days * p.day_steps
+    decl = math.radians(p.tilt_deg) * math.sin(2.0 * math.pi * (t % year_steps) / year_steps)
+    sx = math.cos(decl) * math.cos(-spin)
+    sy = math.cos(decl) * math.sin(-spin)
+    sz = math.sin(decl)
+    return (int(round(32768 * sx)), int(round(32768 * sy)), int(round(32768 * sz)))
+
+
+def _cb(c, beam):
+    """cos^beam fixed point: cb = c, then cb = (cb * c) >> 15, beam-1 more times."""
+    cb = c.copy()
+    for _ in range(beam - 1):
+        cb = (cb * c) >> 15
+    return cb
+
+
+def sun_K(p, geom):
+    """Fixed integer gain K so the total light matches sun_total * Q (t = 0 sun vector)."""
+    nq = geom["nq"].astype(np.int64)
+    dot = (nq * np.array((32768, 0, 0), dtype=np.int64)).sum(axis=1)
+    cb0 = _cb(np.where(dot > 0, dot >> 15, 0), p.sun_beam)
+    denom = int((cb0 * geom["aq"].astype(np.int64)).sum())
+    if p.sun_total == 0.0:
+        return 0
+    return int(round(p.sun_total * p.Q * 2 ** 27 / denom))
+
+
+def sun_light(p, geom, K, sv):
+    """Per-square light as np.uint64 (S,). int64 maths, 0 where dot <= 0."""
+    nq = geom["nq"].astype(np.int64)
+    dot = (nq * np.array(sv, dtype=np.int64)).sum(axis=1)
+    c = np.where(dot > 0, dot >> 15, 0)
+    cb = _cb(c, p.sun_beam)
+    light = (np.uint64(K) * cb.astype(np.uint64) * geom["aq"].astype(np.uint64)) >> np.uint64(27)
+    assert int(light.max()) < 2 ** 32
+    return light
+
+
+# ---------------------------------------------------------------- helpers
+
+def blank_parts(p):
+    return np.zeros((p.NROWS, p.capacity), np.uint32)
+
+
+def put_creature(parts, p, slot, face, u, v, e, a, w, vu=0, vv=0):
+    F = p.F
+    ROW_W, ROW_GR = row_w(F), row_gr(F)
+    parts[ROW_PU, slot] = np.uint32(u)
+    parts[ROW_PV, slot] = np.uint32(v)
+    parts[ROW_VU, slot] = np.int32(vu).view(np.uint32)
+    parts[ROW_VV, slot] = np.int32(vv).view(np.uint32)
+    parts[ROW_E, slot] = np.uint32(e)
+    parts[ROW_ALIVE, slot] = np.uint32(1)
+    parts[ROW_FACE, slot] = np.uint32(face)
+    parts[ROW_A:ROW_A + F, slot] = np.asarray(a, dtype=np.uint32)
+    parts[ROW_W:ROW_W + F, slot] = np.asarray(w, dtype=np.uint32)
+    parts[ROW_GR:ROW_GR + F, slot] = 0
+
+
+def make_initial_parts(p):
+    parts = blank_parts(p)
+    n0 = p.n0
+    kinit = fc.step_key(p.seed, M)  # t = 2**32-1 is never a real step
+    s = np.arange(n0)
+    L = np.uint64(p.L)
+    F = p.F
+    ROW_W, ROW_GR = row_w(F), row_gr(F)
+    parts[ROW_PU, :n0] = (wc.hash3(s, kinit, 1001) % L).astype(np.uint32)
+    parts[ROW_PV, :n0] = (wc.hash3(s, kinit, 1002) % L).astype(np.uint32)
+    parts[ROW_FACE, :n0] = (wc.hash3(s, kinit, 1003) % np.uint64(6)).astype(np.uint32)
+    parts[ROW_E, :n0] = np.uint32(p.e_init_q)
+    parts[ROW_ALIVE, :n0] = np.uint32(1)
+    a = np.stack([(wc.hash3(s, kinit, 1100 + c) & 0xFFFF) + 1 for c in range(F)])
+    parts[ROW_A:ROW_A + F, :n0] = wc.renorm16(a).astype(np.uint32)
+    w = np.stack([(wc.hash3(s, kinit, 1200 + c) & 0xFFFF) + 1 for c in range(F)])
+    parts[ROW_W:ROW_W + F, :n0] = wc.renorm16(w).astype(np.uint32)
+    # velocities and gr are 0 already from blank_parts
+    return parts
+
+
+# ---------------------------------------------------------------- section 5: CpuGlobe
+
+class CpuGlobe:
+    def __init__(self, p, geom=None):
+        self.p = p
+        self.t = 0
+        self.geom = (gg.build_geom(p.N, d16=p.d16, init_amount=p.field_init * p.Q)
+                     if geom is None else geom)
+        self.K = sun_K(p, self.geom)
+        self.field = np.zeros((p.F, p.S), dtype=np.uint32)
+        self._total = 0
+        self.reset()
+
+    def reset(self):
+        self.field = np.zeros((self.p.F, self.p.S), dtype=np.uint32)
+        self.field[0] = self.geom["init_q"].astype(np.uint32)
+        self.parts = make_initial_parts(self.p)
+        self.brains = None
+        if self.p.brains:   # spec v0.5 D5: the first creatures get random brains
+            self.brains = brain.CpuBrains(self.p.brain_H, self.p.capacity, self.p.seed)
+            self.brains.randomize(np.arange(self.p.n0), key=BRAIN_KEY)
+        self.t = 0
+        self._total = self._kept_total()
+
+    def _think(self, key):
+        """Spec v0.5 stage S0 senses: slot 0 = a random number, the other 63 read 0. Every slot thinks."""
+        cap = self.p.capacity
+        X = np.zeros((cap, brain.I), np.int32)
+        X[:, 0] = (wc.hash3(np.arange(cap), key, 9) % np.uint64(255)).astype(np.int32) - 127
+        return self.brains.think(np.arange(cap), X)
+
+    def _kept_total(self):
+        a = self.parts[ROW_ALIVE] == 1
+        return (int(self.field.sum(dtype=np.uint64))
+                + int(self.parts[ROW_E][a].sum(dtype=np.uint64)))
+
+    def set_parts(self, arr):
+        self.parts = np.array(arr, dtype=np.uint32, copy=True)
+        self._total = self._kept_total()
+
+    def get_parts(self):
+        return self.parts.copy()
+
+    def set_field(self, arr):
+        self.field = np.array(arr, dtype=np.uint32, copy=True)
+        self._total = self._kept_total()
+
+    def get_field(self):
+        return self.field.copy()
+
+    def total(self):
+        return self._total
+
+    def n_alive(self):
+        return int(np.count_nonzero(self.parts[ROW_ALIVE] == 1))
+
+    def step(self):
+        p = self.p
+        F, N, S, L = p.F, p.N, p.S, p.L
+        ROW_W, ROW_GR = row_w(F), row_gr(F)
+        GG = N * N
+        EM = self.geom["EM"]
+        total_before = self._total
+        t = self.t
+
+        # ---- step 1: SUN
+        sv = sun_vector(p, t)
+        light = sun_light(p, self.geom, self.K, sv)
+        sun_in = int(light.sum())
+        key = fc.step_key(p.seed, t)
+        self.t = t + 1
+        overflow = False
+        ff = self.field.astype(np.uint64).ravel()  # index c*S + sq
+        ch0 = ff[:S]
+        ch0 += light
+        if int(ch0.max()) > M:
+            overflow = True
+        ch0 &= np.uint64(M)
+
+        # ---- step 2: DIFFUSE (send based, every channel)
+        nbr = self.geom["nbr"]
+        nidx = nbr.ravel().astype(np.int64)
+        wself = self.geom["wself"].astype(np.uint64)  # (S, 4)
+        win = self.geom["win"].astype(np.uint64)      # (S, 4)
+        g = ff.reshape(F, S)
+        out = ((g[:, :, None] * wself[None, :, :]) >> np.uint64(16)).sum(axis=2)
+        inn = ((g[:, nidx].reshape(F, S, 4) * win[None, :, :]) >> np.uint64(16)).sum(axis=2)
+        new = g - out + inn
+        if int(new.max()) > M:
+            overflow = True
+        new &= np.uint64(M)
+
+        # ---- step 3: DECAY (stochastic rounding, exactly M3)
+        i = np.arange(F * S, dtype=np.uint64).reshape(F, S)
+        r = fc.pcg(i ^ np.uint64(key))
+        out = (new * np.uint64(p.dk) + r) >> np.uint64(32)
+        ff = (new - out).ravel()
+        decay_out = int(out.sum())
+
+        alive = self.parts[ROW_ALIVE] == 1
+        idx = np.flatnonzero(alive)  # ascending, alive slots only
+        pu = self.parts[ROW_PU, idx].astype(np.int64)
+        pv = self.parts[ROW_PV, idx].astype(np.int64)
+        face = self.parts[ROW_FACE, idx].astype(np.int64)
+        nbri = nbr.astype(np.int64)
+        sq = face * GG + (pu >> 16) * N + (pv >> 16)
+        cs = np.arange(F, dtype=np.int64)
+        k = cs[:, None] * S + sq[None, :]  # (F, n)
+
+        # ---- step 4: ABSORB
+        e = self.parts[ROW_E, idx].astype(np.uint64)
+        a = self.parts[ROW_A:ROW_A + F][:, idx].astype(np.uint64)
+        fv = ff[k]
+        req = (fv * (a * np.uint64(p.ar16))) >> np.uint64(32)
+        demand = np.zeros(F * S, dtype=np.uint64)
+        np.add.at(demand, k.ravel(), req.ravel())
+        D = demand[k]
+        gr = np.where(D <= fv, req, (req * fv) // np.maximum(D, 1))
+        self.parts[ROW_GR:ROW_GR + F][:, idx] = gr.astype(np.uint32)
+        gr_sum = gr.sum(axis=0)
+        e_new = e + gr_sum
+        if bool((e_new > M).any()):
+            overflow = True
+        e = e_new & np.uint64(M)
+        absorbed = int(gr.sum())
+        np.subtract.at(ff, k.ravel(), gr.ravel())
+
+        # ---- step 5: WRITE
+        amount = (e * np.uint64(p.wf16)) >> np.uint64(16)
+        w = self.parts[ROW_W:ROW_W + F][:, idx].astype(np.uint64)
+        wr = (amount[None, :] * w) >> np.uint64(16)
+        e = e - wr.sum(axis=0)
+        self.parts[ROW_E, idx] = e.astype(np.uint32)
+        np.add.at(ff, k.ravel(), wr.ravel())
+        written = int(wr.sum())
+        if int(ff.max()) > M:
+            overflow = True
+        ff &= np.uint64(M)
+
+        # ---- step 6: MOVE + PAY
+        f0 = ff[:S].astype(np.int64)  # channel 0 as int64, AFTER steps 4-5
+        vx = self.parts[ROW_VU, idx].view(np.int32).astype(np.int64)
+        vy = self.parts[ROW_VV, idx].view(np.int32).astype(np.int64)
+        if p.brains:   # spec v0.5 D4: the brain's push replaces the fixed pull up the food slope
+            out_all = self._think(key)
+            tu = out_all[idx, 0].astype(np.int64) * p.push_q
+            tv = out_all[idx, 1].astype(np.int64) * p.push_q
+        else:
+            tu = ((f0[nbri[sq, 0]] - f0[nbri[sq, 1]]) * p.tg16) >> 21
+            tv = ((f0[nbri[sq, 2]] - f0[nbri[sq, 3]]) * p.tg16) >> 21
+        vx1 = ((vx * p.vd16) >> 16) + tu + ((wc.gauss(idx, key, 1) * p.n16) >> 16)
+        vy1 = ((vy * p.vd16) >> 16) + tv + ((wc.gauss(idx, key, 3) * p.n16) >> 16)
+        vx1 = np.clip(vx1, -(2 ** 30), 2 ** 30)
+        vy1 = np.clip(vy1, -(2 ** 30), 2 ** 30)
+        s2 = vx1 * vx1 + vy1 * vy1
+        over = s2 > p.vmax16 * p.vmax16
+        s = wc.isqrt64(s2)
+        ax = np.abs(vx1)
+        ay = np.abs(vy1)
+        vx1 = np.where(over, np.sign(vx1) * ((ax * p.vmax16) // np.maximum(s, 1)), vx1)
+        vy1 = np.where(over, np.sign(vy1) * ((ay * p.vmax16) // np.maximum(s, 1)), vy1)
+        face2, pu2, pv2, vu2, vv2 = gg.cross(EM, face, pu + vx1, pv + vy1, vx1, vy1, L)
+        self.parts[ROW_FACE, idx] = face2.astype(np.uint32)
+        self.parts[ROW_VU, idx] = vu2.astype(np.int32).view(np.uint32)
+        self.parts[ROW_VV, idx] = vv2.astype(np.int32).view(np.uint32)
+        self.parts[ROW_PU, idx] = pu2.astype(np.uint32)
+        self.parts[ROW_PV, idx] = pv2.astype(np.uint32)
+        s2c = vu2 * vu2 + vv2 * vv2  # FINAL (rotated) velocities
+        cost = p.cb_q + ((s2c * p.cm16) >> 28)
+        paid = np.minimum(cost.astype(np.uint64), e)
+        e = e - paid
+        self.parts[ROW_E, idx] = e.astype(np.uint32)
+        metabolism_out = int(paid.sum())
+
+        # ---- step 7: DEATH
+        dq = np.uint64(p.death_q)
+        dying = e < dq
+        ed = e[dying]
+        ncell = (face2 * GG + (pu2 >> 16) * N + (pv2 >> 16))[dying]  # NEW square
+        np.add.at(ff, S + ncell, ed)
+        detritus = int(ed.sum())
+        deaths = int(dying.sum())
+        self.parts[ROW_E, idx[dying]] = 0
+        self.parts[ROW_ALIVE, idx[dying]] = 0
+        if int(ff.max()) > M:
+            overflow = True
+        ff &= np.uint64(M)
+        self.field = ff.reshape(F, S).astype(np.uint32)
+
+        # ---- step 8: SPLIT FLAGS (all slots)
+        alive2 = self.parts[ROW_ALIVE] == 1
+        e_all = self.parts[ROW_E].astype(np.uint64)
+        ready = e_all >= np.uint64(p.split_q)
+        if p.brains:   # spec v0.5 D4: a brain may wait ("ready to split" = output 2 above 0)
+            ready = ready & (out_all[:, 2] > 0)
+        spl = np.flatnonzero(alive2 & ready)
+        free = np.flatnonzero(~alive2)
+        n_split = spl.size
+        n_free = free.size
+        nb = min(n_split, n_free)
+
+        # ---- step 9: BIRTHS
+        births = nb
+        if nb > 0:
+            i = spl[:nb]
+            j = free[:nb]
+            ei = e_all[i]
+            ce = ei >> np.uint64(1)
+            ei_new = ei - ce
+            face_i = self.parts[ROW_FACE, i].astype(np.int64)
+            pu_i = self.parts[ROW_PU, i].astype(np.int64)
+            pv_i = self.parts[ROW_PV, i].astype(np.int64)
+            ox = (wc.gauss(i, key, 5) * np.int64(p.so16)) >> 16
+            oy = (wc.gauss(i, key, 7) * np.int64(p.so16)) >> 16
+            cf, cu, cv, _, _ = gg.cross(EM, face_i, pu_i + ox, pv_i + oy, 0, 0, L)
+            a_i = self.parts[ROW_A:ROW_A + F][:, i].astype(np.int64)
+            w_i = self.parts[ROW_W:ROW_W + F][:, i].astype(np.int64)
+            a_new = wc.mutate16(a_i, i, key, 16, p.ms16)
+            w_new = wc.mutate16(w_i, i, key, 144, p.ms16)
+            self.parts[ROW_E, i] = ei_new.astype(np.uint32)
+            self.parts[ROW_E, j] = ce.astype(np.uint32)
+            self.parts[ROW_ALIVE, j] = np.uint32(1)
+            self.parts[ROW_FACE, j] = cf.astype(np.uint32)
+            self.parts[ROW_VU, j] = np.uint32(0)
+            self.parts[ROW_VV, j] = np.uint32(0)
+            self.parts[ROW_PU, j] = cu.astype(np.uint32)
+            self.parts[ROW_PV, j] = cv.astype(np.uint32)
+            self.parts[ROW_A:ROW_A + F][:, j] = a_new.astype(np.uint32)
+            self.parts[ROW_W:ROW_W + F][:, j] = w_new.astype(np.uint32)
+            # gr[:, j] unchanged
+            if p.brains:   # spec v0.5 D6: the child gets its parent's brain with small changes
+                self.brains.copy_mutate(j, i, key, p.brain_rate16, p.brain_size)
+
+        # ---- step 10: TOTALS
+        field_sum = int(self.field.sum(dtype=np.uint64))
+        a3 = self.parts[ROW_ALIVE] == 1
+        parts_sum = int(self.parts[ROW_E][a3].sum(dtype=np.uint64))
+        n_alive = int(a3.sum())
+        total_after = field_sum + parts_sum
+        self._total = total_after
+
+        return {
+            "t": t,
+            "total_before": total_before,
+            "sun_in": sun_in,
+            "decay_out": decay_out,
+            "metabolism_out": metabolism_out,
+            "total_after": total_after,
+            "error": total_after - (total_before + sun_in - decay_out - metabolism_out),
+            "overflow": overflow,
+            "absorbed": absorbed,
+            "written": written,
+            "detritus": detritus,
+            "births": births,
+            "deaths": deaths,
+            "n_alive": n_alive,
+        }

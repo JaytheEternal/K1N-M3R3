@@ -1,0 +1,30 @@
+PASS test_brain_big 13.7s | BRAIN BIG OK
+PASS test_brain_fair 11.9s | BRAIN FAIR OK
+PASS test_brain_memories 1.6s | BRAIN MEMORIES OK
+PASS test_brain_rows 2.7s | BRAIN ROWS OK
+PASS test_brain_settings 12.0s | BRAIN SETTINGS OK
+PASS test_brains_globe 22.4s | BRAINS GLOBE OK
+PASS test_brains_save 60.6s | BRAINS SAVE OK
+PASS test_brains_undo 109.5s | BRAINS UNDO OK
+PASS test_cf1 9.2s | CF1 OK
+PASS test_cross_globe 1.8s | ALL TESTS PASSED
+PASS test_family 10.8s | FAMILY OK
+PASS test_field 5.2s | ALL TESTS PASSED
+PASS test_field_globe 2.5s | ALL TESTS PASSED
+PASS test_follow 3.3s | FOLLOW OK
+PASS test_globe 6.7s | ALL TESTS PASSED
+PASS test_globe_geom 2.6s | ALL TESTS PASSED
+PASS test_recorder_brains 40.8s | RECORDER BRAINS OK
+PASS test_recorder_eaten 53.5s | RECORDER EATEN OK
+PASS test_rewind_brains 107.1s | REWIND BRAINS OK
+PASS test_senses_s1 7.8s | SENSES S1 OK
+PASS test_timelapse 8.0s | TIMELAPSE PROOF OK
+PASS test_viewer_brains 0.8s | VIEWER BRAINS OK
+PASS test_world 5.4s | ALL TESTS PASSED
+PASS brain_selftest 3.8s | BRAIN SELFTEST OK
+PASS savegame_selftest 3.3s | SAVEGAME OK exact continue cpu/gpu, cross load gpu<->cpu, bad file refused
+PASS baseline_selftest 11.2s | BASELINE SELFTEST OK rows=6 alive=20000 clock='day 1 of year 1, 01:40'
+FLAKY headless_gpu exit 1 2.5s | HEADLESS FAIL symbols not drawn when zoomed
+PASS headless_cpu 16.3s | HEADLESS OK frames=3 px=9 steps_per_s=0.00 painter=cpu render_ms=8.13
+PASS menutest 6.9s | MENUTEST OK
+CHECKS OK 28/29 (flaky failed: headless_gpu)

@@ -1,0 +1,84 @@
+SIM proof job RF1-PROOF. Write ONE new file, test_recorder_eaten.py, in this folder. Do not edit any other file.
+If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.
+Do not open ANY code file: everything you need is in this brief. Plan and write ONE part at a time, starting with part 1 right away.
+
+This is the PROOF job of spec RF1. Write the NEW file test_recorder_eaten.py from THE SPEC below ONLY. Do NOT open
+baseline_run.py, savegame.py, globe_cpu.py or any other code file: the INTERFACE TABLE gives every name you need.
+If a name in the spec does not work, reply SPEC PROBLEM: one line.
+Write one function per TEST LIST row, named exactly as the row (test_rf1_header ...), each working in its own
+tempfile.mkdtemp() folder removed in a finally. Imports: os, sys, csv, shutil, tempfile, globe_cpu as gc, savegame,
+baseline_run as br. A runner at the end calls every test, catches each failure, prints FAIL: <test> <why> per
+failure, and prints RECORDER EATEN OK as the last line only when all passed (else exit 1).
+===== THE SPEC (spec-RF1.txt v1; the parts the proof needs) =====
+## GOAL
+Every recorded run also writes how much food its creatures ate (the energy they absorbed from the field) between
+two log rows, so studies can measure food eaten per creature per day directly (Phase C prediction P2).
+
+## DECISIONS (Owner)
+| id | question | answer | date |
+|----|----------|--------|------|
+| D1 | add a food-eaten tracker to the recorder | yes | 12/12 |
+| D2 | where (Claude's design call, open to the Owner) | a NEW file eaten.csv next to log.csv; log.csv stays byte for byte (old runs, test_brains_globe's recorded-baseline check and every reader keep working) | 12/12 |
+
+## FACTS THAT DO NOT CHANGE
+- world.step() returns a dict L; L["absorbed"] = the total energy (field quanta, all channels) every creature took
+  from the field this step (GPU and CPU worlds both give it; GPU == CPU is already proven).
+- p.Q = 2**20 quanta per food unit. One sim day = p.day_steps = 4300 steps.
+- log.csv, columns(), snapshot_row() do NOT change (exists). Resume appends to the run's files (exists for log.csv).
+
+## INTERFACE TABLE
+| part | name | signature | returns | notes |
+|------|------|-----------|---------|-------|
+| RF1 | baseline_run.run | run(world, steps_to, log_path, save_dir, log_every, save_every, quiet=False) | seconds (float) | (exists) now ALSO writes eaten.csv in the folder of log_path |
+| RF1 | baseline_run.EATEN_COLUMNS | list of str | ['t', 'n_alive', 'steps', 'eaten_q'] | new module constant |
+| RF1 | world.step | step() | dict with 'absorbed' (int) | (exists) |
+| RF1 | savegame.load | load(path, kind='gpu') | (world, history) | (exists) |
+| RF1 | savegame.make | make(kind, p) | world | (exists) |
+| RF1 | globe_cpu.ROW_ALIVE | int constant | 5 | (exists) parts row: 1 = alive |
+| RF1 | world.get_parts | get_parts() | uint32 array (rows, capacity) | (exists) |
+| RF1 | globe_cpu.GlobeParams | GlobeParams(N, F, n0, capacity, seed, sun_total, brains, brain_H, ...) | params | (exists) |
+
+## PARTS
+RF1. run() writes eaten.csv = os.path.join(os.path.dirname(log_path), 'eaten.csv').
+     - new file -> first line is the header  t,n_alive,steps,eaten_q ; an existing file (resume) gets NO second header.
+     - every step: eaten += int(L["absorbed"]).
+     - at every step where a log.csv row is written (world.t % log_every == 0), ALSO one eaten.csv row:
+         t        = world.t
+         n_alive  = the same alive count as that log.csv row (column n_alive)
+         steps    = world.t minus the t of the previous eaten.csv row written by THIS run() call; for the first row
+                    of a call: world.t minus the world.t the call started at
+         eaten_q  = the sum of L["absorbed"] over exactly those steps (an exact integer, no rounding)
+       then eaten and the step counter restart from 0 / world.t. Flush the file after each row, like log.csv.
+     - edge cases: a run() whose steps_to is not a multiple of log_every writes no partial last row (same as log.csv);
+       a resume from step 40 with log_every 25 writes its first row at t=50 with steps = 10.
+RF2. (exists) log.csv is unchanged: same header (columns), same rows, byte for byte.
+
+## FILES
+| file | change | line endings |
+|------|--------|--------------|
+| gpu/baseline_run.py | edit: RF1 (EATEN_COLUMNS constant + the eaten.csv writing inside run()) | LF |
+| gpu/test_recorder_eaten.py | new: the proof | LF |
+
+## TEST LIST (the proof writer works from THIS spec only)
+World for all tests: p = gc.GlobeParams(N=16, F=4, n0=300, capacity=60000, seed=5, sun_total=600.0, brains=1,
+brain_H=16) (probe 12/12: alive 9145, 16448, 21799, 26304 at t = 25..100, never full, so counts change every step;
+capacity 20000 / sun 6000 is FULL by step 25 and would hide the 'count one step early' bug); w = savegame.make('gpu', p). Files in a tempfile.mkdtemp() folder, removed at the end.
+| test | part | checks | can fail because |
+|------|------|--------|------------------|
+| test_rf1_header | RF1 | after run(w, 100, <dir>/log.csv, <dir>/saves, 25, 1000, quiet=True): <dir>/eaten.csv exists, its first line is exactly t,n_alive,steps,eaten_q and EATEN_COLUMNS equals that list | file missing, wrong folder, wrong header |
+| test_rf1_rows_exact | RF1 | rows t = 25, 50, 75, 100, steps = 25 each; eaten_q of each row == the proof's own sum of L['absorbed'] over the same 25 steps of a SECOND identical world stepped by hand with w2.step() | off by one step, only the last step counted, no reset after a row, rounding |
+| test_rf1_alive_matches_log | RF1 | n_alive of each eaten.csv row == n_alive of the log.csv row with the same t | wrong count / wrong moment |
+| test_rf1_fixture | RF1 | at least 2 rows have different eaten_q and every eaten_q > 0 (so 'no reset', 'last step only' and 'constant' bugs show); in the hand-stepped world the alive count (parts row gc.ROW_ALIVE == 1) at step t differs from the count at step t-1 for at least 2 of the row steps t (so 'count one step early' shows) | a fixture that cannot tell bugs apart |
+| test_rf1_resume | RF1 | run A: fresh world, run(.., 100, A/log.csv, A/saves, 25, 40); load A/saves/baseline_step000040.kin (gpu), run(.., 100, B/log.csv, B/saves, 25, 40): B/eaten.csv rows t = 50 (steps 10), 75, 100; rows 75 and 100 equal A's rows; row 50's eaten_q == the hand sum of steps 41..50 of a third world | first-row steps wrong after resume, accumulator not starting at 0 |
+| test_rf1_no_second_header | RF1 | run(.., 150, same folder as a finished 100-step run, ..) continues the same world (loaded from its step-100 save, save_every 50): eaten.csv has exactly ONE header line and rows up to t = 150 | header written again on append |
+| test_rf1_cpu_equal | RF1 | the same 100-step run with savegame.make('cpu', p): eaten.csv content equal to the GPU one | absorbed read from the wrong place |
+| test_rf2_log_unchanged | RF2 | log.csv header == baseline_run.columns(4, 1) | log.csv changed by mistake |
+The runner runs EVERY test (one failure does not stop the others) and prints FAIL: <test> <got vs want> per failure;
+last printed line: RECORDER EATEN OK when all pass; exit 1 on any failure.
+===== END OF THE SPEC =====
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > test_recorder_eaten.py <<'EOF' , next parts cat >> test_recorder_eaten.py <<'EOF' . Never write { and " together. No backslashes in the file.
+The ONLY command you may run is exactly:  python -B test_recorder_eaten.py
+Done = it prints RECORDER EATEN OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints RECORDER EATEN OK: one line.

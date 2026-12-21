@@ -1,0 +1,10 @@
+This is a PROOF job. test_test_check.py is the proof of spec-T3.txt and passes today; main() (after the line
+# == RUNNER ==) runs every case_ function it finds. ADD the EDGE CASES E6 to E9 from spec-T3.txt T3 PROOF (the
+'EDGE CASES' paragraph): one case_ function each, each with its own write_fixture folder (its own small spec text
+with PARTS and, where needed, an INTERFACE TABLE; its own mod.py; its own test file text).
+Read ONLY: the EDGE CASES paragraph of spec-T3.txt, lines 1-80 of test_test_check.py (helpers run_tc, run_bare,
+write_fixture, flag_line, read_line, ok, bad, case, the SPEC fixture) and the lines from # == RUNNER == to the end.
+Do NOT open test_check.py. Insert the new functions with the Edit tool just ABOVE the line # == RUNNER == , one
+case per edit. For --old-dir cases write the old code into a second tempfile.mkdtemp folder and pass
+['--old-dir', that_folder] as extra to run_tc.
+If test_check.py disagrees with the spec, the SPEC wins: keep the check and report the mismatch. Never weaken a check.

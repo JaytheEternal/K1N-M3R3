@@ -1,0 +1,7 @@
+# batch 12/15 code review G1-P1 (one per change), fresh load.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+REVIEW reviews/code-G1-P1-review-prompt.txt | reviews/code-G1-P1-review.txt

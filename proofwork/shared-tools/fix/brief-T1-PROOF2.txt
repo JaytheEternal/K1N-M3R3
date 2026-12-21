@@ -1,0 +1,16 @@
+SIM code job T1-PROOF2. Edit ONLY these files in this folder: test_brief_make.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+This is a PROOF job: test_brief_make.py is the proof of spec-T1.txt and passes today. ADD ONE CASE to it: the
+'PREFIX case' paragraph in spec-T1.txt T1 PROOF (read that paragraph first). Do not open brief_make.py: the spec
+gives everything (the line to replace is exactly  PREFIX = 'SIM'  ). Put the new case just BEFORE the line
+for d in TEMPDIRS: , using the helpers the file already has (mkdtemp, write_file, check_eq, TEMPDIRS). Run the copy
+with sys.executable, '-B' and the copied brief_make.py path; give it brief_lint.py from
+<CODER-BENCH>/tools/brief_lint.py and brief_fix.py from this folder (copy both next to it).
+If the copy disagrees with the spec, the SPEC wins: keep the check and report the mismatch. Never weaken a check.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B test_brief_make.py
+Done = it prints BRIEF MAKE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BRIEF MAKE OK: one line.

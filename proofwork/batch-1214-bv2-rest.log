@@ -1,0 +1,17 @@
+﻿ROOT <KINMERE>\.claude\worktrees\kinmere-phase-c2-analysis-277842
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 8:39 PM | ~9:44 PM | kinmere-bv2-sense-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-bv2-sense-qwen4
+WATCHDOG: WARN one Bash command of 10038 characters (limit 10000)
+Local agent 'kinmere-bv2-sense-qwen4' finished: exit 1, watcher ok, 2,809 s, turns 36, tool errors 4. Result: <DSH> Outputs\local-agent\kinmere-bv2-sense-qwen4.json
+RUN exit 1
+CHECK none
+RUN   kinmere-bv2-sense-qwen4 (qwen4-128k): exit 1, watcher ok, 2809 s, 36 turns, 4 tool errors, error_max_turns
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-bv2-sense-qwen4 DONE exit 1
+BATCH STOP at step 1: exit 1
+MODEL STILL LOADED: unload qwen4-128k
+RUN_BATCH exit 3

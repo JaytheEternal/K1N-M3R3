@@ -17,7 +17,10 @@ STAMP_RE = re.compile(r'(\d{1,2})/(\d{1,2}) (\d{1,2}):(\d{2}) (AM|PM)')
 BARE_STAMP_RE = re.compile(r'^\s*\d{1,2}/\d{1,2} \d{1,2}:\d{2} (AM|PM)\s*$')
 MARKER_FWD = '.claude/worktrees/'
 MARKER_BWD = '.claude\\worktrees/'
-DEFAULT_BOOKING = '<HANDOFFS>/GPU-BOOKING.md'
+# Shared workspace = the folder two levels above the repo (override: env KINMERE_WORKSPACE).
+_WS = os.environ.get("KINMERE_WORKSPACE") or os.path.normpath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+DEFAULT_BOOKING = os.path.join(_WS, "Claude-Handoffs", "GPU-BOOKING.md")
 
 
 def run_git(args, cwd):

@@ -1,0 +1,36 @@
+# batch 12/14 CH1 v2 (chemistry forces, Gate 0 build; qwen4-128k). CH-CODE2 adds genome block + presets 2/3 to
+# chem_world.py, it is copied into ch_wire, CH-WIRE wires it in (smoke), then the spec-only proof. NO suite here:
+# Claude runs run_checks.py after the model unloads (spec-BT2 X9: the suite with 128k loaded fails on GPU memory).
+model qwen4-128k
+window KINMERE
+
+JOB kinmere-ch-code2-qwen4
+brief briefs/brief-CH-CODE2.txt
+workdir proofwork/ch_code
+test python -B chem_world.py --selftest
+turns 30
+minutes 45
+note CH-CODE2: genome block + presets 2/3 (spec CH1 v2) (batch 12/14 CH 1/3)
+
+GATE CH SELFTEST OK | proofwork/ch_code | python -B chem_world.py --selftest
+COPY proofwork/ch_wire | proofwork/ch_code/chem_world.py
+
+JOB kinmere-ch-wire-qwen4
+brief briefs/brief-CH-WIRE.txt
+workdir proofwork/ch_wire
+test python -B ch_wire_smoke.py
+turns 50
+minutes 75
+note CH-WIRE: chemistry forces wired into params/shader/GpuGlobe/savegame/baseline_run (batch 12/14 CH 2/3)
+
+GATE CH WIRE OK | proofwork/ch_wire | python -B ch_wire_smoke.py
+
+JOB kinmere-ch-proof-qwen4
+brief briefs/brief-CH-PROOF.txt
+workdir proofwork/ch_wire
+test python -B test_ch.py
+turns 45
+minutes 90
+note CH-PROOF: spec-only Gate 0 proof of chemistry forces (batch 12/14 CH 3/3, unload)
+
+GATE CH PROOF OK | proofwork/ch_wire | python -B test_ch.py

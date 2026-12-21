@@ -1,0 +1,21 @@
+# example batch: the 12/13 FB batch written as a batch file
+model qwen4-64k
+window KINMERE
+check python -B run_checks.py
+
+JOB kinmere-fb-code-qwen4
+brief briefs/brief-FB-CODE.txt
+workdir proofwork/fb_code
+test python -B forest_gpu.py --selftest
+turns 40
+minutes 60
+note FB-CODE: GPU forest pass == forest_ref
+
+GATE FB SELFTEST OK | proofwork/fb_code | python -B forest_gpu.py --selftest
+COPY proofwork/fb_proof | proofwork/fb_code/forest.wgsl | proofwork/fb_code/forest_gpu.py
+
+JOB kinmere-fb-proof-qwen4
+brief briefs/brief-FB-PROOF.txt
+workdir proofwork/fb_proof
+test python -B test_forest_gpu.py
+note FB-PROOF: spec-only proof

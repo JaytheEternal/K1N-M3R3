@@ -1,0 +1,20 @@
+# batch 12/17 BP-CODE3 + BP-PROOF2 (spec BP-1 v1.5 B4 harm is exposure; qwen4-128k). One review of both tasks 12/17:
+# 2 wording fixes applied. Between jobs Claude copies particles_globe.wgsl bp -> bpp (the proof checks the new shader).
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB kinmere-bp-code3-qwen4
+brief briefs/brief-BP-CODE3.txt
+task briefs/task-BP-CODE3.txt
+review reviews/task-BP-CODE3-PROOF2-review.txt
+review-note one review of both tasks 12/17: 2 wording fixes applied
+workdir proofwork/bp
+test python -B bp_smoke.py
+turns 40
+minutes 60
+note BP-CODE3: harm as exposure (p_demand food only, p_grant debit unscaled rh, field untouched, toxused 0) + smoke 6/7
+
+GATE BP SMOKE OK | proofwork/bp | python -B bp_smoke.py

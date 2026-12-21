@@ -1,0 +1,16 @@
+SIM proof job T2-PROOF. Write ONE new file, test_brief_fix.py, in this folder. Do not edit any other file.
+The SPEC is spec-T2.txt in this folder: read ALL of it first. Your test proves its PROOF part (the cases listed there), exactly.
+If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.
+Do not open ANY .py or .ps1 file in this folder except the ones named here: none (run brief_fix.py only as a program: sys.executable -B brief_fix.py ...; brief_lint.py is already next to it).
+Every case prints OK: <case> or FAIL: <case> <got vs want>; run EVERY case (one failure does not stop the others); the last line is BRIEF FIX OK only when all pass; exit 1 on any failure. Use only temp folders (tempfile.mkdtemp).
+Plan the file as these parts and write ONE part at a time, starting with part 1 right away:
+  1 helpers: write a temp brief (bytes), run brief_fix, read bytes back
+  2 cases: the 16 table characters, U+00E9 LEFT, braces, ORDER cases
+  3 cases: tool words + GlobeParams untouched, END_LINES order, --testcmd line
+  4 cases: CRLF / LF / no final line break, PROTECTED EDIT block + CMD line
+  5 cases: second run NO FIXES, --dry-run, lint OK case, exit code follows lint; summary line
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > test_brief_fix.py <<'EOF' , next parts cat >> test_brief_fix.py <<'EOF' . Fix mistakes with the Edit tool. Never write { and " together.
+The ONLY command you may run is exactly:  python -B test_brief_fix.py
+Done = it prints BRIEF FIX OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BRIEF FIX OK: one line (or after 3 failed tries: the last 10 output lines).

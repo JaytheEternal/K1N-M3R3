@@ -1,0 +1,19 @@
+SIM code job T3-PROOF4. Edit ONLY these files in this folder: test_test_check.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+This is a PROOF job. test_test_check.py is the proof of spec-T3.txt and passes today; main() (after the line
+# == RUNNER ==) runs every case_ function it finds. ADD the EDGE CASES E1 to E5 from spec-T3.txt T3 PROOF (the
+'EDGE CASES' paragraph): one case_ function each, each with its own write_fixture folder (its own small spec text
+with PARTS and, where needed, an INTERFACE TABLE; its own mod.py; its own test file text).
+Read ONLY: the EDGE CASES paragraph of spec-T3.txt, lines 1-80 of test_test_check.py (helpers run_tc, run_bare,
+write_fixture, flag_line, read_line, ok, bad, case, the SPEC fixture) and the lines from # == RUNNER == to the end.
+Do NOT open test_check.py. Insert the new functions with the Edit tool just ABOVE the line # == RUNNER == , one
+case per edit. For --old-dir cases write the old code into a second tempfile.mkdtemp folder and pass
+['--old-dir', that_folder] as extra to run_tc.
+If test_check.py disagrees with the spec, the SPEC wins: keep the check and report the mismatch. Never weaken a check.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B test_test_check.py
+Done = it prints TEST CHECK SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints TEST CHECK SELFTEST OK: one line.

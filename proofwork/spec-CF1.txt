@@ -1,0 +1,161 @@
+copied from SPEC-TEMPLATE.md (coder-bench) on 12/13; changed: part letters C (colour) / G (guard), gpu/ paths, python -B tests.
+
+SPEC CF1 v1 - colour-by-family in the viewer + overflow guard (react to the overflow flag that already exists)
+Claude, 12/13 7:05 AM, written while the full-start brain gate runs (NO gpu/ edit until the batch ends).
+Status: OWNER OK 12/13 7:14 AM on D1-D4 as recommended ("Yes I do"). Code after the full-start batch ends.
+Sources: KINMERE-DOCKET sec 1 item 2 + "FIELD OVERFLOW NEAR u32 MAX"; Owner 12/12 8:47 AM (colour-by-family, render AND research
+tool); Claude Science code review (guard before poison / storage). Owner rule: observation is always on; only sim-changing
+features get toggles. THIS SPEC CHANGES NO SIM MATH: same seed = same world, bit for bit, before and after.
+
+## GOAL
+C. The viewer can colour every creature by its FAMILY (the founder it descends from): a third hue mode next to relative /
+   absolute. Each family keeps ONE colour for its whole life, so you can watch lineages spread, meet and die out.
+G. A world that overflows (a number wraps past 4,294,967,295) can no longer go on silently: the viewer pauses with a red
+   message, batch runs stop with a clear exit code, and a "headroom" instrument shows how far today's numbers are from the
+   limit.
+
+## WHAT CLAUDE FOUND (12/13 7:03 AM, read-only)
+- Overflow is ALREADY DETECTED everywhere it can happen: sun add + diffusion (field_globe.wgsl, T.overflow), absorb into
+  energy, writes into the field, death leftovers into detritus (particles_globe.wgsl lines ~391, 437, 564), and the CPU twin
+  (globe_cpu.py step, frozen). GpuGlobe.step returns L["overflow"]. Proven by test_field_globe.py J1d (CPU and GPU flag a
+  planted value). NOTHING outside tests and budget_globe.py reads the flag: the viewer and every runner ignore it.
+- Today's headroom: field max ~320k-435k, creature energy max ~2.1-2.4M in year-end saves -> 2^32 is ~10,000x above the
+  field and ~1,800x above energy. So no run so far overflowed; the guard is for FUTURE features that pile things up
+  (poison, storage, bonds, sun boosts).
+- Family IDs exist on GPU worlds only (spec LS1 F1, GpuGlobe.family(), fam_buf, binding 14 of particles_globe).
+- The painter (painter.py + paint_globe.wgsl paint_dots) picks hue by dq.mode: 0 absolute, 1 relative. Its CPU reference is
+  globe_colors.creature_rgb (check_painter / viewer menutest compare them). creature_rgb has an unused `group` hue path
+  (golden ratio in float64: NOT reproducible in WGSL f32 for ids > ~65k, so CF1 does not reuse it).
+
+## DECISIONS (Owner)
+| id | question | Claude's recommendation | answer | date |
+|----|----------|-------------------------|--------|------|
+| D1 | overflow: STOP (flag + pause / exit) or SATURATE (clamp at the max)? | STOP. Saturating changes sim math (frozen CPU twin, proofs) to fix a case that has never happened (10,000x headroom). Each future pile-up feature states its own bound in its spec. | as recommended | 12/13 7:14 AM |
+| D2 | family colour: stable per family (hash of the family id) or by size rank (top families get the most distinct hues)? | STABLE. A colour that follows rank repaints survivors whenever ranks change (dataviz rule: colour follows the entity). Cost: two big families can get similar hues (1 in 10 pairs within 0.05 of hue; prototype 12/13 7:06 AM: 0.0999). | as recommended | 12/13 7:14 AM |
+| D3 | hue key H: cycle relative -> absolute -> family (one key, as today) or a separate key? | cycle on H; menu gets 3 radio items. | as recommended | 12/13 7:14 AM |
+| D4 | headroom: viewer info line only, or also a column in the recorder log? | viewer + baseline_run end-of-run print; NO new log column (log format stays). | as recommended | 12/13 7:14 AM |
+
+## FACTS THAT DO NOT CHANGE
+- No change to globe_cpu.py (frozen), field_globe.wgsl, particles_globe.wgsl, brain.wgsl, or any step math.
+- Same seed + same settings -> identical parts / field / family after N steps, with CF1 on (checked: test_g_same_world).
+- Relative and absolute hue modes paint bit for bit as today (check_painter passes unchanged).
+- PCG: field_cpu.pcg(v) == field.wgsl pcg(v), values < 2^32.
+- Alive slots always have a family id < capacity (LS1). NO_FAMILY never occurs on an alive slot.
+
+## INTERFACE TABLE
+| part | name | signature | returns | notes |
+|------|------|-----------|---------|-------|
+| C1 | globe_colors.family_hue | family_hue(fam: array of uint) | float64 array in [0, 1) | (pcg(fam ^ 0x9E3779B9) >> 8) / 2^24, exact in f32 |
+| C2 | globe_colors.creature_rgb | creature_rgb(parts, F, group=None, mode="relative", family=None) | (idx, rgb) | mode "family" needs family (capacity,), else ValueError("family mode needs family ids") |
+| C3 | paint_globe.wgsl paint_dots | dq.mode == 2u -> h = fam_hue(fam[k]) | - | new read-only storage binding 13 = family ids |
+| C4 | painter.Painter.paint | hue in {"relative", "absolute", "family"} | as today | family mode binds the world's fam_buf; CPU worlds: family -> ValueError at the viewer level (C5) |
+| C5 | viewer.Viewer.toggle_hue | cycles relative -> absolute -> family -> relative | - | on a world without families (CPU): skips "family" |
+| G1 | globe_gpu.GpuGlobe.overflow_at | attribute | int or None | step t of the FIRST overflow since reset/load; None = never |
+| G2 | globe_gpu.GpuGlobe.headroom | headroom() | float | 2^32 / max(1, field max, alive energy max); reads field + parts |
+| G3 | viewer.Viewer.append_ledger | (exists) + on L["overflow"]: pause, banner | - | banner text exact, see G3 |
+| G4 | baseline_run main loop | on L["overflow"]: print + exit 5 | exit code 5 | |
+
+## PARTS
+C1. family_hue: h = float((pcg(fam ^ 0x9E3779B9) >> 8)) / 16777216.0. Edge: fam 0 -> a value in [0,1); fam 449,999 fine;
+    the same fam always gives the same h; dtype float64 output, exactly representable in f32 (24-bit integer / 2^24).
+C2. creature_rgb(mode="family", family=fam): hue = family_hue(fam[idx]); sat and value (energy) exactly as today.
+    mode "family" with family None -> ValueError("family mode needs family ids"). Modes relative / absolute unchanged.
+C3. paint_globe.wgsl: new `@group(0) @binding(13) var<storage, read> fam: array<u32>;` and `fn fam_hue(f: u32) -> f32`
+    using the same pcg as field.wgsl; in paint_dots: if dq.mode == 2u { h = fam_hue(fam[k]); }. Pipelines that do not
+    use family mode bind a 4-byte dummy buffer (WGSL needs every declared binding bound).
+C4. painter: mode = 2 for hue "family"; the dots stats cache (P4) treats family like absolute (no LUT needed).
+C5. viewer: H cycles the three modes; the View menu shows 3 radio items "Relative hue", "Absolute hue", "Family hue";
+    the info line shows the mode. CPU worlds: "family" is skipped and the menu item is greyed.
+G1. GpuGlobe: reset() and load set overflow_at = None; step(): if L["overflow"] and overflow_at is None: overflow_at = t
+    (the step's own t). Rewind keeps the latch (conservative: cleared only by New world / load).
+G2. headroom(): 2^32 / max(1, int(field.max()), int(E of alive slots .max())). Empty world -> 2^32.
+G3. viewer: when a step returns overflow -> paused = True and a red banner, exact text:
+    "FIELD OVERFLOW at step <t>: numbers after this step are wrong (a value passed 4,294,967,295). Start a new world."
+    The banner stays while overflow_at is not None. The info line always shows "headroom x<N>" (N = round(headroom()),
+    refreshed with the stats, at most once per second of wall time).
+G4. baseline_run: on the first L["overflow"]: print "OVERFLOW at step <t>; stopping (spec CF1 G4)" and exit 5 AFTER
+    writing the log rows so far. End of every run prints "headroom x<N>".
+
+## FILES
+| file | change | line endings |
+|------|--------|--------------|
+| gpu/globe_colors.py | C1, C2 | (check: keep) |
+| gpu/paint_globe.wgsl | C3 | (keep) |
+| gpu/painter.py | C4 | (keep) |
+| gpu/viewer.py | C5, G3 | CRLF |
+| gpu/globe_gpu.py | G1, G2 | (keep) |
+| gpu/baseline_run.py | G4 | LF |
+| gpu/test_cf1.py | new: the proof | LF |
+
+## TEST LIST
+| test | part | checks | can fail because |
+|------|------|--------|------------------|
+| test_c1_stable | C1 | family_hue([7,7,123456]) -> h[0]==h[1], all in [0,1), exact f32 | hash not deterministic / out of range |
+| test_c1_spread | C1 | 10,000 ids: hue histogram of 10 bins each within 1,000 +- 150 (prototype: 933..1083) | bad hash (clumped colours) |
+| test_c2_errors | C2 | mode family, family None -> ValueError with the exact words | silent fallback |
+| test_c3_gpu_eq_cpu | C3/C4 | GPU painter dots == creature_rgb(mode family) for a 2,000-step N32 world (same check as check_painter) | WGSL hash differs from CPU |
+| test_c3_follows_family | C3 | planted: two slots' family ids swapped -> their dot colours swap | colour from slot, not family |
+| test_c3_old_modes | C3 | relative / absolute frames identical to the pre-CF1 painter on the same world | dummy binding / mode switch broke old modes |
+| test_c5_cycle | C5 | H x3 returns to relative; CPU world skips family | cycle wrong |
+| test_g1_latch | G1 | plant 4.0e9 in one field square of a GPU world, step: overflow_at == that t; stepping on keeps it; reset -> None | latch missing / overwritten / not cleared |
+| test_g1_clean | G1 | 200 normal steps: overflow_at None | false alarm |
+| test_g2_headroom | G2 | planted field max 2^31 -> headroom 2.0; empty world -> 2^32 | wrong max (field vs energy) |
+| test_g3_banner | G3 | headless viewer with the planted world: paused, banner text exact | viewer ignores flag |
+| test_g4_exit | G4 | baseline_run on a planted save exits 5 and prints the exact line | runner ignores flag |
+| test_g_same_world | all | 300 steps with CF1 code == 300 steps saved before CF1 (parts, field, family bytes) | CF1 touched sim math |
+
+## PLANTED BUGS (Claude, after the proof passes)
+| bug | file | old -> new |
+|-----|------|------------|
+| B1 | globe_colors.py | pcg(fam ^ 0x9E3779B9) -> pcg(fam) |
+| B2 | paint_globe.wgsl | fam_hue(fam[k]) -> fam_hue(k) |
+| B3 | paint_globe.wgsl | >> 8u -> >> 9u |
+| B4 | globe_gpu.py | latch only if overflow_at is None -> always overwrite |
+| B5 | globe_gpu.py | reset sets overflow_at = None -> line removed |
+| B6 | viewer.py | paused = True on overflow -> removed |
+| B7 | baseline_run.py | exit 5 -> exit 0 |
+| B8 | globe_gpu.py | headroom uses field max only (energy ignored) |
+
+## ON/OFF STUDY (experiment rule 4)
+Not needed: CF1 adds no sim mechanic (test_g_same_world proves the world is unchanged).
+
+## COST
+~1-1.5 h code + proof after the batch; Sonnet subagent may write the proof from THIS spec only (LS1 pattern).
+
+## NOT IN THIS JOB
+- Hue that DRIFTS with mutation (a colour gene): later, after poison; needs a sim change.
+- Saturating arithmetic (D1), any change to step math, a log.csv column (D4), family colours in snap_globe CLI
+  (one line later if wanted), white-background mode.
+
+## PROOF NOTES (Claude, 12/13 9:22 AM; Owner asleep, AFK protocols)
+Proof gpu/test_cf1.py written by Claude from this spec's TEST LIST (no subagent: small, usage pacing). CF1 OK 13/13.
+DEVIATIONS (each one makes a test able to fail, or reflects the code as built):
+- Overflow plant = 2^32 - 5 on the SUNNIEST square of food 0 (as test_field_globe J1d), not 4.0e9: a 4.0e9 square only
+  gets its tiny sun share per step and never wraps, so the spec's plant could not make test_g1_latch fail.
+- test_c3_old_modes: GPU dot frames are NOT bit-reproducible even with the pre-CF1 code (two runs of the old tree gave
+  different frame hashes; overlapping dots: the GPU picks the winner in arbitrary order). So 'identical to the pre-CF1
+  painter' = SHA-256 of every DETERMINISTIC picture (GPU ground of net/map/sphere, CPU creature_rgb relative+absolute,
+  CPU reference render) equals the pre-CF1 value, PLUS GPU dots == CPU reference within the check_painter p3 tolerance.
+  Pre-CF1 values: proofwork/cf1_reference.py run in 'git archive 3fbeee7 gpu' (two runs identical).
+- test_g_same_world: 300 steps of TWO worlds (no brains seed 1; brains H16 + food-slope sense seed 2): parts, field and
+  family bytes equal the pre-CF1 fingerprints.
+- test_c3_follows_family: instead of swapping two slots, EVERY alive slot gets another family (reversed): GPU colours
+  still match the CPU reference AND >= 50% of single-creature dots change colour (a slot-based hue would not change).
+- test_g4_exit: checks the log holds the header only (overflow on the first resumed step), then a clean run prints
+  'headroom x<N>' equal to the same world rebuilt in-process (deterministic) - see FINDING.
+- test_g3_banner also checks: 10 steps per tick stop right after the overflow step, a paused tick does not step, a new
+  world clears the banner, and the CPU-world path (viewer-side latch overflow_cpu) - not in the TEST LIST.
+- Code deviations: snap_globe.render passes family ids (1 line; not in FILES); the painter ALWAYS binds the world's
+  fam_buf (4-byte dummy only when a world has none) instead of 'dummy unless family mode' (simpler, same pictures);
+  the viewer reads headroom() in the WORKER thread (append_ledger / rebuild / load / rewind, at most once a second) and
+  the GUI only formats the cached number - a GPU read-back from the GUI thread while the worker steps is unsafe.
+FINDING: a small world N16, room 4,000, sun 6,000 OVERFLOWS at step 393: once full, births are blocked and creature
+  energy piles up (E max 58M at step 10, 130M at 30, 410M at 100). Owner N128 / 450k world: E max ~2.4M (fine). Before
+  CF1 this wrapped silently; now the viewer pauses with the banner and baseline_run exits 5.
+PLANTED BUGS: 11/11 CAUGHT (proofwork/cf1_plant.py; every gpu file md5-identical afterwards).
+  B1 hash without the 0x9E3779B9 mix -> c3_gpu_eq_cpu (2.1% within 10) + follows_family | B2 fam_hue(k) -> c3 13.5% |
+  B3 >> 9u -> c3 1.9% | B4 latch overwritten -> g1_latch 'latch moved to 6' | B5 reset line removed -> AttributeError
+  everywhere (trivial catch) | B5b reset KEEPS the old value (getattr) -> g1_latch 'reset kept overflow_at 5' |
+  B6 no pause -> g3_banner | B7 exit 0 -> g4_exit | B8 headroom ignores energy -> g2_headroom (2^32, want 4.0) |
+  B9 (Claude) new world keeps overflow_cpu -> g3_banner 'CPU banner survived a new world' |
+  B10 (Claude) no break in the speed loop -> g3_banner 'stepped on after the overflow: step 20, overflow at 10'.

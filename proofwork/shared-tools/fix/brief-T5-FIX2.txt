@@ -1,0 +1,17 @@
+SIM code job T5-FIX2. Edit ONLY these files in this folder: stop-job.ps1. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+stop-job.ps1 is almost done: proof case 10 now passes. ONE case fails: 9, the row's model column is empty.
+Cause (found by Claude): in Windows PowerShell 5.1, $x.Split(' | ') splits on EACH character (space and bar), not on
+the 3-character separator, so a booking line gives 13 pieces and piece 1 is empty. Make exactly these edits:
+  1. line 65:  $parts = $ln.Split(' | ')            ->  $parts = $ln -split ' \| '
+  2. line 92:  $f = $released[0].Split(' | ')       ->  $f = $released[0] -split ' \| '
+  3. delete every line that prints DBG (lines 95, 98, 124, 125, 126): debug prints must not stay in the tool.
+Change nothing else. Change only stop-job.ps1, with the Edit tool.
+
+These test files are FROZEN (do not edit them): test_run_job_priority.py
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B test_run_job_priority.py
+Done = it prints RUN JOB PRIORITY OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints RUN JOB PRIORITY OK: one line.

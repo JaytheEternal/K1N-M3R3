@@ -170,9 +170,9 @@ index 7d5f0d4..72ac412 100644
 +# never from the current folder.
 +ROOT = None
  BOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "book.py")
- RUNNER_PS1 = r"<DEV-ROOT>\Documents\coder-bench\prompts\run-job-priority.ps1"
- STAMP_PY = r"<DEV-ROOT>\Documents\coder-bench\prompts\stamp.py"
- REVIEW_CALL = r"<DEV-ROOT>\Documents\coder-bench\prompts\tools\review_call.py"
+ RUNNER_PS1 = r"<CODER-BENCH>\prompts\run-job-priority.ps1"
+ STAMP_PY = r"<CODER-BENCH>\prompts\stamp.py"
+ REVIEW_CALL = r"<CODER-BENCH>\prompts\tools\review_call.py"
  
 -JOB_KEYS = dict(
 -    brief=("file", None),
@@ -742,9 +742,9 @@ import urllib.request
 # never from the current folder.
 ROOT = None
 BOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "book.py")
-RUNNER_PS1 = r"<DEV-ROOT>\Documents\coder-bench\prompts\run-job-priority.ps1"
-STAMP_PY = r"<DEV-ROOT>\Documents\coder-bench\prompts\stamp.py"
-REVIEW_CALL = r"<DEV-ROOT>\Documents\coder-bench\prompts\tools\review_call.py"
+RUNNER_PS1 = r"<CODER-BENCH>\prompts\run-job-priority.ps1"
+STAMP_PY = r"<CODER-BENCH>\prompts\stamp.py"
+REVIEW_CALL = r"<CODER-BENCH>\prompts\tools\review_call.py"
 
 REVIEW_MIN_BYTES = 200
 REVIEW_STDERR_CAP = 40

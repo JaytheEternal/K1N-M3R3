@@ -1,0 +1,46 @@
+# batch 12/14 GUARDS code (spec-GUARDS + V2 fixes; task texts reviewed in reviews/task-GUARDS-review.txt). qwen4-128k.
+# BOOTSTRAP (spec F8): runs on run_batch v1, so JOBs carry no task/review keys. Launch ONLY with:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tools/run-batch.ps1 -Batch proofwork/batch-1214-guards.batch
+# After: Qwen4 CODE REVIEW per changed file (tools/run-review.ps1), Claude's final review, then the 4 proof jobs.
+model qwen4-128k
+window KINMERE
+
+JOB kinmere-guard-rb-code-qwen4
+brief briefs/brief-GUARD-RB-CODE.txt
+workdir proofwork/guards/rb
+test python -B test_run_batch.py
+turns 40
+minutes 60
+note GUARD-RB-CODE: run_batch v2 (review guard, review settings, ROOT from batch file) (batch 12/14 GUARDS 1/4)
+
+GATE BT PROOF OK | proofwork/guards/rb | python -B test_run_batch.py
+
+JOB kinmere-guard-bm-code-qwen4
+brief briefs/brief-GUARD-BM-CODE.txt
+workdir proofwork/guards/bm
+test python -B test_brief_make.py
+turns 25
+minutes 30
+note GUARD-BM-CODE: brief_make proof guard B1/B2 (batch 12/14 GUARDS 2/4)
+
+GATE BRIEF MAKE OK | proofwork/guards/bm | python -B test_brief_make.py
+
+JOB kinmere-guard-wc-code-qwen4
+brief briefs/brief-GUARD-WC-CODE.txt
+workdir proofwork/guards/wc
+test python -B world_check.py --selftest
+turns 30
+minutes 40
+note GUARD-WC-CODE: world_check.py (baseline_run values, GlobeParams trap) (batch 12/14 GUARDS 3/4)
+
+GATE WORLD CHECK SELFTEST OK | proofwork/guards/wc | python -B world_check.py --selftest
+
+JOB kinmere-guard-pf-code-qwen4
+brief briefs/brief-GUARD-PF-CODE.txt
+workdir proofwork/guards/pf
+test python -B preflight.py --selftest
+turns 30
+minutes 40
+note GUARD-PF-CODE: preflight.py (where, GPU, tracks, open reviews) (batch 12/14 GUARDS 4/4, unload)
+
+GATE PREFLIGHT SELFTEST OK | proofwork/guards/pf | python -B preflight.py --selftest

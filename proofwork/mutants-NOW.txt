@@ -1,0 +1,76 @@
+=== MUTANT no letter guard before the hash (mem_lint.py) ===
+OLD:
+TOKEN_RE = re.compile(r'(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])')
+NEW:
+TOKEN_RE = re.compile(r'[0-9a-f]{7,40}(?![0-9A-Za-z])')
+
+=== MUTANT hashes need 8 characters (mem_lint.py) ===
+OLD:
+TOKEN_RE = re.compile(r'(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])')
+NEW:
+TOKEN_RE = re.compile(r'(?<![0-9A-Za-z])[0-9a-f]{8,40}(?![0-9A-Za-z])')
+
+=== MUTANT oldest commit wins (mem_lint.py) ===
+OLD:
+        if bestdist is None or dist < bestdist:
+NEW:
+        if bestdist is None or dist > bestdist:
+
+=== MUTANT section 1 runs to the end (mem_lint.py) ===
+OLD:
+        if line.startswith('## '):
+            break
+        section.append(line)
+NEW:
+        if line.startswith('## '):
+            continue
+        section.append(line)
+
+=== MUTANT no --relative (mem_lint.py) ===
+OLD:
+    out3, code3 = git_run(root, ['diff', '--name-only', '--relative', best, 'HEAD'])
+NEW:
+    out3, code3 = git_run(root, ['diff', '--name-only', best, 'HEAD'])
+
+=== MUTANT archive counts as code (mem_lint.py) ===
+OLD:
+        if ('/' not in line and line.endswith('.md')) or line.startswith('archive/'):
+NEW:
+        if ('/' not in line and line.endswith('.md')):
+
+=== MUTANT any .md is memory (mem_lint.py) ===
+OLD:
+        if ('/' not in line and line.endswith('.md')) or line.startswith('archive/'):
+NEW:
+        if line.endswith('.md') or line.startswith('archive/'):
+
+=== MUTANT count capped at 1 (mem_lint.py) ===
+OLD:
+    return ['NOW ' + name + ' stale: ' + str(len(others)) + ' files changed since ' + best +
+NEW:
+    return ['NOW ' + name + ' stale: ' + str(len(others[:1])) + ' files changed since ' + best +
+
+=== MUTANT last changed file named (mem_lint.py) ===
+OLD:
+            ' outside memory, first ' + others[0]]
+NEW:
+            ' outside memory, first ' + others[-1]]
+
+=== MUTANT check always on (mem_lint.py) ===
+OLD:
+    findings = lint(args.root, args.memory, args.also, live, args.kb_max, args.status_max, args.now_check)
+NEW:
+    findings = lint(args.root, args.memory, args.also, live, args.kb_max, args.status_max, True)
+
+=== MUTANT missing file reported as no section (mem_lint.py) ===
+OLD:
+        return ['NOW ' + name + ' missing']
+NEW:
+        return ['NOW ' + name + ' has no section 1']
+
+=== MUTANT no git HEAD step skipped (mem_lint.py) ===
+OLD:
+    if code != 0:
+        return ['NOW ' + name + ' no git HEAD in root']
+NEW:
+    pass

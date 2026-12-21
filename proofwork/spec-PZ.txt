@@ -1,0 +1,240 @@
+SPEC PZ v1 - POISON (Study B, fixed families). Claude-Project, 12/15 ~8:30 AM. Owner OK to write it 12/15 ~8:20 AM.
+Built on: Gate 1 PASS (runs/g1/gate), the poison detect-check (proofwork/detect-poison.txt: forces-off and k 1024 probes),
+Claude Science 26 (reviews/26-poison-detect-check_answer_claude_science.md), Owner decisions 12/15 (below).
+
+QUESTION: when each family is harmed by the OTHER family's trail, (1) at what strength is poison a real pressure but not a
+wipe-out, and (2) does chemistry (families sorting by smell-of-kin) protect against poison, or does poison tip the world to
+one family anyway?
+
+WHY THIS SHAPE (detect-check numbers, seed 2, ~340 000 alive, quanta per creature-step):
+  forces off: food 16 300, own trail ~7 000, OTHER trail ~6 400 (39-40% of food; ~22% of income ~29 700).
+  k 1024: exposure follows who is the MAJORITY: at B's peak (B share 0.88) B-lovers' OTHER ~9% of food, A-lovers' ~65%.
+  Full-strength poison = ~22% income cut on average (CS 26 corrected our "death sentence": at capacity the mean surplus is ~0
+  by definition), but it falls on the MINORITY: expected positive frequency dependence -> bistable fixation (CS 26).
+  Births noise floor: k0 births over 2 days, seeds 2-4, sd/mean 0.92%.
+
+OWNER DECISIONS (12/15)
+  D1. Poison is MUTUAL and fixed: A-lovers are harmed by the B trail (ch3), B-lovers by the A trail (ch2), same strength.
+  D2. Strength is a world dial, titrated (CS 26 Q1); first titration forces OFF, then the 2 x 2 (CS 26 Q2).
+  D3. COST PRINCIPLE (Owner): making poison must cost the maker AND defending against it must cost the defender. Not needed
+      in v1 (families fixed and symmetric, nothing can evolve), REQUIRED in any spec where poison genes can change (Study A);
+      CS 26: without a trade-off, evolution selects "not sensitive" and poison disappears. See LATER.
+
+------------------------------------------------------------------ PART 1: THE MECHANIC (job PZ-CORE, GPU)
+P1. New GlobeParams field poison_f16: int = 0, range 0..65536 (assert), the share of an absorbed poisonous quantum that is
+    DESTROYED instead of credited, out of 65536. 0 = off = today, bit for bit.
+P2. Sensitivity genes: the reserved poison block of the chemistry genome (chem_world.genome_words: gains words, THEN poison
+    words, then glue). Byte c % 4 of ABSOLUTE genome word words(F) + c // 4 (= word 1 when F = 4; same packing as gains,
+    chem_world.pack) = signed s_c, channel c.
+    Effective sensitivity = max(s_c, 0); negative values are reserved and act as 0. Copied whole at birth (already true).
+P3. Founders (chem_world.founder_genome) when poison_f16 > 0 and chem_preset in (1, 2, 3): A founders (gain g2 > 0) get
+    s_3 = 127, B founders (g2 < 0) get s_2 = 127, every other poison byte 0. When poison_f16 == 0 the poison block stays all
+    0 exactly as today (so every existing fingerprint is unchanged).
+P4. Absorb (particles_globe.wgsl p_grant), per creature i and channel c, AFTER today's grant gr (incl. the energy-cap trim):
+      d = (((gr * pf16) >> 16) * s) / 127      (u64, integer division; s = effective sensitivity, pf16 = poison_f16)
+      energy is credited gr - d (not gr); d is added to a new total T.poisoned.
+    The grant row parts[ROW_GR + c, i] still holds the FULL gr, so p_apply still takes gr out of the field (the poisonous
+    quantum leaves the ground; d of it is destroyed, gr - d feeds the creature). Skip all of this when pf16 == 0 or
+    CH.words == 0. pf16 goes in CHParams pad0 (globe_gpu writes p.poison_f16 at word 5 of ch_buf).
+P5. Ledger: PTot gains three u64 counters at the END: poisoned, births_a, births_b (ptot_size 96 -> 120). step() returns
+    "poison_out" (= poisoned), "births_a", "births_b", and the energy error becomes
+      total_after - (total_before + sun_in - decay_out - metabolism_out - poison_out), which must stay 0.
+P6. Per-family births (s_birth, where the child copies the genome): if CH.words != 0, add 1 to births_a when the child's
+    gain g2 > 0, to births_b when g2 < 0 (g2 == 0: neither). Counted always (also at poison 0): cheap, needed by Part 2.
+P7. Nothing else changes: CPU worlds, brains, chemistry push, saves. savegame keeps working (poison_f16 is a plain field).
+
+PROOF (test_pz.py, GPU; tiny world TINY = dict(N=32, n0=400, capacity=30000, sun=375.0), forests 1, spinup 1.0, like the
+G1 capture selftest, built with gate1_run.world_params(..., **TINY) plus poison_f16, so mut_sigma 0 and every founder
+has g2 = +-64; prints PASS/FAIL per check, last line PZ PROOF OK):
+  Z1 poison 0 is today: test_ch.py and test_gate1.py still pass unchanged (their fingerprints are pinned), and a
+     preset-1 tiny world at poison 0 has an all-zero poison block.
+  Z2 ledger: preset 1, poison 65536, 300 steps: every step error == 0, and poison_out > 0 on the last 100 steps.
+  Z3 exact arithmetic: after each of 50 steps (poison 16384), read grant rows + genome: sum over alive creatures and channels
+     of P4's d == that step's poison_out, exactly (integers).
+  Z4 founders: preset 1 poison 4096: every A founder s = [0, 0, 0, 127], every B founder s = [0, 0, 127, 0].
+  Z5 negative control A-only: preset 2 (all A, nobody writes ch3), poison 65536, 300 steps: poison_out == 0 every step.
+  Z6 negative control B-only: preset 3 (all B, nobody writes ch2): poison_out == 0 every step.
+  Z7 births: preset 1, 300 steps: births_a + births_b == births every step, and both > 0 summed over the run.
+  Z8 poison bites: preset 1, same seed, 2000 steps (0.47 day), poison 65536 vs 0: total poison_out > 0, and the world with
+     poison has a LOWER mean n_alive over the last 500 steps.
+  Planted bugs (mutate.py): at least 8, every one caught.
+
+------------------------------------------------------------------ PART 2: RUNNER + REPORT (job PZ-RUN, new gpu/pz_run.py)
+WORLD: N 128, cap 450000, sun 6000, n0 1000 (baseline 5), forests 1 (baseline 0), forest_spinup 30 (baseline 0.0), taxis 0 (baseline 0.5), chem_preset 1 (baseline 0), chem_preset_gain 64, chem_scale 415 (baseline 64), chem_floor 75368 (baseline 1024), seed 1
+  = the Gate 1 world (gate1_run.world_params, which also sets mut_sigma 0: families never change) + poison_f16. k = chem_k (0 = forces off, 1024 = the Gate 1 dose).
+R1. arm(f16, k, seed, days, out): one run; a row every 179 steps: t, n_alive, nA, nB, births_a, births_b (since the last row),
+    poison_out (since the last row), foodA, foodB, otherA, otherB (mean grant per creature of ch0 and of the OTHER family's
+    trail, read from the grant rows at that step, as proofwork/poison_probe.py does). nA / nB from gate1_measures.lineage.
+    summary.json: settings, rows, secs, max |error|, overflow, births total, fingerprint (as gate1_run).
+R2. Per-capita birth rate of a family in the interval ending at row r: rate_X = births_X / (n_X at row r-1 * 179) (rows with
+    n_X == 0 at r-1 skipped). Majority M / minority m of the interval = the larger / smaller n at row r-1 (ties skipped).
+    gap(r) = rate_M - rate_m. mean_rate(r) = (births_a + births_b) / (n_alive at r-1 * 179).
+
+STEP 1 - TITRATION (forces OFF, k 0, preset 1, seed 1, 2 days). f16 ladder {0, 1024, 4096, 16384, 65536} (= 0, 1/64, 1/16,
+1/4, 1; expected income loss of an exposed creature ~0.3, 1.4, 5.5, 22 %). PICK RULE, written before the runs:
+  G(f) = mean gap over rows; S0 = sd of the gap rows at f 0. f passes when ALL hold:
+    T1 G(f) - G(0) > 2 * S0                         (the minority-vs-majority birth gap is real)
+    T2 G(f) / mean of mean_rate over rows > 0.0092    (bigger than the seed noise floor)
+    T3 min over rows of min(nA, nB) > 0             (no family extinct within 2 days)
+    T4 mean n_alive(f) >= 0.70 * mean n_alive(0)    (pressure, not a wipe-out)
+  f_mid = the SMALLEST f > 0 that passes. None passes -> NO PICK: report and stop (the Owner decides; f > 1 would need a
+  P4 change). Report every T1-T4 number for every f, plus B share over time.
+
+STEP 2 - THE 2 x 2 (CS 26 Q2): poison {0, f_mid} x chemistry k {0, 1024} x seeds {2, 3, 4} x 4 days = 12 runs.
+  Per run: fixation day = first row where min(nA, nB) / (nA + nB) < 0.01 (else "none by day 4"); effective families over the
+  last day = mean over the rows with t > (days - 1) * 4300 of 1 / (sA^2 + sB^2), sA = nA / (nA + nB), sB = nB / (nA + nB)
+  (2 = even, 1 = one family); swing = max - min of B share over days 1-4 and the count
+  of majority switches; mechanism = mean otherA / foodA and otherB / foodB, and both at the rows of B's peak and trough.
+  READING RULES (pre-registered, from the predictions below):
+    PRED-CS1 holds if (f_mid, k 0) fixates by day 4 on >= 2 of 3 seeds.
+    PRED-CS2, per seed: holds when (f_mid, k 1024) is "none by day 4", or both arms fixate and the k 1024 fixation day is
+    later than the k 0 one. PRED-CS2 holds overall only when it holds on all 3 seeds.
+    CONTROL: (0, k 0) and (0, k 1024) must not fixate by day 4 (today's world; the G1 capture never got near).
+    If (f_mid, k 1024) fixates as fast as (f_mid, k 0): chemistry does not protect at this dose; report it as that.
+  Also report the gate-style picture: a 2 x 2 capture (gate1_capture's look) of seed 2, poison f_mid, k 0 vs k 1024, and
+  the two f 0 arms (the Owner watches the families; same colours as the G1 capture). Built by its own small job (PZ-CAP) after PZ-RUN.
+
+PREDICTIONS (written BEFORE any run)
+  OWNER (12/15 7:45 AM): "with chemistry on and poison on, poison's effectiveness diminishes greatly as A types stick with A,
+    B with B; the main time poison would come into play is when the lovers switch who is dominating the world."
+  CLAUDE SCIENCE (CS 26): PRED-CS1 forces off -> fixation within days (whoever drifts ahead wins). PRED-CS2 forces on ->
+    longer persistence of both families (coexistence or cycles).
+  CLAUDE: the majority/minority probe says the minority is MORE exposed with chemistry on (~65% of food at B's peak), so
+    I expect chemistry to protect the MAJORITY but not to stop fixation on every seed; PRED-CS2 may fail on some seed.
+
+DETECT FIRST (runbook 1A): the forces-off and k 1024 probes are the detect-check (poison has plenty to act on; noise floor
+0.92%). Controls on their own first: Z5 / Z6 (no source -> no poison) and Z1 (off = today) run before any study run.
+
+------------------------------------------------------------------ LATER (not in v1)
+L1. COSTS (Owner D3, required before Study A or any spec where poison genes can mutate): a cost to MAKE poison (e.g. a
+    toxic trail costs more energy to write than a plain one) and a cost to DEFEND (CS 26: tie tolerance to the absorb recipe,
+    which sums to a fixed total, so eating a foreign trail safely costs food intake elsewhere). Spec them with Study A.
+L2. f > 1 ("the meal hurts": destroys the creature's own energy) only if the titration finds NO PICK.
+L3. Revisit k 4096 as the standard chemistry strength after poison (Owner idea 12/15, docket).
+
+SPEC REVIEW (Qwen4, 12/15 ~8:45 AM, reviews/spec-PZ-review.txt): 4 findings, all clarity, all applied: P2 absolute word index;
+STEP 2 effective-families shares + rows defined; PRED-CS2 per seed; Z7 TINY built via world_params (mut 0, g2 never 0 - the
+failure Qwen4 feared cannot happen, but the wording now says why).
+
+STEP 1 RESULT (12/15 by 10:31 AM (hand time fixed), runs/pz/titration: pick.json, bshare.csv; seed 1, k 0, 2 days, every run max |error| 0):
+  f16     G (gap)    R         minN     mean alive  T1 T2 T3 T4
+  0      -0.000008  0.000765  140 251  359 226      -  -  ok ok
+  1024   -0.000033  0.000763  141 190  356 968      no no ok ok
+  4096    0.000114  0.000762   55 147  352 636      ok ok ok ok   <- F_MID 4096 (1/16)
+  16384   0.000178  0.000761   23 836  338 581      ok ok ok ok
+  65536  -0.000026  0.000773   93 233  318 080      no no ok ok
+  B share at day 2: f0 0.53, 1/64 0.51, 1/16 0.18, 1/4 0.07 (still falling), FULL 0.30 (flat since ~day 1.3).
+  Reading: the rule worked as written (smallest passing f = 4096). SURPRISE (not part of the pick): FULL strength does not
+  tip the world - B settles near 30 % and the minority breeds as fast as the majority (gap ~0), while 1/4 heads for a
+  takeover. Possible reason (UNTESTED): strong poison makes mixed ground unliveable, families clump where they are born
+  (births are local), and the clumps shield each other - the "spatial structure" coexistence CS 26 mentioned.
+  CORRECTION after the chart (snapshots/pz-titration-bshare.png): B ends as the minority in every poisoned arm, but at FULL
+  strength B was AHEAD (0.55) at day 0.5 and still lost - so "whoever drifts ahead wins" does NOT describe that arm; at 1/16
+  and 1/4 A was ahead from the start. One seed only: whether A wins for a reason (A writes ch2, B ch3) or by chance is open.
+
+STEP 2 RESULT (12/15 10:45 AM, runs/pz/grid/report.json + runs/pz-grid.log; picture snapshots/pz-grid-bshare.png; 12 runs, 4 days):
+  B share at day 4 (min-max over the run):     seed 2              seed 3              seed 4
+    poison 0,    forces off                    0.57 (0.47-0.58)    0.48 (0.45-0.58)    0.65 (0.47-0.69)
+    poison 0,    forces on (k 1024)            0.51 (0.37-0.88)    0.65 (0.42-0.89)    0.60 (0.48-0.89)
+    poison 1/16, forces off                    0.013 (A winning)   0.85 (rising)       FIXED B at day 3.54
+    poison 1/16, forces on (k 1024)            0.80 (0.36-0.93)    0.90 (0.53-0.95)    0.96 (0.49-0.97)
+  CODED VERDICTS (predictions()): CONTROL ok (no poison -> no takeover, forces off or on).
+    PRED-CS1 NOT MET as registered: 1 of 3 seeds fixed by day 4 (needed 2). Near miss: seed 2 ended at B 1.3 %, 0.3 points
+    above the 1 % line and still falling; seed 3 at 0.85 and rising. The registered verdict stands; the trend is noted, not counted.
+    PRED-CS2 HOLDS on all 3 seeds: with forces on, no poisoned world tipped by day 4.
+  WHAT ELSE THE NUMBERS SAY (not part of the verdicts):
+    - No built-in winner with forces off: A won seed 2, B won seeds 3 and 4 (and A seed 1 in the titration). On all three
+      seeds the world drifts to one side and keeps going (bistable, as CS 26 predicted). Seeds 2 and 4: the early leader
+      (day 0.5) won. Seed 3: 50/50 (A slightly ahead) for the whole first day, then B pulled away - not decided early.
+    - Forces on rescues the minority only PARTLY: the family cycle keeps going, but poison lifts its centre; at B's peaks
+      A falls to 3-8 % (seed 4 never below B 0.84 after day 1). Takeover blocked, not undone.
+    - B won all 3 poisoned forces-on worlds, and even without poison every forces-on swing peaks toward B (0.88-0.89)
+      first. A B-tilt in forces-on worlds? Open question (B is the type sensitive to ch2, A writes ch2 - or the cycle simply
+      starts with B on these seeds). Not tested.
+  PREDICTION SCORECARD: CS - CS1 missed by a hair (as registered: no), CS2 yes. OWNER - half right: chemistry blocked the
+    takeover, but poison still mattered a lot (minority squeezed to a few %). CLAUDE - WRONG on the main claim: I expected
+    PRED-CS2 to fail on some seed; it held on all three. Right only that chemistry protects the majority more.
+
+FULL-STRENGTH PUZZLE - PICTURE (PZ-CAP, 12/15 12:20 PM; gpu/gate1_capture.py --set pz-full --seed 1 --days 2;
+snapshots/pz-capture-full: families.mp4/.gif, grid_*.png, arm0-3/info.csv):
+  Same worlds as the titration: day-2 B share 0.53 / 0.18 / 0.07 / 0.30 and the 1/16 alive count (366 699) match exactly.
+  MIXED = share of creatures on squares where the local minority is >= 10 %:
+    day       0.5            1.0            1.5            2.0
+    off       B .52 m .95    B .56 m .95    B .53 m .95    B .53 m .94
+    1/16      B .42 m .94    B .23 m .79    B .18 m .69    B .18 m .71
+    1/4       B .47 m .90    B .38 m .77    B .16 m .45    B .07 m .22
+    FULL      B .55 m .53    B .34 m .33    B .30 m .26    B .30 m .28
+  Reading: at FULL the families SEPARATE fast - by day 0.5 only half live on mixed ground (others ~0.9), and at day 2 the
+  picture shows two territories with a sharp border (B the north edge of the populated band, A the south). Fair comparison
+  at the same B share: day 1, 1/4 (B .38) is still 77 % mixed, FULL (B .34) only 33 %; day 2, FULL (B .30) 28 % mixed vs
+  1/16 (B .18) 71 %. The 1/4 drop to .22 at day 2 is just B disappearing. So the clumping idea holds in the picture: strong
+  poison makes the border costly, families pull apart, contact (and with it the poison pressure that drives a takeover)
+  drops, and the shares freeze. Not yet shown: WHY B keeps the north edge, and whether the border is stable past day 2.
+
+CS 27 ANSWER (12/15 12:48 PM, reviews/27-poison-2x2-and-territories_answer_claude_science.md):
+  - Bistability (forces off) SHOWN: the winner differs by seed. CS1 stays NOT MET (window); a day-8 extension is optional.
+  - CS2 'met' does NOT show a rescue: preset 1 is ASYMMETRIC (A gain +64 on ch2 = toward its own trail, B -64 on ch2 = away
+    from A's trail, nobody on ch3; Claude verified gpu/chem_world.py:69-71). All 3 poisoned forces-on worlds went to B = likely a
+    slower takeover toward the favoured family. Any poison x forces question needs a SYMMETRIC preset (+ one channel-swap run
+    to rule out a code channel-order artefact). Study A (random evolving gains) is symmetric by construction.
+  - FULL = bistable domains with a STALLED FRONT, sorted demographically (mixed squares lethal, pure patches grow by local
+    births) - not by movement (forces were off). Claude's "pull apart" wording corrected. Check: FULL to day 8 x 3 seeds,
+    forces off, logging MIXED, border length, foreign-intake share, minority-vs-majority birth gap. Stalled front predicts
+    all four fall and stay low with flat shares; steady drift = coarsening (slow takeover).
+  - POLL: 1/16 for Study A (contact everywhere; FULL mixes ecology with evolution); FULL a strong candidate for brains.
+
+==================================================================================================== STEP 3 (Owner OK 12/15 1:03 PM)
+DAY-8 FULL CHECK: is FULL strength a STALLED FRONT between two domains (CS 27), or a slow takeover (coarsening)?
+  Owner decision first: STANDARD poison strength = 1/16 (4096) for now; FULL (65536) stays a setting. This check is about FULL.
+  RUNS (one batch, forces off, preset 1, 30-day spin-up as before, 8 days, snap every 179 steps):
+    FULL  poison 65536, k 0, seeds 2, 3, 4   (new seeds; seed 1 was the titration)
+    MID   poison 4096,  k 0, seeds 2, 3, 4   (ride-along: the 2 x 2's forces-off arms extended to day 8, CS1 closed)
+  NEW MEASURES (read-only, per snap row, file space.csv beside snap.csv; snap.csv unchanged):
+    MIXED  = share of creatures on squares where 10 * minority >= square total (same rule as gate1_capture.mixed_share).
+    BORDER = number of OCCUPIED squares that have family A AND family B within the square itself or its 4 neighbours
+             (world.geom['nbr']); OCC = number of occupied squares; border fraction = BORDER / OCC.
+    FOREIGN = other/food of the family that is the MINORITY at the last row (otherA/foodA or otherB/foodB from snap.csv).
+    GAP = majority-minus-minority per-capita birth rate (the existing gaps() rule), placed at the row it is computed for.
+  WINDOWS: EARLY = rows with 1.5 * 4300 < t <= 2.5 * 4300; LATE = rows with 7 * 4300 < t <= 8 * 4300. B(d) = B share of the
+    last row with t <= d * 4300.
+  READING RULES (pre-registered):
+    Per arm: FIXED if the fixation day (existing 1 % rule) is not None; else STALLED if |B(8) - B(4)| < 0.05; else DRIFTING.
+    STALL holds for a FULL seed when it is STALLED AND mixed LATE <= EARLY AND border fraction LATE <= EARLY AND
+      FOREIGN LATE <= EARLY AND |GAP| LATE <= |GAP| EARLY (any window value nan -> does not hold).
+    PRED-STALL (CS 27) holds when STALL holds on >= 2 of the 3 FULL seeds. If FULL arms come out DRIFTING or FIXED instead:
+      coarsening (a slow takeover) - FULL only delays.
+    PRED-CS1-8 (registered extension of CS1): MID fixes by day 8 on >= 2 of 3 seeds.
+    HONESTY CHECK: every MID arm's snap.csv rows with t <= 4 * 4300 must equal runs/pz/grid/f4096_k0_s<seed>/snap.csv (same
+      worlds; space logging is read-only).
+  PREDICTIONS (written before the run):
+    CLAUDE SCIENCE (CS 27): stalled front - MIXED and border fall and stay low, foreign intake ~0, gap ~0, shares flat.
+    CLAUDE: STALL on 2 of 3 FULL seeds; on one seed a domain shrinks enough to read as DRIFTING (the populated band follows
+      the sun, so a border that is not straight across the band may creep). PRED-CS1-8: yes, 3 of 3 (seed 2 is at 1.3 %).
+    OWNER (12/15 1:23 PM, before the run): FULL STALLS too; or it coarsens - but not as a delayed takeover: an EVER-SHIFTING border
+      that fluctuates with A's and B's population sizes. The fluctuating border is how he imagines FULL worlds over long runs.
+  OWNER'S ALTERNATIVE - extra reading (registered now, before the run; Claude reads it from snap.csv, no new code):
+    daily B share = mean B share of the rows in each day (d-1, d], days 2..8 (7 values); a DIRECTION CHANGE = the day-to-day
+    difference changes sign (differences smaller than 0.005 are ignored). Per FULL seed that is not FIXED:
+      FLUCTUATING if >= 2 direction changes AND max - min of the daily B shares >= 0.05;
+      ONE-WAY (coarsening as a slow takeover) if 0 direction changes AND max - min >= 0.05;
+      otherwise QUIET (stalled-like). Reported beside the STALLED / DRIFTING verdict, not instead of it.
+  CODE (job PZ-FRONT, pz_run.py only): front_counts, gaps_t, front_verdict, arm(space=...), load_space, run_arms(space=...),
+    front_run + --front; selftest F1-F4. Output runs/pz/front/: per-arm folders, report.json, printed lines.
+
+STEP 3 RESULT (12/15 afternoon; runs/pz/front/report.json, log runs/pz-front-run.log, chart snapshots/pz-front-day8-bshare.png)
+  HONESTY CHECK: PASS - all 3 MID arms' first 96 rows equal the 2 x 2 grid's snap.csv exactly.
+  ALL SIX ARMS FIXED (1 % rule). Fixation day / winner:
+    FULL  s2 5.62 A | s3 3.58 B | s4 0.50 B        MID  s2 4.12 A | s3 5.79 B | s4 3.54 B
+    Same winner per seed at both strengths (A, B, B).
+  PRED-STALL (CS 27): FAILS - STALL on 0 of 3 FULL seeds. By the registered rule: coarsening, FULL only delays - and here it
+    does not even delay (FULL fixed at 0.5 / 3.6 / 5.6 days vs MID 3.5 / 4.1 / 5.8). Mixed ground and border went to 0 because
+    one family was gone, not because a front froze.
+  PRED-CS1-8: HOLDS, 3 of 3 MID seeds fixed by day 8.
+  CLAUDE: wrong on STALL (said 2 of 3), right on CS1-8 (3 of 3).   OWNER: wrong on STALL.
+  OWNER'S ALTERNATIVE (registered reading): DOES NOT APPLY - it was for FULL seeds that are not FIXED, and all 3 fixed.
+    Unregistered, for the record (daily means days 2-8): FULL s2 ONE-WAY, s3 ONE-WAY, s4 QUIET (fixed at day 0.5).
+  UNREGISTERED OBSERVATION (not a verdict): FULL seed 2 swings EVERY DAY - B share 0.26 -> 0.97 -> 0.26 within one day on
+    day 3 (A 27k -> 231k -> 13k while B 324k -> 86k -> 361k), troughs falling 0.44, 0.37, 0.26, 0.12, 0.08, 0.01, then
+    peaks falling (0.82, 0.15) until A wins on day 5.6. A daily TIDE that follows the sun and slowly wears B down. FULL s3
+    swings far less (0.51-0.63 on day 1); MID arms barely (<= 0.12 within a day). The daily-mean reading smooths it out by
+    design. This is the Owner's "border that shifts with population sizes" in a daily form; it ends in a takeover here.

@@ -1,0 +1,43 @@
+=== MUTANT gap sign: minority minus majority (pz_run.py) ===
+OLD:
+        if na0 >= nb0:
+            G.append(rate_a - rate_b)
+NEW:
+        if na0 < nb0:
+            G.append(rate_a - rate_b)
+=== MUTANT T1 uses 1 x S0 (pz_run.py) ===
+OLD:
+        t1 = st['G'] - g0['G'] > 2.0 * S0
+NEW:
+        t1 = st['G'] - g0['G'] > 1.0 * S0
+=== MUTANT T4 threshold 0.5 (pz_run.py) ===
+OLD:
+        t4 = st['alive'] >= 0.70 * g0['alive']
+NEW:
+        t4 = st['alive'] >= 0.50 * g0['alive']
+=== MUTANT f_mid = largest passing f (pz_run.py) ===
+OLD:
+            f_mid = f
+            break
+NEW:
+            f_mid = f
+=== MUTANT fixation at <= 1% (pz_run.py) ===
+OLD:
+        if min(r['nA'], r['nB']) / n < 0.01:
+NEW:
+        if min(r['nA'], r['nB']) / n <= 0.01:
+=== MUTANT CS2 accepts equal fixation days (pz_run.py) ===
+OLD:
+            cs2[s] = (f0 is not None) and (fk > f0)
+NEW:
+            cs2[s] = (f0 is not None) and (fk >= f0)
+=== MUTANT eff_families includes the cut row (pz_run.py) ===
+OLD:
+        if r['t'] <= cut:
+NEW:
+        if r['t'] < cut:
+=== MUTANT mean_rate uses the current row's n_alive (pz_run.py) ===
+OLD:
+                  (prev['n_alive'] * every))
+NEW:
+                  (cur['n_alive'] * every))

@@ -1,0 +1,11 @@
+SIM code job T5-CODE. Edit ONLY these files in this folder: run-job-priority.ps1, stop-job.ps1. Do not edit any other file.
+The SPEC is spec-T5.txt in this folder: read ALL of it first. It wins over anything else, including this brief.
+run-job-priority.ps1 is a working copy of run-job.ps1: make exactly the changes in T5.1 to T5.6; change nothing else. Read the parts you change first.
+stop-job.ps1 already has its param block, Read-Booking and Write-Booking: fill in steps 1 to 4 of T5.7, each at its marker line '# == STEP n ... GOES HERE =='.
+Do NOT write the T5 PROOF test (another worker does).
+Plan: part 1 T5.1 params + StatusJson check; part 2 T5.2-T5.4 helper functions; part 3 T5.5 wait loop replacing today's busy check + STOP HELP line; part 4 T5.6 header line; part 5 stop-job steps 1-2; part 6 stop-job steps 3-4. ONE part at a time, starting with part 1 right away.
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other. Never use cat > on a .ps1 file.
+The ONLY command you may run is exactly:  python -B smoke_t5.py
+Done = it prints SMOKE T5 OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints SMOKE T5 OK: one line (or after 3 failed tries: the last 10 output lines).

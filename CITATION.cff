@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: >-
+  If you use Kinmere, please cite it with the metadata below. Kinmere was built by its author with
+  AI contributors: Claude (Anthropic), the local model team "Team Sylas" (open-weight models run
+  locally in Unsloth Studio), and Gemini (Google, via Antigravity) as reviewer and coder. They are
+  listed as contributors in .zenodo.json; the CFF format has no contributor field.
+title: "Kinmere: a GPU artificial-life evolution sim with exact integer energy and bit-for-bit replays"
+type: software
+authors:
+  - name: "Jay the Eternal"
+    orcid: "https://orcid.org/0009-0005-4566-6337"
+repository-code: "https://github.com/JaytheEternal/K1N-M3R3"
+license: MIT
+abstract: >-
+  Kinmere is an artificial-life evolution simulation for one consumer GPU (WebGPU via wgpu-py).
+  Hundreds of thousands of creatures on a globe under a moving sun eat light-grown food, move,
+  split, mutate and die; each carries a small recurrent neural network brain that is inherited
+  and mutated. Energy is integer and conserved exactly, runs replay bit for bit from a seed, and
+  every GPU pass is tested against a plain numpy answer key. The archive also holds the design
+  specs, pre-registered predictions, reviews, consults and working notes of the test-driven
+  process that built it.
+keywords:
+  - artificial life
+  - evolution
+  - neuroevolution
+  - GPU simulation
+  - WebGPU
+  - reproducibility

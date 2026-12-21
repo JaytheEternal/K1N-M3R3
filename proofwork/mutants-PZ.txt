@@ -1,0 +1,45 @@
+=== MUTANT poison shift 15 not 16 (particles_globe.wgsl) ===
+OLD:
+                dz = (((gr * u64(CH.pf16)) >> 16u) * sens(i, c)) / 127lu;
+NEW:
+                dz = (((gr * u64(CH.pf16)) >> 15u) * sens(i, c)) / 127lu;
+=== MUTANT poison divides by 128 (particles_globe.wgsl) ===
+OLD:
+                dz = (((gr * u64(CH.pf16)) >> 16u) * sens(i, c)) / 127lu;
+NEW:
+                dz = (((gr * u64(CH.pf16)) >> 16u) * sens(i, c)) / 128lu;
+=== MUTANT creature credited the full grant (particles_globe.wgsl) ===
+OLD:
+            tot = tot + gr - dz;
+NEW:
+            tot = tot + gr;
+=== MUTANT sens reads the gains word (particles_globe.wgsl) ===
+OLD:
+    let w = gene[i * CH.words + (CH.words - 1u) / 2u + c / 4u];
+NEW:
+    let w = gene[i * CH.words + c / 4u];
+=== MUTANT births_b counted as births_a (particles_globe.wgsl) ===
+OLD:
+                        atomicAdd(&T.births_b, 1lu);
+NEW:
+                        atomicAdd(&T.births_a, 1lu);
+=== MUTANT A founders sensitive to their OWN trail (chem_world.py) ===
+OLD:
+        s[is_a, 3] = 127   # type A is sensitive to channel 3
+NEW:
+        s[is_a, 2] = 127   # type A is sensitive to channel 3
+=== MUTANT poison genes set even when poison is off (chem_world.py) ===
+OLD:
+    if getattr(p, "poison_f16", 0) > 0 and int(p.chem_preset) in (1, 2, 3):
+NEW:
+    if getattr(p, "poison_f16", 0) >= 0 and int(p.chem_preset) in (1, 2, 3):
+=== MUTANT ledger forgets poison (globe_gpu.py) ===
+OLD:
+            "error": total_after - (total_before + Lf["sunin"] - Lf["decay"] - metabolism - poisoned),   # spec PZ P5
+NEW:
+            "error": total_after - (total_before + Lf["sunin"] - Lf["decay"] - metabolism),   # spec PZ P5
+=== MUTANT strength never reaches the shader (globe_gpu.py) ===
+OLD:
+[p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, p.poison_f16, 0, 0]
+NEW:
+[p.chem_k, p.chem_scale, p.chem_floor, self.gwords, p.chem_scramble, 0, 0, 0]

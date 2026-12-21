@@ -1,15 +1,15 @@
 start 09:02:36 PM
 === big1024
 Traceback (most recent call last):
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\budget_world.py", line 88, in <module>
+  File "<KINMERE>\gpu\budget_world.py", line 88, in <module>
     main()
     ~~~~^^
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\budget_world.py", line 38, in main
+  File "<KINMERE>\gpu\budget_world.py", line 38, in main
     world = wg.GpuWorld(params)
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\world_gpu.py", line 24, in __init__
+  File "<KINMERE>\gpu\world_gpu.py", line 24, in __init__
     self.fld = field_gpu.GpuField(p.field_params())
                                   ~~~~~~~~~~~~~~^^
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\world_cpu.py", line 81, in field_params
+  File "<KINMERE>\gpu\world_cpu.py", line 81, in field_params
     return fc.FieldParams(G=self.G, F=self.F, Q=self.Q, D=self.D, decay=self.decay,
            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
                            sun_S=self.sun_S, sun_sigma=self.sun_sigma,
@@ -21,7 +21,7 @@ Traceback (most recent call last):
                            seed=self.seed)
                            ^^^^^^^^^^^^^^^
   File "<string>", line 15, in __init__
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\field_cpu.py", line 88, in __post_init__
+  File "<KINMERE>\gpu\field_cpu.py", line 88, in __post_init__
     assert 0 <= self.S_q < 2 ** 32
            ^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError
@@ -29,15 +29,15 @@ exit=1
 09:02:37 PM
 === big768
 Traceback (most recent call last):
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\budget_world.py", line 88, in <module>
+  File "<KINMERE>\gpu\budget_world.py", line 88, in <module>
     main()
     ~~~~^^
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\budget_world.py", line 38, in main
+  File "<KINMERE>\gpu\budget_world.py", line 38, in main
     world = wg.GpuWorld(params)
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\world_gpu.py", line 24, in __init__
+  File "<KINMERE>\gpu\world_gpu.py", line 24, in __init__
     self.fld = field_gpu.GpuField(p.field_params())
                                   ~~~~~~~~~~~~~~^^
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\world_cpu.py", line 81, in field_params
+  File "<KINMERE>\gpu\world_cpu.py", line 81, in field_params
     return fc.FieldParams(G=self.G, F=self.F, Q=self.Q, D=self.D, decay=self.decay,
            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
                            sun_S=self.sun_S, sun_sigma=self.sun_sigma,
@@ -49,7 +49,7 @@ Traceback (most recent call last):
                            seed=self.seed)
                            ^^^^^^^^^^^^^^^
   File "<string>", line 15, in __init__
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\field_cpu.py", line 88, in __post_init__
+  File "<KINMERE>\gpu\field_cpu.py", line 88, in __post_init__
     assert 0 <= self.S_q < 2 ** 32
            ^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError
@@ -57,15 +57,15 @@ exit=1
 09:02:37 PM
 === big512
 Traceback (most recent call last):
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\budget_world.py", line 88, in <module>
+  File "<KINMERE>\gpu\budget_world.py", line 88, in <module>
     main()
     ~~~~^^
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\budget_world.py", line 38, in main
+  File "<KINMERE>\gpu\budget_world.py", line 38, in main
     world = wg.GpuWorld(params)
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\world_gpu.py", line 24, in __init__
+  File "<KINMERE>\gpu\world_gpu.py", line 24, in __init__
     self.fld = field_gpu.GpuField(p.field_params())
                                   ~~~~~~~~~~~~~~^^
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\world_cpu.py", line 81, in field_params
+  File "<KINMERE>\gpu\world_cpu.py", line 81, in field_params
     return fc.FieldParams(G=self.G, F=self.F, Q=self.Q, D=self.D, decay=self.decay,
            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
                            sun_S=self.sun_S, sun_sigma=self.sun_sigma,
@@ -77,7 +77,7 @@ Traceback (most recent call last):
                            seed=self.seed)
                            ^^^^^^^^^^^^^^^
   File "<string>", line 15, in __init__
-  File "<DEV-ROOT>\Documents\deepseek-harness\Kinmere\gpu\field_cpu.py", line 88, in __post_init__
+  File "<KINMERE>\gpu\field_cpu.py", line 88, in __post_init__
     assert 0 <= self.S_q < 2 ** 32
            ^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError

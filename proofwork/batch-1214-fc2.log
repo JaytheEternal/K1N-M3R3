@@ -1,0 +1,18 @@
+﻿LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-64k | 12/14 12:52 AM | ~1:57 AM | kinmere-fc-wire-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-fc-wire-qwen4
+WATCHDOG: WARN context 90% (used of context tokens)
+WATCHDOG: FATAL context full: the agent started compacting
+WATCHDOG: WATCHDOG FATAL -> killing worker 'kinmere-fc-wire-qwen4'
+Local agent 'kinmere-fc-wire-qwen4' finished: exit 1, watcher WATCHDOG FATAL, 440 s, turns , tool errors 2. Result: <DSH> Outputs\local-agent\kinmere-fc-wire-qwen4.json
+RUN exit 1
+CHECK none
+RUN   kinmere-fc-wire-qwen4 (qwen4-64k): exit 1, watcher WATCHDOG FATAL, 440 s, 2 tool errors, no-result
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-fc-wire-qwen4 DONE exit 1
+BATCH STOP at step 3: exit 1
+MODEL STILL LOADED: unload qwen4-64k
+RUN_BATCH exit 3

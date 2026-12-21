@@ -1,0 +1,1643 @@
+# viewer.py -- Kinmere live viewer (Phase A): tkinter GUI over snap_globe.render.
+# Python 3.13; tkinter, PIL (Image, ImageTk), numpy, time, argparse, collections.
+
+import argparse
+import collections
+import dataclasses
+import os
+import sys
+import threading
+import time
+
+import numpy as np
+from PIL import Image, ImageTk
+
+import globe_cpu as gc
+import rewind as rw
+import snap_globe as sg
+import painter
+
+# (steps per tick, max real steps per second or None). The first 5 are SLOW levels (Owner 12/9: x1 too fast to watch).
+LEVELS = [(1, 1), (1, 2), (1, 5), (1, 10), (1, 20),
+          (1, None), (2, None), (4, None), (8, None), (16, None), (32, None), (64, None)]
+DEFAULT_LEVEL = 5                                   # x1, as before
+SNAP_EVERY = 100                                    # rewind snapshot every 100 steps (spec v0.4 D3)
+SNAP_KEEP = 20                                      # keep the last 20 (= 2,000 steps back)
+
+# ONE key table (spec v0.4.1 D2): the Controls window and --menutest read it. Add a row for every new key.
+# (group, key as shown, what it does, the do_key codes it covers)
+KEYS = [
+    ("Sim", "SPACE", "play / pause", (" ",)),
+    ("Sim", "+", "faster", ("+", "=")),
+    ("Sim", "-", "slower (down to 1 step/s)", ("-",)),
+    ("Sim", "s", "one step (when paused)", ("s",)),
+    ("Sim", "b", "rewind 100 steps (press again to go further)", ("b",)),
+    ("Sim", "n", "new world", ("n",)),
+    ("View", "v", "net / map / sphere", ("v",)),
+    ("View", "c", "creature symbols on / off", ("c",)),
+    ("View", "g", "graphs on / off", ("g",)),
+    ("View", "h", "hue: relative / absolute / family", ("h",)),
+    ("View", "d", "ground brightness", ("d",)),
+    ("View", "r", "auto-rotate the sphere", ("r",)),
+    ("Move", "mouse wheel", "zoom at the mouse", ()),
+    ("Move", "[  ]", "zoom out / in (also Page Down / Page Up)",
+     ("[", "]", "PageUp", "PageDown", "Prior", "Next")),
+    ("Move", "drag", "pan the map / rotate the sphere", ()),
+    ("Move", "arrows", "pan", ("Left", "Right", "Up", "Down")),
+    ("Move", "0", "reset zoom and sphere", ("0",)),
+    ("File", "Ctrl+S", "save world", ()),
+    ("File", "Ctrl+O", "open world", ()),
+    ("File", "p", "save picture (to snapshots/)", ("p",)),
+    ("File", "q  Esc", "quit", ("q", "Escape")),
+    ("Help", "F1", "this Controls window (F1 again or Esc closes it)", ("F1",)),
+]
+GROUPS = ["Sim", "View", "Move", "File", "Help"]
+BAR = [("SPACE", "play / pause"), ("+  -", "speed"), ("b", "rewind"), ("n", "new world"),
+       ("v", "view"), ("F1", "all controls")]          # the everyday keys under the sim (spec v0.4.1 D3)
+SYMBOLS = [("circle", "eats food"), ("triangle", "detritus"), ("diamond", "chemicals"),
+           ("square", "mixed diet"), ("size", "energy"), ("white tick", "heading"),
+           ("centre dot", "gives off (green food, brown detritus, blue chemicals, grey mix)")]
+BG = "#1e1e1e"                                       # bottom bars + Controls window background
+DIM = "#a0a0a0"                                      # description text
+CAP = dict(bg="#3c3c3c", fg="white", font=("TkFixedFont", 8, "bold"), padx=5, relief="raised", bd=1)
+
+
+def make_world(kind, p):
+    if kind == "gpu":
+        import globe_gpu
+        return globe_gpu.GpuGlobe(p)
+    return gc.CpuGlobe(p)
+
+
+class Viewer:
+    def __init__(self, args, root=None):
+        self.args = args
+        self.root = root
+        self.params = gc.GlobeParams(N=args.N, F=args.F, n0=args.n0,
+                                     capacity=args.cap, seed=args.seed,
+                                     sun_total=args.sun,
+                                     brains=getattr(args, "brains", 0),
+                                     brain_H=getattr(args, "brain_H", 64),
+                                     brain_gain=getattr(args, "brain_gain", 0),
+                                     brain_senses=getattr(args, "brain_senses", 0),
+                                     brain_noise=getattr(args, "brain_noise", 127),   # spec LS1 P1
+                                     brain_round=getattr(args, "brain_round", 0),
+                                     brain_const=getattr(args, "brain_const", 0),
+                                     sense_shift=getattr(args, "sense_shift", 10),
+                                     taxis_gain=getattr(args, "taxis", 0.5),   # food smell toggle (Owner 12/13)
+                                     brain_table=getattr(args, "brain_table", ""),   # spec FP1 S1
+                                     energy_cap=getattr(args, "energy_cap", 0.0))   # spec FP1 E1
+        self.world = make_world(args.world, self.params)
+        # Painter selection: explicit --painter, else gpu for a gpu world,
+        # cpu otherwise. The gpu painter requires a gpu world.
+        self.painter_name = args.painter if args.painter else (
+            "gpu" if args.world == "gpu" else "cpu")
+        if self.painter_name == "gpu" and args.world != "gpu":
+            print("--painter gpu requires --world gpu; using cpu painter",
+                  file=sys.stderr)
+            self.painter_name = "cpu"
+        refresh = 1 if getattr(args, "headless", False) else 30
+        self.painter = (painter.GpuPainter(self.world, refresh=refresh)
+                        if self.painter_name == "gpu" else None)
+        self.last_render_ms = 0.0
+        self.step = 0
+        self.paused = True       # Owner 12/9: start paused (SPACE starts the sim)
+        self.speed_idx = DEFAULT_LEVEL
+        self.speed, self.rate_cap = LEVELS[DEFAULT_LEVEL]
+        self.last_step_t = 0.0                      # perf_counter time of the last stepping
+        self.rate_t0 = time.perf_counter()          # real-rate window start
+        self.rate_n = 0                             # steps done in the window
+        self.view = "net"
+        self.hue = "relative"
+        self.overflow_cpu = None   # spec CF1 G3 (CPU worlds have no overflow_at)
+        self._headroom = None
+        self.show_graphs = True
+        self.pct = args.pct
+        self.HISTORY = collections.deque(maxlen=3000)
+        self.SAMPLES = collections.deque(maxlen=3000)   # (time, steps/s)
+        self.ledger = None
+        self.last_sps = 0.0
+        self.last_draw = 0.0
+        self.current_frame = None
+        self.photo = None
+        self.lock = threading.Lock()
+        self.running = True
+        self.pending = None          # GlobeParams of a requested new world (worker builds it)
+        self.rebuild_error = None    # message of the last failed rebuild, else None
+        self.rebuilds = 0            # successful rebuilds so far
+        self.pending_save = None     # path the worker should save to (spec v0.4 V4B)
+        self.pending_load = None     # path the worker should load from
+        self.status_msg = ""         # last save / load result, shown in the status line
+        self.snaps = rw.Snaps(keep=SNAP_KEEP)   # (t, parts, field, mem, undo) rewind snapshots
+        self.pending_rewind = False  # set by key b; the worker rewinds
+        self.next_snap = 0
+        self.take_snap()
+        self.latest = None
+        self.step_once = False
+        self.zoom = 1.0          # 1.0 .. 16.0
+        self.yaw = sg.SPHERE_YAW        # sphere camera azimuth (degrees)
+        self.pitch = sg.SPHERE_PITCH    # sphere camera elevation (degrees)
+        self.auto_rotate = True         # slow sphere spin until a click
+        self.dim = 0.5                   # ground brightness multiplier
+        self.cx = 0.5            # view centre, fraction of the frame width
+        self.cy = 0.5            # view centre, fraction of the frame height
+        self.shapes = True       # creature symbols when zoomed in (key c)
+        self.shown_wh = (1, 1)   # size of the shown picture inside the label
+        self.screen_wh = (1920, 1080)
+        if args.px:
+            self.px = args.px
+        else:
+            w, h = self.screen_size()
+            self.screen_wh = (w, h)
+            self.px = max(1, min((w - 560) // (4 * args.N), (h - 200) // (3 * args.N)))
+
+    def screen_size(self):
+        if self.args.headless:
+            return 1920, 1080
+        if self.root is not None:
+            return self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        import tkinter as tk
+        r = tk.Tk()
+        r.withdraw()
+        w, h = r.winfo_screenwidth(), r.winfo_screenheight()
+        r.destroy()
+        return w, h
+
+    def append_ledger(self, L):
+        if self.world.t >= self.next_snap:
+            self.take_snap()
+        self.step += 1
+        self.ledger = L
+        if L.get("overflow"):   # spec CF1 G3: stop at once, show the banner
+            self.paused = True
+            if self.overflow_cpu is None and not hasattr(self.world, "overflow_at"):
+                self.overflow_cpu = int(L["t"])
+        self.HISTORY.append((L["t"], L["n_alive"], L["births"], L["deaths"],
+                             L["sun_in"], L["decay_out"], L["metabolism_out"],
+                             L["error"]))
+        self.refresh_headroom()
+
+    def single_step(self):
+        self.append_ledger(self.world.step())
+
+    def faster(self):
+        if self.speed_idx < len(LEVELS) - 1:
+            self.speed_idx += 1
+            self.speed, self.rate_cap = LEVELS[self.speed_idx]
+
+    def slower(self):
+        if self.speed_idx > 0:
+            self.speed_idx -= 1
+            self.speed, self.rate_cap = LEVELS[self.speed_idx]
+
+    def speed_label(self):
+        return f"{self.rate_cap}/s" if self.rate_cap is not None else f"x{self.speed}"
+
+    def validate(self, p):
+        """Error message for nonsense values, or None (spec v0.3E D3)."""
+        if p.N < 2:
+            return "N must be at least 2"
+        if p.n0 < 1:
+            return "start must be at least 1"
+        if not (p.n0 <= p.capacity <= 16000000):
+            return "cap must be between start and 16,000,000"
+        if p.sun_total < 0:
+            return "sun must be 0 or more"
+        return None
+
+    def request_new_world(self, p):
+        """Ask the worker thread to replace the world with one built from p (safe from the GUI)."""
+        self.pending = p
+
+    def rebuild(self, p, world=None):
+        """Worker thread only. Build a new world from p. On any error keep the old world,
+        store the message in self.rebuild_error and return False."""
+        import gc as pygc
+        err = self.validate(p)
+        if err is None:
+            try:
+                if world is None:
+                    world = make_world(self.args.world, p)
+                pnt = (painter.GpuPainter(world, refresh=self.painter.refresh)
+                       if self.painter_name == "gpu" else None)
+            except Exception as e:
+                err = f"{type(e).__name__}: {e}"
+        if err is not None:
+            self.rebuild_error = err
+            return False
+        self.world = None                  # drop the old world and painter ...
+        self.painter = None
+        pygc.collect()                     # ... and free their GPU memory now (reference cycles)
+        self.world, self.painter, self.params = world, pnt, p
+        if not self.args.px:
+            w, h = self.screen_wh
+            self.px = max(1, min((w - 560) // (4 * p.N), (h - 200) // (3 * p.N)))
+        self.step = 0
+        self.overflow_cpu = None           # spec CF1 G3: a new world starts with no overflow ...
+        self._headroom = None              # ... and a fresh headroom reading
+        if self.hue == "family" and not self.has_family():
+            self.hue = "relative"          # spec CF1 C5: family hue needs family ids
+        self.ledger = None
+        self.HISTORY.clear()
+        self.SAMPLES.clear()
+        self.last_sps = 0.0
+        self.rate_n = 0
+        self.rate_t0 = time.perf_counter()
+        self.last_step_t = 0.0
+        self.paused = True                 # a new world starts paused at step 0
+        self.step_once = False
+        self.reset_view()
+        self.rebuild_error = None
+        self.rebuilds += 1
+        self.snaps.clear()
+        self.take_snap()
+        self.refresh_headroom(force=True)
+        return True
+
+    def save_world(self, path):
+        """Worker thread only. Save the world + graph history to path (spec v0.4 V4B)."""
+        import savegame
+        try:
+            savegame.save(self.world, path, list(self.HISTORY))
+            self.status_msg = f"saved {os.path.basename(path)}"
+            return True
+        except Exception as e:
+            self.status_msg = f"SAVE FAILED: {type(e).__name__}: {e}"
+            return False
+
+    def load_world(self, path):
+        """Worker thread only. Load a saved world through rebuild(); on error keep the old world."""
+        import savegame
+        try:
+            world, hist = savegame.load(path, self.args.world)
+        except Exception as e:
+            self.status_msg = f"LOAD FAILED: {e}"
+            return False
+        if not self.rebuild(world.p, world):
+            self.status_msg = f"LOAD FAILED: {self.rebuild_error}"
+            self.rebuild_error = None
+            return False
+        self.step = world.t
+        self.HISTORY.extend(hist)
+        self.refresh_headroom(force=True)
+        self.status_msg = f"loaded {os.path.basename(path)} at step {world.t}"
+        return True
+
+    def take_snap(self):
+        """Keep a rewind snapshot of the world as it is now."""
+        self.snaps.take(self.world)
+        self.next_snap = self.world.t + SNAP_EVERY
+
+    def rewind(self):
+        """Worker thread only. Go back to the newest snapshot older than now (spec v0.4 D4-D6)."""
+        t = self.snaps.rewind(self.world)
+        if t is None:
+            self.status_msg = "nothing older to rewind to"
+            return False
+        self.step = t
+        while self.HISTORY and self.HISTORY[-1][0] >= t:
+            self.HISTORY.pop()
+        self.next_snap = t + SNAP_EVERY
+        self.paused = True
+        self.refresh_headroom(force=True)
+        self.status_msg = f"rewound to step {t}"
+        return True
+
+    def toggle_view(self):
+        order = ["net", "map", "sphere"]
+        self.view = order[(order.index(self.view) + 1) % len(order)]
+
+    def has_family(self):
+        return hasattr(self.world, "family")   # spec CF1 C5: GPU worlds carry family ids (LS1)
+
+    def toggle_hue(self):
+        order = ["relative", "absolute", "family"]   # spec CF1 C5
+        h = order[(order.index(self.hue) + 1) % 3]
+        if h == "family" and not self.has_family():
+            h = "relative"
+        self.hue = h
+
+    def overflow_banner(self):
+        """Spec CF1 G3: exact banner text while the world has overflowed, else empty."""
+        t = getattr(self.world, "overflow_at", None)
+        if t is None:
+            t = self.overflow_cpu
+        if t is None:
+            return ""
+        return ("FIELD OVERFLOW at step %d: numbers after this step are wrong (a value passed 4,294,967,295). "
+                "Start a new world." % t)
+
+    def refresh_headroom(self, force=False):
+        """Worker thread only (it reads the GPU): re-read world.headroom() at most once a second (spec CF1 G3)."""
+        if not hasattr(self.world, "headroom"):
+            self._headroom = None
+            return
+        now = time.monotonic()
+        if force or self._headroom is None or now - self._headroom[0] >= 1.0:
+            self._headroom = (now, round(self.world.headroom()))
+
+    def headroom_text(self):
+        """Spec CF1 G3: 'headroom x<N>' from the last worker reading; empty for worlds without headroom()."""
+        h = self._headroom
+        return "" if h is None else "headroom x%d" % h[1]
+
+    def toggle_graphs(self):
+        self.show_graphs = not self.show_graphs
+
+    def render_frame(self):
+        """Render one frame; gpu uses painter.GpuPainter, cpu uses sg.render."""
+        t0 = time.perf_counter()
+        if self.painter_name == "gpu":
+            sun = np.array(gc.sun_vector(self.world.p, self.world.t), float)
+            n = float(np.linalg.norm(sun))
+            if n > 0.0:
+                sun = sun / n
+            N = self.world.p.N
+            px = self.px
+            if self.view == "net":
+                W, H = 4 * N * px, 3 * N * px
+            elif self.view == "map":
+                W, H = 4 * N * px, 2 * N * px
+            else:  # sphere
+                W = H = 3 * N * px
+            box = self.crop_box(W, H)
+            arr = self.painter.paint(self.view, self.px, sun,
+                                     dim=self.dim, pct=self.pct,
+                                     yaw=self.yaw, pitch=self.pitch,
+                                     dots=True, hue=self.hue,
+                                     window=box, shapes=self.shapes)
+            frame = Image.fromarray(arr)
+            if box is not None:
+                frame.info["windowed"] = True
+        else:
+            frame = sg.render(self.world, self.view, self.pct, self.px,
+                               self.hue, yaw=self.yaw, pitch=self.pitch,
+                               dim=self.dim)
+        self.last_render_ms = (time.perf_counter() - t0) * 1000.0
+        return frame
+
+    def tick(self):
+        now = time.perf_counter()
+        if not self.paused:
+            if self.rate_cap is None or now - self.last_step_t >= 1.0 / self.rate_cap:
+                if self.rate_cap is None or now - self.last_step_t > 2.0 / self.rate_cap:
+                    self.last_step_t = now                  # first step, or fell behind: restart the clock
+                else:
+                    self.last_step_t += 1.0 / self.rate_cap  # exact average rate (no drift)
+                for _ in range(self.speed):
+                    self.append_ledger(self.world.step())
+                    if self.paused:   # spec CF1 G3: an overflow paused the world mid-batch
+                        break
+                self.rate_n += self.speed
+            dt = now - self.rate_t0                 # REAL rate: steps / wall time (stepping + drawing)
+            if dt >= (0.5 if self.rate_cap is None else max(0.5, 5.0 / self.rate_cap)):
+                self.last_sps = self.rate_n / dt
+                self.SAMPLES.append((time.time(), self.last_sps))
+                self.rate_t0 = now
+                self.rate_n = 0
+        else:
+            self.rate_t0 = now                      # do not count paused time
+            self.rate_n = 0
+        frame = self.render_frame()
+        self.current_frame = frame
+        return frame
+
+    def worker(self):
+        """Background render loop: the GUI thread never calls world methods."""
+        while self.running:
+            if self.pending is not None:
+                p, self.pending = self.pending, None
+                self.rebuild(p)
+            if self.pending_save is not None:
+                path, self.pending_save = self.pending_save, None
+                self.save_world(path)
+            if self.pending_load is not None:
+                path, self.pending_load = self.pending_load, None
+                self.load_world(path)
+            if self.pending_rewind:
+                self.pending_rewind = False
+                self.rewind()
+            if self.step_once:
+                self.step_once = False
+                self.single_step()
+                frame = self.render_frame()
+            else:
+                frame = self.tick()
+            with self.lock:
+                self.latest = frame
+            if self.paused:
+                # paused: idle slowly, but keep a turning sphere smooth (Owner 12/9: auto-rotate laggy)
+                time.sleep(0.01 if (self.view == "sphere" and self.auto_rotate) else 0.05)
+
+    # ------------------------------------------------------------ zoom / pan
+
+    def _clamp(self):
+        """Keep the view centre so the zoomed box stays inside the frame."""
+        m = 0.5 / self.zoom
+        self.cx = max(m, min(1.0 - m, self.cx))
+        self.cy = max(m, min(1.0 - m, self.cy))
+
+    def crop_box(self, W, H):
+        """The zoom crop box (x0, y0, x1, y1) in frame pixels, or None at zoom 1."""
+        if self.zoom == 1.0:
+            return None
+        self._clamp()
+        cw, ch = W / self.zoom, H / self.zoom
+        x0 = int(self.cx * W - cw / 2)
+        y0 = int(self.cy * H - ch / 2)
+        return (x0, y0, int(x0 + cw), int(y0 + ch))
+
+    def view_of(self, frame):
+        """Crop + scale frame to the current zoom/centre; same size as frame."""
+        if frame.info.get("windowed"):
+            return frame          # GPU already painted the zoomed area
+        box = self.crop_box(*frame.size)
+        if box is None:
+            return frame
+        return frame.crop(box).resize(frame.size, Image.NEAREST)
+
+    def zoom_at(self, factor, fx=None, fy=None):
+        """Zoom by factor (clamped to 1..16). With fx, fy (fraction 0..1 of the
+        shown picture) keep the point under the mouse fixed."""
+        old = self.zoom
+        new = max(1.0, min(16.0, old * factor))
+        if fx is not None and fy is not None and new != old \
+                and self.current_frame is not None:
+            W, H = self.current_frame.size
+            m = 0.5 / old
+            cx = max(m, min(1.0 - m, self.cx))
+            cy = max(m, min(1.0 - m, self.cy))
+            cw0, ch0 = W / old, H / old
+            px = cx * W - cw0 / 2 + fx * cw0          # frame point under mouse
+            py = cy * H - ch0 / 2 + fy * ch0
+            cw1, ch1 = W / new, H / new
+            self.cx = (px - fx * cw1 + cw1 / 2) / W   # keep the point under the mouse
+            self.cy = (py - fy * ch1 + ch1 / 2) / H
+        self.zoom = new
+        self._clamp()
+
+    def pan(self, dx, dy):
+        """Move the view centre by dx, dy (fractions of the frame), then clamp."""
+        self.cx += dx / self.zoom
+        self.cy += dy / self.zoom
+        self._clamp()
+
+    def reset_view(self):
+        self.zoom = 1.0
+        self.cx = 0.5
+        self.cy = 0.5
+
+
+# ---------------------------------------------------------------- new world panel values
+
+FOUNDER_STEPS = 1000                        # founder slider positions 0..1000 (Owner OK 12/13: founder slider)
+FOUNDER_PICKS = (5, 1000, 25000, 300000)    # quick picks; the user chooses, these are only shortcuts
+FOUNDER_HINT = "Few founders: one lineage's story. Many: selection among variety."
+
+
+def founder_from_slider(pos, cap):
+    """Log-scale founder slider: position 0..FOUNDER_STEPS -> start creatures 1..cap (never more than the room)."""
+    cap = max(1, int(cap))
+    pos = min(max(int(pos), 0), FOUNDER_STEPS)
+    n = int(round(10 ** (pos / FOUNDER_STEPS * np.log10(cap)))) if cap > 1 else 1
+    return min(max(n, 1), cap)
+
+
+def slider_from_founder(n, cap):
+    """Inverse of founder_from_slider: start creatures -> nearest slider position (clamped to 1..cap)."""
+    cap = max(1, int(cap))
+    n = min(max(int(n), 1), cap)
+    return 0 if cap == 1 else int(round(np.log10(n) / np.log10(cap) * FOUNDER_STEPS))
+
+
+SMELL_PICKS = (("Off", 0.0), ("Gentle", 0.1), ("Today", 0.5))   # food smell quick picks (Owner toggle 12/13)
+SMELL_MAX = 8.0
+
+
+def smell_text(t, brains=0):
+    """One line for the new-world panel: what the food smell setting means. With brains on the brain's push
+    REPLACES the smell pull (spec v0.5 D4), so the setting does nothing there (Claude Science 05, checked 12/13)."""
+    if brains:
+        return f"food smell {t:g}: no effect while brains are on (brains replace the built-in pull)"
+    if t == 0:
+        return "food smell OFF: no built-in survival instinct (food finding must evolve)"
+    return f"food smell {t:g}" + (" (today's default)" if t == 0.5 else "")
+
+
+def params_from_text(v, N, start, cap, sun, seed, smell=None):
+    """New-world panel texts -> (GlobeParams, None), or (None, error message). Commas are allowed.
+    smell = the food smell (taxis_gain) text; None keeps the current world's value."""
+    try:
+        p = dataclasses.replace(v.params, N=int(N.replace(",", "")), n0=int(start.replace(",", "")),
+                                capacity=int(cap.replace(",", "")),
+                                sun_total=float(sun.replace(",", "")),
+                                seed=int(seed.replace(",", "")))
+        if smell is not None:
+            t = float(smell.replace(",", ""))
+            if not 0.0 <= t <= SMELL_MAX:
+                return None, f"food smell must be 0 (off) to {SMELL_MAX:g}"
+            p = dataclasses.replace(p, taxis_gain=t)
+    except ValueError:
+        return None, "N, start, cap and seed must be whole numbers, sun and food smell numbers"
+    except AssertionError:
+        return None, "N must be at least 2, start at least 1, cap between start and 16,000,000, sun 0 or more"
+    err = v.validate(p)
+    if err:
+        return None, err
+    return p, None
+
+
+def memory_text(N, cap, F=4):
+    """Rough memory need: 72 bytes per creature place + the ground fields (spec v0.3E D3)."""
+    mb = (cap * 72 + 6 * N * N * F * 4 * 2) / 1e6
+    return f"memory about {mb:,.0f} MB"
+
+
+# ---------------------------------------------------------------- graphs
+
+def _chart(canvas, x0, y0, w, h, title, series):
+    canvas.create_text(x0 + 6, y0 + 2, text=title, fill="white", anchor="nw",
+                       font=("TkDefaultFont", 8))
+    top = y0 + 14
+    bot = y0 + h - 14
+    vals = [v for _, data in series for v in data]
+    if not vals:
+        return
+    lo, hi = min(vals), max(vals)
+    if hi == lo:
+        hi = lo + 1
+    pad = (hi - lo) * 0.05
+    lo -= pad
+    hi += pad
+    n = max(len(data) for _, data in series)
+    span = max(n - 1, 1)
+
+    def X(i):
+        return x0 + w * i / span
+
+    def Y(v):
+        return bot - (bot - top) * (v - lo) / (hi - lo)
+
+    for color, data in series:
+        pts = []
+        for i, v in enumerate(data):
+            pts.extend([X(i), Y(v)])
+        if len(pts) >= 4:
+            canvas.create_line(*pts, fill=color)
+    canvas.create_text(x0 + 6, bot + 3, text=f"min {lo:g}", fill="#999999",
+                       anchor="nw", font=("TkDefaultFont", 7))
+    canvas.create_text(x0 + w - 6, bot + 3, text=f"max {hi:g}", fill="#999999",
+                       anchor="ne", font=("TkDefaultFont", 7))
+
+
+def draw_graphs(canvas, v):
+    canvas.delete("all")
+    hist = list(v.HISTORY)
+    sps = [s[1] for s in list(v.SAMPLES)]
+    w = canvas.winfo_width() or 520
+    h = canvas.winfo_height() or 600
+    sec = h / 4.0
+    if hist:
+        alive = [row[1] for row in hist]
+        births = [row[2] for row in hist]
+        deaths = [row[3] for row in hist]
+        sun = [row[4] for row in hist]
+        decay = [row[5] for row in hist]
+        metab = [row[6] for row in hist]
+    else:
+        alive = births = deaths = sun = decay = metab = []
+    _chart(canvas, 6, 0, w - 12, sec, "creatures alive", [("white", alive)])
+    _chart(canvas, 6, sec, w - 12, sec, "births (green) vs deaths (red) per step",
+           [("green", births), ("red", deaths)])
+    _chart(canvas, 6, 2 * sec, w - 12, sec,
+           "energy per step: sun in (yellow), decay out (brown), metabolism out (blue)",
+           [("yellow", sun), ("brown", decay), ("blue", metab)])
+    _chart(canvas, 6, 3 * sec, w - 12, sec, "speed (steps/s)", [("cyan", sps)])
+
+
+# ---------------------------------------------------------------- gui
+
+def run_gui(v):
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        pass
+    import tkinter as tk
+    if v.root is None:
+        v.root = tk.Tk()
+        if not v.args.px:
+            w, h = v.root.winfo_screenwidth(), v.root.winfo_screenheight()
+            v.px = max(1, min((w - 560) // (4 * v.args.N),
+                              (h - 200) // (3 * v.args.N)))
+    root = v.root
+    root.title("K1N-M3R3 live viewer")
+    sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+    ww = min(int(sw * 0.9), sw)
+    hh = min(int(sh * 0.9), sh)
+    root.minsize(800, 500)
+    root.geometry(f"{ww}x{hh}+{(sw - ww) // 2}+{(sh - hh) // 2}")
+
+    stats = tk.Label(root, text="", anchor="w", font=("TkDefaultFont", 9), bg=BG, fg="#dddddd")
+    stats.pack(side="bottom", fill="x")
+    keybar = tk.Frame(root, bg=BG)                   # everyday keys as key-caps (spec v0.4.1 D3)
+    for shown, what in BAR:
+        tk.Label(keybar, text=shown, **CAP).pack(side="left", padx=(12, 4), pady=2)
+        tk.Label(keybar, text=what, bg=BG, fg=DIM, font=("TkDefaultFont", 8)).pack(side="left")
+    keybar.pack(side="bottom", fill="x")
+    legend_lbl = tk.Label(
+        root, anchor="w", font=("TkDefaultFont", 8), bg=BG, fg=DIM, padx=12,
+        text="symbols (when zoomed in):   " + "   ·   ".join(f"{a} = {b}" for a, b in SYMBOLS))
+    legend_lbl.pack(side="bottom", fill="x")
+
+    main = tk.Frame(root)
+    main.pack(side="top", fill="both", expand=True)
+    banner = tk.Label(root, text="", anchor="w", bg="#b00000", fg="white", padx=12, pady=4,
+                      font=("TkDefaultFont", 10, "bold"))   # spec CF1 G3 (packed only after an overflow)
+
+    gcanvas = tk.Canvas(main, background="black", highlightthickness=0)
+    pic = tk.Label(main, background="black")
+
+    def refresh_graphs():
+        draw_graphs(gcanvas, v)
+
+    def apply_layout(w, h):
+        """Graphs right if window is wider than 1.3x height, else below."""
+        side = "right" if w > 1.3 * h else "bottom"
+        gcanvas.pack_forget()
+        pic.pack_forget()
+        if v.show_graphs:
+            if side == "right":
+                gcanvas.configure(width=max(1, int(w * 0.28)), height=1)
+                gcanvas.pack(side="right", fill="y")
+            else:
+                gcanvas.configure(width=1, height=max(1, int(h * 0.30)))
+                gcanvas.pack(side="bottom", fill="x")
+        pic.pack(side="top", fill="both", expand=True)
+
+    apply_layout(ww, hh)
+
+    def on_configure(e):
+        now = time.monotonic()
+        if now - on_configure.last[0] < 0.3:
+            return
+        on_configure.last[0] = now
+        apply_layout(e.width or 1, e.height or 1)
+
+    on_configure.last = [0.0]
+    root.bind("<Configure>", on_configure)
+
+    panel = [None]
+
+    def open_new_world():
+        if panel[0] is not None and panel[0].winfo_exists():
+            panel[0].lift()
+            return
+        top = tk.Toplevel(root)
+        panel[0] = top
+        top.title("New world")
+        top.transient(root)
+        p = v.params
+        fields = [("N (globe size)", p.N), ("start creatures", p.n0),
+                  ("cap (most creatures)", p.capacity), ("sun (total sunlight)", f"{p.sun_total:g}"),
+                  ("seed", p.seed + 1)]
+        ents = []
+        for i, (name, val) in enumerate(fields):
+            tk.Label(top, text=name, anchor="w").grid(row=i, column=0, sticky="w", padx=6, pady=2)
+            ent = tk.Entry(top, width=14)
+            ent.insert(0, str(val))
+            ent.grid(row=i, column=1, padx=6, pady=2)
+            ents.append(ent)
+        # founder slider (Owner OK 12/13): log scale 1..cap + quick picks; kept in step with the 'start creatures' box
+        fbox = tk.Frame(top)
+        fbox.grid(row=5, column=0, columnspan=2, sticky="we", padx=6, pady=(6, 0))
+        tk.Label(fbox, text="founders (log scale)", anchor="w").pack(anchor="w")
+        syncing = [False]
+
+        def room():
+            try:
+                return max(1, int(ents[2].get().replace(",", "")))
+            except ValueError:
+                return max(1, v.params.capacity)
+
+        def put_start(n, from_slider=False):
+            syncing[0] = from_slider   # a slider move must not snap the slider back to the rounded count
+            ents[1].delete(0, "end")
+            ents[1].insert(0, f"{n:,}")
+            syncing[0] = False
+            update_info()
+
+        fpos = tk.IntVar(top, value=0)
+
+        def on_slide(*_):   # a variable trace runs at once (a Scale command would run later, from the event loop)
+            if not syncing[0]:
+                put_start(founder_from_slider(fpos.get(), room()), from_slider=True)
+
+        scale = tk.Scale(fbox, from_=0, to=FOUNDER_STEPS, orient="horizontal", showvalue=0, length=280, variable=fpos)
+        fpos.trace_add("write", on_slide)
+        scale.pack(fill="x")
+        picks = tk.Frame(fbox)
+        picks.pack(anchor="w")
+        pick_btns = []
+        for n in FOUNDER_PICKS:
+            b = tk.Button(picks, text=f"{n:,}", width=8, command=lambda n=n: (put_start(min(n, room())), sync_slider()))
+            b.pack(side="left", padx=2)
+            pick_btns.append(b)
+        tk.Label(fbox, text=FOUNDER_HINT, anchor="w", fg="gray40").pack(anchor="w")
+
+        def sync_slider(*_):
+            if syncing[0]:
+                return
+            try:
+                n = int(ents[1].get().replace(",", ""))
+            except ValueError:
+                return
+            syncing[0] = True
+            fpos.set(slider_from_founder(n, room()))
+            syncing[0] = False
+        v.founder_scale, v.founder_entry, v.founder_room = scale, ents[1], ents[2]   # for the menu self-test
+        v.founder_picks = pick_btns
+        # food smell toggle (Owner 12/13): the built-in pull toward food = today's only survival instinct
+        sbox = tk.Frame(top)
+        sbox.grid(row=6, column=0, columnspan=2, sticky="we", padx=6, pady=(6, 0))
+        tk.Label(sbox, text="food smell (built-in instinct)", anchor="w").pack(side="left")
+        smell_ent = tk.Entry(sbox, width=6)
+        smell_ent.insert(0, f"{p.taxis_gain:g}")
+        smell_ent.pack(side="left", padx=4)
+        smell_btns = []
+
+        def put_smell(t):
+            smell_ent.delete(0, "end")
+            smell_ent.insert(0, f"{t:g}")
+            update_info()
+        for label, t in SMELL_PICKS:
+            b = tk.Button(sbox, text=label, width=7, command=lambda t=t: put_smell(t))
+            b.pack(side="left", padx=2)
+            smell_btns.append(b)
+        ents.append(smell_ent)   # params_from_text reads it as its 6th text
+        v.smell_entry, v.smell_picks = smell_ent, smell_btns   # for the menu self-test
+        info = tk.Label(top, text="", anchor="w", justify="left")
+        info.grid(row=7, column=0, columnspan=2, sticky="w", padx=6)
+
+        def update_info(*_):
+            q, err = params_from_text(v, *[ent.get() for ent in ents])
+            info.configure(text=err if err else memory_text(q.N, q.capacity, q.F) + "\n" + smell_text(q.taxis_gain, q.brains),
+                           fg="red" if err else "black")
+
+        def create(*_):
+            q, err = params_from_text(v, *[ent.get() for ent in ents])
+            if err:
+                update_info()
+                return "break"
+            v.request_new_world(q)
+            top.destroy()
+            return "break"
+
+        def cancel(*_):
+            top.destroy()
+            return "break"
+
+        for ent in ents:
+            ent.bind("<KeyRelease>", update_info)
+        for k in (1, 2):   # start / cap text -> slider on ANY change (typed, pasted or set by code)
+            tv = tk.StringVar(top, value=ents[k].get())
+            ents[k].configure(textvariable=tv)
+            tv.trace_add("write", sync_slider)
+            ents[k]._kin_var = tv
+        btns = tk.Frame(top)
+        btns.grid(row=8, column=0, columnspan=2, pady=6)
+        tk.Button(btns, text="Create", width=10, command=create).pack(side="left", padx=4)
+        tk.Button(btns, text="Cancel", width=10, command=cancel).pack(side="left", padx=4)
+        top.bind("<Return>", create)
+        top.bind("<Escape>", cancel)
+        update_info()
+        sync_slider()
+        ents[0].focus_set()
+
+    def on_close():
+        v.running = False
+        root.destroy()
+
+    def on_wheel(e):
+        sw, sh = v.shown_wh
+        lw = pic.winfo_width() or 1
+        lh = pic.winfo_height() or 1
+        fx = (e.x - (lw - sw) / 2) / sw
+        fy = (e.y - (lh - sh) / 2) / sh
+        fx = max(0.0, min(1.0, fx))
+        fy = max(0.0, min(1.0, fy))
+        if e.delta > 0:
+            v.zoom_at(1.25, fx, fy)
+        elif e.delta < 0:
+            v.zoom_at(0.8, fx, fy)
+
+    press = [0, 0]
+
+    def on_press(e):
+        press[0] = e.x
+        press[1] = e.y
+        v.auto_rotate = False
+
+    def on_drag(e):
+        dx = e.x - press[0]
+        dy = e.y - press[1]
+        press[0] = e.x
+        press[1] = e.y
+        if v.view == "sphere" and v.zoom == 1.0:
+            v.yaw -= dx * 0.3
+            v.pitch = max(-89.0, min(89.0, v.pitch + dy * 0.3))
+            return
+        sw, sh = v.shown_wh
+        v.pan(-dx / sw, -dy / sh)
+
+    pic.bind("<MouseWheel>", on_wheel)
+    pic.bind("<ButtonPress-1>", on_press)
+    pic.bind("<B1-Motion>", on_drag)
+
+    v.last_draw = time.monotonic()
+
+    def loop():
+        now_r = time.monotonic()
+        if v.view == "sphere" and v.auto_rotate:
+            # turn by the clock: 9 degrees per second (gaps capped at 0.1 s)
+            v.yaw = (v.yaw + 9.0 * min(0.1, now_r - loop.t_prev[0])) % 360
+        loop.t_prev[0] = now_r
+        with v.lock:
+            frame = v.latest
+        if frame is not None:
+            v.current_frame = frame
+            shown = v.view_of(frame)
+            lw = max(pic.winfo_width(), 1)
+            lh = max(pic.winfo_height(), 1)
+            fw, fh = shown.size
+            sc = min(lw / fw, lh / fh)
+            shown = shown.resize((max(1, int(fw * sc)), max(1, int(fh * sc))),
+                                  Image.NEAREST)
+            v.shown_wh = (shown.width, shown.height)
+            if v.photo is None or v.photo.width() != shown.width or \
+                    v.photo.height() != shown.height:
+                v.photo = ImageTk.PhotoImage(shown)
+            else:
+                v.photo.paste(shown)
+            pic.configure(image=v.photo)
+        L = v.ledger or {"n_alive": 0, "births": 0, "deaths": 0, "error": 0.0}
+        pause = " | PAUSED" if v.paused else ""
+        extra = f" | ground x{v.dim:g}" if v.dim != 1.0 else ""
+        if v.view == "sphere" and v.auto_rotate:
+            extra += " | rotating"
+        stats.configure(text=(f"step {v.step} = {gc.sim_clock(v.step, v.world.p)} | alive {int(L['n_alive'])} | "
+                              f"steps/s {v.last_sps:.1f} | births {int(L['births'])} "
+                              f"deaths {int(L['deaths'])} | energy error {L['error']:g} | "
+                              f"speed {v.speed_label()}{pause} | zoom x{v.zoom:.1f}{extra} | "
+                              f"painter {v.painter_name} | hue {v.hue} | world N{v.params.N} "
+                              f"sun {v.params.sun_total:g} cap {v.params.capacity:,}"
+                              + (f" | {v.headroom_text()}" if v.headroom_text() else "")
+                              + (f" | NEW WORLD FAILED: {v.rebuild_error}" if v.rebuild_error else "")
+                              + (f" | {v.status_msg}" if v.status_msg else "")))
+        if v.show_graphs and time.monotonic() - v.last_draw >= 0.5:
+            v.last_draw = time.monotonic()
+            refresh_graphs()
+        btxt = v.overflow_banner()          # spec CF1 G3: red banner while the world has overflowed
+        if btxt:
+            if banner.cget("text") != btxt:
+                banner.configure(text=btxt)
+            if not banner.winfo_manager():
+                banner.pack(side="top", fill="x", before=main)
+        elif banner.winfo_manager():
+            banner.pack_forget()
+        sync_menu()
+        root.after(33, loop)
+
+    loop.t_prev = [time.monotonic()]
+
+    def on_key(e):
+        if e.widget.winfo_toplevel() is not root:
+            return
+        if e.keysym == "Escape":
+            on_close()
+            return
+        do_key(e.char if e.char else e.keysym)
+
+    def do_key(k):
+        """One action per key; the menu bar calls this too (spec v0.3E D6)."""
+        if k == " ":
+            v.paused = not v.paused
+        elif k in ("+", "="):
+            v.faster()
+        elif k == "-":
+            v.slower()
+        elif k == "s":
+            if v.paused:
+                v.step_once = True
+        elif k == "v":
+            v.toggle_view()
+        elif k == "h":
+            v.toggle_hue()
+        elif k == "g":
+            v.toggle_graphs()
+            apply_layout(root.winfo_width(), root.winfo_height())
+        elif k == "p":
+            folder = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                   "..", "snapshots")
+            os.makedirs(folder, exist_ok=True)
+            v.current_frame.save(os.path.join(folder, f"viewer_{v.step}.png"))
+        elif k in ("]", "PageUp", "Prior"):
+            v.zoom_at(1.25)
+        elif k in ("[", "PageDown", "Next"):
+            v.zoom_at(0.8)
+        elif k == "Left":
+            v.pan(-0.1, 0.0)
+        elif k == "Right":
+            v.pan(0.1, 0.0)
+        elif k == "Up":
+            v.pan(0.0, -0.1)
+        elif k == "Down":
+            v.pan(0.0, 0.1)
+        elif k == "0":
+            v.reset_view()
+            v.yaw = sg.SPHERE_YAW
+            v.pitch = sg.SPHERE_PITCH
+        elif k == "r":
+            v.auto_rotate = not v.auto_rotate
+        elif k == "d":
+            v.dim = {1.0: 0.5, 0.5: 0.25, 0.25: 1.0}[v.dim]
+        elif k == "c":
+            v.shapes = not v.shapes
+        elif k == "n":
+            open_new_world()
+        elif k == "b":
+            v.pending_rewind = True
+        elif k == "F1":
+            open_controls()
+        elif k in ("q", "Escape"):
+            on_close()
+
+    # ---- save / open (spec v0.4 D2)
+    def saves_dir():
+        d = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "saves"))
+        os.makedirs(d, exist_ok=True)
+        return d
+
+    def save_dialog():
+        from tkinter import filedialog
+        p = v.params
+        path = filedialog.asksaveasfilename(
+            parent=root, initialdir=saves_dir(), defaultextension=".kin",
+            initialfile=f"world_N{p.N}_seed{p.seed}_step{v.step}.kin",
+            filetypes=[("Kinmere world", "*.kin")])
+        if path:
+            v.status_msg = "saving..."
+            v.pending_save = path
+
+    def open_dialog():
+        from tkinter import filedialog
+        path = filedialog.askopenfilename(
+            parent=root, initialdir=saves_dir(),
+            filetypes=[("Kinmere world", "*.kin"), ("All files", "*.*")])
+        if path:
+            v.status_msg = "loading..."
+            v.pending_load = path
+
+    root.bind_all("<Control-s>", lambda e: save_dialog())
+    root.bind_all("<Control-o>", lambda e: open_dialog())
+
+    # ---- menu bar (spec v0.3E D6): every item does the same as its key
+    menubar = tk.Menu(root)
+    mvars = {"paused": tk.BooleanVar(), "speed": tk.IntVar(), "view": tk.StringVar(),
+             "shapes": tk.BooleanVar(), "graphs": tk.BooleanVar(), "rotate": tk.BooleanVar(),
+             "hue": tk.StringVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True)}
+
+    def sync_menu():
+        mvars["paused"].set(v.paused)
+        mvars["speed"].set(v.speed_idx)
+        mvars["view"].set(v.view)
+        mvars["shapes"].set(v.shapes)
+        mvars["graphs"].set(v.show_graphs)
+        mvars["rotate"].set(v.auto_rotate)
+        mvars["hue"].set(v.hue)
+        mvars["dim"].set(v.dim)
+        fam_ok = "normal" if v.has_family() else "disabled"   # spec CF1 C5: greyed on CPU worlds
+        if view_menu.entrycget("Family hue", "state") != fam_ok:
+            view_menu.entryconfigure("Family hue", state=fam_ok)
+
+    def act(k):
+        do_key(k)
+        sync_menu()
+
+    def set_speed():
+        v.speed_idx = mvars["speed"].get()
+        v.speed, v.rate_cap = LEVELS[v.speed_idx]
+
+    def set_view():
+        v.view = mvars["view"].get()
+
+    def set_dim():
+        v.dim = mvars["dim"].get()
+
+    def set_hue():
+        h = mvars["hue"].get()
+        if h == "family" and not v.has_family():
+            h = "relative"
+        v.hue = h
+        sync_menu()
+
+    def set_bars():
+        """View -> Show bottom bars (spec v0.4.1 D4): hide / show the keys bar and the symbols guide."""
+        if mvars["bars"].get():
+            keybar.pack(side="bottom", fill="x", after=stats)
+            legend_lbl.pack(side="bottom", fill="x", after=keybar)
+        else:
+            keybar.pack_forget()
+            legend_lbl.pack_forget()
+
+    controls = [None]      # the Controls window (spec v0.4.1 D1), one at a time
+
+    def open_controls():
+        """Help -> Controls... / F1: every key in groups + the symbols guide. F1 again or Esc closes it."""
+        if controls[0] is not None and controls[0].winfo_exists():
+            controls[0].destroy()
+            controls[0] = None
+            return
+        top = tk.Toplevel(root, background=BG)
+        top.title("Controls")
+        top.transient(root)
+        controls[0] = top
+        head = ("TkDefaultFont", 10, "bold")
+        row = 0
+        for group in GROUPS:
+            tk.Label(top, text=group, bg=BG, fg="white", font=head, anchor="w").grid(
+                row=row, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 2))
+            row += 1
+            for g, shown, what, codes in KEYS:
+                if g != group:
+                    continue
+                tk.Label(top, text=shown, **CAP).grid(row=row, column=0, sticky="e", padx=(18, 6), pady=1)
+                tk.Label(top, text=what, bg=BG, fg=DIM, anchor="w").grid(
+                    row=row, column=1, sticky="w", padx=(0, 14))
+                row += 1
+        tk.Label(top, text="Symbols (when zoomed in)", bg=BG, fg="white", font=head, anchor="w").grid(
+            row=row, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 2))
+        row += 1
+        for shown, what in SYMBOLS:
+            tk.Label(top, text=shown, bg=BG, fg="white", anchor="e").grid(
+                row=row, column=0, sticky="e", padx=(18, 6), pady=1)
+            tk.Label(top, text=what, bg=BG, fg=DIM, anchor="w").grid(
+                row=row, column=1, sticky="w", padx=(0, 14))
+            row += 1
+        tk.Frame(top, bg=BG, height=8).grid(row=row, column=0)
+        top.bind("<F1>", lambda e: open_controls())
+        top.bind("<Escape>", lambda e: open_controls())
+
+    m = tk.Menu(menubar, tearoff=0)
+    m.add_command(label="New world...", accelerator="N", command=lambda: act("n"))
+    m.add_command(label="Open world...", accelerator="Ctrl+O", command=open_dialog)
+    m.add_command(label="Save world...", accelerator="Ctrl+S", command=save_dialog)
+    m.add_command(label="Save picture", accelerator="P", command=lambda: act("p"))
+    m.add_separator()
+    m.add_command(label="Quit", accelerator="Q", command=on_close)
+    menubar.add_cascade(label="File", menu=m)
+    m = tk.Menu(menubar, tearoff=0)
+    m.add_checkbutton(label="Paused", accelerator="Space", variable=mvars["paused"],
+                      command=lambda: act(" "))
+    m.add_command(label="Faster", accelerator="+", command=lambda: act("+"))
+    m.add_command(label="Slower", accelerator="-", command=lambda: act("-"))
+    m.add_command(label="One step (when paused)", accelerator="S", command=lambda: act("s"))
+    m.add_command(label="Rewind 100 steps", accelerator="B", command=lambda: act("b"))
+    m.add_separator()
+    for i, (n_, cap_) in enumerate(LEVELS):
+        m.add_radiobutton(label=f"Speed {cap_}/s" if cap_ else f"Speed x{n_}",
+                          variable=mvars["speed"], value=i, command=set_speed)
+    menubar.add_cascade(label="Sim", menu=m)
+    m = tk.Menu(menubar, tearoff=0)
+    for name in ("net", "map", "sphere"):
+        m.add_radiobutton(label=name.capitalize(), accelerator="V", variable=mvars["view"],
+                          value=name, command=set_view)
+    m.add_separator()
+    m.add_checkbutton(label="Creature symbols", accelerator="C", variable=mvars["shapes"],
+                      command=lambda: act("c"))
+    m.add_checkbutton(label="Graphs", accelerator="G", variable=mvars["graphs"],
+                      command=lambda: act("g"))
+    m.add_checkbutton(label="Auto-rotate (sphere)", accelerator="R", variable=mvars["rotate"],
+                      command=lambda: act("r"))
+    for h_ in ("relative", "absolute", "family"):   # spec CF1 C5: 3 radio items, H cycles them
+        m.add_radiobutton(label=f"{h_.capitalize()} hue", accelerator="H", variable=mvars["hue"],
+                          value=h_, command=set_hue)
+    m.add_separator()
+    for d_ in (1.0, 0.5, 0.25):
+        m.add_radiobutton(label=f"Ground brightness x{d_:g}", accelerator="D",
+                          variable=mvars["dim"], value=d_, command=set_dim)
+    m.add_command(label="Reset zoom", accelerator="0", command=lambda: act("0"))
+    m.add_separator()
+    m.add_checkbutton(label="Show bottom bars", variable=mvars["bars"], command=set_bars)
+    menubar.add_cascade(label="View", menu=m)
+    view_menu = m
+    m = tk.Menu(menubar, tearoff=0)
+    m.add_command(label="Controls...", accelerator="F1", command=open_controls)
+    menubar.add_cascade(label="Help", menu=m)
+    root.config(menu=menubar)
+    sync_menu()
+
+    def menu_test():
+        """--menutest: click every menu item by code and check the viewer state (window hidden)."""
+        def click(top_label, label):
+            menubar.nametowidget(menubar.entrycget(top_label, "menu")).invoke(label)
+        fails = []
+
+        def want(name, cond):
+            if not cond:
+                fails.append(name)
+        p0 = v.paused
+        click("Sim", "Paused"); want("paused", v.paused != p0 and mvars["paused"].get() == v.paused)
+        click("Sim", "Paused"); want("paused back", v.paused == p0)
+        i0 = v.speed_idx
+        click("Sim", "Faster"); want("faster", v.speed_idx == i0 + 1)
+        click("Sim", "Slower"); want("slower", v.speed_idx == i0)
+        click("Sim", "Speed 5/s"); want("speed radio", v.speed_idx == 2 and v.rate_cap == 5)
+        click("View", "Map"); want("view map", v.view == "map")
+        click("View", "Sphere"); want("view sphere", v.view == "sphere")
+        click("View", "Net"); want("view net", v.view == "net")
+        s0 = v.shapes
+        click("View", "Creature symbols"); want("symbols", v.shapes != s0 and mvars["shapes"].get() == v.shapes)
+        g0 = v.show_graphs
+        click("View", "Graphs"); want("graphs", v.show_graphs != g0)
+        r0 = v.auto_rotate
+        click("View", "Auto-rotate (sphere)"); want("rotate", v.auto_rotate != r0)
+        click("View", "Absolute hue"); want("hue absolute", v.hue == "absolute" and mvars["hue"].get() == "absolute")
+        click("View", "Relative hue"); want("hue relative", v.hue == "relative")
+        fstate = view_menu.entrycget("Family hue", "state")
+        click("View", "Family hue")   # spec CF1 C5: works on GPU worlds, greyed (no effect) on CPU worlds
+        if v.has_family():
+            want("family hue item", fstate == "normal" and v.hue == "family")
+        else:
+            want("family hue greyed on a CPU world", fstate == "disabled" and v.hue == "relative")
+        v.hue = "relative"; sync_menu()
+        seen = []
+        for _ in range(3 if v.has_family() else 2):   # CPU worlds skip family: a 2-step cycle
+            do_key("h"); sync_menu(); seen.append(v.hue)
+        want(f"H cycles the hues {seen}", mvars["hue"].get() == "relative"
+             and seen == (["absolute", "family", "relative"] if v.has_family() else ["absolute", "relative"]))
+        if v.has_family():
+            do_key("h"); do_key("h"); sync_menu()
+            want("family hue reaches the menu", mvars["hue"].get() == "family")
+            do_key("h"); sync_menu()
+        click("View", "Ground brightness x0.25"); want("ground", v.dim == 0.25)
+        v.zoom = 4.0
+        click("View", "Reset zoom"); want("reset zoom", v.zoom == 1.0)
+        do_key("c"); sync_menu(); want("key sync", mvars["shapes"].get() == v.shapes)
+        fm = menubar.nametowidget(menubar.entrycget("File", "menu"))
+        want("file menu items", fm.index("Open world...") is not None and fm.index("Save world...") is not None)
+        click("File", "New world..."); want("new world panel", panel[0] is not None and panel[0].winfo_exists())
+        if panel[0] is not None and panel[0].winfo_exists():   # founder slider (Owner OK 12/13)
+            def start_now():
+                root.update()
+                return int(v.founder_entry.get().replace(",", ""))
+            room_now = int(v.founder_room.get().replace(",", ""))
+            want("founder slider opens at the world's start count", v.founder_scale.get() == slider_from_founder(
+                v.params.n0, room_now))
+            v.founder_scale.set(FOUNDER_STEPS)
+            want("founder slider top = the world's room", start_now() == room_now)
+            v.founder_scale.set(0)
+            want("founder slider bottom = 1 founder", start_now() == 1)
+            v.founder_scale.set(FOUNDER_STEPS // 2)
+            mid = start_now()
+            want("founder slider middle is log scale (about sqrt(room))", abs(mid - room_now ** 0.5) <= 0.02 * room_now ** 0.5 + 1)
+            v.founder_entry.delete(0, "end")
+            v.founder_entry.insert(0, "25,000")
+            root.update()
+            want("typing a start count moves the slider", v.founder_scale.get() == slider_from_founder(25000, room_now))
+            v.founder_room.delete(0, "end")
+            v.founder_room.insert(0, "1000")
+            v.founder_scale.set(0)
+            v.founder_scale.set(FOUNDER_STEPS)
+            want("slider never picks more founders than the room", start_now() == 1000)
+            v.founder_scale.set(1)   # positions 0 and 1 both mean 1 founder in a 1,000 room: the slider must stay put
+            start_now()
+            want("slider stays where it is put (no snap back)", v.founder_scale.get() == 1)
+            v.founder_picks[0].invoke()
+            want("quick pick 5 sets 5 founders and moves the slider", start_now() == 5
+                 and v.founder_scale.get() == slider_from_founder(5, 1000))
+            v.founder_picks[-1].invoke()
+            want("quick pick 300,000 in a 1,000-room world gives the whole room", start_now() == 1000)
+            # food smell toggle (Owner 12/13)
+            want("smell box opens at the world's smell", v.smell_entry.get() == f"{v.params.taxis_gain:g}")
+            v.smell_picks[0].invoke(); root.update()
+            want("smell Off button writes 0", v.smell_entry.get() == "0")
+            v.smell_picks[1].invoke(); root.update()
+            want("smell Gentle button writes 0.1", v.smell_entry.get() == "0.1")
+            v.smell_picks[0].invoke(); root.update()
+            q_off, e_off = params_from_text(v, "64", "5", "450,000", "6000", "7", v.smell_entry.get())
+            want("the panel's smell reaches the new world's settings", e_off is None and q_off.taxis_gain == 0.0)
+            v.smell_picks[2].invoke(); root.update()
+            want("smell Today button writes 0.5", v.smell_entry.get() == "0.5")
+            panel[0].destroy()
+        # spec v0.4.1 proof 1: every key in KEYS changes something (quit and picture-save are skipped)
+        def state():
+            return (v.paused, v.speed_idx, v.step_once, v.step, v.view, v.hue, v.show_graphs, v.dim,
+                    v.auto_rotate, v.shapes, v.zoom, v.cx, v.cy, v.yaw, v.pending_rewind, v.status_msg,
+                    panel[0] is not None and panel[0].winfo_exists(),
+                    controls[0] is not None and controls[0].winfo_exists())
+        for g, shown, what, codes in KEYS:
+            for code in codes:
+                if code in ("p", "q", "Escape"):
+                    continue
+                v.paused = True
+                v.zoom, v.cx, v.cy = 4.0, 0.5, 0.5
+                time.sleep(0.15)                      # let the worker settle
+                s0 = state()
+                do_key(code)
+                want(f"key {code!r} does something", state() != s0)
+                v.paused = True
+                if panel[0] is not None and panel[0].winfo_exists():
+                    panel[0].destroy()
+                if controls[0] is not None and controls[0].winfo_exists():
+                    open_controls()
+        # proof 2: every key do_key handles has a row in KEYS, and every KEYS code is handled
+        import inspect, re
+        src = inspect.getsource(do_key)
+        handled = set(re.findall(r'k == "([^"]+)"', src))
+        for grp in re.findall(r'k in \(([^)]*)\)', src):
+            handled |= set(re.findall(r'"([^"]+)"', grp))
+        tabled = {c for g, s, w, codes in KEYS for c in codes}
+        want(f"keys missing from KEYS {sorted(handled - tabled)}", not (handled - tabled))
+        want(f"KEYS codes do_key ignores {sorted(tabled - handled)}", not (tabled - handled))
+        # proof 3: Help -> Controls... shows every group, key, description and symbol; clicking again closes it
+        click("Help", "Controls...")
+        top = controls[0]
+        want("controls window opens", top is not None and top.winfo_exists())
+        if top is not None and top.winfo_exists():
+            texts = {w.cget("text") for w in top.winfo_children() if isinstance(w, tk.Label)}
+            need = set(GROUPS) | {"Symbols (when zoomed in)"}
+            need |= {s for g, s, w, c in KEYS} | {w for g, s, w, c in KEYS}
+            need |= {a for a, b in SYMBOLS} | {b for a, b in SYMBOLS}
+            want(f"controls window misses {sorted(need - texts)}", not (need - texts))
+        click("Help", "Controls...")
+        want("controls window closes", controls[0] is None)
+        # spec v0.4.1 proof 4: Show bottom bars off hides both bars (status stays); on puts them back in order
+        click("View", "Show bottom bars")
+        root.update_idletasks()
+        want("bars hidden", not keybar.winfo_manager() and not legend_lbl.winfo_manager()
+             and stats.winfo_manager() == "pack")
+        click("View", "Show bottom bars")
+        root.update_idletasks()
+        order = root.pack_slaves()
+        want("bars back in order", keybar.winfo_manager() == "pack" and legend_lbl.winfo_manager() == "pack"
+             and order.index(stats) < order.index(keybar) < order.index(legend_lbl) < order.index(main))
+        v.menutest_ok = not fails
+        print("MENUTEST OK" if not fails else f"MENUTEST FAIL {fails}")
+        on_close()
+
+    if getattr(v.args, "menutest", False):
+        root.withdraw()
+        root.after(500, menu_test)
+
+    root.protocol("WM_DELETE_WINDOW", on_close)
+    threading.Thread(target=v.worker, daemon=True).start()
+    root.bind_all("<Key>", on_key)
+    root.after(1, loop)
+    root.mainloop()
+
+
+# ---------------------------------------------------------------- headless
+
+def run_headless(v, frames):
+    if not v.paused:
+        print("HEADLESS FAIL viewer did not start paused")
+        return 1
+    q = v.world.p   # sim clock check (spec v0.5 D11): 1 day = 4,300 steps, 1 year = 12 days
+    for t, want in ((0, "day 1 of year 1, 00:00"), (2150, "day 1 of year 1, 12:00"),
+                    (4299, "day 1 of year 1, 23:59"), (4300 * 13 + 1075, "day 2 of year 2, 06:00")):
+        if gc.sim_clock(t, q) != want:
+            print(f"HEADLESS FAIL clock {t}: {gc.sim_clock(t, q)!r} != {want!r}")
+            return 1
+    v.paused = False   # the self-test runs the sim
+    v.shapes = False   # old picture comparisons are for plain dots
+    last = None
+    ms = []
+    for _ in range(frames):
+        last = v.tick()
+        ms.append(v.last_render_ms)
+    ref = sg.render(v.world, v.view, v.pct, v.px, v.hue,
+                    yaw=v.yaw, pitch=v.pitch, dim=v.dim)
+    a = np.asarray(last)
+    b = np.asarray(ref)
+    if a.shape != b.shape:
+        print(f"HEADLESS FAIL shape {a.shape} != {b.shape}")
+        return 1
+    if v.painter_name == "cpu":
+        if not np.array_equal(a, b):
+            print("HEADLESS FAIL frames differ")
+            return 1
+    else:
+        frac = float(np.any(a != b, axis=-1).mean())
+        if frac > 0.02:
+            print(f"HEADLESS FAIL painter diff frac={frac:.4f} > 0.02")
+            return 1
+    if len(v.HISTORY) != frames:
+        print("HEADLESS FAIL history length")
+        return 1
+    if any(row[7] != 0 for row in v.HISTORY):
+        print("HEADLESS FAIL energy error nonzero")
+        return 1
+    # zoom / pan checks
+    W, H = last.size
+    ok = np.array_equal(np.asarray(v.view_of(last)), np.asarray(last))
+    v.zoom_at(2.0)
+    box = (W // 4, H // 4, W // 4 + W // 2, H // 4 + H // 2)
+    exp = last.crop(box).resize((W, H), Image.NEAREST)
+    ok = ok and np.array_equal(np.asarray(v.view_of(last)), np.asarray(exp))
+    v.zoom_at(100)
+    ok = ok and v.zoom == 16.0
+    v.zoom_at(0.0001)
+    ok = ok and v.zoom == 1.0
+    if not ok:
+        print("HEADLESS FAIL zoom")
+        return 1
+    # (i) gpu window check: zoomed GPU frame equals CPU crop of full frame
+    if v.painter_name == "gpu":
+        v.reset_view()
+        full = v.render_frame()                       # zoom 1, plain dots
+        v.zoom, v.cx, v.cy = 4.0, 0.4, 0.55
+        win = v.render_frame()                        # GPU-painted zoom window, shapes off
+        box = v.crop_box(*full.size)
+        exp = full.crop(box).resize(full.size, Image.NEAREST)
+        frac = float(np.any(np.asarray(win) != np.asarray(exp), axis=-1).mean())
+        # ground only (dots=False for both): must match the stretched crop exactly
+        sun = np.array(gc.sun_vector(v.world.p, v.world.t), float)
+        sun = sun / float(np.linalg.norm(sun))
+        gfull = v.painter.paint(v.view, v.px, sun, dim=v.dim, pct=v.pct,
+                                yaw=v.yaw, pitch=v.pitch, dots=False,
+                                hue=v.hue, window=None, shapes=False)
+        gwin = v.painter.paint(v.view, v.px, sun, dim=v.dim, pct=v.pct,
+                               yaw=v.yaw, pitch=v.pitch, dots=False,
+                               hue=v.hue, window=box, shapes=False)
+        gi = Image.fromarray(gfull)
+        gexp = gi.crop(box).resize(gi.size, Image.NEAREST)
+        gfrac = float(np.any(np.asarray(gwin) != np.asarray(gexp), axis=-1).mean())
+        # dots sit at exact positions in the window, so allow up to 10% with dots on
+        if (not win.info.get("windowed") or v.view_of(win) is not win
+                or gfrac > 0.0 or frac > 0.10):
+            print(f"HEADLESS FAIL gpu window ground={gfrac:.4f} dots={frac:.4f}")
+            return 1
+        v.shapes = True
+        sym = v.render_frame()
+        if not np.any(np.asarray(sym) != np.asarray(win)):
+            print("HEADLESS FAIL symbols not drawn when zoomed")
+            return 1
+        v.shapes = False; v.reset_view()
+    # (h) pointer check
+    W, H = v.current_frame.size
+    def under(fx, fy):
+        m = 0.5 / v.zoom; cx = max(m, min(1 - m, v.cx)); cy = max(m, min(1 - m, v.cy))
+        return ((cx - 0.5 / v.zoom + fx / v.zoom) * W, (cy - 0.5 / v.zoom + fy / v.zoom) * H)
+    for fx, fy in ((0.3, 0.6), (0.8, 0.2), (0.5, 0.5)):
+        v.zoom, v.cx, v.cy = 2.0, 0.4, 0.55
+        a = under(fx, fy); v.zoom_at(1.25, fx, fy); b = under(fx, fy)
+        if abs(a[0] - b[0]) > 1 or abs(a[1] - b[1]) > 1:
+            print("HEADLESS FAIL zoom pointer"); sys.exit(1)
+    v.reset_view()
+    # slow-speed check: level 2 = 5 steps/s -> 1.2 s of ticks must make 5..7 steps
+    v.paused = False
+    v.speed_idx = 2
+    v.speed, v.rate_cap = LEVELS[2]
+    v.last_step_t = 0.0
+    s0 = v.step
+    t_end = time.perf_counter() + 1.2
+    while time.perf_counter() < t_end:
+        v.tick()
+    n_slow = v.step - s0
+    if not (5 <= n_slow <= 7) or v.speed_label() != "5/s":
+        print(f"HEADLESS FAIL slow speed: {n_slow} steps in 1.2 s at {v.speed_label()} (want 5..7 at 5/s)")
+        return 1
+    v.speed_idx = DEFAULT_LEVEL
+    v.speed, v.rate_cap = LEVELS[DEFAULT_LEVEL]
+    # background-thread check
+    n_before = len(v.HISTORY)
+    v.running = True
+    th = threading.Thread(target=v.worker, daemon=True)
+    th.start()
+    time.sleep(2)
+    v.running = False
+    th.join(timeout=5)
+    if th.is_alive():
+        print("HEADLESS FAIL thread")
+        return 1
+    if len(v.HISTORY) <= n_before:
+        print("HEADLESS FAIL thread")
+        return 1
+    # auto-rotate smoothness (Owner 12/9): paused + sphere + auto-rotate must give >= 25 new pictures per second
+    v.paused, v.view, v.auto_rotate = True, "sphere", True
+    v.running = True
+    th = threading.Thread(target=v.worker, daemon=True)
+    th.start()
+    n_new, last_f = 0, None
+    t_end = time.perf_counter() + 1.0
+    while time.perf_counter() < t_end:
+        with v.lock:
+            f = v.latest
+        if f is not last_f:
+            n_new += 1
+            last_f = f
+        time.sleep(0.002)
+    v.running = False
+    th.join(timeout=5)
+    v.view = "net"
+    if v.painter_name == "gpu" and n_new < 25:
+        print(f"HEADLESS FAIL auto-rotate pictures {n_new}/s (want >= 25)")
+        return 1
+    # rebuild check (spec v0.3E V3G1): a small world, a bad value, then the real worker-thread path
+    p0 = v.params
+    small = gc.GlobeParams(N=16, F=p0.F, n0=50, capacity=1000, seed=p0.seed + 1,
+                           sun_total=p0.sun_total)
+    if (not v.rebuild(small) or v.world.p.N != 16 or v.step != 0 or len(v.HISTORY) != 0
+            or not v.paused or v.rebuilds != 1):
+        print("HEADLESS FAIL rebuild")
+        return 1
+    keep = v.world
+    bad = gc.GlobeParams(N=16, F=p0.F, n0=0, capacity=1000, seed=p0.seed,
+                         sun_total=p0.sun_total)
+    if v.rebuild(bad) or v.world is not keep or not v.rebuild_error:
+        print("HEADLESS FAIL rebuild accepted a bad value or lost the old world")
+        return 1
+    v.request_new_world(p0)
+    v.running = True
+    th = threading.Thread(target=v.worker, daemon=True)
+    th.start()
+    t_end = time.time() + 60
+    while v.rebuilds < 2 and time.time() < t_end:
+        time.sleep(0.05)
+    v.running = False
+    th.join(timeout=5)
+    if v.rebuilds != 2 or v.world.p.N != p0.N or v.step != 0:
+        print("HEADLESS FAIL rebuild through the worker thread")
+        return 1
+    if v.painter_name == "gpu" and v.painter.world is not v.world:
+        print("HEADLESS FAIL painter not rebuilt")
+        return 1
+    v.render_frame()
+    # new-world panel values (spec v0.3E D3)
+    q, err = params_from_text(v, "64", "5", "450,000", "6000", "7")
+    if err or (q.N, q.n0, q.capacity, q.sun_total, q.seed, q.F) != (64, 5, 450000, 6000.0, 7, v.params.F):
+        print(f"HEADLESS FAIL panel values {err}")
+        return 1
+    for bad in (("abc", "5", "10", "1", "1"), ("1", "5", "10", "1", "1"), ("8", "0", "10", "1", "1"),
+                ("8", "50", "10", "1", "1"), ("8", "5", "20,000,000", "1", "1"), ("8", "5", "10", "-1", "1")):
+        if params_from_text(v, *bad)[1] is None:
+            print(f"HEADLESS FAIL panel accepted {bad}")
+            return 1
+    # food smell toggle (Owner 12/13): the 6th panel text sets taxis_gain; 5 texts keep the world's value
+    q, err = params_from_text(v, "64", "5", "450,000", "6000", "7", "0")
+    if err or q.taxis_gain != 0.0:
+        print(f"HEADLESS FAIL smell off from the panel {err}")
+        return 1
+    q, err = params_from_text(v, "64", "5", "450,000", "6000", "7")
+    if err or q.taxis_gain != v.params.taxis_gain:
+        print("HEADLESS FAIL panel without a smell text must keep the world's smell")
+        return 1
+    for bad in ("-0.1", "abc", "9"):
+        if params_from_text(v, "64", "5", "450,000", "6000", "7", bad)[1] is None:
+            print(f"HEADLESS FAIL panel accepted food smell {bad}")
+            return 1
+    if "OFF" not in smell_text(0.0) or "default" not in smell_text(0.5) or "no effect" not in smell_text(0.5, 1):
+        print("HEADLESS FAIL smell text")
+        return 1
+    if "MB" not in memory_text(128, 450000):
+        print("HEADLESS FAIL memory text")
+        return 1
+    # save / load check (spec v0.4 V4B): through the worker thread, exact state back, bad file refused
+    import tempfile
+    spath = os.path.join(tempfile.gettempdir(), "kin_viewer_selftest.kin")
+
+    def through_worker(attr, path):
+        v.status_msg = ""
+        v.paused = True
+        setattr(v, attr, path)
+        v.running = True
+        th = threading.Thread(target=v.worker, daemon=True)
+        th.start()
+        t_end = time.time() + 60
+        while not v.status_msg and time.time() < t_end:
+            time.sleep(0.05)
+        v.running = False
+        th.join(timeout=5)
+        return v.status_msg
+
+    v.paused = True
+    for _ in range(3):
+        v.single_step()
+    t0, parts0, field0, n_hist0 = v.world.t, v.world.get_parts(), v.world.get_field(), len(v.HISTORY)
+    msg = through_worker("pending_save", spath)
+    if not msg.startswith("saved"):
+        print(f"HEADLESS FAIL save: {msg}")
+        return 1
+    for _ in range(5):
+        v.single_step()
+    msg = through_worker("pending_load", spath)
+    if (not msg.startswith("loaded") or v.world.t != t0 or v.step != t0 or len(v.HISTORY) != n_hist0
+            or not np.array_equal(v.world.get_parts(), parts0)
+            or not np.array_equal(v.world.get_field(), field0) or not v.paused):
+        print(f"HEADLESS FAIL load: {msg}")
+        return 1
+    keep = v.world
+    bad = spath + ".bad"
+    with open(bad, "wb") as fh:
+        fh.write(b"not a save file")
+    msg = through_worker("pending_load", bad)
+    if not msg.startswith("LOAD FAILED") or v.world is not keep:
+        print(f"HEADLESS FAIL bad file: {msg}")
+        return 1
+    # rewind check (spec v0.4 V4C): rewind then replay gives EXACTLY the same state (the sim is exact)
+    v.paused = True
+    t_start = v.world.t
+    while v.world.t < t_start + 2 * SNAP_EVERY + 7:
+        v.single_step()
+    tA, partsA, fieldA = v.world.t, v.world.get_parts(), v.world.get_field()
+    if not v.rewind() or v.world.t != t_start + 2 * SNAP_EVERY or not v.paused:
+        print(f"HEADLESS FAIL rewind 1: at step {v.world.t}")
+        return 1
+    if not v.rewind() or v.world.t != t_start + SNAP_EVERY or v.step != v.world.t \
+            or (v.HISTORY and v.HISTORY[-1][0] >= v.world.t):
+        print(f"HEADLESS FAIL rewind 2: at step {v.world.t}")
+        return 1
+    while v.world.t < tA:
+        v.single_step()
+    if not (np.array_equal(v.world.get_parts(), partsA) and np.array_equal(v.world.get_field(), fieldA)):
+        print("HEADLESS FAIL rewind replay is not exact")
+        return 1
+    v.pending_rewind = True                       # the key path: through the worker thread
+    v.running = True
+    th = threading.Thread(target=v.worker, daemon=True)
+    th.start()
+    t_end = time.time() + 30
+    while v.pending_rewind and time.time() < t_end:
+        time.sleep(0.05)
+    time.sleep(0.2)
+    v.running = False
+    th.join(timeout=5)
+    if v.world.t >= tA:
+        print("HEADLESS FAIL rewind through the worker thread")
+        return 1
+    os.makedirs(os.path.dirname(v.args.out) or ".", exist_ok=True)
+    last.save(v.args.out)
+    avg_ms = (sum(ms) / len(ms)) if ms else 0.0
+    print(f"HEADLESS OK frames={frames} px={v.px} steps_per_s={v.last_sps:.2f} "
+          f"painter={v.painter_name} render_ms={avg_ms:.2f}")
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Kinmere live viewer (Phase A)")
+    ap.add_argument("--world", choices=["cpu", "gpu"], default="gpu")
+    ap.add_argument("--painter", choices=["gpu", "cpu"], default=None,
+                    help="frame painter backend (default: gpu for gpu world, "
+                    "else cpu)")
+    ap.add_argument("--N", type=int, default=128)
+    ap.add_argument("--F", type=int, default=4)
+    ap.add_argument("--n0", type=int, default=5)
+    ap.add_argument("--cap", type=int, default=450000)
+    ap.add_argument("--brains", type=int, default=1, choices=[0, 1],
+                    help="1 = every creature has a brain (default since the v0.5 impact study, "
+                    "runs/IMPACT-STUDY.md); 0 = the v0.4 world (the control group)")
+    ap.add_argument("--brain-H", type=int, default=64, dest="brain_H",
+                    help="hidden neurons per brain (memory size)")
+    ap.add_argument("--brain-gain", type=int, default=0, dest="brain_gain",
+                    help="size-fair wiring of new brains: loop gain x100 (0 = off; 90 = every size starts near 0.9; spec v0.6 F1)")
+    ap.add_argument("--brain-senses", type=int, default=0, choices=(0, 1, 2), dest="brain_senses",
+                    help="senses ladder stage: 0 = S0 random number only, 1 = S1 + food slope, 2 = S1 with a random "
+                    "sign (scrambled control) (GPU worlds only; spec v0.6 C1, LS1 B1)")
+    ap.add_argument("--brain-noise", type=int, default=127, dest="brain_noise",
+                    help="size of the slot-0 random number 0..127 (127 = today; GPU only; spec LS1 B2)")
+    ap.add_argument("--brain-round", type=int, default=0, choices=(0, 1), dest="brain_round",
+                    help="brain activations: 0 = floor (today), 1 = round to nearest (GPU only; spec LS1 B3)")
+    ap.add_argument("--brain-const", type=int, default=0, dest="brain_const",
+                    help="constant input in sense slot 3, 0..127 (0 = today; GPU only; spec LS1 B4)")
+    ap.add_argument("--sense-shift", type=int, default=10, dest="sense_shift",
+                    help="slope sense = |slope| >> shift (10 = today; GPU only; spec LS1 B5)")
+    ap.add_argument("--brain-table", default="", dest="brain_table",
+                    help="sense table rows, e.g. \"0 noise size=127; 1 slope_u food; 2 slope_v food\" "
+                    "(empty = from the sense settings above; GPU only; spec FP1 S1, gpu/senses.py)")
+    ap.add_argument("--energy-cap", type=float, default=0.0, dest="energy_cap",
+                    help="most energy a creature can hold, x split_at (0 = no cap = today; 4 = spec FP1 D10; GPU only)")
+    ap.add_argument("--taxis", type=float, default=0.5, dest="taxis",
+                    help="food smell = the built-in pull toward food (world option taxis_gain): 0 = off (no built-in "
+                    "survival instinct), 0.5 = today's default; NO effect with brains on, the brain push replaces it (Owner toggle 12/13)")
+    ap.add_argument("--sun", type=float, default=6000.0,
+                    help="total sunlight (planet total; built-in default 4000)")
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--pct", type=float, default=99.9)
+    ap.add_argument("--px", type=int, default=0)
+    ap.add_argument("--headless", action="store_true")
+    ap.add_argument("--menutest", action="store_true",
+                    help="self-test: click every menu item by code, print MENUTEST OK/FAIL")
+    ap.add_argument("--frames", type=int, default=5)
+    ap.add_argument("--out", default="snaps/viewer_last.png")
+    args = ap.parse_args()
+
+    v = Viewer(args, root=None)
+    if args.headless:
+        return run_headless(v, args.frames)
+    run_gui(v)
+    return 0 if getattr(v, "menutest_ok", True) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

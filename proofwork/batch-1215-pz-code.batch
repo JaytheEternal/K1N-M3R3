@@ -1,0 +1,19 @@
+# batch 12/15 PZ-CODE (poison mechanic, spec-PZ Part 1; qwen4-128k). Code + smoke only; the proof (test_pz.py) is the next
+# job. NO suite here: Claude runs run_checks.py in gpu/ after install, with the model unloaded.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-pz-code-qwen4
+brief briefs/brief-PZ-CODE.txt
+task briefs/task-PZ-CODE.txt
+review reviews/task-PZ-CODE-review.txt
+review-note one review 12/15 ~9:05 AM: 3 findings, all recomputed NOT real (1 = misread two-line unpack, now quoted whole; 2 = WGSL does have && (4 uses in the shader); 3 = unpack is packs exact inverse)
+workdir proofwork/pz
+test python -B pz_smoke.py
+turns 40
+minutes 60
+note PZ-CODE: poison_f16 option (params/chem_world/shader/GpuGlobe/savegame) + smoke (batch 12/15 PZ 1/2, unload)
+
+GATE PZ SMOKE OK | proofwork/pz | python -B pz_smoke.py

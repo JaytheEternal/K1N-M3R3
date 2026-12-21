@@ -1,0 +1,17 @@
+# batch 12/15 SA-RUN (spec-SA v2 Part 2 part 1; qwen4-128k): NEW sa_run.py = arm runner (rows every 179 steps), titration,
+# pick rule, break-even costs, selftest R1-R7. Reading the 24 runs = later job SA-REPORT. Planted bugs after (Claude).
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-sa-run-qwen4
+brief briefs/brief-SA-RUN.txt
+task briefs/task-SA-RUN.txt
+review reviews/task-SA-RUN-review.txt
+review-note one review 12/15: 2 findings; 1 VALID (titrate had no cb_q: arm_run summary now stores cb_q), applied; 2 NOT real (fields exist: SA-CODE added chem_*, test_sa uses w.p.cb_q), names now stated in the task
+workdir proofwork/sa
+test python -B sa_run.py --selftest
+turns 60
+minutes 75
+note SA-RUN: Study A runner + titration (batch 12/15 SA run 1/2, unload)

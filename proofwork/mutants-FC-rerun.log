@@ -1,0 +1,5 @@
+REFERENCE PASS | FC PROOF OK
+CAUGHT forest overflow ignored | FAIL C12-world-ovf: world overflow flag not set: {'t': 0, 'total_before': 6408226416, 'sun_in': 104857240, 'decay_out': 120399, 'metabolism_out': 23068681, 'total_after': 2194927280, 'error': -4294967296, 'overflow': False, 'absorbed': 20109959, 'written': 21155984, 'detritus': 0, 'births': 0, 'deaths': 0, 'n_alive': 2000, 'n_split': 0, 'n_free': 6000, 'forest': {'store': 597681, 'captured': 597712, 'drip': 31, 'dumped': 1000, 'overflow': True}}
+CAUGHT forests param unchecked | FAIL C9-forests2: forests=2 did not raise
+CAUGHT store max param unchecked | FAIL C11-gp: GlobeParams(forest_store_max=0) did not raise
+MUTANTS 3/3 CAUGHT

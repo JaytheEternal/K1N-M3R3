@@ -1,0 +1,39 @@
+12/12 2:50 PM START T5-FIX3 kin-st-t5-fix3-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 2:50 PM | ~3:30 PM | kin-st-t5-fix3-1
+Local agent 'kin-st-t5-fix3-1' finished: exit 0, watcher ok, 137 s, turns 4, tool errors 0. Result: <DSH> Outputs\local-agent\kin-st-t5-fix3-1.json
+RUN exit 0
+OK: 10
+OK: 10b
+OK: 10c
+OK: 10d
+RUN JOB PRIORITY OK
+CHECK PASS
+RUN   kin-st-t5-fix3-1 (qwen4-64k): exit 0, watcher ok, 137 s, 4 turns, 0 tool errors, success
+SAID  RUN JOB PRIORITY OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t5-fix3-1 DONE exit 0
+12/12 2:53 PM END T5-FIX3 exit 0
+12/12 2:53 PM START T3-PROOF4 kin-st-t3-proof4-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 2:53 PM | ~3:33 PM | kin-st-t3-proof4-1
+Local agent 'kin-st-t3-proof4-1' finished: exit 0, watcher ok, 713 s, turns 10, tool errors 1. Result: <DSH> Outputs\local-agent\kin-st-t3-proof4-1.json
+RUN exit 0
+OK: forced_clean
+OK: g_network
+OK: good
+OK: missing_test
+FAIL: 2 cases failed
+CHECK FAIL (exit 1)
+RUN   kin-st-t3-proof4-1 (qwen4-64k): exit 0, watcher ok, 713 s, 10 turns, 1 tool errors, success
+SAID  The run shows E1, E3, E4 pass, but E2 and E5 fail. Let me verify my fixtures match the spec's EDGE CASES wording exactly before concluding (spec E2: "a test_p1_inner method with no check inside a clas
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t3-proof4-1 DONE exit 1
+12/12 3:05 PM END T3-PROOF4 exit 1
+SKIP T3-PROOF5 and the rest: previous job exit 1
+UNLOAD after skip ref:0aeb00a2f6791ef89795e1cd74e9afbe
+BATCH DONE

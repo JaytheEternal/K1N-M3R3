@@ -1,0 +1,70 @@
+SPEC BT - tools/run_batch.py, a batch runner for local-team jobs. Claude 12/13 ~6:50 PM. Owner 12/13 ~6:45 PM: "lets
+have the team build you a batching tool if you think itd be helpful". Why: Claude nearly ran a batch without
+-AfterKeepLoaded (12/13); the tool owns the flags so a person never types them. Project-local (Kinmere tools/);
+promote to coder-bench only with the Owner's OK. Standard library only. Python 3.
+
+CLI: python -B tools/run_batch.py BATCHFILE [--dry-run] [--after-keep-loaded] [--keep-loaded-at-end] [--runner FILE]
+  --runner FILE: TEST HOOK, see TEST; never changes the --dry-run plan text.
+  --dry-run: print the plan (one line per step, below) and run nothing; exit 0 (exit 2 on a parse error).
+  --after-keep-loaded: the model on the card is already OURS (an earlier batch kept it loaded): the FIRST job also
+    gets -AfterKeepLoaded.
+  --keep-loaded-at-end: the LAST job also gets -KeepLoaded (another batch follows).
+
+BATCH FILE (UTF-8 text). Blank lines and lines starting with # are ignored. Every path is relative to ROOT = the
+current working directory when the tool runs. Parts of GATE/COPY/REVIEW lines are split on | and stripped.
+  model <alias>                         once, before the first step (required; parse error without it)
+  window <name>                         once (default KINMERE)
+  check <command>                       optional, once: the full suite, given as -CheckCmd to the LAST job only
+  then steps, in order. A step starts with one of these words:
+  JOB <label>                           followed by its key lines (each once, before the next step word):
+     brief <path>          (required)   -> -PromptFile <ROOT/path>
+     workdir <path>        (required)   -> -WorkDir <ROOT/path>
+     test <command>        (required)   -> -TestCmd "<command>"
+     turns <n>             (default 30) -> -MaxTurns n
+     minutes <n>           (default 45) -> -MaxMinutes n
+     note <text>           (default "") -> -Note "<text>"
+  GATE <ok text> | <workdir> | <command>  run <command> in ROOT/<workdir>; pass = <ok text> appears in its output
+                                          (stdout + stderr). Fail -> BATCH STOP.
+  COPY <dest dir> | <file> [| <file> ...]  copy each ROOT/<file> into ROOT/<dest dir> (overwrite). A missing file ->
+                                          BATCH STOP.
+  REVIEW <prompt file> | <out file>       one review_call on the batch model (see RUNNING). Never stops the batch.
+  A parse error (unknown word, missing required key, key outside a JOB, a JOB/GATE/COPY with too few parts, a key twice
+  in one JOB, no JOB at all) -> print PARSE ERROR line <n>: <reason>, exit 2, run nothing.
+
+FLAGS (the point of the tool). JOBS = the JOB steps in order (GATE/COPY/REVIEW do not count).
+  every JOB: -Window <window> -Model <model> -StallMinutes 14  (run-job-priority.ps1 has the parameters -Window,
+  -PromptFile, -WorkDir, -Label, -Model, -MaxTurns, -TestCmd, -StallMinutes, -MaxMinutes, -CheckCmd, -Note,
+  -KeepLoaded, -AfterKeepLoaded: all exist)
+  -KeepLoaded on every JOB except the last (the last too with --keep-loaded-at-end)
+  -AfterKeepLoaded on every JOB except the first (the first too with --after-keep-loaded)
+  -CheckCmd "<check>" on the LAST JOB only, when a check line exists
+DRY-RUN PLAN LINES (exact; one per step; <i> counts all steps from 1):
+  STEP <i> JOB <label> | <the run-job-priority.ps1 arguments in the order above: -Window, -PromptFile, -WorkDir,
+    -Label, -Model, -MaxTurns, -TestCmd, -StallMinutes, -MaxMinutes, [-KeepLoaded], [-AfterKeepLoaded], [-CheckCmd],
+    -Note>   (quoted values in double quotes; paths as ROOT-joined absolute paths with \ separators)
+  STEP <i> GATE <workdir> | <command> | wants <ok text>
+  STEP <i> COPY <dest dir> | <n> files
+  STEP <i> REVIEW <prompt file> -> <out file>
+  last line: PLAN <n steps> steps, <n jobs> jobs, model <model>
+
+RUNNING (no --dry-run): steps in order. JOB = powershell -NoProfile -ExecutionPolicy Bypass -File
+  <CODER-BENCH>\prompts\run-job-priority.ps1 <arguments>; its output streams through; read its
+  LAST line: JOB <label> DONE exit <n>; n != 0 (or no such line) -> BATCH STOP.
+  REVIEW = book (BOOK = book.py in the SAME folder as run_batch.py: sys.executable -B BOOK add "<window> | <model> | <stamp> | ~+5 min | <window>-review"), then
+  python -B <CODER-BENCH>\prompts\tools\review_call.py --model <model> --prompt-file <p>
+  --max-tokens 12000 --timeout 1800 --out <o>, then BOOK del of the same line (ALWAYS, also when add or the review failed). Any REVIEW failure (missing prompt
+  file, a nonzero exit) prints REVIEW FAILED step <i>: <reason> and the batch goes on;
+  stamp = stdout of python <CODER-BENCH>\prompts\stamp.py.
+  The key: UNSLOTH_API_KEY must already be in the environment (never read a file for it, never print it); missing ->
+  print BATCH STOP: UNSLOTH_API_KEY not set, exit 4, before any step.
+  BATCH STOP (any JOB / GATE / COPY failure): print BATCH STOP at step <i>: <reason>; THEN, only if a JOB that
+  ran (the failing one included) had -KeepLoaded, print MODEL STILL LOADED: unload <model> (the tool does NOT unload anything; the line
+  tells Claude to). Exit 3 for every BATCH STOP. Steps after the stop never run. Success: last line BATCH DONE <n> steps; exit 0.
+
+TEST (team-written, separate proof job): tools/test_run_batch.py; checks --dry-run plans for 1, 2, 3 jobs with
+GATE/COPY/REVIEW between them, both flags, check line, every parse error; RUNNING with a fake runner (tool takes
+--runner <file> TEST HOOK: used instead of run-job-priority.ps1 with the same arguments; a .py runner runs as
+sys.executable -B <file> <arguments>, anything else through powershell -File; the fake prints JOB <label> DONE exit <n>, n from the env var FAKE_EXIT_<label with - as _>, default 0) for stop-on-fail and MODEL STILL LOADED. No GPU, no Studio.
+SPEC REVIEW 12/13 ~7:0x PM (Qwen4, reviews/spec-BT-review.txt): 5 items, all useful -> #1 parameter list stated
+(my excerpt had cut it), #2 tool never unloads, #3 exit 3 on every stop + when MODEL STILL LOADED prints, #4 --runner in
+CLI + env var named, #5 BOOK path + REVIEW failure rules.

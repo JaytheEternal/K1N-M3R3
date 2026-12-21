@@ -1,0 +1,36 @@
+POISON DETECT-CHECK (12/15, Owner-approved 7:25 AM; DETECT FIRST, runbook 1A). Read-only probe; no world code changes.
+QUESTION: in today's world, is the energy a creature absorbs from the OTHER family's trail big enough that flipping it to
+harm (poison) would visibly change who lives?
+WORLD: Gate 1 world (gate1_run.world_params), preset 1 (A+B founders), chemistry forces OFF (k 0), seed 2, 30-day spin-up,
+then half a day measured.
+NUMBERS: (1) DOSE per creature-step: grants from ch0 food, own trail, other trail (by family; also the top 10% exposed);
+(2) MARGIN: spare energy per creature-step after living costs; dose / margin = the dent poison would make;
+(3) NOISE FLOOR: seed-to-seed wobble of births in the gate's k0 runs (seeds 2-4).
+OWNER PREDICTION (written BEFORE the run): "currently it'll be far too small/weak to actually matter to the creatures."
+RESULT 12/15 7:40 AM (runs/g1/detect-poison-s2.txt; probe = scratchpad poison_probe.py, read-only): PREDICTION NOT BORNE OUT -
+the other family's trail is a BIG meal, not a small one. Per creature-step (quanta, 12 samples over half a day, ~340 000 alive):
+  soak-up: food 16 300 | own trail ~7 000 | OTHER trail ~6 400 (A) / ~6 500 (B) | remains 0  -> total ~29 700
+  spend:   cost of living ~15 950 | trail leak ~13 540  -> total ~29 500;  left to grow toward a split: ~ +200
+  OTHER trail = 39-40% of food intake, ~40% of the cost of living (p90 creature ~58%, most-exposed ~80%).
+  ~99% of what creatures leak into trails comes back to creatures: trails are a second energy loop through the ground.
+  NOISE FLOOR: k0 births over 2 days, seeds 2-4 = 2 552 453 / 2 595 884 / 2 590 363, sd/mean 0.92%.
+READING: poison at full strength (absorbing the other trail destroys what it gives today) would swing a sensitive creature by
+~6 400 a step against a ~200 growth margin - a death sentence, not a nudge. Detectable many times over; the design risk is the
+OPPOSITE of Gate 1's: too STRONG. Caveat: forces off, families well mixed (each creature eats both trails about equally);
+with chemistry forces on, families sort and exposure to the other trail should drop.
+OWNER HYPOTHESIS (12/15 7:45 AM, written BEFORE the forces-on probe): "with chemistry on and poison on, poison's effectiveness
+diminishes greatly as A types stick with A types, B with B; the main time poison would come into play is when the lovers
+switch who is dominating the world." (Claude adds: also at the borders, where A-lovers hold out at the band edges.)
+TEST: same probe, chemistry forces ON at k 1024 (the gate dose), seed 2, 2 days (covers one swing in the G1 capture), sampled
+every 179 steps with B share: other-trail exposure should be well below the forces-off ~40% of food, and rise during the swing.
+FORCES-ON RESULT 12/15 7:55 AM (runs/g1/detect-poison-s2-k1024.txt, k 1024, 2 days, 48 samples): HYPOTHESIS HALF RIGHT.
+  Exposure follows WHO IS THE MAJORITY, not sorting alone. At B's peak (B share 0.88, t 3759): B-lovers' other-trail intake
+  1 470 (~9% of food, down from ~40% forces-off) - the majority IS shielded. But A-lovers' other-trail intake 10 800 (~65% of
+  food, UP from ~40%) - the minority lives in a sea of the majority's trail. As A recovers (B share 0.60, t 5907) B's exposure
+  climbs back to 5 070. Whole-run means: A other = 54% of food (p90 creature 83% of cost of living), B other = 22%.
+  So: the majority is protected while it dominates and exposed again during the swing back (Owner's point); the minority is
+  exposed MORE, all the time (new).
+CLAUDE SCIENCE 26 (12/15 ~8:10 AM, reviews/26-poison-detect-check_answer_claude_science.md): corrects our scale (+200 is ~0 by
+definition at capacity; full poison = ~22% INCOME cut, not death); the danger is asymmetry -> bistable fixation; poison is free
+to make (trade-off needed before Study A); dial f, ladder {0,1/64,1/16,1/4,1}, f_mid by minority-vs-majority birth gap, forces
+off; then 2x2 {0,f_mid} x {k0,k1024} x 3 seeds with predictions: off -> fixation within days; on -> longer coexistence/cycles.

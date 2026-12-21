@@ -1,0 +1,35 @@
+
+CHECKS (one tempfile.mkdtemp() folder R, files written with open(path, 'w').write; out = the stdout lines; print
+OK: checkN <name>, on failure FAIL: checkN <reason> and exit 1; last line CODE LINT KEEP PROOF OK; remove R at the
+end with shutil.rmtree(R, ignore_errors=True)). NL = chr(10). Files in R:
+  a.py = 'import os' NL 'import json' NL 'print(os.name)' NL          -> finding IMPORT a.py:2 unused json
+  b.py = 'print(1)' NL and b.TW.py = 'print(1)' NL                    -> finding COPY b.TW.py (of b.py)
+  c.py = 'import json' NL, then 10 lines 'x = 1' NL, then 'import csv' NL (csv is on line 12)
+                                   -> findings IMPORT c.py:1 unused json and IMPORT c.py:12 unused csv
+1 no keep file: out == exactly these 5 lines in this order: COPY b.TW.py (of b.py) / IMPORT a.py:2 unused json /
+  IMPORT c.py:1 unused json / IMPORT c.py:12 unused csv / CODE LINT: 4 findings
+2 default keep file: write R/code_lint_keep.txt = '# kept on purpose' NL NL 'COPY b.TW.py # frozen copy' NL
+  'IMPORT c.py:1 # pair' NL -> out == exactly: IMPORT a.py:2 unused json / IMPORT c.py:12 unused csv /
+  CODE LINT: 2 findings (2 kept on purpose)     (IMPORT c.py:1 must NOT keep the line-12 finding)
+3 stale + bad lines: rewrite R/code_lint_keep.txt = 'COPY b.TW.py # frozen' NL 'IMPORT a.py:2 unused jso # typo' NL
+  'IMPORT c.py:12 unused csv' NL '  COPY zz.TW.py # gone   ' NL -> out == exactly:
+  IMPORT a.py:2 unused json / IMPORT c.py:1 unused json / IMPORT c.py:12 unused csv /
+  KEEP-UNUSED 2: IMPORT a.py:2 unused jso / KEEP-BAD 3: IMPORT c.py:12 unused csv / KEEP-UNUSED 4: COPY zz.TW.py /
+  CODE LINT: 6 findings (1 kept on purpose)
+4 --keep: write a second file K in another tempfile.mkdtemp() folder = 'IMPORT a.py:2 unused json # demo' NL and
+  delete R/code_lint_keep.txt -> run --root R --keep K -> out == exactly: COPY b.TW.py (of b.py) /
+  IMPORT c.py:1 unused json / IMPORT c.py:12 unused csv / CODE LINT: 3 findings (1 kept on purpose)
+5 BOM: K written with encoding='utf-8-sig' and the same text -> same 4 lines as check 4.
+6 CLI: --root R --keep <K folder>/none.txt -> exit 1 and stdout contains CODE LINT FAIL; --root R --keep (no file)
+  -> exit 1 and CODE LINT FAIL; --root R --bogus -> exit 1 and CODE LINT FAIL; --selftest -> exit 0 and
+  CODE LINT SELFTEST OK.
+7 empty keep file: write R/code_lint_keep.txt = '# only a comment' NL -> out == the 4 finding lines of check 1, then
+  CODE LINT: 4 findings (0 kept on purpose)
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command (a longer command can be cut off and
+lost). First part cat > test_code_lint_keep.py <<'EOF' , next parts cat >> test_code_lint_keep.py <<'EOF' . Never
+write { and " together. No backslashes in the file (use chr(10) for a newline). The ONLY command you may run is:
+python -B test_code_lint_keep.py
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints CODE LINT KEEP PROOF OK (or after 3 tries that fail only because the code breaks the
+spec; rerunning an unchanged test is not a try): one line.

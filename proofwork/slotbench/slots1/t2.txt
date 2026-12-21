@@ -1,0 +1,9 @@
+1. Line endings are self-contradictory and undefined where it matters: "CRLF or LF kept as found (a file with any CRLF is written with CRLF everywhere it had line ends)" cannot both "keep as found" and normalise a mixed file, and says nothing about the break before an appended END_LINE or a file with no final newline — so the proof check "CRLF file stays CRLF (no lone LF)" is undefined, and vacuous whenever "no changes -> NO FIXES and the file bytes are not touched at all".
+
+2. The proof's count contradicts the table: "each table character fixed (all 15 code points)" but T2.1a lists 16 (U+00B7, U+2018, U+2019, U+201C, U+201D, U+2013, U+2014, U+2212, U+2192, U+2190, U+2264, U+2265, U+00D7, U+2026, U+00A0, U+2248); which one is dropped is not said.
+
+3. Unmapped non-ASCII is both "reported" and invisible to the change rule: "Any OTHER non-ASCII character stays and is reported (not counted)" vs "no changes -> NO FIXES and the file bytes are not touched at all" — a brief with only U+00E9 has n=0, so the spec never says whether LEFT lines are printed with "NO FIXES", whether a "FIX nonascii: 0" line appears, or whether the file is rewritten, nor where LEFT lines sit relative to "the last fix line is FIXED <total> changes".
+
+4. The fixes are applied to the whole brief, including EDIT blocks that brief_lint matches against real files: "every '{"' becomes '{ "' and the tool replacements run over all text, so an OLD:/NEW: block containing `{"` or "Grep" is altered while the work file is not, giving brief_lint's "EDIT %d (%s): OLD text not found" and exit 1 on a brief the spec treats as mechanically fixable; the spec never says EDIT blocks are off-limits.
+
+5. No proof case ever exercises the mandated order between rules ("FIXES, in this order"): there is no case with `{`+U+201C, or a tool word inside `{"`, so a build that runs the rules in any other order still passes "each table character fixed", "'{\"' fixed" and "second run NO FIXES".

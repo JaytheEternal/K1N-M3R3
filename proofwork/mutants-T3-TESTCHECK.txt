@@ -1,0 +1,88 @@
+=== MUTANT static exit check accepts sys.exit(0) (test_check.py) ===
+OLD:
+            if isinstance(arg, ast.Constant) and arg.value == 0:
+                state = 'zero'
+NEW:
+            if False:
+                state = 'zero'
+=== MUTANT forced copy left behind (test_check.py) ===
+OLD:
+        remove_if_exists(copy_path)  # always, also on error
+NEW:
+        pass
+=== MUTANT asserts check ignores nested tests (test_check.py) ===
+OLD:
+    for node in iter_nodes(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith('test_'):
+            doc = ast.get_docstring(node) or ''
+NEW:
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith('test_'):
+            doc = ast.get_docstring(node) or ''
+=== MUTANT helper calls not followed (test_check.py) ===
+OLD:
+                    if callee is not None and checks(callee, depth + 1):
+NEW:
+                    if False:
+=== MUTANT f checks attributes of non-project objects (test_check.py) ===
+OLD:
+            path = module_file(aliases[alias], folders, cache)
+            if path is None:
+                continue
+            known = set(ctx.interface_names) | module_top_names(path, cache)
+            if node.attr not in known:
+NEW:
+            path = module_file(aliases[alias], folders, cache)
+            known = set(ctx.interface_names) | (module_top_names(path, cache) if path else set())
+            if node.attr not in known:
+=== MUTANT placeholder regex not applied (test_check.py) ===
+OLD:
+            if re.search(PLACEHOLDER_RE, node.value):
+NEW:
+            if False:
+=== MUTANT failbefore ignores NEW/exists (test_check.py) ===
+OLD:
+            if not is_new:
+                continue
+            for name, doc in passed:
+NEW:
+            for name, doc in passed:
+=== MUTANT coverage ignores docstrings (test_check.py) ===
+OLD:
+        hit = any(key in name.lower() or key in doc.lower() for name, _l, doc in funcs)
+NEW:
+        hit = any(key in name.lower() for name, _l, doc in funcs)
+=== MUTANT names: interface names unknown (test_check.py) ===
+OLD:
+            known = set(ctx.interface_names) | module_top_names(path, cache)
+            if node.attr not in known:
+NEW:
+            known = module_top_names(path, cache)
+            if node.attr not in known:
+=== MUTANT approve writes without the hash (test_check.py) ===
+OLD:
+        f.write(digest + '  ' + path + '\n')
+NEW:
+        f.write(path + '\n')
+=== MUTANT dict-literal keys not collected (test_check.py) ===
+OLD:
+        elif isinstance(node, ast.Dict):
+NEW:
+        elif False:
+=== MUTANT guard not on PYTHONPATH (test_check.py) ===
+OLD:
+        env['PYTHONPATH'] = guard_dir + (os.pathsep + old if old else '')
+NEW:
+        env['PYTHONPATH'] = old
+=== MUTANT old-dir .git copied (test_check.py) ===
+OLD:
+SKIP_DIRS = ('.git', '.claude', '__pycache__', 'node_modules')
+NEW:
+SKIP_DIRS = ('.claude', '__pycache__', 'node_modules')
+=== MUTANT CLAUDE READ misses CHECK_FUNCS calls (test_check.py) ===
+OLD:
+        if node.func.id in CHECK_FUNCS:
+            for arg in list(node.args) + [kw.value for kw in node.keywords]:
+NEW:
+        if False:
+            for arg in list(node.args) + [kw.value for kw in node.keywords]:

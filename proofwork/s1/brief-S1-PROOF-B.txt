@@ -1,0 +1,90 @@
+SIM proof job S1-PROOF-B. Write ONE new file, test_senses_s1.py, in this folder. Do not edit any other file.
+If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.
+Do not open ANY code file: everything you need is in this brief. Plan and write ONE part at a time, starting with part 1 right away.
+
+This is PROOF job B of spec v0.6 C1. test_senses_s1.py exists and passes checks 1, 2, 2b and 3 (part A). Read
+THE SPEC PARTS below (section E checks 4-7) and only the first 40 lines of test_senses_s1.py (imports + helpers).
+Do NOT read the rest of test_senses_s1.py, and do NOT open globe_cpu.py, globe_gpu.py, particles_globe.wgsl,
+brain.py, viewer.py, baseline_run.py or savegame.py: the spec gives every name. If a spec name does not work,
+reply SPEC PROBLEM: one line.
+  1. delete the last line of test_senses_s1.py:   print('SENSES S1 PART A OK')
+  2. append checks 4, 5, 6 and 7 of section E (cat >> test_senses_s1.py <<'EOF' , at most 150 lines per command),
+     each printing "OK <n> <what>"; check 7's subprocess run and folders exactly as the spec says, the two folders
+     removed in a finally; save files in tempfile.gettempdir(), removed after.
+  3. the LAST line of the file is   print('SENSES S1 OK')
+
+The spec file sits outside this folder and you cannot open it: here are ALL the parts of it this job needs
+(copied word for word; "..." = a part this job does not need).
+===== FROM THE SPEC (spec-S1.txt v2) =====
+A. WORLD OPTION (gpu/globe_cpu.py GlobeParams; GPU worlds and saves use the same class)
+    brain_senses: int = 0     # spec v0.6 C1: senses ladder stage: 0 = S0 (random number only), 1 = S1 (+ food slope)
+  Field goes right after brain_gain. Valid values 0 and 1: GlobeParams.__post_init__ asserts it (section C).
+  0 = today, bit for bit.
+
+...
+C. CPU WORLD (gpu/globe_cpu.py) - OWNER DECISION D1 = YES
+  "Frozen since v0.5" means: the CPU world's BEHAVIOUR for every existing setting never changes (it is the answer key).
+  D1 adds code that only acts on the NEW value brain_senses = 1, so every S0 world is still bit for bit the same.
+  The CPU world stays S0 only (S1 is proven by brute force instead, section E). Exactly these lines, nothing else:
+    - the field line of section A
+    - GlobeParams.__post_init__ first line: assert self.brain_senses in (0, 1), "brain_senses must be 0 or 1"
+    - CpuGlobe.__init__ first line:
+        if p.brain_senses != 0: raise ValueError("sense stage S1 is GPU-only: the CPU world thinks with S0 senses")
+  Where the ValueError surfaces (no other code is needed for this):
+    - savegame.load(path, "cpu") builds the world with savegame.make -> CpuGlobe, so loading an S1 save into a CPU
+      world raises that ValueError (load's own try/except only wraps the settings; this one passes through as is).
+    - The viewer builds worlds with its OWN make_world (viewer.py line ~65, it calls gc.CpuGlobe directly):
+      at start-up (--world cpu --brain-senses 1) the ValueError stops the viewer with a traceback that ends in the
+      plain message above - acceptable (no silent S0); the viewer's Load button (load_world) already catches every
+      exception and shows "LOAD FAILED: <message>".
+
+D. FLAGS + SAVES
+  - baseline_run.py and viewer.py: new flag  --brain-senses  (int, choices 0 1, default 0, dest brain_senses),
+    added right after --brain-gain. Help: "senses ladder stage: 0 = S0 random number only, 1 = S1 + food slope
+    (GPU worlds only; spec v0.6 C1)".
+    baseline_run.py: GlobeParams(..., brain_gain=a.brain_gain, brain_senses=a.brain_senses) in the fresh-world branch.
+    viewer.py Viewer.__init__: brain_senses=getattr(args, "brain_senses", 0) next to brain_gain=getattr(...) (getattr so
+    callers that build their own argparse.Namespace without the field, like test_viewer_brains.py, keep working).
+  - RESUME: baseline_run.py --resume takes EVERY setting from the save (as --brains and --brain-gain do today);
+    --brain-senses is ignored there. No new code for this.
+  - savegame.py: NO change. settings = every GlobeParams field, so brain_senses is saved and loaded; old saves lack it
+    -> 0. A brains save (FORMAT_BRAINS) already holds every living creature's weights AND memories, and the sim has
+    no other hidden state (the random numbers come from hash(slot, step key)); the senses buffer X is rewritten by
+    b_senses every step, so it never needs saving. test_brains_save.py already proves a GPU brains world continues
+    exactly after a round trip; check E5 repeats that with S1 on.
+  - The recorder (baseline_run.py) columns do not change in this job.
+
+...
+E. PROOF ANCHORS (one new test, gpu/test_senses_s1.py, run from gpu/: python -B test_senses_s1.py -> last line
+   SENSES S1 OK; print "OK <n> <what>" after each check, "FAIL <n> <why>" + exit 1 on the first failure)
+  World W for check 2: q = GlobeParams(N=32, F=4, n0=400, capacity=3000, seed=3, sun_total=4000.0, brains=1,
+  brain_H=16, brain_senses=1); g = GpuGlobe(q). H16 keeps the think pass cheap; the senses do not depend on H.
+  Imports (as the other gpu/ tests): import globe_cpu as gc, globe_gpu, brain, savegame, viewer, world_cpu as wc,
+  field_cpu as fc. Read-back helpers (exact, checked 12/12 4:09 AM and again 5:25 PM): nbr = g.geom["nbr"].reshape(-1) (uint32, 4 per square: +u, -u,
+  +v, -v); rows gc.ROW_PU, gc.ROW_PV, gc.ROW_FACE, gc.ROW_ALIVE; sq = face*N*N + (pu >> 16)*N + (pv >> 16);
+  X = np.frombuffer(g.device.queue.read_buffer(g.brains.X), np.int32).reshape(cap, 64); OUT the same with
+  g.brains.OUT and (cap, 8); t = g.t read before the step.
+...
+  4. OFF UNCHANGED: brain_senses = 0 (and the default, field left out): GpuGlobe vs CpuGlobe, same q otherwise (H16),
+     20 steps: get_parts, get_field and brains get_state equal after steps 10 and 20 (today's bit-for-bit promise).
+  5. SAVES: savegame.save of an S1 GPU world after 12 steps, savegame.load(path, "gpu") -> p.brain_senses == 1 and the
+     loaded world and the original step 5 more times to equal get_parts, get_field and brains get_state.
+     GlobeParams(**settings of q with the brain_senses key removed) gives brain_senses 0.
+     GlobeParams(..., brain_senses=2) raises AssertionError; CpuGlobe(q with brain_senses=1) raises ValueError;
+     savegame.load(that S1 save, "cpu") raises ValueError. Save files go in tempfile.gettempdir(), removed after.
+  6. REPEATABLE: two fresh S1 worlds, same q, 30 steps: identical parts, field and brain state.
+  7. FLAGS: the --help text of viewer.py and of baseline_run.py (subprocess, python -B) both contain --brain-senses.
+     viewer.Viewer(argparse.Namespace(world='gpu', painter=None, N=16, F=4, n0=50, cap=2000, sun=6000.0, seed=1,
+     pct=99.9, px=0, headless=True, menutest=False, frames=1, out='', brains=1, brain_H=16, brain_gain=0,
+     brain_senses=1), root=None) (the fields test_viewer_brains.py uses) -> v.params.brain_senses == 1 and v.world.p.brain_senses == 1; the same with world='cpu' raises
+     ValueError. baseline_run.py in a subprocess: --N 16 --n0 50 --cap 2000 --brains 1 --brain-H 16 --brain-senses 1
+     --steps 2 --log-every 1 --save-every 1 --name zz_s1_flagcheck; then savegame.load(newest .kin in
+     <repo>/saves/zz_s1_flagcheck, "gpu") has p.brain_senses == 1. Remove <repo>/runs/zz_s1_flagcheck and
+     <repo>/saves/zz_s1_flagcheck afterwards (in a finally), <repo> = the folder above gpu/.
+===== END OF THE SPEC PARTS =====
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > test_senses_s1.py <<'EOF' , next parts cat >> test_senses_s1.py <<'EOF' . Never write { and " together. No backslashes in the file.
+The ONLY command you may run is exactly:  python -B test_senses_s1.py
+Done = it prints SENSES S1 OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints SENSES S1 OK: one line.

@@ -1,0 +1,53 @@
+# batch 12/14 Gate 1 fix + rest (qwen4-128k). The first G1 batch stopped at RUN (OVERTIME): Claude's rerun found 3 bugs in
+# gate1_measures.py (transposed P index + wrong rows, segregation mask) and 1 in gate1_run.py (genome vs genes). RUN's file
+# is otherwise sound (Claude's scratch patch: RUN SELFTEST OK in 6 s). Fixes -> REPORT -> PROOF, each gated.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-g1-measfix-qwen4
+brief briefs/brief-G1-MEAS-FIX.txt
+task briefs/task-G1-MEAS-FIX.txt
+review reviews/task-G1-FIX-review.txt
+workdir proofwork/g1
+test python -B gate1_measures.py --selftest
+turns 20
+minutes 25
+note G1-MEAS-FIX: 3 index/mask fixes + 2 selftest checks (batch 12/14 G1-fix 1/4)
+
+GATE G1 MEASURES SELFTEST OK | proofwork/g1 | python -B gate1_measures.py --selftest
+
+JOB kinmere-g1-runfix-qwen4
+brief briefs/brief-G1-RUN-FIX.txt
+task briefs/task-G1-RUN-FIX.txt
+review reviews/task-G1-FIX-review.txt
+workdir proofwork/g1
+test python -B gate1_run.py --selftest
+turns 15
+minutes 20
+note G1-RUN-FIX: genes() not genome() (batch 12/14 G1-fix 2/4)
+
+GATE G1 RUN SELFTEST OK | proofwork/g1 | python -B gate1_run.py --selftest
+
+JOB kinmere-g1-report-qwen4
+brief briefs/brief-G1-REPORT.txt
+task briefs/task-G1-REPORT.txt
+review reviews/spec-G1-B-review.txt
+workdir proofwork/g1
+test python -B gate1_report.py --selftest
+turns 35
+minutes 40
+note G1-REPORT: gate1_report.py (table + PASS lines) (batch 12/14 G1-fix 3/4)
+
+GATE G1 REPORT SELFTEST OK | proofwork/g1 | python -B gate1_report.py --selftest
+
+JOB kinmere-g1-proof-qwen4
+brief briefs/brief-G1-PROOF.txt
+task briefs/task-G1-PROOF.txt
+review reviews/spec-G1-A-review.txt
+workdir proofwork/g1
+test python -B test_gate1.py
+turns 35
+minutes 50
+note G1-PROOF: test_gate1.py spec-only proof of gate1_measures (batch 12/14 G1-fix 4/4, unload)

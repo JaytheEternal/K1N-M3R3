@@ -1,0 +1,6 @@
+SIM proof job BIG-PROOF. Write ONE new file, test_brain_big.py, in this folder (gpu). Do not edit any other file.
+It proves THE SPEC below (bigger brains, H up to 128) by calling the real code. If the code disagrees, the SPEC wins:
+keep the check, report the mismatch. Never weaken a check. Do not open ANY .py or .wgsl file (your memory is only 32K
+tokens): everything you need is in this brief. Keep each thinking step short: plan and write ONE part at a time,
+starting with part 1 right away.
+

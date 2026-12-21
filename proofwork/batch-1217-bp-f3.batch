@@ -1,0 +1,20 @@
+# batch 12/17 BP-F3 (spec BP-1 v1.7 F3-lite, report-only per-guild columns; qwen4-128k). One review 12/17: TASKS OK.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB kinmere-bp-f3-qwen4
+brief briefs/brief-BP-F3.txt
+task briefs/task-BP-F3.txt
+review reviews/task-BP-F3-review.txt
+review-note one review 12/17: TASKS OK
+workdir proofwork/bp
+test python -B bp_smoke.py
+turns 50
+minutes 75
+note BP-F3: glab/GT buffers, per-label food/harm/deaths on GPU, child inherits label; bp_ladder F3 columns + --days
+
+GATE BP SMOKE OK | proofwork/bp | python -B bp_smoke.py
+GATE BP D4 SELFTEST OK | proofwork/bp | python -B bp_ladder.py --selftest --capacity 200000

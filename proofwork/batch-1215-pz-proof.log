@@ -1,0 +1,16 @@
+﻿ROOT <KINMERE>\.claude\worktrees\kinmere-phase-c2-analysis-277842
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/15 8:17 AM | ~9:37 AM | kinmere-pz-proof-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-pz-proof-qwen4
+Local agent 'kinmere-pz-proof-qwen4' finished: exit -1073740791, watcher ok, 561 s, turns , tool errors 1. Result: <DSH> Outputs\local-agent\kinmere-pz-proof-qwen4.json
+RUN exit -1073740791
+CHECK none
+RUN   kinmere-pz-proof-qwen4 (qwen4-128k): exit -1073740791, watcher ok, 561 s, 1 tool errors, no-result
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kinmere-pz-proof-qwen4 DONE exit 1
+BATCH STOP at step 1: exit 1
+RUN_BATCH exit 3

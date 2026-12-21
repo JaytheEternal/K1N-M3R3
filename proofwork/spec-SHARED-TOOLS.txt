@@ -1,0 +1,339 @@
+SPEC SHARED-TOOLS v2 - tools for EVERY Claude-Project window (Owner 12/12 via the DeadLeagueBot window).
+Claude (Kinmere window), 12/12 9:52 AM. v1 = spec-SHARED-TOOLS.v1.txt.
+v2 CHANGES: Qwen4 review (proofwork/slotbench/slots1/t5.txt, t2.txt, t1.txt: 15 findings, all accepted) fixed;
+  T5.7 stop-job.ps1 added (Owner 12/12: a run stopped by hand must still be cleaned up); T3 test_check.py written
+  from the DeadLeagueBot window's design (msg 12/12 ~9:50 AM); T1 gets --interface (one table format shared with T3).
+Status: v2 DRAFT -> T3 review (Qwen4 + DeadLeagueBot window) -> local team builds ALL with Qwen4 (Owner 12/12: one
+  Qwen4 batch, ONE slot; code and proof are SEPARATE jobs, the proof job sees only this spec) -> planted bugs -> install.
+
+SHARED-TOOL PATTERN (all tools here)
+- Built and proven in a STAGING folder (Kinmere proofwork/shared-tools/), then Claude copies the proven files into
+  <CODER-BENCH>/tools/ as NEW files (nothing there is overwritten). Those are the ORIGINALS.
+- Each original starts with a short "WHAT TO CHANGE FOR YOUR PROJECT" comment block (paths, names, template lines).
+- Other windows COPY an original into their own project and adapt it; every copy's first line is:
+    copied from <tool> (coder-bench) on <date>; changed: <what>
+  Nobody edits another window's copy or the original's behaviour without the Owner.
+- Plain ASCII files. Python 3, standard library only. No network (T5 talks only to the local Studio, as today).
+
+======================================================================================================
+T5. run-job-priority.ps1 - run-job.ps1 that knows GPU PRIORITY, WAITS instead of giving up, treats an IDLE line
+    as free, and refuses to start on top of a model another window left loaded.
+WHY: the booking rules lived in each Claude's memory and went stale. The tool now carries the rules.
+STARTING POINT: Claude copies <CODER-BENCH>/prompts/run-job.ps1 (219 lines, proven) to
+  <staging>/run-job-priority.ps1 and adds the header line. The coder changes ONLY what is listed below.
+  run-job.ps1 itself is NOT changed (other windows use it).
+
+T5.1 New parameters (added to the param block, after $FreezeDir):
+    [int]$WaitMinutes = 0,       # 0 = today: busy -> exit 3 at once. N = keep checking for up to N minutes.
+    [int]$PollSeconds = 30,      # pause between checks while waiting
+    [int]$GraceSeconds = 90,     # NON-priority windows only (T5.5)
+    [string]$PriorityFile = '<HANDOFFS>\GPU-PRIORITY.txt',
+    [switch]$AfterKeepLoaded,    # the model loaded now is OURS (the previous job of this batch used -KeepLoaded)
+    [string]$StatusJson = ''     # TEST HOOK ONLY: read the Studio status from this JSON file instead of HTTP
+  -StatusJson without -NoStudio -> print  ERROR -StatusJson needs -NoStudio , then  JOB <Label> DONE exit 2 , exit 2
+  (checked first, before the lint).
+T5.2 PRIORITY: the priority name = the first non-empty line of $PriorityFile, trimmed. Missing file or no
+  non-empty line = '' (no priority). This window is the priority window when that name equals $Window exactly.
+  Print once, before the first check:  PRIORITY <name>   (or  PRIORITY none ).
+T5.3 BOOKING LINES. A booking line counts as ACTIVE OTHER when ALL of: it does not start with '#', it contains
+  ' | ', it does not start with "$Window |", and it does NOT match the regex 'IDLE since|idle until' (PowerShell
+  -match, which is case-insensitive). IDLE lines stay in the file untouched (they are someone else's line).
+T5.4 ONE CHECK = these steps in this order (the same order as today's code):
+    1. booking lines: any ACTIVE OTHER line -> busy, reason = those lines. Steps 2-3 are skipped (no network).
+    2. Studio (only when -NoStudio is NOT given): today's code exactly - $key and $hd are set as today, then
+       today's Invoke-RestMethod "$StudioUrl/api/inference/status"; failure -> today's  STUDIO DOWN <msg> ,
+       JOB <Label> DONE exit 4 , exit 4. Success: keep the returned status for step 3.
+       With -NoStudio: no request; the status is (Get-Content -Raw $StatusJson | ConvertFrom-Json) when -StatusJson
+       is given, else there is no status (step 3 skipped).
+    3. model: LOADED when the status has a non-empty string model_identifier. LOADED and not -AfterKeepLoaded ->
+       busy, reason = 'model <id>'.
+  So with WaitMinutes = 0 an ACTIVE OTHER line still exits 3 before any network call, exactly as today.
+T5.5 THE WAIT LOOP (replaces today's single busy check; runs AFTER the lint and freeze checks, BEFORE booking):
+    run ONE CHECK.
+    busy and WaitMinutes = 0: print  BUSY <line>  for each active line, or  BUSY model <id> ; then
+       JOB <Label> DONE exit 3 , exit 3 (the booking file is not written).
+    busy and WaitMinutes > 0: print  WAIT <reason>  (only when the reason text differs from the last WAIT line),
+       sleep PollSeconds, run ONE CHECK again. When WaitMinutes minutes have passed since the FIRST check: print the
+       BUSY lines as above and exit 3.
+    free: the priority window, and every window when the priority name is '', goes on at once. Any OTHER window
+       prints  GRACE <GraceSeconds> s , sleeps GraceSeconds, runs ONE CHECK again: busy -> back to the busy branch
+       (same time limit); free -> goes on. EVERY free check that follows a busy check repeats this grace (so a
+       non-priority window only ever goes on after two free checks GraceSeconds apart).
+    going on: if the window waited at least once, print  FREE after <s> s  (whole seconds since the first check).
+  Then today's booking, run, check, after-run, release and unload follow unchanged, plus one new line printed right
+  after the BOOK line:  STOP HELP: if this job is killed, run stop-job.ps1 -Window <Window> -Label <Label>
+T5.6 Header comment: today's 4 header lines stay, plus one line listing the new parameters, the new printed words
+  (PRIORITY, WAIT, GRACE, FREE, STOP HELP) and exit 2. Everything else in the file stays exactly as it is.
+T5.7 stop-job.ps1 (NEW file, same staging folder) - cleans up after a job that was KILLED (Task Manager, a closed
+  window, Claude's TaskStop): a kill skips run-job's finally block, so the booking line, the loaded model and the
+  runs.csv row are left behind (it happened 12/12: slot bench). Ctrl+C is NOT a kill: PowerShell runs finally then.
+  Params: -Window (mandatory), -Label (mandatory), [string]$Who = 'Claude', [string]$Reason = '',
+    -BookingFile, -RunsCsv, -StudioUrl (same defaults as run-job.ps1), [switch]$NoStudio, [switch]$KeepLoaded,
+    [switch]$Kill.
+  Read-Booking and Write-Booking are copied from run-job.ps1 unchanged (BOM kept as found, CRLF, empty lines dropped).
+  Steps, in this order, each printing one or more lines:
+    1. LINE: the lines that start with "$Window |" AND whose last ' | ' field, trimmed, equals $Label are removed
+       (all other lines kept in order) and the file is written. Print  RELEASE <line>  for each, or, when there is
+       none,  NO LINE for <Label>  and the file is NOT written.
+    2. ROW: when $RunsCsv has NO row whose label equals $Label, append one row with the mutex
+       'Local\run-local-agent-runs-csv' and Export-Csv -Append -NoTypeInformation -Encoding UTF8 (exactly how
+       run-local-agent.ps1 writes): when_est = Get-Date -Format 'yyyy-MM-dd HH:mm', label = $Label,
+       role = 'stopped', model = the 2nd ' | ' field (trimmed) of the first released line or '', exit = 'stopped',
+       watcher = 'manual', notes = 'BACKFILLED: STOPPED by <Who>' plus '; <Reason>' when given; all other columns ''.
+       Print  ROW added . When a row exists: print  ROW exists  and do not write. Missing runs.csv: ROW skipped (no file).
+    3. UNLOAD: no line released in step 1 -> print  UNLOAD skipped: no booking line, the model may not be ours .
+       Else -NoStudio -> UNLOAD off (-NoStudio); -KeepLoaded -> UNLOAD off (-KeepLoaded); else the key exactly as
+       run-job.ps1 gets it, status, and when model_identifier is non-empty: today's unload request, print
+       UNLOAD <id> ; empty -> UNLOAD none ; any error -> UNLOAD failed: <msg> (not fatal).
+    4. LEFTOVERS (safety rules from the DeadLeagueBot window review): a process is a LEFTOVER only when ALL of:
+       its Name is python.exe, powershell.exe or pwsh.exe; it is not this script ($PID); its CommandLine holds
+       $Label as a whole token (regex (^|[\s"'=])<escaped label>($|[\s"']) ); its CommandLine does NOT contain
+       'claude', 'unsloth' or 'studio' (case-insensitive). Print  LEFTOVER <pid> parent <parent pid> <name>  each.
+       -Kill with a $Label shorter than 6 characters -> print  KILL refused: label too short  and kill nothing.
+       Otherwise with -Kill: Stop-Process -Id <pid> -Force and print  KILLED <pid> . Without -Kill nothing stops.
+    5. print  STOP <Label> DONE , exit 0. Missing booking file -> ERROR no booking file <path>, exit 2, nothing done.
+
+T5 PROOF (test_run_job_priority.py, Python, staging folder). Everything in a fresh temp folder per case; the test
+  NEVER touches the real booking file, runs.csv, Studio or the after-run script. Each case runs:
+    powershell -NoProfile -ExecutionPolicy Bypass -File run-job-priority.ps1 -Window KTEST -PromptFile <tmp brief>
+    -WorkDir <tmp> -Label t5-<case> -Model fake-model -RunnerScript <tmp fake_runner.ps1> -AfterRunScript
+    <tmp fake_after.ps1> -BookingFile <tmp booking.md> -PriorityFile <tmp prio.txt> -RunsCsv <tmp runs.csv>
+    -NoStudio -SkipLint -PollSeconds 1 -GraceSeconds 2 [+ case flags]
+  read with subprocess.Popen(stdout=PIPE, stderr=STDOUT, text=True), line by line, 120 s limit per case.
+  fake_runner.ps1: param($PromptFile,$WorkDir,$Label,$Role,$Model,$MaxTurns,$TestCmd,$StallMinutes,$MaxMinutes)
+    appends the CURRENT booking file text to <WorkDir>/seen.txt, then exit 0.
+  fake_after.ps1: param($Label,$Note,$ReleaseBooking,$TestFile,$ApprovedTest) then exit 0.
+  Booking file = UTF-8 WITH BOM, CRLF, header line '# GPU booking (test)'. Cases (print OK: <case> / FAIL: <case>):
+   1 FREE: header only -> exit 0; seen.txt holds a line starting 'KTEST | fake-model |'; output has 'STOP HELP:';
+     afterwards the booking file bytes equal the starting bytes.
+   2 BUSY NO WAIT: + 'BOT | m | x | y | ACTIVE since 3:38 AM' -> exit 3, output has 'BUSY BOT |', bytes unchanged,
+     no seen.txt.
+   3 IDLE IS FREE: the BOT line says 'IDLE since 4:00 AM' -> exit 0, bytes equal the start afterwards.
+     3b 'idle until ~5 AM' -> exit 0.  3c 'Idle Since 4' (other case) -> exit 0.
+   4 WAIT THEN GO: ACTIVE BOT line; a Python thread removes it 3 s after start; -WaitMinutes 1 -> exit 0, output
+     has 'WAIT' and 'FREE after'.  4b never removed, -WaitMinutes 0 -> exit 3 in under 10 s.
+   5 MODEL: -StatusJson <tmp s.json> with { "model_identifier": "other-model" } -> exit 3, output
+     'BUSY model other-model'; 5b same + -AfterKeepLoaded -> exit 0; 5c { "model_identifier": "" } -> exit 0.
+     5d -StatusJson WITHOUT -NoStudio (all other flags the same) -> exit 2, output has 'ERROR -StatusJson'.
+   6 PRIORITY: prio.txt = 'OTHERWIN', free file -> exit 0 and output has 'GRACE 2 s'.  6b prio.txt = 'KTEST' ->
+     exit 0, no 'GRACE'.  6c no prio.txt -> exit 0, 'PRIORITY none', no 'GRACE'.
+     6d prio.txt = 'OTHERWIN', -WaitMinutes 1, -GraceSeconds 3: the test reads the output line by line; when it sees
+     the FIRST line starting 'GRACE' it at once adds 'OTHERWIN | m | x | y | job' to the booking file and removes it
+     again 4 s later -> exit 0; the output lines, in order, contain 'GRACE', then 'WAIT', then 'GRACE' again, then
+     'FREE after'. (Deterministic: the grace sleep is 3 s, the line appears during it.)
+  stop-job cases (same temp style; runs.csv = a temp copy with the real header line
+    "when_est","label","role","model","exit","watcher","secs","turns","in_new","in_cached","out_tokens","tool_errors","subtype","test_cmd","notes"):
+   7 booking: header + 'KTEST | qwen4-32k | a | b | t5-s7' + 'KTEST | qwen4-32k | a | b | other-label' +
+     'BOT | m | a | b | t5-s7'; stop-job -Window KTEST -Label t5-s7 -NoStudio -> exit 0; afterwards the file equals
+     header + the other two lines (BOM + CRLF kept); output 'RELEASE KTEST | qwen4-32k | a | b | t5-s7'.
+   8 no matching line -> 'NO LINE for t5-s8', booking bytes unchanged, output 'UNLOAD skipped: no booking line'.
+   9 runs.csv without a t5-s9 row -> 'ROW added'; the new last row has label t5-s9, exit 'stopped', model
+     'qwen4-32k', notes starting 'BACKFILLED: STOPPED by Owner' (run with -Who Owner -Reason test).
+     9b a t5-s9 row already there -> 'ROW exists', runs.csv bytes unchanged.
+   10 the test starts  python -c "import time; time.sleep(60)" t5-s10-leftover  ; stop-job -Label t5-s10-leftover
+     -> output has 'LEFTOVER <that pid> parent' and the process is still alive; again with -Kill -> 'KILLED <pid>'
+     and the process has ended within 5 s.  10b a process started with argument 't5-s10-leftoverX' is NOT listed
+     (whole token).  10c -Label 'ab' -Kill -> 'KILL refused: label too short'.
+  Last line: RUN JOB PRIORITY OK (exit 0); any FAIL -> exit 1.
+  Planted bugs (Claude): idle lines busy again; idle regex case-sensitive; grace for the priority window; no grace
+  re-check; WaitMinutes ignored; AfterKeepLoaded ignored; empty model_identifier counted as loaded; missing priority
+  file crashes; StatusJson accepted without NoStudio; stop-job removes another window's line; stop-job matches the
+  label only; ROW added when it exists; unload when no line; leftover killed without -Kill; label matched as a substring; short-label kill allowed.
+
+======================================================================================================
+T2. brief_fix.py - fixes the MECHANICAL brief_lint problems, then runs brief_lint as the final word.
+  Command: python -B brief_fix.py BRIEF [--model M] [--testcmd CMD] [--workdir DIR] [--dry-run] [--no-lint]
+  Top of file: WHAT TO CHANGE FOR YOUR PROJECT block with the constants below (a copy may change them).
+T2.0 READING + PROTECTED LINES: read the file as bytes; has_crlf = the bytes contain b'\r\n'; decode UTF-8; turn
+  every '\r\n' into '\n' and split into lines. These lines are PROTECTED (no rule below changes them):
+    - EDIT blocks: from a line matching ^=== EDIT \d+ \(.+?\) ===\s*$ up to, NOT including, the next line that
+      starts with '===' (or the end). brief_lint compares their OLD text with the real file, so they stay as typed.
+    - every line that starts with 'The ONLY command you may run is exactly:' (the test command must stay exact).
+  When at least one EDIT block exists print  SKIP edit blocks: <count>  (information, not a change).
+T2.1 FIXES on the unprotected lines, in this order, each counted; print one line per rule whose n > 0:
+  FIX <rule>: <n>
+  a. nonascii: replace from this exact table (constant ASCII_MAP, 16 code points):
+     U+00B7 -> '.'   U+2018 U+2019 -> "'"   U+201C U+201D -> '"'   U+2013 U+2014 U+2212 -> '-'   U+2192 -> '->'
+     U+2190 -> '<-'  U+2264 -> '<='  U+2265 -> '>='  U+00D7 -> 'x'  U+2026 -> '...'  U+00A0 -> ' '  U+2248 -> '~'
+     n = number of characters replaced. Every OTHER non-ASCII character (also in protected lines) stays and gives
+     LEFT nonascii: line <L> col <C> U+<XXXX>     (L and C count from 1; XXXX = 4+ upper-case hex digits)
+  b. braces: every '{"' becomes '{ "'. n = number of places. (Runs AFTER a, so '{' + U+201C becomes '{ "'.)
+  c. tools (lean workers have Read, Edit and Bash only), regex \b...\b, case-sensitive, in THIS order:
+     'the Write tool' -> 'cat > in Bash';  'Write tool' -> 'cat > in Bash';  'the Grep tool' -> 'grep -n in Bash';
+     'Grep' -> 'grep -n in Bash';  'the Glob tool' -> 'ls in Bash';  'Glob' -> 'ls in Bash'.
+     So 'GlobeParams' and 'grep' are never touched, and 'the Grep tool' becomes 'grep -n in Bash' (not
+     'the grep -n in Bash tool'). n = replacements.
+  (Rule names printed in the FIX lines: nonascii, braces, tools, endlines.)
+  d. endlines: missing lines, appended at the END in this order, each only when its NEEDLE is absent from the whole
+     text (constant END_LINES):
+     needle 'SPEC PROBLEM'     -> 'If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.'
+     needle 'Reply AS SOON AS' -> 'Reply AS SOON AS the test command passes: one line.'
+     and when --testcmd is given and that exact text is absent:
+                                -> 'The ONLY command you may run is exactly:  ' + CMD
+     n = lines added. When the text does not end with a line break, one is added before the first appended line.
+T2.2 WRITING + OUTPUT ORDER: first the SKIP line (if any), then the FIX lines (rule order a-d), then the LEFT lines,
+  then  FIXED <total> changes  (total > 0) or  NO FIXES  (total = 0). total > 0 and not --dry-run -> the file is
+  rewritten: lines joined with '\r\n' when has_crlf else '\n', ending with one line break; UTF-8, no BOM. total = 0
+  -> the file bytes are not touched at all (also a mixed or BOM file). Running brief_fix twice gives NO FIXES the
+  second time (idempotent).
+T2.3 LINT: unless --no-lint, run brief_lint.py from the SAME folder as brief_fix.py (sys.executable -B) with the
+  brief path and the given --model/--testcmd/--workdir; print its output lines unchanged; exit with its exit code.
+  With --dry-run the lint runs on the fixed text written to a temp copy (deleted afterwards), and the real file is
+  never written. With --no-lint: exit 0.
+T2 PROOF (test_brief_fix.py, staging folder, temp files only; brief_lint.py is copied from
+  <CODER-BENCH>/tools/ next to brief_fix.py for the test). Cases:
+  each of the 16 table characters fixed (n = 16 for a line holding all of them once); U+00E9 -> a LEFT line with
+  'U+00E9' and lint exit 1; '{"' -> '{ "'; ORDER: '{' + U+201C + 'a' -> '{ "a'; 'use the Grep tool here' ->
+  'use grep -n in Bash here'; 'Glob' and 'Write tool' fixed while 'GlobeParams' and 'grep -n' are untouched;
+  END_LINES appended in order only when missing; --testcmd line appended; a CRLF file WITH a change stays CRLF
+  (no lone LF, appended lines CRLF too) and an LF file with a change stays LF; a file without a final line break
+  gets its appended lines on new lines; PROTECTED: an EDIT block holding '{"' and 'Grep' and a CMD line holding
+  'Grep' are unchanged and 'SKIP edit blocks: 1' is printed; second run NO FIXES and bytes unchanged; --dry-run
+  leaves the bytes unchanged but prints the FIX lines; a brief with only mechanical problems -> exit 0 and
+  'BRIEF LINT OK'; the exit code follows brief_lint.
+  Last line: BRIEF FIX OK (exit 0); any FAIL -> exit 1. Planted bugs: a map entry dropped; '{"' not fixed; braces
+  before nonascii; \b dropped (GlobeParams hit); 'Grep' before 'the Grep tool'; order of END_LINES; CRLF lost;
+  EDIT block changed; CMD line changed; file rewritten on NO FIXES; exit code always 0.
+
+======================================================================================================
+T1. brief_make.py - writes a brief with ALL the boilerplate; Claude writes only the task part.
+  Command: python -B brief_make.py --job NAME --kind code|proof --files F [F ...] --test-cmd "CMD" --ok "OK LINE"
+           --task TASKFILE --out BRIEF [--freeze PATH ...] [--interface FILE] [--model ALIAS] [--workdir DIR]
+  Top of file: WHAT TO CHANGE FOR YOUR PROJECT block: PREFIX = 'SIM' (e.g. 'BOT' for DeadLeagueBot) and the header
+  and footer lines below as constants.
+T1.0 ARGUMENT CHECKS (each -> 'ERROR <text>' on one line, exit 2, --out NOT written): TASKFILE missing or empty
+  after removing trailing whitespace lines; --kind proof with more than one --files name; --kind proof whose file
+  name does not end with '.py' (proofs are Python: brief_lint refuses a cat > heredoc for .ps1); a --freeze path or
+  the --interface file that does not exist.
+T1.1 BRIEF LAYOUT. Placeholders: <PREFIX>, <NAME> (--job), <FILES> (the --files names joined with ', ' in the given
+  order), <FILE> (the first --files name), <CMD> (--test-cmd), <OK> (--ok). Lines joined with '\n', file ends with
+  one '\n'. The EXACT lines (each line below between the two marker lines is ONE output line; this spec file has
+  no wrapped lines inside the markers):
+  ---8<--- code header
+<PREFIX> code job <NAME>. Edit ONLY these files in this folder: <FILES>. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+  ---8<--- proof header
+<PREFIX> proof job <NAME>. Write ONE new file, <FILE>, in this folder. Do not edit any other file.
+If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.
+Do not open ANY code file: everything you need is in this brief. Plan and write ONE part at a time, starting with part 1 right away.
+  ---8<--- end
+  then one empty line, then the TASKFILE text exactly (trailing whitespace lines removed), then one empty line;
+  then, only with --interface:  'INTERFACE TABLE:'  followed by the file's lines exactly (trailing empty lines
+  removed), then one empty line;
+  then, only with --freeze:  'These test files are FROZEN (do not edit them): ' + the paths, every backslash turned
+  into '/', joined with ', ' ;
+  then the footer, EXACT lines:
+  ---8<--- code footer
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+  ---8<--- proof footer
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > <FILE> <<'EOF' , next parts cat >> <FILE> <<'EOF' . Never write { and " together. No backslashes in the file.
+  ---8<--- both, after the code or proof footer
+The ONLY command you may run is exactly:  <CMD>
+Done = it prints <OK>. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints <OK>: one line.
+  ---8<--- end
+T1.2 After writing --out, run brief_fix.py from the same folder as brief_make.py (sys.executable -B) on --out with
+  --testcmd CMD and --model/--workdir when given; print its output; exit with its exit code. (A TASKFILE character
+  outside brief_fix's table stays, brief_lint fails on it and brief_make exits 1: a person must decide. Correct.)
+T1 PROOF (test_brief_make.py, staging folder, temp files; brief_fix.py from the staging folder and brief_lint.py from
+  coder-bench/tools copied next to brief_make.py). Cases: code and proof briefs for a 2-line task compared LINE BY
+  LINE with the exact lines above (placeholders filled); files order kept; --freeze with REAL temp files given with
+  backslashes -> '/' in the FROZEN line; a missing --freeze path -> exit 2 and no --out; --interface lines copied
+  after 'INTERFACE TABLE:'; proof with 2 files -> exit 2; proof with 'x.ps1' -> exit 2; empty task -> exit 2 and no
+  --out; a task with '{"' and a curly quote U+201C -> brief fixed by brief_fix and 'BRIEF LINT OK', exit 0; a task
+  with U+00E9 -> exit 1; a --test-cmd holding the word Grep -> the CMD line is in the brief unchanged and lint passes.
+  Last line: BRIEF MAKE OK (exit 0); any FAIL -> exit 1. Planted bugs: prefix hard-coded; files joined wrong; freeze
+  slashes kept; proof multi-file allowed; proof .ps1 allowed; brief_fix not run; exit code ignored; interface lines
+  dropped.
+
+======================================================================================================
+T3. test_check.py - narrows Claude's read of a worker-written TEST file before approval (design: DeadLeagueBot
+  window 12/12). It cannot judge expected VALUES; it lists them so Claude reads only those.
+  Command: python -B test_check.py --test FILE --spec FILE [--old-dir DIR] [--run "CMD with {test}"]
+           [--timeout 200] [--approve --hashes FILE]
+  Top of file: WHAT TO CHANGE FOR YOUR PROJECT block with the constants:
+    RUN_DEFAULT = 'python -B {test}'      CHECK_FUNCS = ('check', 'expect')
+    NET_MODULES = ('requests', 'urllib', 'http.client', 'socket')
+    PLACEHOLDER_RE = r'TODO|FIXME|^\.\.\.$|<[A-Za-z_ ]+>|^[A-Z](/[A-Z])+$'
+    PART_RE = r'^([A-Z][A-Z0-9]*\d[a-z]?)\.\s'   (a PARTS line: 'P1. ...', 'M2. ...', 'S1a. ...')
+  Tests are plain Python scripts (not pytest) shaped as in the spec template: functions named test_*, a small
+  runner that runs EVERY test, prints  FAIL: <test name> ...  per failure, the OK line last, exit 1 on any failure.
+T3.1 SPEC READING (the spec template format, SPEC-TEMPLATE.md):
+  parts = the PART_RE matches of the lines under '## PARTS' up to the next '## ' line; a part is NEW unless its
+  line contains '(exists)'. Interface names = column 2 ('name') of the table rows under '## INTERFACE TABLE' (rows
+  start with '|'; the header row and the '|---' row skipped), each name split on '.' -> every piece is a name.
+  A spec without '## PARTS' -> SKIP for checks e and d; without '## INTERFACE TABLE' -> SKIP for check f.
+T3.2 CHECKS, in this order; each prints exactly one line:  PASS <check>  /  FLAG <check>: <detail> (lines a, b)
+  /  SKIP <check>: <reason> . Line numbers count from 1 in the test file.
+  a. failexit - static: the AST has a call sys.exit(X) or a raise SystemExit(X) where X is not the constant 0 and
+     not missing. Dynamic (only when static passes and the file has at least one test_* function): write a copy
+     '_tc_forced_<name>' next to the test where  raise AssertionError('test_check forced')  is inserted as the FIRST
+     statement of the first test_* function (after its docstring, if any), run it (the --run command with {test} = that copy, cwd = the test's folder, --timeout seconds), then
+     delete it (always, also on error). PASS only when static passes and the forced run exits non-zero. The FLAG
+     detail says which part failed: 'no non-zero exit in the file' or 'a forced failure still exits 0'.
+  b. asserts - every function whose name starts with 'test_' (any depth) CHECKS: it contains an Assert, a Raise,
+     or a call of a name in CHECK_FUNCS, or it calls (by plain name) another function defined in the same file that
+     checks, followed up to 3 calls deep ('def test_p1(): p1_cases()' passes when p1_cases asserts). FLAG lists the
+     test functions that do not check, with their def lines.
+  c. placeholders - every string constant (not a docstring) that matches PLACEHOLDER_RE (re.search) -> FLAG with
+     its line. A look-flag: it may be a real value (a 'K/D/A' column title); Claude decides while reading.
+  OLD-DIR SKIP LIST (used by d and f): folders .git, .claude, __pycache__, node_modules and files *.pyc are never
+  copied or read; f also never reads test_*.py files there.
+  d. failbefore - only with --old-dir (else SKIP: no --old-dir). Copy --old-dir to a temp folder, put the test file
+     in it, run it there (same command and timeout). Exit 0 and no 'FAIL: ' line = every test passed. Exit non-zero
+     and no 'FAIL: ' line = the file crashed = every test failed. Otherwise the failed tests are the names after
+     'FAIL: '. A test belongs to a part when the part id (lower-cased, '.' removed) appears in its lower-cased name
+     or its docstring contains the id. FLAG every test of a NEW part that PASSED on the old code ('tests nothing').
+  e. coverage - every part id has at least one test that belongs to it (rule in d). FLAG lists the missing ids.
+  f. names - only two kinds of names are checked (the real bugs: invented project functions, wrong payload keys):
+     FUNCTIONS: a PROJECT module is one the test imports whose file <name>.py is in the test's folder or in --old-dir.
+       Collected: names imported from it ('from mod import a') and attributes used on it (mod.attr). KNOWN when the
+       name is an interface name or a top-level def/class/assignment in that module's file (AST; the file as it is
+       now in the test's folder, or in --old-dir). Attributes of other objects (resp.json()) are never checked.
+     KEYS: string keys used as subscripts (d['key']), string keys of dict literals ({'key': ...}) and keyword names
+       of dict(...) calls. KNOWN when the key is a word (regex \w+) or a quoted string in the spec text, a string
+       constant in any project module file, or, with --old-dir, a string constant in a .py file there (skip list).
+       A key defined in the test itself only (it builds AND reads the same new key) is still FLAGGED: Claude looks.
+     FLAG every unknown name or key with its lines.
+  g. network - DYNAMIC (the real risk is the code under test calling the network, invisible to a scan): every run
+     test_check makes (the forced run of a, the old-code run of d, and one plain run of the test that g always makes)
+     gets a temp folder put first on PYTHONPATH holding a sitecustomize.py that wraps socket.socket.connect and
+     socket.create_connection: a non-loopback address (not 127.*, ::1, localhost) prints  TC-NET <host>  to stderr
+     and raises RuntimeError('test_check: real network to <host>'). Any TC-NET line in any run -> FLAG network with
+     the hosts. STATIC, information only (printed as  INFO network: <line>, never a FLAG): CALLS of requests.*,
+     urlopen(, socket.socket(, create_connection(, HTTPConnection( / HTTPSConnection( in the test file. (Bare
+     imports are normal: tests import socket for socket.timeout.)
+  Then one line:  CLAUDE READ: lines <n>, <n>, ...  = every Assert whose test is a Compare where either side is a
+  Constant, a JoinedStr (f-string), or a Name assigned a Constant or JoinedStr earlier in the same function
+  ('expected = "3/1/7"; assert out == expected'), plus every call of a CHECK_FUNCS name with such an argument (in line order; 'CLAUDE READ: none' when
+  empty). Last line:  TEST CHECK OK  (no FLAG) or  TEST CHECK FLAGS <count> . Exit 0 / 1; a tool error (missing
+  file, unparsable test) -> 'ERROR <text>', exit 2.
+T3.3 --approve --hashes FILE (only together): after the checks, append TWO lines to FILE (created when missing):
+  '# <date time> <flags count> flags' then '<sha256 hex of the test file bytes>  <test path with / >' (the
+  sha256sum format, so 'sha256sum -c FILE' style readers work; no reader exists yet - run-job -FreezeTest compares
+  a frozen COPY instead) and print  APPROVED <sha256> .
+  Claude approves AFTER reading the CLAUDE READ lines; flags do not block approval, they are recorded in the line.
+  The exit code stays as the checks decided.
+T3 PROOF (test_test_check.py, staging folder, temp folders only). Fixture files written by the proof: a GOOD test
+  (2 tests for parts P1, P2, runner with sys.exit(1) on failure, literal asserts) + spec with PARTS P1 (new), P2
+  (exists) and an INTERFACE TABLE -> exit 0, 'TEST CHECK OK', 'CLAUDE READ:' with the right lines. One fixture per
+  check, each -> exit 1 and the right FLAG: runner prints FAIL but has no sys.exit (a); a file with sys.exit(1) whose
+  runner catches everything and exits 0 anyway (a, dynamic); 'def test_p1(): pass' (b) while 'def test_p2(): p2_cases()' with an asserting p2_cases passes (b); "assert f() == 'K/D/A'"
+  (c); --old-dir whose code already passes the P1 test (d: the P1 test named); spec part P3 without a test (e); a
+  call of mod.invented_name on a project module mod.py (f) while mod.real_name from the table and a plain
+  obj.json() call pass; a fake payload {'wrong_key': 1} (f);
+  a test that opens socket.create_connection(('example.com', 80)) (g: 'TC-NET example.com'; nothing really leaves:
+  the guard raises first) while 'import socket' used only for socket.timeout passes; "expected = 'x'; assert
+  out == expected" listed in CLAUDE READ; a test using only check(...) helpers whose runner swallows failures (a). --approve writes one line with the right sha256 and the flag count.
+  The forced copy '_tc_forced_*' never remains after a run. Missing --test -> exit 2.
+  Last line: TEST CHECK SELFTEST OK (exit 0); any FAIL -> exit 1. Planted bugs: static exit check accepts
+  sys.exit(0); forced copy left behind; asserts check ignores nested tests; helper calls not followed; f checks attributes of non-project objects; placeholder regex not applied; failbefore
+  ignores NEW/exists; coverage ignores docstrings; names: interface names unknown; network: mock.patch string not
+  seen; approve writes without the hash; dict-literal keys not collected; guard not on PYTHONPATH; old-dir .git copied; CLAUDE READ misses CHECK_FUNCS calls.
+NOT IN T3: mutation testing (coder-bench/tools/mutate.py already does planted bugs); running pytest.
+
+======================================================================================================
+T4. SPEC TEMPLATE (Claude writes it directly: a document, not code): coder-bench/tools/SPEC-TEMPLATE.md.
+  v2: PARTS lines carry '(exists)' for unchanged behaviour (T3 d); the TEST LIST says the runner runs EVERY test and
+  prints FAIL: <test> per failure (T3 d); the INTERFACE TABLE is the one brief_make --interface copies (T3 f).

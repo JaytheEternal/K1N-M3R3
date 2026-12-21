@@ -1,0 +1,17 @@
+# batch 12/15 PZ-FRONT (spec-PZ STEP 3): front measures + --front in pz_run.py (qwen4-128k). Turns 60.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-pz-front-qwen4
+brief briefs/brief-PZ-FRONT.txt
+task briefs/task-PZ-FRONT.txt
+review reviews/task-PZ-FRONT-review.txt
+workdir proofwork/pz
+test python -B pz_run.py --selftest
+turns 60
+minutes 75
+note PZ-FRONT: day-8 stalled-front measures (batch 12/15 PZ-FRONT 1/1, unload)
+
+GATE PZ RUN SELFTEST OK | proofwork/pz | python -B pz_run.py --selftest

@@ -1,0 +1,38 @@
+12/12 2:30 PM START T3-FIX4 kin-st-t3-fix4-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 2:30 PM | ~3:10 PM | kin-st-t3-fix4-1
+Local agent 'kin-st-t3-fix4-1' finished: exit 0, watcher ok, 155 s, turns 4, tool errors 0. Result: <DSH> Outputs\local-agent\kin-st-t3-fix4-1.json
+RUN exit 0
+OK: e_missing
+OK: f_invented
+OK: f_payload
+OK: good
+TEST CHECK SELFTEST OK
+CHECK PASS
+RUN   kin-st-t3-fix4-1 (qwen4-64k): exit 0, watcher ok, 155 s, 4 turns, 0 tool errors, success
+SAID  Deleted lines 399-401; crashed branch kept; selftest passes with d_oldpass now OK. TEST CHECK SELFTEST OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t3-fix4-1 DONE exit 0
+12/12 2:33 PM END T3-FIX4 exit 0
+12/12 2:33 PM START T3-PROOF3 kin-st-t3-proof3-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 2:33 PM | ~3:13 PM | kin-st-t3-proof3-1
+Local agent 'kin-st-t3-proof3-1' finished: exit 0, watcher ok, 288 s, turns 11, tool errors 0. Result: <DSH> Outputs\local-agent\kin-st-t3-proof3-1.json
+RUN exit 0
+OK: forced_clean
+OK: g_network
+OK: good
+OK: missing_test
+TEST CHECK SELFTEST OK
+CHECK PASS
+RUN   kin-st-t3-proof3-1 (qwen4-64k): exit 0, watcher ok, 288 s, 11 turns, 0 tool errors, success
+SAID  TEST CHECK SELFTEST OK  all 5 new cases (g_network, claude_read, approve, forced_clean, missing_test) pass; main() picks them up automatically since it collects every case_ function from globals(), a
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kin-st-t3-proof3-1 DONE exit 0
+12/12 2:38 PM END T3-PROOF3 exit 0
+BATCH DONE

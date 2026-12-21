@@ -1,0 +1,9 @@
+1. Check 2's edge assertion — "at least 50 alive creatures sit on a cube-edge square (u or v index 0 or N-1) at least once" — is set at or above the expected edge population for the given world (N=32 ⇒ (30/32)² ≈ 0.879 interior, so 400 × 0.121 ≈ 48 per step), so this can plausibly be unmet on perfectly correct code; it is also ambiguous whether "50 … at least once" means 50 distinct creatures over 25 steps or 50 creature-steps.
+
+2. Check 5's "[D1 yes] … savegame.load(an S1 save, kind='cpu') raises ValueError" collides with section C's own statement that "savegame.load wraps GlobeParams(**settings) errors already": the test writer is not told whether a wrapped error surfaces as ValueError, so this check may be impossible (or must be weakened to "raises").
+
+3. Check 3 gives "copy the brains (g.brains.get_state()) into a CpuBrains(16, 3000, 3) (set_state)" without ever saying what the third argument 3 is (memory slots? sense width? channels?), so the test is under-specified for anyone but the author.
+
+4. Check 3's equality is required "for every slot", but nothing states what GPU/CPU think does for non-alive slots (b_senses today zeroes slots for every i < cap, and the codebase guards with is_alive), so stale/undefined g.brains.OUT values for dead slots make the all-rows comparison ambiguous or impossible.
+
+5. Check 1 is a no-op that tests only itself: "the proof's own sense(d) gives every example in the list above" verifies nothing about the shipped slope_sense/WGSL and catches none of the planted bugs on its own (floor, cap 128, >> 9 all pass it if checks 2/2b were absent).

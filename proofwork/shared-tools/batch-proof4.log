@@ -1,0 +1,21 @@
+12/12 2:18 PM START T3-FIX3 kin-st-t3-fix3-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 2:18 PM | ~2:58 PM | kin-st-t3-fix3-1
+Local agent 'kin-st-t3-fix3-1' finished: exit 0, watcher ok, 684 s, turns 22, tool errors 3. Result: <DSH> Outputs\local-agent\kin-st-t3-fix3-1.json
+RUN exit 0
+OK: e_missing
+OK: f_invented
+OK: f_payload
+OK: good
+FAIL: 1 cases failed
+CHECK FAIL (exit 1)
+RUN   kin-st-t3-fix3-1 (qwen4-64k): exit 0, watcher ok, 684 s, 22 turns, 3 tool errors, success
+SAID  SPEC PROBLEM: the required edit fixes the crash, but `d_oldpass` needs branch 1 (line 399: old run exits 0 with no `FAIL:` lines ? `PASS failbefore`) to instead FLAG tests of new parts that passed on 
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-st-t3-fix3-1 DONE exit 1
+12/12 2:29 PM END T3-FIX3 exit 1
+SKIP T3-PROOF3 and the rest: previous job exit 1
+UNLOAD after skip ref:0aeb00a2f6791ef89795e1cd74e9afbe
+BATCH DONE

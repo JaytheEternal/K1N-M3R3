@@ -1,0 +1,204 @@
+SPEC SA v2 - STUDY A: TOXIN, TOLERANCE AND TASTES EVOLVE (no brains). Claude-Project, 12/15 2:10 PM. DRAFT for Claude Science
+(consult 28) BEFORE any code. Owner OK to write it 12/15 after the day-8 check; Owner decisions D1-D3 below.
+Built on: spec PZ (poison, fixed families; proofwork/spec-PZ.txt STEP 1-3 RESULTS), Gate 1 (chemistry forces), CS 17 / 19 /
+26 / 27 advice (mutation scheme, scrambled arm, costs, 1/16), docket item 4 (Study A).
+
+QUESTION: when nobody starts with a built-in taste or tolerance, and making a toxin costs the maker while defending against
+it costs the defender, does toxin-making PERSIST, and do makers, resisters and sensitives COEXIST (rock-paper-scissors,
+shifting patches) or does one strategy take over? Second: do chemistry TASTES evolve (steering toward / away from toxin)?
+
+WHY (one paragraph): the PZ studies used FIXED families (preset genes, no mutation). The Owner (12/15): those are comparison
+baselines, not verdicts - "once the creatures have brains, there are no preinstilled preferences, preferences evolve on their
+own." Today's poison cannot be carried into an evolving world: harm is defined by the VICTIM's own sensitivity gene and lands
+only when it EATS a foreign trail, so being sensitive has no upside and evolution would switch it off (CS 26); and writing a
+poisonous trail costs the same as a plain one (poison is free to make). Study A replaces it with a toxin that has an owner.
+
+OWNER DECISIONS (12/15)
+  D1. RANDOM FOUNDERS: no A / B families, no presets. Every founder's tastes (chemistry gains), write recipe, eat recipe and
+      tolerance are random; they evolve. We measure STRATEGIES, not families.
+  D2. TOXIN CHANNEL with the Owner's TWO COSTS (his cost principle, spec PZ D3):
+        channel 3 is TOXIC by world rule (when the toxin dials are on). MAKE: a creature writes toxin through its own write
+        recipe (already inherited and mutating); every toxin quantum it writes costs an EXTRA amount of energy, destroyed
+        (the maker pays). HARM: toxin hurts every creature on the square by CONTACT (eating is not needed). DEFEND: a
+        tolerance gene blocks the harm in proportion, and costs running energy every step (the defender pays). A maker is
+        hurt by its own toxin unless it is also tolerant (toxin + antidote, like colicin-making bacteria).
+  D3. REGISTERED PREDICTION = rock-paper-scissors (RPS): makers beat sensitives, sensitives beat resisters (no antidote
+      cost), resisters beat makers (no toxin cost); with local contact (like our forces-off world) all three coexist in
+      shifting patches; well mixed, one wins (Kerr et al. 2002, E. coli colicins). Owner caveat: Kinmere's sun and forests
+      may change this in ways nobody can foresee yet.
+
+------------------------------------------------------------------ PART 1: THE MECHANIC (job SA-CORE, GPU)   [v2]
+New GlobeParams fields, all 0 = off = today bit for bit (every pinned fingerprint unchanged):
+  tox_on     int 0/1       1 = the toxin rules M1-M5 are on (channel 3 is toxin). 0 = today.
+  tox_hz16   int 0..65536  HARM strength (contact), see M2. 0 with tox_on 1 = HARMLESS toxin, costs still apply (CTRL).
+  tox_mk16   int 0..262144 MAKE cost: extra energy per toxin quantum written, /65536 (65536 = 1 extra per 1 written).
+  tox_tc16   int 0..65536  DEFEND cost: running cost of FULL tolerance, as a share of the basal cost cb_q, /65536.
+  chem_mut16 int 0..65536  chance per chemistry gene byte to change at a birth, /65536 (0 = copied whole = today).
+  chem_size  int 0..127    largest step of a changed byte (uniform in -size..+size, as the brain copy).
+  chem_jump16 int 0..65536 chance per byte of a JUMP at a birth: the byte is redrawn uniformly (-127..127; tolerance 0..127).
+  Assert: tox_on 1 requires F == 4, the chem genome on (CH.words != 0) and poison_f16 == 0 (PZ poison and toxin never mix).
+M1. TOLERANCE GENE: byte 3 of the poison block (the PZ sensitivity byte for channel 3, same packing) is TOLERANCE tau in
+    0..127 when tox_on 1 (negative values act as 0). The other poison bytes stay 0 and unused.
+M2. TOXIN IS HARM, NOT FOOD, AND IS USED UP AS IT HARMS (Owner 12/15). When tox_on 1, channel 3 does not use the absorb
+    recipe. In p_demand its request is
+      r = ((((tox * ar16) >> 16) * hz16) >> 16) * (127 - tau) / 127      (u64, integer division; tox = field ch3 here)
+    and it goes through the SAME demand / fair-share rule as food (square over-asked: g = r * tox / D). In p_grant the grant g
+    is written to the ch3 grant row (so p_apply takes it OUT of the field: the toxin is used up) and the creature LOSES
+    energy instead of gaining it. ORDER: channel 3 is the LAST channel of p_grant's loop; channels 0-2 are credited into tot
+    exactly as today (incl. the energy-cap trim); then loss = min(g, e0 + tot) and ROW_E = e0 + tot - loss. ch3 adds
+    nothing to tot (T.absorbed unchanged in meaning) and the energy cap never applies to ch3.
+    T.harm += loss, T.toxused += g. A fully tolerant creature (tau 127) asks 0: it is neither hurt nor uses toxin up.
+    Absorb-recipe weight on ch3 is simply wasted (selection can move it; recipes mutate).
+    Anchor: PZ's 1/16 destroyed 1/16 of a foreign-trail grant at absorb weight 1/32 = tox * ar / 512 -> hz16 = 128 is the
+    "1/16-equivalent" at today's trail density; the titration (STEP 1) sets the real value.
+M3. (v1 contact-harm rule: merged into M2 in v2.)
+M4. MAKE COST: in p_write, for channel 3 only, extra = (wr3 * mk16) >> 16 is taken from the creature after its writing,
+    clamped so energy never goes below 0, and destroyed; T.made += the amount actually taken.
+M5. DEFEND COST: pay gains (((cb_q * tc16) >> 16) * tau) / 127 every step (inside today's pay, so death rules are unchanged);
+    T.tolcost += that unclamped amount (REPORT-ONLY: it is already inside metabolism_out).
+M6. GENE MUTATION at birth (s_birth, after the whole-genome copy): every GAINS byte and the TOLERANCE byte (not the glue word,
+    not the unused poison bytes) independently: with chance jump16 redraw; else with chance mut16 add a uniform step in
+    -size..+size (exactly brain.wgsl's copy step: a drawn 0 leaves the byte as it is), clip to -127..127 (tolerance 0..127). Random numbers keyed by the CHILD slot and the step (as the
+    brain copy). Speeds are set per run (STEP 2 SPEEDS).
+M7. FOUNDERS (chem_preset 0 + tox_on 1): gains already random (-127..127 on ch2, ch3); tolerance random 0..127 from its own
+    hash key; recipes random as today. Founder slot k = family k (lineage measure, unchanged).
+M8. LEDGER: PTot gains u64 counters harm, toxused, made, tolcost at the END. step() returns harm_out, toxused_out, made_out,
+    tolcost; the energy error = total_after - (total_before + sun_in - decay_out - metabolism_out - poison_out - harm_out
+    - toxused_out - made_out) must stay 0.
+PROOF (test_sa.py, tiny world like PZ, prints PASS/FAIL, last line SA PROOF OK):
+  A1 off = today: test_ch, test_gate1, test_pz pass with tox_on 0 and chem_mut16 = chem_jump16 = 0; child genome == parent.
+  A2 ledger: tox_on 1, hz 2048, 300 steps: error 0 every step; harm, toxused, made, tolcost all > 0 over the run.
+  A3 exact harm: 50 steps, recompute M2 (requests, the square's demand, fair share, loss clamp) for every alive creature
+     from read-back field + genome + energy: sums == harm and toxused exactly.
+  A4 used up: one step on a world where every creature has energy >= its ch3 grant: toxused == harm; all tau 127 ->
+     harm == toxused == 0 while toxin is present.
+  A5 make cost: known energy and write recipe: extra == (wr3 * mk16) >> 16 exactly; mk16 0 -> made 0.
+  A6 tolerance cost: tau 0 -> tolcost 0; tau 127 -> tolcost == (cb_q * tc16) >> 16 per creature-step.
+  A7 mutation: 2000 births with mut16 65536, jump16 0, size 4, parents with every gains byte 0 and tau 64 (far from the
+     clip edges): every gains/tolerance byte of every child moved by at most 4, all in range, and over all children every
+     step value -4..4 occurs;
+     mut16 0 and jump16 0 -> no byte changes; glue word and unused poison bytes never change.
+  A8 negative control: tox_on 1, nobody writes ch3 (write weight forced 0, field ch3 starts 0) -> harm 0 every step.
+  A9 harmless: tox_on 1, hz 0 -> harm == toxused == 0 every step, while made > 0 and tolcost > 0.
+  Planted bugs: at least 10, every one caught.
+
+------------------------------------------------------------------ PART 2: RUNNER (job SA-RUN, new gpu/sa_run.py)   [v2]
+WORLD: the Gate 1 world (gate1_run.world_params: N 128, cap 450000, sun 6000, forests on, spin-up 30 days, taxis 0,
+chem_scale 415, chem_floor 75368) BUT chem_preset 0 (random founders), n0 1000, tox_on 1, + the SA dials and a SPEED.
+k = chem_k (0 forces off, 1024 the Gate 1 dose).
+SPEEDS (Owner 12/15: run BOTH; CS 28: one speed for recipes and genes, expected change per birth ~equal):
+  SLOW  mut_sigma 0.005, chem_mut16 6554 (10 %), chem_size 8, jump16 66
+  FAST  mut_sigma 0.05,  chem_mut16 65536,       chem_size 10, jump16 66
+  Expected |change| per birth (Claude's arithmetic; the report restates it from real births): recipe weight ~0.8 x sigma =
+  ~0.4 % (SLOW) / ~4 % (FAST) of 0..65536; tolerance chance x mean |step| (4.3 / 5.3) = ~0.34 % / ~4.2 % of 0..127. Gains use
+  the same steps on a range twice as wide (-127..127), so relative to their range they move half as fast (~0.17 % / ~2.1 %).
+ROWS every 179 steps: t, n_alive, births, harm, toxused, made, tolcost (since last row), toxin total (field ch3 sum), mean
+tau, mean ch3 write share (w3 / 65536), mean gain3, mean gain2 (gainC = the chemistry STEERING gain byte of channel C,
+chem_world gains, -127..127: positive steers toward more of channel C, negative away; NOT a grant), and the STRATEGY COUNTS:
+  maker  = w3 >= 16384 (a quarter of its writing is toxin);  tolerant = tau >= 64.
+  M = maker AND tolerant | X = maker, NOT tolerant (self-poisoning) | R = tolerant, NOT maker | S = neither.
+  Per class: mean gain3. Per class x HABITAT (gate1_measures.habitat: bare / edge / forest): counts (CS 28 Q5).
+  Effective lineages 1 / sum(share_k^2) over founder families (report only).
+STEP 1 - TITRATION (forces OFF, SLOW, seed 1, 4 days, placeholder costs mk16 65536, tc16 16384). hz16 {0, 32, 128, 512, 2048}.
+  PICK RULE (written before runs): hz passes when (T1) mean tau at day 4 >= mean tau at hz 0 + 10, (T2) mean n_alive >=
+  0.70 * hz 0, (T3) M + R + S each > 0 at day 4. hz_mid = the SMALLEST passing hz; none -> NO PICK, report, Owner decides.
+  BREAK-EVEN COSTS (CS 28 Q4; from the hz_mid titration run, rows of days 2-4, read back field + genomes + energies):
+    H  = mean of r (M2 with tau 0, no fair share) over alive creatures with tau <= 16   (what an undefended creature loses)
+    Wm = mean of wr3 = ((e * wf16) >> 16) * w3 >> 16 over alive makers                  (a maker's toxin per step)
+    tc16 = clip(round(H * 65536 / cb_q), 0, 65536);   mk16 = clip(round(H * 65536 / Wm), 0, 262144)
+    -> full tolerance costs about H; a typical maker's extra cost is about H. Report H, Wm, tc16, mk16 and both clips.
+  Also report toxin field total, harm / toxused / made / tolcost per creature-step against income, class shares over time.
+STEP 2 - MAIN: 4 arms x 2 SPEEDS x seeds {2, 3, 4} x 16 days = 24 runs (~2.5 h GPU), all at hz_mid + break-even costs:
+  OFF   k 0                    (closest to the lab RPS: contact only)
+  ON    k 1024                 (tastes can steer: avoidance is a third defence, paid in movement)
+  SCR   k 1024, chem_scramble 1 (CS 19 Q7 / CS 28 Q7: steering with no direction - movement without aim; null for AVOID)
+  CTRL  k 0, hz 0              (harmless toxin, both costs still apply: making and tolerance must DECLINE; the floor for
+                                COEXIST / PERSIST / CYCLE of the same seed and speed)
+  READING RULES (pre-registered; per SPEED separately; "day 16" = daily means of day 16):
+    CONTROL ok: in CTRL, mean tau and mean w3 at day 16 are below their day-0 founder means on 3 of 3 seeds.
+    PERSIST: mean w3 at day 16 >= 2 x CTRL's day-16 mean w3 (same seed and speed).
+    COEXIST: M, R and S each >= 5 % of alive AND >= 2 x their CTRL share at day 16 (same seed and speed).
+    ONE-WINS: one class >= 95 % of alive at day 16.
+    CYCLE (CS 28 Q2): daily-mean shares of M, R, S (renormalised to sum 1, X left out), days 4..16 (13 points), placed in
+      the plane at P = m*(1, 0) + r*(cos 120, sin 120) + s*(cos 240, sin 240); c = mean of the 13 points; theta_d = atan2
+      of P_d - c; W = sum of the 12 day-to-day theta changes, each wrapped to (-pi, pi], / (2 pi). Positive W = the
+      S -> M -> R -> S direction. CYCLE holds when W >= 1 AND W > the 95th percentile of W over 200 random time-orders of
+      the same 13 points (fixed shuffle seed 28, reported) AND W > W of CTRL (same seed and speed).
+      EXTENSION (registered now): an arm with 0.5 <= W < 1 on any seed is run once more to 24 days and re-read; nothing else.
+      Report-only: the v1 rising-class count (forward / backward moves).
+    Per arm and speed: PRED-RPS holds when COEXIST AND CYCLE on >= 2 of 3 seeds.
+    AVOID (ON vs SCR): [mean gain3 of M - mean gain3 of S] at day 16 is > 0 AND > the same difference in SCR, on >= 2 of 3 seeds.
+    SPEED MATTERS: any arm whose PRED-RPS, PERSIST or ONE-WINS verdict differs between SLOW and FAST (report, no verdict).
+  ALSO REPORT (CS 28 Q2.5, Q5): class shares by habitat (bare / edge / forest) at days 8, 12, 16; class shares in 24
+    time-of-day bins over days 8-16 (the daily tide and the dawn niche); toxin by habitat.
+  HONESTY: tox_on 0 with every SA dial 0 must reproduce a plain chem_preset 0 world exactly (one seed, 1 day).
+  PICTURE: a capture (gate1_capture look) of OFF and ON seed 2, SLOW, colour by class (M red, R blue, S green, X grey), SA-CAP.
+
+PREDICTIONS (written before any run)
+  OWNER (12/15, before the spec): agrees the real-life outcome (RPS coexistence) is the likely result in Kinmere, "but our
+    suns and forests may impact it in ways neither of us can yet see."
+  CLAUDE: CONTROL ok; PERSIST in OFF and ON; PRED-RPS holds in OFF; in ON coexistence too but weaker cycles (movement mixes
+    the world - closer to well-mixed); AVOID holds. Risk I see: X (self-poisoning makers) may linger because recipes mutate
+    faster (mut_sigma 0.05) than tolerance (1 % x +-4), so makers are born before their antidote.
+  CLAUDE SCIENCE (CS 28, written after reading ours - it says so): CTRL ok. OFF: toxin persists lower; COEXIST holds but
+    structured by HABITAT, not cycling - toxin pools where creatures are dense, so forests become tolerant ground (M / R) and
+    sensitives hold the sparse bare edges; CYCLE does not hold; the daily ratchet may still fix one region. ON: AVOIDANCE
+    replaces tolerance (steering costs only near toxin, tolerance costs every step): avoiding sensitives rise, toxin falls,
+    PERSIST weaker than OFF; AVOID holds. Foreseen sun/forest effects: recolonisation ratchet, toxin pooling in forests,
+    a dawn niche (toxin outlasts the night, so tolerance pays most at dawn).
+
+OWNER DECISION 12/15 6:32 PM (after CS 29, reviews/29-byproduct-chemistry_answer_claude_science.md): run Study A AS CODED
+  (it is the UNLINKED baseline/control for the by-product study BP-1, spec to be written while Study A runs). ADD report-only
+  (runner side, from read-back genomes, per daily row, alive creatures): association D = P(M) - P(maker) x P(tolerant) and
+  corr(w3, tau); X share; X births per M birth. CS 29 prediction: D > 0 and growing in OFF and ON, D ~ 0 in CTRL. Births are
+  CLONAL (one parent copied whole, verified in s_birth), so 'unlinked' = separately mutable only; Study A tests MAINTENANCE,
+  not ORIGIN (all four classes exist at t = 0).
+  NOTE (Claude, writing SA-RUN): 'X births per M birth' needs each child's PARENT class at birth, which the sim does not
+  read back; replaced by the X share per row (nX / n_alive). Runner split: SA-RUN (arms, rows, titration, pick, break-even)
+  then SA-REPORT (the 24 runs + reading rules), so no brief exceeds ~2000 words (SA-CODE's 2521 ran out of turns).
+
+STEP 1 RESULT (12/15 8:17 PM, proofwork/runs/sa/titration/titration.json, snapshots/sa-titration-w3-tau.png, 3.6 min GPU):
+  hz    tau4   nmean    M4   R4      S4      T1 T2 T3
+  0     8.5    322982   0    5949    363258  -  -  -
+  32    24.7   309853   0    42487   303634  Y  Y  N
+  128   41.4   290891   21   115343  221306  Y  Y  Y   <- hz_mid (smallest passing)
+  512   12.0   292693   0.2  5021    339265  N  Y  Y
+  2048  58.1   275662   37   155712  166599  Y  Y  Y
+  Break-even (hz 128, days 2-4): H 1005.9, Wm 2528.8 -> tc16 6287, mk16 26070 (no clips). MAIN RUNS: hz 128, mk 26070, tc 6287.
+  OBSERVED (report only): at the PLACEHOLDER make cost (mk16 65536) toxin-making collapses at EVERY hz (w3 0.247 -> ~0.05,
+  M ~0 by day 4); tolerance rises first (day 0.3) then falls once makers and toxin fade; tau at day 4 is NOT monotone in hz
+  (hz 512 collapses between days 2 and 3: a race between toxin running out and tolerance's running cost). corr(w3, tau)
+  is POSITIVE (+0.3..+0.8) while D stays ~0 (M too rare for D to show). The break-even costs are 2.5x cheaper to make.
+
+STEP 2 RESULT (main grid, 12/15 11:15 PM; 24 runs clean, exit 0, max_err 0; proofwork/runs/sa/report.json,
+  snapshots/sa-main-maker-share.png; report code proofwork/sa/sa_report.py, verdicts PROVISIONAL until its planted bugs +
+  code review). REGISTERED VERDICTS: PERSIST 0/3, COEXIST 0/3, CYCLE 0/3, PRED_RPS False in all 8 arm x speed cells;
+  ONE_WINS SLOW OFF 3/3, ON 2/3, SCR 3/3, CTRL 2/3, FAST 0/3 everywhere; CONTROL_ok True; AVOID SLOW False, FAST True;
+  SPEED_MATTERS OFF ON SCR CTRL.
+  RECORD (Owner 12/15, wording from CS 30): "At a make cost equal to the harm on an undefended creature, toxin-making gave
+  no detectable advantage (paired with harmless CTRL) and fell to the mutation floor in all arms." Paired logit slopes of
+  maker share, day 0->2, OFF vs CTRL show no consistent sign; the decline is cost-driven. Likely cause (CS 30, not yet
+  measured): births are clonal and local and harm lands on everyone on the square, so harm falls largely on the maker's own
+  lineage (made/harm 0.50-0.63, days 1-3).
+  DEVIATION (Owner 12/15, CS 30): EXTEND fired on 9 SLOW + 3 FAST runs and was NOT run: (a) it cannot change PRED_RPS, since
+  COEXIST fails on every run; (b) the trigger was degenerate (one class absent, points collinear, W made of steps of ~pi:
+  SLOW W = 0.5 x centre crossings). Future cycle tests need a degeneracy precondition (CS 30 Q3).
+  PROOF-CHECK SLIP (Claude's spec, caught by Qwen4 in SA-REPORT): P3b asserted null95 < 11/12 for a clean 12-point loop;
+  true null95 ~2.25-2.34 turns, so one clean loop never passes W > null95. P3b corrected by Claude (B rule, spec gap).
+  REPORT-ONLY: (1) early tolerance rise and D/corr swings appear in CTRL too = founder-lineage sorting, not toxin evidence;
+  (2) FAST: OFF/ON end with more tolerance than CTRL 3/3 paired (day-16 tau OFF 35-38, ON 32-36, CTRL 25-27; Claude
+  checked), answering the w3 mutation-floor background harm; SLOW shows no such effect.
+
+DETECT FIRST (runbook 1A): A8 / CTRL (no toxin source or no harm -> no effect) and A1 (off = today) before any study run;
+the titration is the detect-check for the toxin's size.
+
+v2 CHANGES (CS 28 + Owner decisions 12/15 2:58 PM, after the predictions above, which stand as written):
+  Owner: (1) toxin is USED UP as it harms (CS's second option; M2 now goes through the food fair-share rule); (2) BOTH
+  mutation speeds, SLOW and FAST, each equal for recipes and genes; (3) SCR arm added. CS 28: COEXIST and PERSIST against CTRL
+  floors; CYCLE = winding number + shuffle null + CTRL; break-even costs from the titration; habitat + time-of-day reports;
+  24-day extension only for a borderline W. Claude: tox_on switch added (v1's CTRL "hz 0" switched the costs off too).
+LATER: k 4096 standard chemistry (Owner idea); FULL-strength territories as a brain-stage world (CS 27).
+SPEC REVIEW (Qwen4, 12/15 3:07 PM, reviews/spec-SA-review.txt): 5 findings. Applied 4: M2 order (ch3 last in p_grant, loss =
+min(g, e0 + tot)); A7 parents far from clip edges; "g3" renamed gain3 = steering gain (not a grant); SPEEDS arithmetic
+restated (gains move half as fast relative to their wider range). Rejected 1: the ledger term - M8 already subtracts both
+toxused (field) and harm (creature), which is exactly the world's loss.

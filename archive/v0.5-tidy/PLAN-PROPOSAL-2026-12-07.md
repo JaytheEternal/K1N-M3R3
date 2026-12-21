@@ -9,7 +9,7 @@ Nothing here is decided: the Owner picks. Checks behind it: NK-NOTES.md.
   research would be a `-Role research` worker with our webtool MCP.
 - Python 3.13.17 is on the host (wgpu-py needs 3.11+, OK). numpy and wgpu are NOT installed yet.
 - Possible snag: the folder name has spaces and brackets. The worker runner's test-command lock matches commands exactly;
-  spaces may cause trouble. Fix options: a short work folder (e.g. <DEV-ROOT>\Documents\nk-work) or rename the project
+  spaces may cause trouble. Fix options: a short work folder (e.g. <WORKSPACE>\nk-work) or rename the project
   folder when the name is chosen.
 
 ## 2. Open decisions (from COMPACT-SUMMARY)

@@ -1,0 +1,5 @@
+1. SPEC K: "'Exit 0.' is specified even when KEEP-BAD lines exist, which contradicts 'reports keep lines that went stale, so the list cannot rot' — it is ambiguous whether a malformed keep file should be a hard failure or only a warning line.
+2. SPEC K: "'CODE LINT: <count of lines printed in 1 and 2> findings' counts KEEP-BAD/KEEP-UNUSED diagnostics as 'findings', contradicting the no-keep form "CODE LINT: <n> findings" where 'findings' means only run_checks output.
+3. SPEC K: "'sorted by line number: KEEP-BAD <n>: ... and KEEP-UNUSED <n>: ...' is ambiguous — a single list interleaved by line number, or the two kinds printed grouped separately.
+4. SPEC K: "apply_keep(findings, keep_text) -> (lines, kept_count)" never states whether 'lines' is only the non-kept findings or the whole 1+2 block, nor how "No --keep: ... output exactly as today" is distinguished from an empty/whitespace-only keep file.
+5. SPEC N: "'A path is MEMORY when it has no /' is unreliable/ambiguous because the base of 'git -C FOLDER diff --name-only' output is unspecified — FOLDER need not be the repository root, so 'has no /' and "starts with archive/" can misclassify paths.

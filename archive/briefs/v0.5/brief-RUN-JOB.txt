@@ -12,9 +12,9 @@ PARAMETERS (param block, exactly these names):
   [string]Role = 'coder'   [int]MaxTurns = 30   [string]TestCmd = ''   [int]StallMinutes = 6   [int]MaxMinutes = 20
   [string]CheckCmd = ''   [string]Note = ''   [string]TestFile = ''   [string]ApprovedTest = ''
   [switch]KeepLoaded   [switch]NoStudio   [switch]DryRun
-  [string]RunnerScript = '<DEV-ROOT>\Documents\coder-bench\prompts\run-local-agent.ps1'
-  [string]AfterRunScript = '<DEV-ROOT>\Documents\coder-bench\prompts\after-run.ps1'
-  [string]BookingFile = '<DEV-ROOT>\Documents\Claude-Handoffs\GPU-BOOKING.md'
+  [string]RunnerScript = '<CODER-BENCH>\prompts\run-local-agent.ps1'
+  [string]AfterRunScript = '<CODER-BENCH>\prompts\after-run.ps1'
+  [string]BookingFile = '<HANDOFFS>\GPU-BOOKING.md'
   [string]StudioUrl = 'http://127.0.0.1:8888'
 
 BOOKING FILE HELPERS (write two small functions):

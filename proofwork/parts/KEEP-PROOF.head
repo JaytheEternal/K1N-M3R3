@@ -1,0 +1,6 @@
+TOOLS proof job KEEP-PROOF. Write ONE new file, test_code_lint_keep.py, in this folder. Do not edit any other file.
+It proves the KEEP LIST feature of code_lint.py against THE SPEC below by running it as a subprocess
+(sys.executable, -B, code_lint.py, args; capture stdout). If the code disagrees, the SPEC wins: keep the check, report
+the mismatch. Never weaken a check. Do not open ANY .py file (your memory is only 32K tokens).
+Keep each thinking step short: plan and write ONE part at a time, starting with part 1 right away.
+

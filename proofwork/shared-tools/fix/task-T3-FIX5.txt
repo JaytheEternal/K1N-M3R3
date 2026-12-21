@@ -1,0 +1,11 @@
+test_check.py make_forced_copy() has two bugs, found by proof edge cases E2 and E5:
+  1. It edits the SAME parsed tree the later checks use, so after check a the first test_* function holds a
+     'raise AssertionError' (check b then thinks an empty test checks something: E2) .
+  2. When that function has a docstring it does  first.body = body[1:] + [stmt] , which DELETES the docstring
+     (check e then cannot see the part id in it: E5). The spec says: the raise goes AFTER the docstring.
+Make exactly these edits:
+  a. add the line  import copy  to the import block at the top (keep the imports in a-z order).
+  b. in make_forced_copy, make the first statement of the function body:  tree = copy.deepcopy(tree)
+  c. replace  first.body = body[1:] + [stmt]  with  first.body = body[:1] + [stmt] + body[1:]
+Change nothing else. Change only test_check.py, with the Edit tool. Every proof case must pass afterwards (E2 and E5
+were the only failing cases; I traced both through check_asserts and check_coverage).

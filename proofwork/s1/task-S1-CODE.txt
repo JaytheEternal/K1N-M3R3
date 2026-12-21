@@ -1,0 +1,35 @@
+This is the CODE job of spec v0.6 C1 (sense stage S1: the food slope). The two WGSL blocks to copy are in
+../proofwork/spec-S1.txt lines 55-78 (read those lines only; copy the code lines exactly, without the spec indent).
+Every change is written out below, so do NOT read whole files: read ONLY the line ranges given below (Read tool with
+offset and limit), then edit. viewer.py has 1357 lines and particles_globe.wgsl 715: never read them whole.
+  1. globe_cpu.py (read lines 50-58 and 214-220)
+     a. after the line that starts  "    brain_gain: int = 0"  add the line
+            brain_senses: int = 0     # spec v0.6 C1: senses ladder stage: 0 = S0 (random number only), 1 = S1 (+ food slope)
+        (4 spaces of indent, like brain_gain).
+     b. first line inside  def __post_init__(self):  (8 spaces):
+            assert self.brain_senses in (0, 1), "brain_senses must be 0 or 1"
+     c. first line inside  class CpuGlobe:  def __init__(self, p, geom=None):  (8 spaces):
+            if p.brain_senses != 0: raise ValueError("sense stage S1 is GPU-only: the CPU world thinks with S0 senses")
+  2. particles_globe.wgsl (read lines 30-36, 112-118 and 428-441)
+     a. in struct PParams the line  "    pad2: u32,"  becomes  "    senses: u32,   // spec v0.6 C1: 0 = S0, 1 = S1"
+        (pad2 is used nowhere else in the file).
+     b. right BEFORE the line that starts  fn u2i(x: u32)  (line ~116) add the helper slope_sense exactly as spec-S1.txt section
+        B3 writes it (the comment line + fn slope_sense ... 13 lines), then one empty line.
+     c. in fn b_senses, right AFTER the closing brace of the loop "for (var c = 1u; c < 64u; c++) { ... }" and still
+        inside the  if (i < PP.cap)  block, add the 7-line block "if (PP.senses >= 1u && is_alive(i)) { ... }" exactly as
+        spec-S1.txt section B3 writes it (8 spaces of indent before "if").
+     d. the comment line above b_senses ("// spec v0.5 stage S0 senses: ...") gets one more comment line under it:
+        // S1 (PP.senses = 1): slot 1 = food slope along u, slot 2 along v.
+  3. globe_gpu.py (read lines 347-353)  in _write_pparams the array ends  "p.push_q, 0], dtype=np.uint32)"  ->
+        "p.push_q, int(p.brain_senses)], dtype=np.uint32)"
+  4. baseline_run.py (read lines 180-197)
+     a. after the 2-line  ap.add_argument("--brain-gain", ...)  call add:
+            ap.add_argument("--brain-senses", type=int, default=0, choices=(0, 1), dest="brain_senses",
+                            help="senses ladder stage: 0 = S0 random number only, 1 = S1 + food slope (GPU worlds only; spec v0.6 C1)")
+     b. "brain_gain=a.brain_gain)"  ->  "brain_gain=a.brain_gain, brain_senses=a.brain_senses)"
+  5. viewer.py (read lines 76-82 and 1332-1340)
+     a. the same 2-line --brain-senses add_argument as 4a, after viewer.py's own 2-line --brain-gain call (line ~1336).
+     b. in Viewer.__init__ (line ~81):  brain_gain=getattr(args, "brain_gain", 0))  ->
+            brain_gain=getattr(args, "brain_gain", 0),
+                                         brain_senses=getattr(args, "brain_senses", 0))
+Nothing else changes: not savegame.py, not brain.py, not brain.wgsl, no other line of these files.

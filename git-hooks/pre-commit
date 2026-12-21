@@ -3,7 +3,8 @@
 # Checks that COMPACT-SUMMARY.md section 1 (NOW) names the last commit whose changes went beyond memory files.
 # Source: git-hooks/pre-commit in the repo; installed copy lives in the repo's .git/hooks/pre-commit.
 top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
-out=$(python -B <CODER-BENCH>/tools/mem_lint.py --root "$top" --now-check 2>&1)
+ws=${KINMERE_WORKSPACE:-"$top/../.."}
+out=$(python -B "$ws/coder-bench/tools/mem_lint.py" --root "$top" --now-check 2>&1)
 case "$out" in
   *"MEMORY LINT: 0 findings"*) ;;
   *) echo "MEMORY LINT WARNING (your commit still goes ahead):"; echo "$out" ;;

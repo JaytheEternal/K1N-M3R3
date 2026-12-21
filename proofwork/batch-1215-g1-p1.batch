@@ -1,0 +1,18 @@
+# batch 12/15 Gate 1 P1 + seeds (agreed gate plan, CS 25): decide() seeds as a setting, P1 on the early window.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-g1-p1-qwen4
+brief briefs/brief-G1-P1.txt
+task briefs/task-G1-P1.txt
+review reviews/task-G1-P1-review.txt
+workdir proofwork/g1
+test python -B test_gate1.py
+turns 25
+minutes 30
+note G1-P1: seeds setting + P1 early window, 3 files (batch 12/15 g1-p1 1/1, unload)
+
+GATE G1 REPORT SELFTEST OK | proofwork/g1 | python -B gate1_report.py --selftest
+GATE G1 MEASURES SELFTEST OK | proofwork/g1 | python -B gate1_measures.py --selftest

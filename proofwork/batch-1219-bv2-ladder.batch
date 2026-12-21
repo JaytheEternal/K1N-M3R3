@@ -1,0 +1,28 @@
+# batch 12/19 BV2 GPU build part 3 job (h), try 2 (try 1: watchdog after an unapproved ls ../; brief now gives ROOT)
+# was: part 2b (WIRE done: hit 66 turns, Claude fixed the brainup report + 3 test bugs, BV2 WIRE OK)
+# was: part 2 (spec BV2 v2 jobs (a) world side, (i) upkeep, (e) sense rows, (f) scrambled senses)
+# in proofwork/bv2h (copy of gpu/ + brain_v2 from part 1). One task review (reviews/task-BV2-W-review.txt).
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB kinmere-bv2-ladder-qwen4
+brief briefs/brief-BV2-LADDER.txt
+task briefs/task-BV2-LADDER.txt
+review reviews/task-BV2-LADDER-review.txt
+review-note one task review 12/19
+workdir proofwork/bv2h
+test python -B test_bv2_ladder.py
+turns 80
+minutes 150
+note BV2-LADDER: --brains, scrambled arm, --prebrain shares, branch capacity fix (V8 h)
+
+GATE BV2 WIRE OK | proofwork/bv2h | python -B test_bv2_wire.py
+GATE BV2 SENSEG OK | proofwork/bv2h | python -B test_bv2_senseg.py
+GATE BV2 SCRAMBLE OK | proofwork/bv2h | python -B test_bv2_scramble.py
+GATE BP SMOKE OK | proofwork/bv2h | python -B bp_smoke.py
+GATE SENSES S1 OK | proofwork/bv2h | python -B test_senses_s1.py
+GATE BRAIN SETTINGS OK | proofwork/bv2h | python -B test_brain_settings.py
+GATE BV2 LADDER OK | proofwork/bv2h | python -B test_bv2_ladder.py

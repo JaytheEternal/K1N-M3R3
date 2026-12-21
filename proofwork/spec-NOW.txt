@@ -1,0 +1,28 @@
+SPEC N: mem_lint.py --now-check (change to an existing, working file)
+WHY: section 1 of COMPACT-SUMMARY.md ("NOW") is what a fresh Claude reads first. It names the last pushed commit.
+When code is committed and NOW is not updated afterwards, NOW is stale. Commits that touch only memory files must
+NOT count (a file can never name the commit that contains it), or the warning would fire every time and be ignored.
+
+CLI (new flag): --now-check (argparse store_true, default off). Off -> output exactly as today. On -> one extra
+  check on NAME = the FIRST name of the --live list (default COMPACT-SUMMARY.md) in --root. Its findings join the
+  others (same sorted list, same last line MEMORY LINT: <n> findings, exit 0). All findings start NOW <NAME>.
+STEPS (stop at the first finding):
+  1. FOLDER/NAME does not exist -> NOW <NAME> missing
+  2. Section 1 = the lines AFTER the first line that starts with '## 1.' up to (not including) the next line that
+     starts with '## ' (or the end of the file). No line starting with '## 1.' -> NOW <NAME> has no section 1
+  3. Run git -C FOLDER rev-parse --verify HEAD (subprocess with an argument LIST, capture stdout and stderr, never
+     raise, never print git's own output). Exit code not 0 (no repo, no commits, git missing = OSError) ->
+     NOW <NAME> no git HEAD in root
+  4. TOKENS = every match of the regex (?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z]) in section 1, in text order,
+     repeats dropped. A token is a CANDIDATE when git -C FOLDER merge-base --is-ancestor TOKEN HEAD exits 0 (unknown
+     tokens simply fail). Its DISTANCE = the integer printed by git -C FOLDER rev-list --count TOKEN..HEAD
+  5. No candidate -> NOW <NAME> names no commit of HEAD history
+  6. BEST = the candidate with the smallest DISTANCE (tie: the earlier one in the text). CHANGED = the non-empty lines
+     of git -C FOLDER diff --name-only --relative BEST HEAD in git's order (--relative: paths are relative to
+     FOLDER even when FOLDER is a subfolder of the repository, with / separators; changes outside FOLDER are left out).
+  7. A path is MEMORY when it has no / and ends with .md, or starts with archive/ . OTHERS = CHANGED paths that are
+     not MEMORY, in order. OTHERS not empty ->
+     NOW <NAME> stale: <len(OTHERS)> files changed since <BEST as written in the text> outside memory, first <OTHERS[0]>
+CODE SHAPE: a new function now_check(root, name) -> list of finding strings (empty when fine), called from lint()
+  only when the flag is on (add a parameter now=False to lint so the existing selftest call stays valid and still
+  prints MEMORY LINT SELFTEST OK). Use subprocess from the standard library only.

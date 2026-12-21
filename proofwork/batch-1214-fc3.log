@@ -1,0 +1,35 @@
+﻿LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 2:18 AM | ~3:08 AM | kinmere-fc-code2-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-fc-code2-qwen4
+Local agent 'kinmere-fc-code2-qwen4' finished: exit 0, watcher ok, 387 s, turns 28, tool errors 3. Result: <DSH> Outputs\local-agent\kinmere-fc-code2-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-fc-code2-qwen4 (qwen4-128k): exit 0, watcher ok, 387 s, 28 turns, 3 tool errors, success
+SAID  FC SELFTEST OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-fc-code2-qwen4 DONE exit 0
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 2:25 AM | ~3:45 AM | kinmere-fc-proof-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-fc-proof-qwen4
+WATCHDOG: WARN context 90% (used of context tokens)
+Local agent 'kinmere-fc-proof-qwen4' finished: exit 1, watcher ok, 2,642 s, turns 41, tool errors 5. Result: <DSH> Outputs\local-agent\kinmere-fc-proof-qwen4.json
+RUN exit 1
+PASS baseline_selftest 11.5s | BASELINE SELFTEST OK rows=6 alive=20000 clock='day 1 of year 1, 01:40'
+FLAKY headless_gpu exit 1 2.6s | MemoryError
+PASS headless_cpu 17.0s | HEADLESS OK frames=3 px=9 steps_per_s=0.00 painter=cpu render_ms=10.18
+FAIL menutest exit 1 2.6s |     Not enough memory left.
+CHECKS FAIL 12 of 34: test_brain_fair, test_brain_settings, test_brains_globe, test_cf1, test_family, test_fc, test_fp1e, test_fp1s, test_globe, test_recorder_eaten, test_world, menutest
+CHECK FAIL (exit 1)
+RUN   kinmere-fc-proof-qwen4 (qwen4-128k): exit 1, watcher ok, 2642 s, 41 turns, 5 tool errors, error_max_turns
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+UNLOAD ref:0aeb00a2f6791ef89795e1cd74e9afbe
+JOB kinmere-fc-proof-qwen4 DONE exit 1
+BATCH STOP at step 5: exit 1
+MODEL STILL LOADED: unload qwen4-128k
+RUN_BATCH exit 3

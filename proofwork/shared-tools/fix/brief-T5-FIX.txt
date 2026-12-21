@@ -1,0 +1,20 @@
+SIM code job T5-FIX. Edit ONLY these files in this folder: stop-job.ps1. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+stop-job.ps1 already exists and mostly works. The proof test_run_job_priority.py (FROZEN, written from the spec) fails 2 cases:
+  case 9: the BACKFILLED runs.csv row is never written, yet the script prints 'ROW added'. Near line 120 it calls
+    Export-Csv -LiteralPath $RunsCsv -Value $rowObj ...   but Export-Csv has no -Value parameter.
+    Pipe the object instead:  $rowObj | Export-Csv -LiteralPath $RunsCsv -Append -NoTypeInformation -Encoding UTF8 -ErrorAction Stop
+    and print 'ROW added' only after the write worked.
+  case 10: the LEFTOVER step never lists a process. Cause found (not your fault): the old spec rule skipped every
+    CommandLine holding the word claude, and on this PC every python.exe path is <HOME>/... .
+    spec-T5.txt T5.7 step 4 is now fixed: DROP the claude word check (keep unsloth and studio) and ADD: skip this
+    script and every ancestor of it (walk ParentProcessId up from $PID with Win32_Process until none is found).
+Change only stop-job.ps1, with the Edit tool, small edits. Do not change anything that already passes.
+
+These test files are FROZEN (do not edit them): test_run_job_priority.py
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B test_run_job_priority.py
+Done = it prints RUN JOB PRIORITY OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints RUN JOB PRIORITY OK: one line.

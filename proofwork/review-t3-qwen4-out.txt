@@ -1,0 +1,9 @@
+1. Check a's dynamic branch is only run "when static passes and the file has at least one assert statement", so a static pass with zero `assert` (e.g. a worker test using only `CHECK_FUNCS` helpers plus `sys.exit(1)`) has no defined output, contradicting "each prints exactly one line: PASS <check> / FLAG <check>: <detail> / SKIP <check>: <reason>".
+
+2. Check g's patch rule is self-contradictory: it says a file is PATCHED when it "holds a string constant starting with '<module>.' (mock.patch('requests.get'))" — the quoted example does not start with `<module>.`, and if `<module>.` were literal it would be FLAGged by check c's `<[A-Za-z_ ]+>`; `mock.patch.object(socket, 'socket')` is recognised by neither branch, flagging a good test.
+
+3. Check c's `^[A-Z](/[A-Z])+$` alternative makes `re.search` flag ordinary domain strings — the PROOF itself uses `"assert f() == 'K/D/A'"` as the placeholder fixture, so a good bot test asserting real K/D/A data is FLAGged (or the proof passes only because real values are treated as placeholders).
+
+4. Check b requires "every function whose name starts with 'test_' ... contains at least one Assert, one Raise, or one call of a name in CHECK_FUNCS" (`('check', 'expect')`), so a normal test that delegates to a shared helper or uses its own `assert_eq`/`eq`/`check_eq` ("def test_p1(): p1_cases()") is FLAGged as a false alarm.
+
+5. Check f collects "attribute names (x.attr), names imported with 'from X import a', and string keys used as subscripts (d['key'])" and FLAGs anything not KNOWN, so good code such as `resp.json()`, `d['score']`, or a local constant spelled only in prose/FILES table is FLAGged; conversely "any word in the spec text (regex \w+)" makes almost any name known, so the check is both noisy and unfalsifiable.

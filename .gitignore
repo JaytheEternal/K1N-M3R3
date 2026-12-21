@@ -3,7 +3,6 @@ __pycache__/
 gpu/snaps/
 saves/
 *.kin
-proofwork/
 research/visual-reference/videos/
 
 # launcher run logs (tools/run-review.ps1, run-batch.ps1)
@@ -11,3 +10,15 @@ reviews/*.log
 
 # bulk run data (regenerable: rerun the script that made it; reports and logs stay tracked)
 runs/**/*.npz
+
+# PROJECTS: reports, consults, reviews and helper scripts are tracked; raw run output is not
+PROJECTS/*.log
+PROJECTS/*.console.txt
+PROJECTS/*.bundle
+PROJECTS/*.bundle.lock
+PROJECTS/bin/
+PROJECTS/**/*.npz
+PROJECTS/*-run
+PROJECTS/*-run/
+PROJECTS/public-scrub.local.py
+proofwork/rule-dump.txt

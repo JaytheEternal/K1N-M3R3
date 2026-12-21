@@ -1,0 +1,10 @@
+This is a PROOF job. test_test_check.py is the proof of spec-T3.txt. ONE fixture is wrong: A_HELPER_TEST. The spec
+(T3 PROOF, last fixture of the list) asks for 'a test using only check(...) helpers whose runner SWALLOWS failures'
+-> FLAG failexit. Today its run_all() calls test_p1() bare, so a forced failure exits 1 and test_check rightly
+passes it. Make exactly this edit inside A_HELPER_TEST: in run_all(), wrap the call so failures are swallowed:
+    try:
+        test_p1()
+    except Exception:
+        pass
+(keep sys.exit(CODE) after it). Read only the A_HELPER_TEST text and the case_a_helper function; do NOT open
+test_check.py. Change nothing else. If the test still fails, reply with the FAIL lines; never weaken a check.

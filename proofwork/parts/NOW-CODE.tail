@@ -1,0 +1,8 @@
+
+HOW TO WORK: change mem_lint.py with the Edit tool, in small edits (import subprocess, new function now_check, the
+lint parameter, the --now-check flag). Never write { and " next to each other. The ONLY command you may run is
+exactly:  python -B test_mem_lint.py
+(the existing proof: it must still end with MEMORY LINT PROOF OK; the new flag is proven by a separate test later).
+Done = its last line is MEMORY LINT PROOF OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints MEMORY LINT PROOF OK: one line.

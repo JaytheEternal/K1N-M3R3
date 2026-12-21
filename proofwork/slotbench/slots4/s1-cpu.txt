@@ -1,0 +1,9 @@
+1. Section C claims "savegame.load wraps GlobeParams(**settings) errors already; a CPU load of an S1 save then fails with the plain ValueError above" — but that ValueError comes from CpuGlobe construction, not from GlobeParams, so it is not stated whether savegame.load lets it through or wraps it into its own error; E check 5's "raises ValueError" may therefore be unpassable.
+
+2. Section D defines the new flag but says nothing about the resume path in baseline_run.py ("if a.resume: world, _ = savegame.load(a.resume, 'gpu')") — passing "--brain-senses 1" with "--resume" silently uses the saved stage instead of erroring, which is exactly the "SILENTLY" case section C set out to forbid.
+
+3. Section D keeps "The recorder (baseline_run.py) columns do not change in this job" while the default run name is derived only from brains ("'baseline_y1' if a.brains == 0 else 'brains_y1'") — S1 baseline runs land on the same name/columns as S0 runs, so the two stages are indistinguishable and one silently overwrites the other.
+
+4. Section D promises "The viewer's CPU mode with --brain-senses 1 shows the D1 error and exits (no silent S0)" but the pasted viewer only builds params and calls make_world with no error-handling path, and section F defers "the New-world panel in the viewer (flag only)" — so there is no described place where such a message is produced.
+
+5. Section A's assert is placed in "GlobeParams.__post_init__" but section C pins it as the "first line", while the pasted __post_init__ begins with "wp = wc.WorldParams(G=self.N, ...)"; "first line" is ambiguous (before or after the existing first statement), and a reader must guess.

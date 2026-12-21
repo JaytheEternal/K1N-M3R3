@@ -1,0 +1,39 @@
+BP-1 PREDICTIONS - CLAUDE (written 12/15 11:37 PM, from spec-BP1 v1.1, BEFORE reading reviews/32-bp1-predictions-B_claude_science.md;
+I had read CS's version-A predictions (31) earlier). Kept apart from the spec on purpose. Probabilities are my honest guesses.
+
+DETECT FIRST
+- D1 version A: g1 passes (70%), g2 fails (65%), g3 fails (85%). So A would be a 2-level chain.
+- D1 version B: g0 + g2 pass trivially (95%); g1 and g3 pass or fail TOGETHER (the webs are mirror images): both pass 55%.
+- D3: version B picked (85%: full B 55%, one-shallow-web B 30%).
+- D4: hz_mid = 1/16 or 1/4 (70%); NO PICK 15% (P1's 5% birth-gap bar may be too high if webs barely touch).
+
+VERSION B (two food webs), day 16, SLOW, paired against HARMLESS
+- BP: webs form spatial DOMAINS (each web the majority over large connected areas), the split per seed far from 50/50
+  but symmetric across seeds. Consumers (g1, g3) live INSIDE their own web's domain, densest where their sun guild is
+  densest. Mechanism: inside a web-A domain ch1 piles up; web A is immune (makes or eats it), web B is hurt -> positive
+  frequency dependence -> bistable domains.
+  TERRITORY-HOLD BP > HARMLESS on >= 4/5 seeds (65%); contested tiles exist only on domain borders, 20-150 per run.
+  ZONATION (i, i+1) BP - HARMLESS > 0 for (0,1) and (2,3) (60%) - consumers cling tighter to their own web under harm.
+  DEPTH BP < HARMLESS (60%): harm at borders thins consumers more than producers.
+  CYCLE (between-web lead-lag): fails or "no test" (85%) - domains are spatial, not temporal.
+  DIET BREADTH BP narrower than HARMLESS (80%): a half-and-half eater is half-hurt by BOTH harm channels.
+- HARMLESS: the two webs intermix (no cost to living among the other web's waste); generalists eating both suns common.
+- UNLINKED: writers drift to write the channel that is locally harmful to them ("free immunity"), harm fades, domains
+  weaker than BP; territory hold close to HARMLESS (65%).
+- NO-IMMUN: harm is a density tax on everyone; consumers near the floor; population lowest; domains weak (no one benefits
+  from its own web's waste).
+
+VERSION A (food chain; only if D3 picks it)
+- g0 65-90%, g1 5-25%, g2 + g3 < 5% in every arm. Eater-immune changes CS 31's picture: ch2 (g1's waste) hurts g0, so g0
+  avoids g1 hot-spots, which starves g1 -> g1 share BP < HARMLESS (60%). TERRITORY-HOLD: "no test" (few contested tiles).
+
+WHAT WOULD SURPRISE ME: version B webs staying intermixed in BP (no domains); consumers outnumbering their sun guild on any
+tile for > 1 day; a between-web lead-lag that HARMLESS lacks.
+
+F5 BRAINS (Claude, 12/19 11:40 AM ET, written before the first F5 run; sense table recalibrated from the smoke's
+brain-era save, runs/bv2-v2/sense-brain, centre 19):
+- g3 at 1/4, brain vs pre-brain (Owner says BETTER): ABOUT THE SAME (55%). The day-1 crash (g3 -67-69% pre-brain) is
+  driven by harm exposure on the shared field faster than 4 days of per-birth brain mutation can select avoidance;
+  g3 still falls > 50% on day 1 on every seed (75%).
+- full vs scrambled at 1/4: no ROBUST intake difference for any guild (65%); if one shows, it favours full in g3 (55%).
+- ROBUST pre-brain facts hold with brains: harm 25-32% of food at 1/4, mean n 0.55-0.65 x hz 0 (70%).

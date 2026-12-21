@@ -1,0 +1,97 @@
+=== MUTANT start frame skipped (timelapse.py) ===
+OLD:
+            do_frame = start % every == 0
+NEW:
+            do_frame = False
+
+=== MUTANT frame every step (timelapse.py) ===
+OLD:
+            do_frame = world.t % every == 0
+NEW:
+            do_frame = world.t % every == 0 or world.t % 7 == 0
+
+=== MUTANT one step too many (timelapse.py) ===
+OLD:
+        if world.t >= target:
+NEW:
+        if world.t > target:
+
+=== MUTANT one step too few (timelapse.py) ===
+OLD:
+    target = start + steps
+NEW:
+    target = start + steps - 1
+
+=== MUTANT caption strip 20 px (timelapse.py) ===
+OLD:
+STRIP = 24
+NEW:
+STRIP = 20
+
+=== MUTANT caption strip at the bottom (timelapse.py) ===
+OLD:
+    out.paste(base, (0, STRIP))
+NEW:
+    out.paste(base, (0, 0))
+
+=== MUTANT alive counts every slot (timelapse.py) ===
+OLD:
+            alive = int((world.get_parts()[gc.ROW_ALIVE] == 1).sum())
+NEW:
+            alive = int((world.get_parts()[gc.ROW_ALIVE] >= 0).sum())
+
+=== MUTANT csv header missing (timelapse.py) ===
+OLD:
+        f.write('t,alive\n')
+NEW:
+        pass
+
+=== MUTANT gif drops last frame (timelapse.py) ===
+OLD:
+    frames[0].save(path, save_all=True, append_images=frames[1:],
+NEW:
+    frames[0].save(path, save_all=True, append_images=frames[1:-1],
+
+=== MUTANT pair gap 4 px (timelapse.py) ===
+OLD:
+        w = ia.width + 8 + ib.width
+NEW:
+        w = ia.width + 4 + ib.width
+
+=== MUTANT pair height forgets strip (timelapse.py) ===
+OLD:
+        h = STRIP + max(ia.height, ib.height)
+NEW:
+        h = STRIP + min(ia.height, ib.height)
+
+=== MUTANT pair no common returns empty (timelapse.py) ===
+OLD:
+        raise ValueError('no common frames')
+NEW:
+        return []
+
+=== MUTANT cli missing steps exits 0 (timelapse.py) ===
+OLD:
+            print('TIMELAPSE FAIL missing --steps/--every/--out')
+            sys.exit(1)
+NEW:
+            print('TIMELAPSE FAIL missing --steps/--every/--out')
+            sys.exit(0)
+
+=== MUTANT mp4 drops last frame (timelapse.py) ===
+OLD:
+    for frame in padded:
+NEW:
+    for frame in padded[:-1]:
+
+=== MUTANT pad crops instead (timelapse.py) ===
+OLD:
+    w = img.width + img.width % 2
+NEW:
+    w = img.width - img.width % 2
+
+=== MUTANT pair mp4 missing (timelapse.py) ===
+OLD:
+    _save_mp4(frames, os.path.join(out_dir, 'pair.mp4'), fps)
+NEW:
+    pass

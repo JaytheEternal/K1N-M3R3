@@ -1,0 +1,28 @@
+PASS test_brain_big 15.4s | BRAIN BIG OK
+PASS test_brain_fair 14.4s | BRAIN FAIR OK
+PASS test_brain_memories 1.8s | BRAIN MEMORIES OK
+PASS test_brain_rows 3.6s | BRAIN ROWS OK
+PASS test_brain_settings 15.9s | BRAIN SETTINGS OK
+PASS test_brains_globe 23.7s | BRAINS GLOBE OK
+PASS test_brains_save 63.2s | BRAINS SAVE OK
+PASS test_brains_undo 113.7s | BRAINS UNDO OK
+PASS test_cross_globe 2.2s | ALL TESTS PASSED
+PASS test_family 13.5s | FAMILY OK
+PASS test_field 6.0s | ALL TESTS PASSED
+PASS test_field_globe 3.1s | ALL TESTS PASSED
+PASS test_globe 7.6s | ALL TESTS PASSED
+PASS test_globe_geom 2.7s | ALL TESTS PASSED
+PASS test_recorder_brains 42.9s | RECORDER BRAINS OK
+PASS test_recorder_eaten 56.3s | RECORDER EATEN OK
+FAIL test_rewind_brains exit 1 98.4s | FAIL: check6 brains-on nbytes is 23282280 not 22562280
+PASS test_senses_s1 8.8s | SENSES S1 OK
+PASS test_timelapse 9.8s | TIMELAPSE PROOF OK
+PASS test_viewer_brains 1.0s | VIEWER BRAINS OK
+PASS test_world 6.8s | ALL TESTS PASSED
+PASS brain_selftest 4.3s | BRAIN SELFTEST OK
+PASS savegame_selftest 3.6s | SAVEGAME OK exact continue cpu/gpu, cross load gpu<->cpu, bad file refused
+PASS baseline_selftest 12.1s | BASELINE SELFTEST OK rows=6 alive=20000 clock='day 1 of year 1, 01:40'
+FLAKY headless_gpu exit 1 2.7s | HEADLESS FAIL symbols not drawn when zoomed
+PASS headless_cpu 16.8s | HEADLESS OK frames=3 px=9 steps_per_s=0.00 painter=cpu render_ms=8.95
+PASS menutest 7.1s | MENUTEST OK
+CHECKS FAIL 1 of 27: test_rewind_brains

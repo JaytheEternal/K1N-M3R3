@@ -1,0 +1,5 @@
+# batch 12/14 BV2 SPEC REVIEW (brain v2 CPU prototype; Owner rule: spec review batch BEFORE the code batch). qwen4-128k.
+model qwen4-128k
+window KINMERE
+
+REVIEW reviews/spec-BV2-review-prompt.txt | reviews/spec-BV2-review.txt

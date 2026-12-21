@@ -1,0 +1,88 @@
+SPEC FD - forest layer in the viewer (FP1 part F3 + the Owner's 12/13 10:55 AM idea). Claude 12/13 by 11:57 PM (stamp.py), written in
+BURN MODE for the queue; NEEDS F-c installed first (world.forest from spec-FC). Not reviewed yet: Qwen4 spec review is the
+first step of its batch. Owner's idea (docket sec 4): forests drawn as their OWN layer with a blend weight, so a later
+opacity slider is only a UI control; tree/cloud opacity sliders; Black/White background modes (the background modes
+are a separate small part FD2 below, so FD stays one job).
+
+PLAIN ENGLISH: forest squares are tinted green over the ground picture. One number, the blend weight (0 = no tint,
+1 = full tint), sets how strong; 0 gives exactly today's picture. The tint keeps the ground's day/night brightness so
+the night side's forests are dark green, not glowing. The status line shows 'forest x%' (share of squares with forest).
+
+JOBS: FD-CODE (new files 1 + 2), FD-WIRE (edits 3-4), FD-PROOF (new file 5, sees THIS spec only).
+
+-------------------------------------------------------------------------------------------------------------------
+1. NEW FILE gpu/forest_paint.wgsl (integer only)
+  struct TParams { S: u32, blend16: u32, pad0: u32, pad1: u32 }
+  @group(0) @binding(0) var<uniform> TP: TParams;
+  binding 1 colour array<u32> read_write   (the painter's per-square colours: r | g<<8 | b<<16 | 255<<24)
+  binding 2 cover  array<u32> read         (0 = bare, 255 = forest)
+  @compute @workgroup_size(64) fn forest_tint(...): one thread per square sq = gid.x; sq >= TP.S or TP.blend16 == 0u
+  -> return (colour untouched). If cover[sq] != 255u -> return. Else, with c = colour[sq], r = c & 255, g = (c >> 8) & 255,
+  b = (c >> 16) & 255:
+    L   = max(max(r, g), max(b, 64u))                  brightness of the ground, floor 64 (u32 maths)
+    tr  = (FOREST_R * L) / 255 ; tg = (FOREST_G * L) / 255 ; tb = (FOREST_B * L) / 255     FOREST = (34, 160, 60)
+    each channel x -> x + ((t - x) * blend16) >> 16, done in i32 with an arithmetic shift (t - x may be negative):
+        nx = u32(i32(x) + ((i32(t) - i32(x)) * i32(blend16)) >> 16)
+    blend16 is 0 .. 65536: at 65536 nx == t exactly; at 0 the early return keeps c exactly.
+    colour[sq] = nr | (ng << 8) | (nb << 16) | (255u << 24).
+  i32 range: |t - x| <= 255, x 65536 -> <= 16,711,680: fits.
+
+2. NEW FILE gpu/forest_paint.py (numpy + wgpu only)
+  FOREST_RGB = (34, 160, 60)
+  class ForestTint:
+    __init__(self, device, S, colour_buf, forest): forest = a forest_world.ForestWorld (uses forest.rig.cover[0/1]).
+      self.blend = 1.0 (a float attribute the viewer may change at any time; values outside 0..1 are clamped when used).
+      Params uniform 16 bytes; pipeline from forest_paint.wgsl, entry forest_tint; self.bg[r] for r in 0, 1:
+      binding 0 params, 1 colour_buf (4*S), 2 forest.rig.cover[r] (4*S).
+    blend16(self) -> int: round(min(1.0, max(0.0, self.blend)) * 65536).
+    encode(self, cp): queue.write_buffer(params, [S, blend16(), 0, 0]); cp.set_pipeline; cp.set_bind_group(0,
+      self.bg[forest.rig.cur]); cp.dispatch_workgroups((S + 63) // 64, 1, 1). Called inside the painter's open pass,
+      between square_colour and paint_pixels.
+  def cover_share(forest) -> float: (cover == 255).mean() of forest.cover_soil()[0]; 0.0 when forest is None.
+  def tint_numpy(colour_u32, cover_u32, blend) -> uint32 array: the SAME rule in numpy (the proof's reference and the
+    selftest's), same integer steps.
+  SELFTEST (python -B forest_paint.py --selftest): random colours (rng 3) and cover on S = 6*8*8 squares, a stand-in
+  forest object with .rig.cover = [buf, buf] and .rig.cur = 0; blend 0.0, 0.37 and 1.0: GPU == tint_numpy exactly;
+  prints "FD SELFTEST OK".
+
+-------------------------------------------------------------------------------------------------------------------
+WIRING (job FD-WIRE). Edit ONLY the lines named.
+3. gpu/painter.py:
+   a. imports: add  import forest_paint as fpt   # spec FD
+   b. GpuPainter.__init__, right after  S = world.p.S  ... (after self.colour_buf is created):
+        fw_ = getattr(world, "forest", None)
+        self.tint = fpt.ForestTint(d, S, self.colour_buf, fw_) if fw_ is not None else None   # spec FD
+   c. paint(): between the square_colour dispatch (cp.dispatch_workgroups(gx, gy, 1)) and
+      cp.set_pipeline(self.pipe_pixels):
+        if self.tint is not None:   # spec FD: forest layer over the ground colours
+            self.tint.encode(cp)
+4. gpu/viewer.py:
+   a. arguments after --energy-cap: --forests (int 0/1, default 0), --forest-share (float 0.5), --forest-spinup
+      (float 0.0), --forest-blend (float 1.0, "forest layer strength 0..1 (0 = today's picture)").
+   b. Viewer.__init__ GlobeParams(...) call: + forests=getattr(args, "forests", 0), forest_share=getattr(args,
+      "forest_share", 0.5), forest_spinup=getattr(args, "forest_spinup", 0.0).
+   c. wherever a GpuPainter is made (two places: __init__ and rebuild), right after it: if the painter has .tint
+      (not None), set its .blend = getattr(self.args, "forest_blend", 1.0).
+   d. status line: when the world has a forest (getattr(v.world, "forest", None) is not None), add
+      f" | forest {100 * share:.0f}%" with share = forest_paint.cover_share(v.world.forest), recomputed at most once a
+      second (cache it on v).
+   NOTE: saving a forests world fails cleanly today (F-c guard -> the viewer shows SAVE FAILED); F-e adds forest saves.
+
+-------------------------------------------------------------------------------------------------------------------
+5. PROOF (job FD-PROOF): NEW FILE gpu/test_fd.py, sees this spec only; own numpy reference of rule 1.
+   D1 blend 0 / forests off = today's picture: a forests=0 world and a forests=1 world painted with blend 0.0 give
+      byte-identical images (same seed, after 1 step, net view, px 2) - note: the two worlds' fields are identical only
+      if the forest captured nothing, so build the forests=1 world with forest_share 0.0.
+   D2 tint exact: for a forests=1 world after 431 steps, read painter.colour_buf after a paint() with blend 0.6:
+      equals the reference applied to the colours of a blend-0.0 paint of the same state.
+   D3 full blend: blend 1.0 -> every forest square's colour == (FOREST * L) / 255 per channel; bare squares untouched.
+   D4 night: a forest square with a ground colour of (0, 0, 0) is tinted to (34*64/255, 160*64/255, 60*64/255) =
+      (8, 40, 15) at blend 1.0 (the brightness floor).
+   D5 clamp: blend -1 behaves as 0, blend 2 as 1.
+   D6 viewer flags: viewer.py --headless --frames 2 --N 16 --forests 1 --forest-blend 0.5 exits 0 and the status text
+      contains 'forest'. (headless path: check what run_headless prints; if it prints no status line, check
+      Viewer(args).painter.tint.blend == 0.5 instead.)
+   Prints "FD PROOF OK".
+
+FD2 (separate small part, queue): Black/White background modes = the BLACK constant in paint_pixels becomes a uniform
+value (default black = today, bit-identical); viewer key/menu to switch. Spec to be written when FD is in.

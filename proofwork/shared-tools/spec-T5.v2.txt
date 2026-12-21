@@ -1,0 +1,136 @@
+SPEC SHARED-TOOLS v2, section T5 (whole spec: Kinmere proofwork/spec-SHARED-TOOLS.txt)
+
+SHARED-TOOL PATTERN (all tools here)
+- Built and proven in a STAGING folder (Kinmere proofwork/shared-tools/), then Claude copies the proven files into
+  <CODER-BENCH>/tools/ as NEW files (nothing there is overwritten). Those are the ORIGINALS.
+- Each original starts with a short "WHAT TO CHANGE FOR YOUR PROJECT" comment block (paths, names, template lines).
+- Other windows COPY an original into their own project and adapt it; every copy's first line is:
+    copied from <tool> (coder-bench) on <date>; changed: <what>
+  Nobody edits another window's copy or the original's behaviour without the Owner.
+- Plain ASCII files. Python 3, standard library only. No network (T5 talks only to the local Studio, as today).
+
+
+T5. run-job-priority.ps1 - run-job.ps1 that knows GPU PRIORITY, WAITS instead of giving up, treats an IDLE line
+    as free, and refuses to start on top of a model another window left loaded.
+WHY: the booking rules lived in each Claude's memory and went stale. The tool now carries the rules.
+STARTING POINT: Claude copies <CODER-BENCH>/prompts/run-job.ps1 (219 lines, proven) to
+  <staging>/run-job-priority.ps1 and adds the header line. The coder changes ONLY what is listed below.
+  run-job.ps1 itself is NOT changed (other windows use it).
+
+T5.1 New parameters (added to the param block, after $FreezeDir):
+    [int]$WaitMinutes = 0,       # 0 = today: busy -> exit 3 at once. N = keep checking for up to N minutes.
+    [int]$PollSeconds = 30,      # pause between checks while waiting
+    [int]$GraceSeconds = 90,     # NON-priority windows only (T5.5)
+    [string]$PriorityFile = '<HANDOFFS>\GPU-PRIORITY.txt',
+    [switch]$AfterKeepLoaded,    # the model loaded now is OURS (the previous job of this batch used -KeepLoaded)
+    [string]$StatusJson = ''     # TEST HOOK ONLY: read the Studio status from this JSON file instead of HTTP
+  -StatusJson without -NoStudio -> print  ERROR -StatusJson needs -NoStudio , then  JOB <Label> DONE exit 2 , exit 2
+  (checked first, before the lint).
+T5.2 PRIORITY: the priority name = the first non-empty line of $PriorityFile, trimmed. Missing file or no
+  non-empty line = '' (no priority). This window is the priority window when that name equals $Window exactly.
+  Print once, before the first check:  PRIORITY <name>   (or  PRIORITY none ).
+T5.3 BOOKING LINES. A booking line counts as ACTIVE OTHER when ALL of: it does not start with '#', it contains
+  ' | ', it does not start with "$Window |", and it does NOT match the regex 'IDLE since|idle until' (PowerShell
+  -match, which is case-insensitive). IDLE lines stay in the file untouched (they are someone else's line).
+T5.4 ONE CHECK = these steps in this order (the same order as today's code):
+    1. booking lines: any ACTIVE OTHER line -> busy, reason = those lines. Steps 2-3 are skipped (no network).
+    2. Studio (only when -NoStudio is NOT given): today's code exactly - $key and $hd are set as today, then
+       today's Invoke-RestMethod "$StudioUrl/api/inference/status"; failure -> today's  STUDIO DOWN <msg> ,
+       JOB <Label> DONE exit 4 , exit 4. Success: keep the returned status for step 3.
+       With -NoStudio: no request; the status is (Get-Content -Raw $StatusJson | ConvertFrom-Json) when -StatusJson
+       is given, else there is no status (step 3 skipped).
+    3. model: LOADED when the status has a non-empty string model_identifier. LOADED and not -AfterKeepLoaded ->
+       busy, reason = 'model <id>'.
+  So with WaitMinutes = 0 an ACTIVE OTHER line still exits 3 before any network call, exactly as today.
+T5.5 THE WAIT LOOP (replaces today's single busy check; runs AFTER the lint and freeze checks, BEFORE booking):
+    run ONE CHECK.
+    busy and WaitMinutes = 0: print  BUSY <line>  for each active line, or  BUSY model <id> ; then
+       JOB <Label> DONE exit 3 , exit 3 (the booking file is not written).
+    busy and WaitMinutes > 0: print  WAIT <reason>  (only when the reason text differs from the last WAIT line),
+       sleep PollSeconds, run ONE CHECK again. When WaitMinutes minutes have passed since the FIRST check: print the
+       BUSY lines as above and exit 3.
+    free: the priority window, and every window when the priority name is '', goes on at once. Any OTHER window
+       prints  GRACE <GraceSeconds> s , sleeps GraceSeconds, runs ONE CHECK again: busy -> back to the busy branch
+       (same time limit); free -> goes on. EVERY free check that follows a busy check repeats this grace (so a
+       non-priority window only ever goes on after two free checks GraceSeconds apart).
+    going on: if the window waited at least once, print  FREE after <s> s  (whole seconds since the first check).
+  Then today's booking, run, check, after-run, release and unload follow unchanged, plus one new line printed right
+  after the BOOK line:  STOP HELP: if this job is killed, run stop-job.ps1 -Window <Window> -Label <Label>
+T5.6 Header comment: today's 4 header lines stay, plus one line listing the new parameters, the new printed words
+  (PRIORITY, WAIT, GRACE, FREE, STOP HELP) and exit 2. Everything else in the file stays exactly as it is.
+T5.7 stop-job.ps1 (NEW file, same staging folder) - cleans up after a job that was KILLED (Task Manager, a closed
+  window, Claude's TaskStop): a kill skips run-job's finally block, so the booking line, the loaded model and the
+  runs.csv row are left behind (it happened 12/12: slot bench). Ctrl+C is NOT a kill: PowerShell runs finally then.
+  Params: -Window (mandatory), -Label (mandatory), [string]$Who = 'Claude', [string]$Reason = '',
+    -BookingFile, -RunsCsv, -StudioUrl (same defaults as run-job.ps1), [switch]$NoStudio, [switch]$KeepLoaded,
+    [switch]$Kill.
+  Read-Booking and Write-Booking are copied from run-job.ps1 unchanged (BOM kept as found, CRLF, empty lines dropped).
+  Steps, in this order, each printing one or more lines:
+    1. LINE: the lines that start with "$Window |" AND whose last ' | ' field, trimmed, equals $Label are removed
+       (all other lines kept in order) and the file is written. Print  RELEASE <line>  for each, or, when there is
+       none,  NO LINE for <Label>  and the file is NOT written.
+    2. ROW: when $RunsCsv has NO row whose label equals $Label, append one row with the mutex
+       'Local\run-local-agent-runs-csv' and Export-Csv -Append -NoTypeInformation -Encoding UTF8 (exactly how
+       run-local-agent.ps1 writes): when_est = Get-Date -Format 'yyyy-MM-dd HH:mm', label = $Label,
+       role = 'stopped', model = the 2nd ' | ' field (trimmed) of the first released line or '', exit = 'stopped',
+       watcher = 'manual', notes = 'BACKFILLED: STOPPED by <Who>' plus '; <Reason>' when given; all other columns ''.
+       Print  ROW added . When a row exists: print  ROW exists  and do not write. Missing runs.csv: ROW skipped (no file).
+    3. UNLOAD: no line released in step 1 -> print  UNLOAD skipped: no booking line, the model may not be ours .
+       Else -NoStudio -> UNLOAD off (-NoStudio); -KeepLoaded -> UNLOAD off (-KeepLoaded); else the key exactly as
+       run-job.ps1 gets it, status, and when model_identifier is non-empty: today's unload request, print
+       UNLOAD <id> ; empty -> UNLOAD none ; any error -> UNLOAD failed: <msg> (not fatal).
+    4. LEFTOVERS (safety rules from the DeadLeagueBot window review): a process is a LEFTOVER only when ALL of:
+       its Name is python.exe, powershell.exe or pwsh.exe; it is not this script ($PID); its CommandLine holds
+       $Label as a whole token (regex (^|[\s"'=])<escaped label>($|[\s"']) ); its CommandLine does NOT contain
+       'claude', 'unsloth' or 'studio' (case-insensitive). Print  LEFTOVER <pid> parent <parent pid> <name>  each.
+       -Kill with a $Label shorter than 6 characters -> print  KILL refused: label too short  and kill nothing.
+       Otherwise with -Kill: Stop-Process -Id <pid> -Force and print  KILLED <pid> . Without -Kill nothing stops.
+    5. print  STOP <Label> DONE , exit 0. Missing booking file -> ERROR no booking file <path>, exit 2, nothing done.
+
+T5 PROOF (test_run_job_priority.py, Python, staging folder). Everything in a fresh temp folder per case; the test
+  NEVER touches the real booking file, runs.csv, Studio or the after-run script. Each case runs:
+    powershell -NoProfile -ExecutionPolicy Bypass -File run-job-priority.ps1 -Window KTEST -PromptFile <tmp brief>
+    -WorkDir <tmp> -Label t5-<case> -Model fake-model -RunnerScript <tmp fake_runner.ps1> -AfterRunScript
+    <tmp fake_after.ps1> -BookingFile <tmp booking.md> -PriorityFile <tmp prio.txt> -RunsCsv <tmp runs.csv>
+    -NoStudio -SkipLint -PollSeconds 1 -GraceSeconds 2 [+ case flags]
+  read with subprocess.Popen(stdout=PIPE, stderr=STDOUT, text=True), line by line, 120 s limit per case.
+  fake_runner.ps1: param($PromptFile,$WorkDir,$Label,$Role,$Model,$MaxTurns,$TestCmd,$StallMinutes,$MaxMinutes)
+    appends the CURRENT booking file text to <WorkDir>/seen.txt, then exit 0.
+  fake_after.ps1: param($Label,$Note,$ReleaseBooking,$TestFile,$ApprovedTest) then exit 0.
+  Booking file = UTF-8 WITH BOM, CRLF, header line '# GPU booking (test)'. Cases (print OK: <case> / FAIL: <case>):
+   1 FREE: header only -> exit 0; seen.txt holds a line starting 'KTEST | fake-model |'; output has 'STOP HELP:';
+     afterwards the booking file bytes equal the starting bytes.
+   2 BUSY NO WAIT: + 'BOT | m | x | y | ACTIVE since 3:38 AM' -> exit 3, output has 'BUSY BOT |', bytes unchanged,
+     no seen.txt.
+   3 IDLE IS FREE: the BOT line says 'IDLE since 4:00 AM' -> exit 0, bytes equal the start afterwards.
+     3b 'idle until ~5 AM' -> exit 0.  3c 'Idle Since 4' (other case) -> exit 0.
+   4 WAIT THEN GO: ACTIVE BOT line; a Python thread removes it 3 s after start; -WaitMinutes 1 -> exit 0, output
+     has 'WAIT' and 'FREE after'.  4b never removed, -WaitMinutes 0 -> exit 3 in under 10 s.
+   5 MODEL: -StatusJson <tmp s.json> with { "model_identifier": "other-model" } -> exit 3, output
+     'BUSY model other-model'; 5b same + -AfterKeepLoaded -> exit 0; 5c { "model_identifier": "" } -> exit 0.
+     5d -StatusJson WITHOUT -NoStudio (all other flags the same) -> exit 2, output has 'ERROR -StatusJson'.
+   6 PRIORITY: prio.txt = 'OTHERWIN', free file -> exit 0 and output has 'GRACE 2 s'.  6b prio.txt = 'KTEST' ->
+     exit 0, no 'GRACE'.  6c no prio.txt -> exit 0, 'PRIORITY none', no 'GRACE'.
+     6d prio.txt = 'OTHERWIN', -WaitMinutes 1, -GraceSeconds 3: the test reads the output line by line; when it sees
+     the FIRST line starting 'GRACE' it at once adds 'OTHERWIN | m | x | y | job' to the booking file and removes it
+     again 4 s later -> exit 0; the output lines, in order, contain 'GRACE', then 'WAIT', then 'GRACE' again, then
+     'FREE after'. (Deterministic: the grace sleep is 3 s, the line appears during it.)
+  stop-job cases (same temp style; runs.csv = a temp copy with the real header line
+    "when_est","label","role","model","exit","watcher","secs","turns","in_new","in_cached","out_tokens","tool_errors","subtype","test_cmd","notes"):
+   7 booking: header + 'KTEST | qwen4-32k | a | b | t5-s7' + 'KTEST | qwen4-32k | a | b | other-label' +
+     'BOT | m | a | b | t5-s7'; stop-job -Window KTEST -Label t5-s7 -NoStudio -> exit 0; afterwards the file equals
+     header + the other two lines (BOM + CRLF kept); output 'RELEASE KTEST | qwen4-32k | a | b | t5-s7'.
+   8 no matching line -> 'NO LINE for t5-s8', booking bytes unchanged, output 'UNLOAD skipped: no booking line'.
+   9 runs.csv without a t5-s9 row -> 'ROW added'; the new last row has label t5-s9, exit 'stopped', model
+     'qwen4-32k', notes starting 'BACKFILLED: STOPPED by Owner' (run with -Who Owner -Reason test).
+     9b a t5-s9 row already there -> 'ROW exists', runs.csv bytes unchanged.
+   10 the test starts  python -c "import time; time.sleep(60)" t5-s10-leftover  ; stop-job -Label t5-s10-leftover
+     -> output has 'LEFTOVER <that pid> parent' and the process is still alive; again with -Kill -> 'KILLED <pid>'
+     and the process has ended within 5 s.  10b a process started with argument 't5-s10-leftoverX' is NOT listed
+     (whole token).  10c -Label 'ab' -Kill -> 'KILL refused: label too short'.
+  Last line: RUN JOB PRIORITY OK (exit 0); any FAIL -> exit 1.
+  Planted bugs (Claude): idle lines busy again; idle regex case-sensitive; grace for the priority window; no grace
+  re-check; WaitMinutes ignored; AfterKeepLoaded ignored; empty model_identifier counted as loaded; missing priority
+  file crashes; StatusJson accepted without NoStudio; stop-job removes another window's line; stop-job matches the
+  label only; ROW added when it exists; unload when no line; leftover killed without -Kill; label matched as a substring; short-label kill allowed.
+

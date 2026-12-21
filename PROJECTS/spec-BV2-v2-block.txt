@@ -1,0 +1,150 @@
+
+=== BV2 v2 (12/18, after BP-1; Owner adopted all four Claude Science picks of consult 18, PROJECTS/consults/18-...answer) ===
+v1 kept as proofwork/spec-BV2.v1.txt. OVERRIDES the text above where they differ. The brain maths (Part 1, W2, W3, F2-F5,
+W10) is UNCHANGED except mutation counting (V4); what changes is the world brains are calibrated and judged in, the sense
+rows, mutation counting and capacity. One review done 12/18 (PROJECTS/reviews/review-BV2-v2.md, fresh Claude thread):
+R1-R9 and N1-N4 folded in below (marked [Rn]); no Owner choice needed.
+STATUS before this block: prototype NO PICK (EVO STUDY 1); CS 23 diagnostic never run; Owner parked brain v2 12/15; BP-1
+finished 12/18 (spec-BP1 v1.7, main 532736d). NOW: 'next = brain v2 / F5'.
+
+V1 (C1) CALIBRATION WORLD = BP VERSION B. The sense bank, traces and calib (Part 2, W4, W5) are REBUILT from the BP-1 seed-1
+   v1.4 day-0 save runs/bp-d4-v14/branch.npz, loaded EXACTLY AS SAVED (version B, sun_split16 32768, bp_on 1, bp_link 1,
+   hz 0, energy_cap 4, mut_sigma 0, forests on, smell 0 (taxis_gain 0), brains 0, chem_k 0, t 51600 = 12 days, capacity
+   2M) [R1: savegame.load needs parts shape (NROWS, capacity); brains are 0 here, so 2M costs only parts ~152 MB and the
+   sense values do not depend on capacity]. Settle 0 (the save IS the spin-up), 1 day, 24 hourly snapshots + the W5 trace
+   windows. The 12/14 bank (runs/bv2/sense) stays as history. Then, on the NEW bank, in this order, each read rule as
+   already written:
+   (a) CS 23 Q3 cover diagnostic: designs today + H32 L0 R0 J1 x cover encodings {as-is, half, centred}; M, V, M/V,
+       share at +-127, M/V by habitat. Read rule (CS 23, written 12/14): M/V >= 0.03 when saturation falls -> encoding
+       artefact -> adopt the better encoding; else keep NO PICK for cover.
+   (b) EVO study rerun with the UNCHANGED W7 read rule on FRESH founders (new founder seed 2, the same bank), plus CS3 (the
+       I 32 pick must pass at I 64). Mutation in (a) and (b) = V4 PER-BIRTH counts for every design [R2]; per-weight
+       (the 12/14 rule) is rerun and reported as a secondary only. Whatever the per-birth run says stands; NO PICK ->
+       report, back to CS, Owner decides.
+V2 (C2) SENSE ROWS FOR ALL FOUR CHANNELS (relative slope rule, rel_sense, as rows 1-2). New table (slots):
+   0 noise | 1-2 ch0 slope u/v | 3 const 64 | 4 cover | 5 light | 6 energy | 7 ch0 here | 8 crowd | 9-10 crowd slope u/v |
+   11-12 ch2 slope u/v | 13-14 ch1 slope u/v | 15-16 ch3 slope u/v | 17 ch1 here | 18 ch2 here | 19 ch3 here | 20-31 reserved 0.
+   Slots 0-12 keep their 12/14 meaning (ch2 is a sun channel in version B). Each slope row pair gets its own
+   (scale, floor) by the CH calib rule; level rows (4-8, 17-19, energy included) are CENTRED (CS 21 CS1: MED, DIV each).
+   Calibrated rows 1-2, 4-19 (0 and 3 exempt, F6). W2 reflex covers informative rows 1-2 and 4-19 (W_r stays I x R in the
+   layout; rows 0, 3 and 20+ have zero W_r at founding and are outside the mutation pool, V4).
+   No row says 'harm': ch1 and ch3 are food for consumers and harm for the rest (BP B2-B4); the brain must learn which.
+   READ RULE UNCHANGED (W7): pass bars on slots 1-2 (ch0 food slope), 4 (cover), 9-10 (neighbour slope) exactly as
+   registered. Slots 11-19 (ch2 slopes included) [R5] are REPORTED per row (V/L, M/V, split-half), outside every bar.
+   Reflex size (F2) with 18 informative rows: random-sign sum ~ 17 output units at RMUL 1 (was ~13); F2's saturation
+   flag still guards the pick [N4].
+V3 (C3) BRAINS EVOLVE IN THE SEEDED SPIN-UP. For the brain era (F5 and every brain BP world): B7's spin-up keeps recipe
+   mutation OFF (mut_sigma 0) but brain mutation is ON from the first founder (V4 counts). At day 0 each arm branches from
+   the brain-era save and switches recipe mutation SLOW on, as B7. Founders' brains are random (Owner choice 2).
+   Code fact (Claude 12/18, review confirmed): brain mutation already has its own dials (brain_rate16, brain_size;
+   globe_gpu.py 668-672), separate from mut_sigma; set_bp_dials touches only mut_sigma. GPU job (d) replaces those dials
+   with V4's counts. The v1.3 day-0 guard (any guild < 2% of alive -> no study run) applies to brain-era spin-ups; report
+   day-0 guild shares brain-era vs pre-brain (brains can change abundances with diets frozen) [N3].
+V4 MUTATION PER BIRTH (CS 23 Q4; technical, consult 18). Both are FIXED counts per birth (not Binomial) [R7], pinned to
+   the tested I32 H32 rule (2816 int8 weights at rate 655/65536 and jump 1/100 = 28.1 / 28.2 per birth): SMALL = 28
+   draws (each + uniform -4..4), JUMPS = 28 draws (each + uniform -32..32); clip -127..127. Biases: today's rule.
+   POOL [R7] = W_in + W_hh + W_out + W_r on informative rows only (W_r rows 0, 3, 20+ excluded); each draw picks a pool
+   weight by hash3 with fixed salts (W8 table), with replacement. Same counts for any I/H. Note: the 12/14 prototype's
+   per-weight rule hit 168 dead W_r weights (~26.5 effective small steps); at I 64 half of W_in sits on reserved rows
+   (input 0), so ~21 of 28 draws land on live inputs: neutral drift. Every report gives per birth, per mutated weight
+   AND 'mutations on weights with a live input' (W1b(b) stays visible). Old per-weight wording (Part 1, W1b) = history.
+V5 CAPACITY 1M for brain-era BP worlds (brain buffers are per capacity slot; device kernel, consult 18: I64 H32 = 4.42 GB at
+   1M, 8.83 GB at 2M; RX 7800 XT = 16 GB; brain.py splits the table into <= 4 blocks of <= 2.1 GB, so I64 H32 at 2M fails
+   its assert and 1M needs 3 blocks). Peaks alive [R6]: ladder arms 381,865-408,875; seeded spin-ups 512,867 (s1),
+   513,951 (s7), 524,249 (s8), 520,697 (s9) -> 1M gives ~1.9x headroom in the spin-up. Any step at capacity (spin-up or
+   arm) is flagged and reported; invalid only if births were refused. An H64 pick (10.3 GB at 1M) breaks the 4-block
+   limit (max ~850k slots) and would force a lower capacity: Owner told before any H64 build. Pre-brain F4 ran at 2M,
+   brain-era at 1M: slot-indexed hashes differ, harmless while capacity never binds; said in the F5 report [N3].
+V6 (C4) F5 PLAN (spec-BP1 F5 + F6). Seeds 1, 7, 8, 9 (the F4 set), each from its own brain-era seeded spin-up (V3), arms
+   hz 0 and hz 1/4 (hz16 16384), 4 days, P1-P3 UNCHANGED, F1-F3 columns, F6 labels (ROBUST / CONTINGENT; not TYPICAL, N < 8).
+   PLUS one control arm per seed: SCRAMBLED SENSES at hz 1/4, same day-0 save. Rule [R8]: each step, creature i reads
+   ALL its informative rows (1-2, 4-19, own energy row 6 INCLUDED, deliberately: the control removes every input that
+   carries information) from ONE donor = living slot LIST[hash3(salt, t, i) mod n_alive], with replacement (cross-row
+   structure kept). This is NOT the old scramble=1 flag (LS1 B1 sign randomiser, particles_globe.wgsl:674). Rows 0 and 3
+   untouched. A brain effect = full brain vs scrambled at 1/4; brain vs pre-brain alone is not credited to sensing.
+   SETTINGS for every brain-era world [R9]: brains 1, brain_push 0.25 (the v0.5 default the save carries), brain_round 1
+   (rounding on, as the v2 answer key and CS2), taxis_gain 0 (smell off), chem_k 0, I 64 (Owner W1b), H from V1's pick.
+   BEFORE the first brain-era run: the Owner's prediction (direction for g3 at 1/4 vs pre-brain) is written into
+   spec-BP1 F5, and Claude's into proofwork/BP1-predictions-claude.txt.
+V7 OUTPUTS: study 1 reads outputs 0-2 only (W10). Outputs 4-7 stay computed and logged: in a linked BP world (B1) there is
+   no write recipe to modulate. The docket question (brain-gated writing replaces or sits on top of the write tax) stays open.
+V8 ORDER.
+   (1) this block -> ONE review (done 12/18) -> fixes (this text).
+   (2) CPU jobs (local team): BV2-SENSE2 = bv2_sense.py --from-save <npz> at the save's capacity (R1), the 20 V2 rows,
+       selftest + the V1 run; BV2-REF2 = per-birth copy_mutate in brain_v2_ref.py (V4 pool, fixed counts) + selftest,
+       old per-weight kept behind a switch [R2]; bv2_evo.py reports the three V4 counts.
+   (3) V1a diagnostic, V1b EVO rerun (CPU). If V1 ends NO PICK, the Owner decides before (4).
+   (4) GPU jobs, each zero = identical:
+       (a) layout v2 + save version (I, H, O, R header; OUT buffer + read_outputs to O = 16; savegame FORMAT_BRAINS loads
+           the v2 header), (b) reflex, (c) leak, (d) per-birth mutation + jumps (V4 pool),
+       (e) SENSE ROWS [R3]: new CENTRED-LEVEL kind (MED, DIV per row) for light, energy, cover, ch0-ch3 'here', crowd;
+           'trees' layer (cover, slot 4; NOT_YET today); 'crowd' = per-square living-count pass (new kernel/buffer) +
+           rel_u/rel_v slopes on it (slots 9-10); the 20-row table text from the V1 calibration; a CPU = GPU row test on
+           the saved bank (CPU floor-on-|x| vs WGSL truncation must agree),
+       (f) SCRAMBLED SENSES per V6 (donor rule),
+       (g) GUILD LABELS + TOTALS WITH BRAINS [R4]: set_guild_labels refuses brain worlds today (globe_gpu.py:556, labels
+           ride the bp births log, blog = 0 with brains); children take the label through the brain births LIST,
+       (h) bp_ladder BRAIN-ERA OPTIONS [R4]: brains on, H/I, sense table, brain_push, V4 counts, scrambled arm, capacity
+           1M, brains saved in branch.npz.
+   (5) SMOKE CHECK (supports no claim) [N2]: seed 1, hz 0, 1 day, full vs scrambled; report intake per guild.
+   (6) Recalibrate the sense rows once from (5)'s full-brain run (CS 21 CS5) BEFORE any brain-era spin-up [N1].
+   (7) F5 per V6.
+
+V9 CH RULE v2 (Owner, 12/17 10:13 PM ET; consult 19, CS run run_3bgav56qscqx3tt31c1xhavj2f; amends CS 21 CH):
+   Why: V1 calibration on runs/bp-d4-v14/branch.npz left the ch0 food slope (slots 1-2) DEGENERATE: p5 floor = 1 (5.7 %
+   of creatures on bare ch0 squares), scale 1, 51 % of readings 0, 16 % at +-127. Decided from calibration data only,
+   before any V1a/V1b outcome. Pass bars (W7) UNCHANGED.
+   Rule: every slope row pair (ch0, crowd, ch2, ch1, ch3) uses floor CF = max(1, median of "here"); scale CS and the 15 %
+   saturation loop as before. Check on 80k samples: ch0 CF 19929 CS 77 sat 0.137 med 31; ch2 17966/70/0.132/27;
+   crowd 11/224/0.008/28; ch1 59395/120/0.053/31; ch3 66084/118/0.051/32.
+   GUARD: a slope row is DEGENERATE (usable in no bar) if the loop ends at CS 1 or > 25 % of samples read 0; calib.txt
+   prints share-at-0 per row. Applies to the CPU calibration, GPU job (6) and every later recalibration.
+   Next: bv2_sense.calib_slope -> CH v2 + guard, selftest, recalibrate V1 from the same save, then V1a/V1b as registered.
+
+V10 COVER CENTRED ON THE MEAN (Owner, 12/18 1:08 AM ET; consult 20, CS runs run_adyc38vw0pq2vd04jgdh1v2mzd +
+   run_beh4w4g144re75sr79p5h64scg; amends CS 21 CS1 for row 4 only):
+   Why: V1b per birth ended NO PICK on cover again. Consult 20: the twin test flips the SIGN of a row; cover is {0, 118}
+   and reads 0 on 69 % of trace steps (bare 91 / edge 65 / forest 52 %), so those trials carry zero contrast. CS1's
+   median centring is a no-op here (MED 0). Cover M/V is ~0.4-0.5x food M/V in all 48 designs; a full-contrast control
+   (cover - 59) lifts it as much as mean-centring. Saturation is 0, so the CS 23 trigger never fired: a test mechanism,
+   not a slow sense. Argued from the row's distribution and the test's mechanics.
+   Rule: row 4 = clip(cover level - MEAN, -127, 127), MEAN = round(bank mean of row 4) (19 on runs/bv2-v2/sense-v9),
+   recomputed at every recalibration (CS5, GPU job (6)); GPU job (e) carries it as the row's centre constant.
+   NOT the symmetric control (choosing between encodings by M/V would be post-hoc). Rows 1-3, 5-19 unchanged.
+   Pass bars (W7) UNCHANGED.
+   Next: V1b again, UNCHANGED W7 read rule + CS3 (whole read rule re-run at I 64, cover included), FRESH founders seed 3,
+   per birth primary (per weight secondary), the same bank with row 4 re-encoded. NO PICK -> report, back to CS.
+   PREDICTIONS (written before the seed-3 run): Claude Science (consult 20): H16 L0 R0 J1 passes food, nbr, centred cover
+   at I 32 and the read rule at I 64, and is picked; no H32 design passes. Main risk: centred cover at I 64 is marginal
+   (seed 2 as-is I 64 cover 0.0185 -> ~0.031 if x1.7).
+
+V11 EVOLVABLE BRAIN SIZE: BUILT IN, OFF FOR F5 (Owner, 12/18 3:00 AM ET; consult 21 option B, CS run
+   run_aahnwmp38vy76xc3fkt7rf9snx; PROJECTS/consults/21-bv2-evolvable-size_answer_claude_science.md):
+   Why: Owner idea: H16 (V10 pick) is the STARTING size, not a cap; bigger brains must pay for themselves.
+   Mechanism (dials; grow16 0 and bc16 0 = fixed H16, byte-identical):
+   - SIZE GENE h per creature, h in {4, 8, ..., 32} (HMAX 32, HMIN 4, step 4), founders h0 = 16. Units 0..h-1 active;
+     every weight, bias and memory of units h..HMAX-1 is 0. Founders are H16 brains (fair scale of H 16) padded to HMAX.
+   - AT BIRTH, order: copy parent (h included) -> size step -> V4 draws -> bias step -> HS 0. Size step: hg = hash3(key ^
+     SZ_GROW, c, 0) & 0xFFFF < grow16, hs = hash3(key ^ SZ_SHRINK, c, 0) & 0xFFFF < grow16 (same p, symmetric);
+     grow if hg and not hs and h < HMAX; shrink if hs and not hg and h > HMIN. Default grow16 256 (1/256 each way).
+   - GROW (Owner choice 1 / CS 13 rule): 4 new units j = h..h+3 get RANDOM INCOMING (W_in[:, j] uniform -127..127;
+     W_hh[k, j] for old k < h at the founders' fair scale; bh[j] -64..64; hash3 with SZ_NEW salts, s = child slot) and
+     ZERO OUTGOING (W_out[j, :], W_hh[j, :] incl. self and other new units). Outputs byte-identical at the switch.
+   - SHRINK drops units h-4..h-1: all their weights (in and out), bias and memory set to 0.
+   - V4 POOL = ACTIVE weights only, in the same flat order as an H = h brain (W_in[:, :h], W_hh[:h, :h], W_out[:h],
+     W_r informative rows). Fixed 28 + 28 draws per birth for every h, so the rate per weight falls with size
+     (H16 1.67 %, H32 0.75 %): kept on purpose (genome-wide rate ~ constant). Bias step over active units only.
+   - UPKEEP COST (amends Owner choice 6 'no thinking cost' for the size study): paid with basal each step,
+     cost = cb_q + u * (h - 16) / 4, u = (cb_q * bc16) >> 16 (as the SA M5 tolerance cost). H16 pays exactly today's
+     basal. Default bc16 = 819 (a whole H16 brain = 5 % of basal; 1.25 % per 4-unit block). Report-only total.
+   Memory (V5): HMAX 32 at I 64 = 4,744 B per slot = 4.42 GiB at 1M (fixed H16 would be 2.39 GiB); one u32 per slot for
+   h in the brain table; layout v2 header carries HMAX; think loops to each slot's h. HMAX 64 does not fit at 1M
+   (9.90 GiB, 4-block max 854,888 slots) and is chaotic at today's wiring (loop gain 45.6): not now.
+   GPU jobs: (a) HMAX + h word + saves; (d) size step + active-only pool; NEW (i) upkeep line in the pay step. Checks:
+   grow16 0, bc16 0 inside the HMAX-32 layout = a fixed H16 run step for step; speed vs fixed H16 reported.
+   F5 (V6) UNCHANGED: fixed H16 (grow16 0, bc16 0). V1-V10 unchanged.
+   BV2-S (later, its own registered study, from the same brain-era day-0 saves): size on, cost ladder bc16 {0, 819, 3277}
+   (free / 5 % / 20 % of basal); the 0 arm is the control (neutral mean h stays 16, lineage sd ~3 units over ~67 gens).
+   Report mean h + histogram per guild, per-weight rates. Prediction to write before it runs (CS 21): consumers (g1, g3)
+   evolve larger h than the sun guilds at 5 %.
+   CPU answer key first: job BV2-SIZE-REF (AGY brief 001).

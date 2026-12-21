@@ -1,0 +1,3226 @@
+{
+ "slots_asked": 1,
+ "wall_secs": 928.7,
+ "combined_tok_per_s": 82.27,
+ "total_completion_tok": 76406,
+ "load": {
+  "model_identifier": "unsloth/Qwen4-35B-A3B-GGUF",
+  "requested_parallel_slots": 1,
+  "parallel_slots": 1,
+  "context_length": 131072,
+  "context_length_fitted": null,
+  "effective_cache_type_kv": "q8_0",
+  "resident_mib": 14352,
+  "gpu_weights_mib": 11043.0,
+  "host_weights_mib": 11259.4,
+  "offloaded_layers": 42,
+  "offload_total_layers": 42,
+  "memory_warning": null,
+  "load_secs": 97.3,
+  "evicted": []
+ },
+ "requests": [
+  {
+   "q": "s1-gpu",
+   "error": "",
+   "finish": "stop",
+   "prompt_tok": 5899,
+   "completion_tok": 17635,
+   "reasoning_tok": 17365,
+   "answer_chars": 965,
+   "secs": 273.1,
+   "start_offset": 0.0,
+   "tok_per_s": 64.57,
+   "starved": false
+  },
+  {
+   "q": "s1-proof",
+   "error": "",
+   "finish": "stop",
+   "prompt_tok": 5880,
+   "completion_tok": 9765,
+   "reasoning_tok": 9280,
+   "answer_chars": 1808,
+   "secs": 928.7,
+   "start_offset": 0.0,
+   "tok_per_s": 10.51,
+   "starved": false
+  },
+  {
+   "q": "s1-cpu",
+   "error": "",
+   "finish": "stop",
+   "prompt_tok": 5875,
+   "completion_tok": 5672,
+   "reasoning_tok": 5197,
+   "answer_chars": 1828,
+   "secs": 64.9,
+   "start_offset": 0.0,
+   "tok_per_s": 87.4,
+   "starved": false
+  },
+  {
+   "q": "t5",
+   "error": "",
+   "finish": "stop",
+   "prompt_tok": 9345,
+   "completion_tok": 12644,
+   "reasoning_tok": 12182,
+   "answer_chars": 1827,
+   "secs": 687.1,
+   "start_offset": 0.0,
+   "tok_per_s": 18.4,
+   "starved": false
+  },
+  {
+   "q": "t2",
+   "error": "",
+   "finish": "stop",
+   "prompt_tok": 9336,
+   "completion_tok": 19439,
+   "reasoning_tok": 18854,
+   "answer_chars": 1960,
+   "secs": 531.9,
+   "start_offset": 0.0,
+   "tok_per_s": 36.55,
+   "starved": false
+  },
+  {
+   "q": "t1",
+   "error": "",
+   "finish": "stop",
+   "prompt_tok": 9340,
+   "completion_tok": 11251,
+   "reasoning_tok": 10852,
+   "answer_chars": 1564,
+   "secs": 821.2,
+   "start_offset": 0.0,
+   "tok_per_s": 13.7,
+   "starved": false
+  }
+ ],
+ "live_samples": [
+  {
+   "sampled_at": 1797079957.9464595,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 63,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 1485389824,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 170823680,
+      "threads": 40
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7520256,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797079973.3764858,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 65,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2315870208,
+      "threads": 22
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 192229376,
+      "threads": 41
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7520256,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797079988.4194214,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 67,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2511294464,
+      "threads": 22
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 194564096,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7520256,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080003.463294,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 67,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2583953408,
+      "threads": 22
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 196120576,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7520256,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080018.5026948,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 97,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2645323776,
+      "threads": 22
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 196599808,
+      "threads": 45
+     },
+     {
+      "pid": 29992,
+      "name": "powershell.exe",
+      "cpu_percent": null,
+      "rss_bytes": 123473920,
+      "threads": 28
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7520256,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080033.539853,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2593804288,
+      "threads": 22
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 197849088,
+      "threads": 44
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7520256,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080048.5810683,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 67,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2775957504,
+      "threads": 22
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 197980160,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7520256,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080063.6246026,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 67,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2839896064,
+      "threads": 22
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 198107136,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7520256,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080078.6697707,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 66,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2897743872,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 198176768,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7520256,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080093.7138245,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 66,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2952421376,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 198234112,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7520256,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080108.7574818,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 65,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3006173184,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 198275072,
+      "threads": 42
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7520256,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080123.800823,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 66,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3057319936,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 198352896,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7520256,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080138.8429728,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 66,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3104124928,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 198467584,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7520256,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080153.8776677,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 66,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3148525568,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 198557696,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7520256,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080168.9102495,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 70,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3198824448,
+      "threads": 23
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 198647808,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7913472,
+      "threads": 4
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080183.9455304,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 70,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3242450944,
+      "threads": 23
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 198860800,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7913472,
+      "threads": 4
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080198.9735131,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 99,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3253125120,
+      "threads": 23
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 198893568,
+      "threads": 44
+     },
+     {
+      "pid": 19728,
+      "name": "powershell.exe",
+      "cpu_percent": null,
+      "rss_bytes": 123404288,
+      "threads": 28
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7913472,
+      "threads": 4
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080214.0074537,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 69,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3301441536,
+      "threads": 23
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 198909952,
+      "threads": 42
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7913472,
+      "threads": 4
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080229.0473475,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 70,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3336429568,
+      "threads": 23
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 199888896,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7913472,
+      "threads": 4
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080244.08961,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3081302016,
+      "threads": 23
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 193445888,
+      "threads": 41
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7913472,
+      "threads": 4
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080259.134217,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 71,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2658742272,
+      "threads": 23
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 184029184,
+      "threads": 44
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7913472,
+      "threads": 4
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080274.1931021,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 66,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2202525696,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 175206400,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7880704,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080289.2373548,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 95,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2254876672,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 175271936,
+      "threads": 44
+     },
+     {
+      "pid": 3284,
+      "name": "powershell.exe",
+      "cpu_percent": null,
+      "rss_bytes": 123412480,
+      "threads": 28
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7880704,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080304.2836084,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 86,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2295623680,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 175476736,
+      "threads": 47
+     },
+     {
+      "pid": 37376,
+      "name": "powershell.exe",
+      "cpu_percent": null,
+      "rss_bytes": 19181568,
+      "threads": 14
+     },
+     {
+      "pid": 37536,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 8437760,
+      "threads": 2
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7880704,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080319.3214593,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 67,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2322968576,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 173559808,
+      "threads": 44
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7880704,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080334.3837414,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 66,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2365325312,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 173101056,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7876608,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080349.4194484,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 67,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2402500608,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 173207552,
+      "threads": 44
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7876608,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080364.4579904,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 67,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2309083136,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 173096960,
+      "threads": 44
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7835648,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080379.5018883,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 66,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2343718912,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 172761088,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7823360,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080394.5431488,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 98,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2344620032,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 172748800,
+      "threads": 45
+     },
+     {
+      "pid": 11528,
+      "name": "powershell.exe",
+      "cpu_percent": null,
+      "rss_bytes": 73719808,
+      "threads": 28
+     },
+     {
+      "pid": 35340,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 8478720,
+      "threads": 2
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7823360,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080409.580645,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 66,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2376187904,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 170074112,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7802880,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080424.613272,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 67,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2409512960,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 167444480,
+      "threads": 44
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7761920,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080439.65284,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 67,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2244108288,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 167518208,
+      "threads": 44
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7725056,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080454.6930294,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 65,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2273124352,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 167292928,
+      "threads": 42
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7573504,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080469.730195,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 100,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2303049728,
+      "threads": 23
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 166547456,
+      "threads": 45
+     },
+     {
+      "pid": 21440,
+      "name": "powershell.exe",
+      "cpu_percent": null,
+      "rss_bytes": 123207680,
+      "threads": 28
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7892992,
+      "threads": 4
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080484.7843041,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 70,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2288091136,
+      "threads": 23
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 166727680,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7892992,
+      "threads": 4
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080499.8288019,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 70,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2472062976,
+      "threads": 23
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 170790912,
+      "threads": 43
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7892992,
+      "threads": 4
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080514.8675754,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 99,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2430390272,
+      "threads": 23
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 171302912,
+      "threads": 44
+     },
+     {
+      "pid": 30204,
+      "name": "powershell.exe",
+      "cpu_percent": null,
+      "rss_bytes": 123260928,
+      "threads": 28
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7892992,
+      "threads": 4
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080529.9006255,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 72,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2545840128,
+      "threads": 23
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 249176064,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7892992,
+      "threads": 4
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080544.934805,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2590584832,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 215674880,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7868416,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080559.9738138,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2624749568,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 215609344,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7868416,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080575.0337973,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2661879808,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 215461888,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7868416,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080590.0639324,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2563203072,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 215969792,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7868416,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080605.1016822,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2596335616,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 215941120,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7868416,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080620.1403823,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2630176768,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 215650304,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7868416,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080635.1747575,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 97,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2659745792,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 216072192,
+      "threads": 46
+     },
+     {
+      "pid": 11520,
+      "name": "powershell.exe",
+      "cpu_percent": null,
+      "rss_bytes": 123146240,
+      "threads": 28
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7860224,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080650.208399,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 67,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2570690560,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 216395776,
+      "threads": 44
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7856128,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080665.248914,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 67,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2646163456,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 217128960,
+      "threads": 44
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7831552,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080680.2840586,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2753724416,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 216354816,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7831552,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080695.3244493,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2777518080,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 209862656,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7823360,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080710.3580203,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2807889920,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 189894656,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7671808,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080725.3852625,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 69,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2839080960,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 176979968,
+      "threads": 46
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7647232,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080740.4269478,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2868592640,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 177917952,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7606272,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080755.460584,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2895863808,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 177795072,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7606272,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080770.4988751,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 67,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2927071232,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 177229824,
+      "threads": 44
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7606272,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080785.5296233,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 67,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2807582720,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 177336320,
+      "threads": 44
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7606272,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080800.562744,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 98,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 2898726912,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 177352704,
+      "threads": 47
+     },
+     {
+      "pid": 6344,
+      "name": "powershell.exe",
+      "cpu_percent": null,
+      "rss_bytes": 123326464,
+      "threads": 28
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7606272,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080815.5931103,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3023372288,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 175960064,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7606272,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080830.6308172,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3070488576,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 174137344,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7606272,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080845.676914,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 98,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3102511104,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 174358528,
+      "threads": 47
+     },
+     {
+      "pid": 33232,
+      "name": "powershell.exe",
+      "cpu_percent": null,
+      "rss_bytes": 123338752,
+      "threads": 28
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7606272,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080860.7089877,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 68,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3144601600,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 174211072,
+      "threads": 45
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7606272,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  },
+  {
+   "sampled_at": 1797080875.7689033,
+   "interval_s": null,
+   "cpu": {
+    "name": "AMD Ryzen 5 7500X3D 6-Core Processor",
+    "temperature_c": null,
+    "per_core_percent": null,
+    "load_average": null
+   },
+   "disk": null,
+   "network": null,
+   "process": {
+    "cpu_percent": null,
+    "threads": 69,
+    "started_at": 1797079696.40029,
+    "processes": [
+     {
+      "pid": 18864,
+      "name": "llama-server.exe",
+      "cpu_percent": null,
+      "rss_bytes": 3189121024,
+      "threads": 21
+     },
+     {
+      "pid": 24024,
+      "name": "Unsloth Studio",
+      "cpu_percent": null,
+      "rss_bytes": 173543424,
+      "threads": 46
+     },
+     {
+      "pid": 31524,
+      "name": "conhost.exe",
+      "cpu_percent": null,
+      "rss_bytes": 7606272,
+      "threads": 2
+     }
+    ]
+   },
+   "software": {
+    "studio": "v0.1.934-beta",
+    "llama_cpp": "b13146-mix-b2e591c",
+    "python": "3.13.17",
+    "os": "Windows 11",
+    "nvidia_driver": null,
+    "cuda": null,
+    "rocm": null
+   }
+  }
+ ]
+}

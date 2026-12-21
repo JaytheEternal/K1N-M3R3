@@ -1,0 +1,4 @@
+TOOLS code job NOW-CODE. Edit ONE file, mem_lint.py, in this folder. Do not edit any other file.
+mem_lint.py works today (its proof test_mem_lint.py passes). Add the feature in THE SPEC below; change nothing else.
+Read mem_lint.py first (it is 210 lines). The SPEC wins over anything else.
+

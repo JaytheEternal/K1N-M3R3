@@ -48,12 +48,12 @@ DRY-RUN PLAN LINES (exact; one per step; <i> counts all steps from 1):
   last line: PLAN <n steps> steps, <n jobs> jobs, model <model>
 
 RUNNING (no --dry-run): steps in order. JOB = powershell -NoProfile -ExecutionPolicy Bypass -File
-  <DEV-ROOT>\Documents\coder-bench\prompts\run-job-priority.ps1 <arguments>; its output streams through; read its
+  <CODER-BENCH>\prompts\run-job-priority.ps1 <arguments>; its output streams through; read its
   LAST line: JOB <label> DONE exit <n>; n != 0 (or no such line) -> BATCH STOP.
   REVIEW = book (tools/book.py add "<window> | <model> | <stamp> | ~+5 min | <window>-review"), then
-  python -B <DEV-ROOT>\Documents\coder-bench\prompts\tools\review_call.py --model <model> --prompt-file <p>
+  python -B <CODER-BENCH>\prompts\tools\review_call.py --model <model> --prompt-file <p>
   --max-tokens 12000 --timeout 1800 --out <o>, then book.py del of the same line (ALWAYS, also on error);
-  stamp = stdout of python <DEV-ROOT>\Documents\coder-bench\prompts\stamp.py.
+  stamp = stdout of python <CODER-BENCH>\prompts\stamp.py.
   The key: UNSLOTH_API_KEY must already be in the environment (never read a file for it, never print it); missing ->
   print BATCH STOP: UNSLOTH_API_KEY not set, exit 4, before any step.
   BATCH STOP: print BATCH STOP at step <i>: <reason> and, if an earlier JOB ran with -KeepLoaded, the line
@@ -78,20 +78,20 @@ sys.executable -B <file> <arguments>, anything else through powershell -File; th
     [switch]$KeepLoaded,
     [switch]$NoStudio,
     [switch]$DryRun,
-    [string]$RunnerScript = '<DEV-ROOT>\Documents\coder-bench\prompts\run-local-agent.ps1',
-    [string]$AfterRunScript = '<DEV-ROOT>\Documents\coder-bench\prompts\after-run.ps1',
-    [string]$BookingFile = '<DEV-ROOT>\Documents\Claude-Handoffs\GPU-BOOKING.md',
+    [string]$RunnerScript = '<CODER-BENCH>\prompts\run-local-agent.ps1',
+    [string]$AfterRunScript = '<CODER-BENCH>\prompts\after-run.ps1',
+    [string]$BookingFile = '<HANDOFFS>\GPU-BOOKING.md',
     [string]$StudioUrl = 'http://127.0.0.1:8888',
-    [string]$RunsCsv = '<DEV-ROOT>\Documents\DSH Outputs\local-agent\runs.csv',
-    [string]$LintScript = '<DEV-ROOT>\Documents\coder-bench\tools\brief_lint.py',
+    [string]$RunsCsv = '<DSH> Outputs\local-agent\runs.csv',
+    [string]$LintScript = '<CODER-BENCH>\tools\brief_lint.py',
     [switch]$SkipLint,
     # -FreezeTest <fixed test>: copied BEFORE the run; after it, a changed test = exit 1 (and after-run's hash check)
     [string]$FreezeTest = '',
-    [string]$FreezeDir = '<DEV-ROOT>\Documents\DSH Outputs\local-agent',
+    [string]$FreezeDir = '<DSH> Outputs\local-agent',
     [int]$WaitMinutes = 0,       # 0 = today: busy -> exit 3 at once. N = keep checking for up to N minutes.
     [int]$PollSeconds = 30,      # pause between checks while waiting
     [int]$GraceSeconds = 90,     # NON-priority windows only (T5.5)
-    [string]$PriorityFile = '<DEV-ROOT>\Documents\Claude-Handoffs\GPU-PRIORITY.txt',
+    [string]$PriorityFile = '<HANDOFFS>\GPU-PRIORITY.txt',
     [switch]$AfterKeepLoaded,    # the model loaded now is OURS (the previous job of this batch used -KeepLoaded)
     [string]$StatusJson = ''     # TEST HOOK ONLY: read the Studio status from this JSON file instead of HTTP
 )
@@ -102,7 +102,7 @@ Usage: python -B tools/book.py add "Claude-Project: Kinmere | <model> | <since, 
        python -B tools/book.py del "<unique text from our line>"
 For runs WITHOUT the job wrapper (plain sim/GPU tests); run-job*.ps1 books by itself. Own line only."""
 import sys
-bf = r"<DEV-ROOT>\Documents\Claude-Handoffs\GPU-BOOKING.md"
+bf = r"<HANDOFFS>\GPU-BOOKING.md"
 t = open(bf, "rb").read().decode("utf-8")
 if t.startswith("\ufeff"): t = t[1:]
 lines = [l for l in t.split("\r\n") if l != ""]

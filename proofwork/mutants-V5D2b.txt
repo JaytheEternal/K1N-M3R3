@@ -1,0 +1,71 @@
+=== MUTANT GPU undo on by default (globe_gpu.py) ===
+OLD:
+        self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
+NEW:
+        self.undo = []   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
+
+=== MUTANT CPU undo on by default (globe_cpu.py) ===
+OLD:
+        self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
+NEW:
+        self.undo = []   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
+
+=== MUTANT GPU entry time is the step after (globe_gpu.py) ===
+OLD:
+                self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
+NEW:
+                self.undo.append((t + 1, slots, self.brains.get_rows_fast(slots)[0]))
+
+=== MUTANT CPU entry time is the step after (globe_cpu.py) ===
+OLD:
+                    self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
+NEW:
+                    self.undo.append((t + 1, slots, self.brains.get_rows_fast(slots)[0]))
+
+=== MUTANT GPU reads the brains AFTER the overwrite (globe_gpu.py) ===
+OLD:
+            if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite
+                slots = self.brains.listed_children(births)
+                self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
+            self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size)
+NEW:
+            self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size)
+            if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite
+                slots = self.brains.listed_children(births)
+                self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
+
+=== MUTANT CPU reads the brains AFTER the overwrite (globe_cpu.py) ===
+OLD:
+                if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite
+                    slots = np.asarray(j, np.int64)
+                    self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
+                self.brains.copy_mutate(j, i, key, p.brain_rate16, p.brain_size)
+NEW:
+                self.brains.copy_mutate(j, i, key, p.brain_rate16, p.brain_size)
+                if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite
+                    slots = np.asarray(j, np.int64)
+                    self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
+
+=== MUTANT GPU drops the last child (globe_gpu.py) ===
+OLD:
+                slots = self.brains.listed_children(births)
+NEW:
+                slots = self.brains.listed_children(births - 1)
+
+=== MUTANT CPU logs the PARENT slots (globe_cpu.py) ===
+OLD:
+                    slots = np.asarray(j, np.int64)
+NEW:
+                    slots = np.asarray(i, np.int64)
+
+=== MUTANT GPU logs memories instead of brains (globe_gpu.py) ===
+OLD:
+                self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
+NEW:
+                self.undo.append((t, slots, self.brains.get_rows_fast(slots)[1]))
+
+=== MUTANT CPU logs zero brains (globe_cpu.py) ===
+OLD:
+                    self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
+NEW:
+                    self.undo.append((t, slots, 0 * self.brains.get_rows_fast(slots)[0]))

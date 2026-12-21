@@ -1,0 +1,19 @@
+12/12 5:20 PM START S1-CODE kin-s1-code-1
+LINT BRIEF LINT OK (0 warnings)
+BOOK KINMERE | qwen4-64k | 12/12 5:20 PM | ~5:55 PM | kin-s1-code-1
+WATCHDOG: WARN context 90% (used of context tokens)
+WATCHDOG: OVERTIME 30m -> killing worker 'kin-s1-code-1'
+Local agent 'kin-s1-code-1' finished: exit 1, watcher OVERTIME 30m, 1,810 s, turns , tool errors 5. Result: <DSH> Outputs\local-agent\kin-s1-code-1.json
+RUN exit 1
+OK 1 option + CPU guard
+FAIL 2 step 0 slot 0 column 1: GPU 13, expected 68 (alive True, d 69792)
+CHECK FAIL (exit 1)
+RUN   kin-s1-code-1 (qwen4-64k): exit 1, watcher OVERTIME 30m, 1810 s, 5 tool errors, no-result
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kin-s1-code-1 DONE exit 1
+12/12 5:50 PM END S1-CODE exit 1
+SKIP S1-PROOF-A and the rest: previous job exit 1
+UNLOAD after skip ref:0aeb00a2f6791ef89795e1cd74e9afbe
+BATCH DONE

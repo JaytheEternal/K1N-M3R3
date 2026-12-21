@@ -1,0 +1,9 @@
+1. The proof footer's "<file>" is never defined — only "{files}" is defined as the --files join — so it is ambiguous whether the made brief contains the literal "<file>" or the real first --files name, and the "code and proof layouts line by line" proof case has no single correct expected line.
+
+2. If "<file>" is the real name and it ends in ".ps1", the made brief trips brief_lint's own heredoc ERROR ("PowerShell (.ps1) written with a cat > heredoc: Bash refuses PowerShell braces; add the code with the Edit tool at a marker line"), so T1's mandated footer ("First part cat > <file> <<'EOF'") can never yield a lint-passing brief for a .ps1 proof job, and "add the code with the Edit tool" collides with proof line 1 "Do not edit any other file".
+
+3. T1.2 says "a non-ASCII character in the TASKFILE is kept; brief_fix handles it", but T2.1a says "Any OTHER non-ASCII character stays and is reported" — an unmapped character (emoji, CJK) makes the made brief fail brief_lint, and T1 PROOF has no case for it.
+
+4. "empty task -> exit 2" never defines "empty": a zero-byte file versus a file of only blank lines (which T1.1's "trailing whitespace lines removed" would make empty) give different results, so the "empty task -> exit 2 and no file" proof case is under-specified.
+
+5. "the made brief contains the CMD exactly once" is asserted as a property but only holds when the task and file names never quote the command; the spec does not forbid a task that mentions it, so a correct brief_make can still fail this check.

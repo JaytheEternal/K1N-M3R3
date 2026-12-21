@@ -1,0 +1,9 @@
+1. Appended text escapes fixes a–c: END_LINES/the "The ONLY command you may run is exactly:  " + CMD line are added *after* the rules ran, so a `--testcmd` (or a copy's END_LINES, which the spec invites: "adds it to END_LINES in its copy") containing `'{"'` or a non-ASCII char leaves the brief lint-failing and changed again, contradicting "Running brief_fix twice gives NO FIXES the second time (idempotent)".
+
+2. The line-ending rule is self-contradictory: "CRLF or LF kept as found (a file with any CRLF is written with CRLF everywhere it had line ends)" cannot both preserve lone LFs and convert them; the proof case "CRLF file stays CRLF (no lone LF)" never uses a mixed-ending file, so a build that normalises all line ends passes the proof while violating the first clause.
+
+3. The proof says "each table character fixed (all 15 code points)" but ASCII_MAP lists 16 (U+00B7, 2018, 2019, 201C, 201D, 2013, 2014, 2212, 2192, 2190, 2264, 2265, 00D7, 2026, 00A0, 2248) — the case as written cannot be satisfied/asserted correctly.
+
+4. Undefined input states that the proof cannot pin down: no rule for a file with no line ends at all or empty ("CRLF or LF kept as found" is undefined for the appended lines), and a leading UTF-8 BOM (U+FEFF) is neither in ASCII_MAP nor excluded, so a BOM-encoded brief can never reach "a brief with only mechanical problems -> exit 0 and 'BRIEF LINT OK'".
+
+5. `--dry-run` exit behaviour is unstated: T2.3 says "exit with its exit code" only in general, but the dry run lints a temp copy, and the proof checks only "leaves bytes unchanged but prints the FIX lines" — it is ambiguous whether an unfixable brief exits 0 or 1 under `--dry-run` (and whether "FIXED <total> changes" is printed then).

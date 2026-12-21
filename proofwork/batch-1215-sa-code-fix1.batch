@@ -1,0 +1,17 @@
+# batch 12/15 SA-CODE-FIX1 (qwen4-128k): SA-CODE ran out of turns (51/50) with all 5 code edits done and checked by
+# Claude; left: one selftest line in chem_world.py (all( -> bool() and the new sa_smoke.py. Fix round 1 of max 2.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-sa-code-fix1-qwen4
+brief briefs/brief-SA-CODE-FIX1.txt
+task briefs/task-SA-CODE-FIX1.txt
+review reviews/task-SA-CODE-FIX1-review.txt
+review-note one review 12/15: 4 findings; 1 half-real (check-1 rows = ONLY the named settings, applied), 2 not real but stated (tox_on turns chem_on on, EDIT 4b), 3 rejected (fingerprints stay strict; added: never change an expected md5), 4 not real (1-in-9 note was prompt-only)
+workdir proofwork/sa
+test python -B sa_smoke.py
+turns 40
+minutes 50
+note SA-CODE-FIX1: selftest line + sa_smoke.py (batch 12/15 SA fix 1, unload)

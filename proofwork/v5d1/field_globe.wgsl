@@ -1,0 +1,155 @@
+// Kinmere globe field (SPEC-G1-globe.md 7a). Written by the local team (Qwen4) 12/9.
+// Cube-sphere globe food field: the GPU twin of globe_cpu.py steps 1-3 (sun, diffusion, decay).
+// Integer math only (u32 / u64 / i64), workgroup tree sums then ONE 64-bit atomic per workgroup,
+// 2-D dispatch index i = gid.y * (groups_x * 256u) + gid.x. Results equal globe_cpu.py bit for bit.
+// 64-bit rules (particles.wgsl): u32 -> i64 only through u64; i32 -> i64 is fine, i64(x);
+// shift amounts are u32; literals 0lu (u64), 0li (i64); no 64-bit builtin functions.
+
+struct GParams {
+    n: u32,         // face side N
+    f: u32,         // channels F
+    s: u32,         // S = 6*N*N squares
+    dk: u32,        // decay as a fraction of 2^32 (< 2^31)
+    beam: u32,      // sun beam setting k (1..256)
+    groups_x: u32,  // workgroups along x for n_vals
+    n_vals: u32,    // F*S
+    sgx: u32,       // workgroups along x for S
+}
+
+struct GStep {
+    sx: i32,        // sun vector x (32768-scaled)
+    sy: i32,        // sun vector y
+    sz: i32,        // sun vector z
+    key: u32,       // per-step random key (fc.step_key)
+    k_lo: u32,      // low 32 bits of K
+    k_hi: u32,      // high 32 bits of K (K = k_lo | k_hi << 32)
+    pad0: u32,
+    pad1: u32,
+}
+
+struct Totals {
+    total: atomic<u64>,     // field sum after the step
+    decay: atomic<u64>,     // quanta removed by decay
+    sunin: atomic<u64>,     // quanta added by the sun
+    overflow: atomic<u64>,  // nonzero if any value went above u32 max
+}
+
+@group(0) @binding(0) var<uniform> P: GParams;
+@group(0) @binding(1) var<uniform> S: GStep;
+@group(0) @binding(2) var<storage, read_write> src: array<u32>;
+@group(0) @binding(3) var<storage, read_write> dst: array<u32>;
+@group(0) @binding(4) var<storage, read> nbr: array<u32>;     // (S, 4), index sq*4+d
+@group(0) @binding(5) var<storage, read> wself: array<u32>;   // (S, 4)
+@group(0) @binding(6) var<storage, read> win: array<u32>;     // (S, 4)
+@group(0) @binding(7) var<storage, read> nq: array<i32>;      // (S, 3)
+@group(0) @binding(8) var<storage, read> aq: array<u32>;      // (S,)
+@group(0) @binding(9) var<storage, read_write> T: Totals;
+
+const U32_MAX: u64 = 4294967295lu;
+
+var<workgroup> wsum: array<u64, 256>;
+var<workgroup> wout: array<u64, 256>;
+
+// PCG hash (Jarzynski & Olano 2020). Same as pcg() in field_cpu.py, bit for bit.
+fn pcg(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+
+// 1. SUN (globe_cpu.py sun_light/_cb + step 1): one thread per square, sq < S.
+// Integer only: dot in i64, cos^beam in i64, light = (K * cb * aq) >> 27 in u64.
+// Channel 0 of the square is src[sq]. Never return early: the tree-sum barrier below
+// must be hit by every thread of the workgroup (idle threads add light = 0).
+@compute @workgroup_size(256)
+fn sun_planet(@builtin(global_invocation_id) gid: vec3<u32>,
+              @builtin(local_invocation_index) li: u32) {
+    let sq = gid.y * (P.sgx * 256u) + gid.x;
+    var light: u64 = 0lu;
+    if (sq < P.s) {
+        let dot = i64(nq[sq * 3u]) * i64(S.sx)
+                + i64(nq[sq * 3u + 1u]) * i64(S.sy)
+                + i64(nq[sq * 3u + 2u]) * i64(S.sz);
+        if (dot > 0li) {
+            let c = dot >> 15u;
+            var cb: i64 = c;
+            for (var j = 0u; j < P.beam - 1u; j = j + 1u) {
+                cb = (cb * c) >> 15u;
+            }
+            let K = u64(S.k_lo) | (u64(S.k_hi) << 32u);
+            light = (K * u64(cb) * u64(aq[sq])) >> 27u;
+        }
+        let v = u64(src[sq]) + light;
+        if (v > U32_MAX) {
+            atomicOr(&T.overflow, 1lu);
+        }
+        src[sq] = u32(v & U32_MAX);
+    }
+    wsum[li] = light;
+    workgroupBarrier();
+    for (var st = 128u; st > 0u; st = st >> 1u) {
+        if (li < st) {
+            wsum[li] = wsum[li] + wsum[li + st];
+        }
+        workgroupBarrier();
+    }
+    if (li == 0u) {
+        atomicAdd(&T.sunin, wsum[0]);
+    }
+}
+
+// 2+3. DIFFUSE (gather, send-based, every channel) then DECAY with stochastic rounding
+// (globe_cpu.py step() steps 2-3, exactly as field.wgsl diffuse_decay). One thread per
+// field value i < n_vals; i = c*S + sq. Writes the next field to dst and adds the
+// totals (workgroup tree sum, then one 64-bit atomic per workgroup).
+@compute @workgroup_size(256)
+fn diffuse_decay_globe(@builtin(global_invocation_id) gid: vec3<u32>,
+                       @builtin(local_invocation_index) li: u32) {
+    let i = gid.y * (P.groups_x * 256u) + gid.x;
+    var keep: u64 = 0lu;
+    var outq: u64 = 0lu;
+    if (i < P.n_vals) {
+        let c = i / P.s;
+        let sq = i - c * P.s;
+        let base = c * P.s;
+        let g0 = u64(src[i]);
+        var fout: u64 = 0lu;
+        var fin: u64 = 0lu;
+        for (var d = 0u; d < 4u; d = d + 1u) {
+            fout = fout + ((g0 * u64(wself[sq * 4u + d])) >> 16u);
+            fin = fin + ((u64(src[base + nbr[sq * 4u + d]]) * u64(win[sq * 4u + d])) >> 16u);
+        }
+        let nf = g0 - fout + fin;
+        if (nf > U32_MAX) {
+            atomicOr(&T.overflow, 1lu);
+        }
+        let nf32 = nf & U32_MAX;
+        let rnd = pcg(i ^ S.key);
+        outq = (nf32 * u64(P.dk) + u64(rnd)) >> 32u;
+        keep = nf32 - outq;
+        dst[i] = u32(keep);
+    }
+    wsum[li] = keep;
+    wout[li] = outq;
+    workgroupBarrier();
+    for (var st = 128u; st > 0u; st = st >> 1u) {
+        if (li < st) {
+            wsum[li] = wsum[li] + wsum[li + st];
+            wout[li] = wout[li] + wout[li + st];
+        }
+        workgroupBarrier();
+    }
+    if (li == 0u) {
+        atomicAdd(&T.total, wsum[0]);
+        atomicAdd(&T.decay, wout[0]);
+    }
+}
+
+// Test helper: dst[i] = pcg(i ^ key), so the CPU can check the GPU hash bit for bit.
+@compute @workgroup_size(256)
+fn hash_check(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = gid.y * (P.groups_x * 256u) + gid.x;
+    if (i < P.n_vals) {
+        dst[i] = pcg(i ^ S.key);
+    }
+}

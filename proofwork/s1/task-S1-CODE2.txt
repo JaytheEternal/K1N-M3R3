@@ -1,0 +1,61 @@
+This is try 2 of the CODE job of spec v0.6 C1 (S1 food slope). Try 1 did every Python edit right, but it could
+not read the spec file (outside this folder: my mistake, not yours), so particles_globe.wgsl got a stand-in helper.
+Everything you need is below; do not look for the spec. Only particles_globe.wgsl changes. Each block below sits between
+a line "----- BEGIN BLOCK -----" and a line "----- END BLOCK -----"; those two marker lines are NOT part of the code.
+  EDIT 1. Read lines 118-140. Replace this whole block (the stand-in, lines ~120-137):
+----- BEGIN BLOCK -----
+// DIAGNOSTIC (S1-C1 WIP): raw channel-0 food slope difference along axis d (0 = u, 1 = v),
+// read through the neighbour table (crosses cube edges like the taxis pull in p_move_death).
+// Output scaled by >> 8 so the raw difference stays inside i32; replace with the spec scale later.
+fn slope_sense(i: u32, d: u32) -> i64 {
+    let sq = cell_of(i);
+    var p: u32;
+    var m: u32;
+    if (d == 0u) {
+        p = sq * 4u;
+        m = sq * 4u + 1u;
+    } else {
+        p = sq * 4u + 2u;
+        m = sq * 4u + 3u;
+    }
+    let fp = i64(atomicLoad(&fld[p]));
+    let fm = i64(atomicLoad(&fld[m]));
+    return (fp - fm) >> 8u;
+}
+----- END BLOCK -----
+     with exactly this block:
+----- BEGIN BLOCK -----
+// spec v0.6 C1: food slope -> sense, cut toward zero then capped: sign(d) * min(127, |d| >> 10)
+fn slope_sense(d: i64) -> i32 {
+    var m = d;
+    if (m < 0li) {
+        m = -m;
+    }
+    m = m >> 10u;
+    if (m > 127li) {
+        m = 127li;
+    }
+    if (d < 0li) {
+        m = -m;
+    }
+    return i32(m);
+}
+----- END BLOCK -----
+  EDIT 2. Read lines 455-465. Replace these 4 lines in fn b_senses:
+----- BEGIN BLOCK -----
+        if (PP.senses >= 1u && is_alive(i)) {
+            bx[i * 64u + 1u] = vbits(slope_sense(i, 0u));
+            bx[i * 64u + 2u] = vbits(slope_sense(i, 1u));
+        }
+----- END BLOCK -----
+     with exactly these 7 lines:
+----- BEGIN BLOCK -----
+        if (PP.senses >= 1u && is_alive(i)) {      // spec v0.6 C1: S1 = the food slope
+            let sq = cell_of(i);
+            let du = u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]])) - u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]]));
+            let dv = u2i(atomicLoad(&fld[nbr[sq * 4u + 2u]])) - u2i(atomicLoad(&fld[nbr[sq * 4u + 3u]]));
+            bx[i * 64u + 1u] = bitcast<u32>(slope_sense(du));
+            bx[i * 64u + 2u] = bitcast<u32>(slope_sense(dv));
+        }
+----- END BLOCK -----
+Nothing else changes (the Python files are already right: do not open or edit them).

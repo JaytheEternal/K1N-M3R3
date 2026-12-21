@@ -1,0 +1,30 @@
+﻿ROOT <KINMERE>\.claude\worktrees\kinmere-phase-c2-analysis-277842
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 5:23 PM | ~6:18 PM | kinmere-g1-meas-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-g1-meas-qwen4
+Local agent 'kinmere-g1-meas-qwen4' finished: exit 0, watcher ok, 855 s, turns 17, tool errors 1. Result: <DSH> Outputs\local-agent\kinmere-g1-meas-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-g1-meas-qwen4 (qwen4-128k): exit 0, watcher ok, 855 s, 17 turns, 1 tool errors, success
+SAID  G1 MEASURES SELFTEST OK
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-g1-meas-qwen4 DONE exit 0
+LINT BRIEF LINT OK (0 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-128k | 12/14 5:37 PM | ~6:42 PM | kinmere-g1-run-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-g1-run-qwen4
+WATCHDOG: OVERTIME 60m -> killing worker 'kinmere-g1-run-qwen4'
+Local agent 'kinmere-g1-run-qwen4' finished: exit 1, watcher OVERTIME 60m, 3,606 s, turns , tool errors 2. Result: <DSH> Outputs\local-agent\kinmere-g1-run-qwen4.json
+RUN exit 1
+CHECK none
+RUN   kinmere-g1-run-qwen4 (qwen4-128k): exit 1, watcher OVERTIME 60m, 3606 s, 2 tool errors, no-result
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-g1-run-qwen4 DONE exit 1
+BATCH STOP at step 3: exit 1
+MODEL STILL LOADED: unload qwen4-128k
+RUN_BATCH exit 3

@@ -1,0 +1,18 @@
+# batch 12/15 PZ-RUN (spec-PZ Part 2: runner + measures + report, new pz_run.py; qwen4-128k). Turns 60.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-pz-run-qwen4
+brief briefs/brief-PZ-RUN.txt
+task briefs/task-PZ-RUN.txt
+review reviews/task-PZ-RUN-review.txt
+review-note one review 12/15: 3 findings, all VALID vs the spec (peak/trough ratios, B share series, capture = own job PZ-CAP), all applied
+workdir proofwork/pz
+test python -B pz_run.py --selftest
+turns 60
+minutes 75
+note PZ-RUN: pz_run.py runner + measures + report (batch 12/15 PZ 3, unload)
+
+GATE PZ RUN SELFTEST OK | proofwork/pz | python -B pz_run.py --selftest

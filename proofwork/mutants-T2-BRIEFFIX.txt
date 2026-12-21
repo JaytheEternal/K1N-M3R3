@@ -1,0 +1,64 @@
+=== MUTANT map entry dropped (brief_fix.py) ===
+OLD:
+    (chr(0x2014), '-'),
+NEW:
+=== MUTANT brace-quote not fixed (brief_fix.py) ===
+OLD:
+    src = chr(123) + '"'
+NEW:
+    src = chr(123) + "'"
+=== MUTANT braces before nonascii (brief_fix.py) ===
+OLD:
+    n_nonascii, lefts = fix_nonascii(lines, protected)
+    n_braces = fix_braces(lines, protected)
+NEW:
+    n_braces = fix_braces(lines, protected)
+    n_nonascii, lefts = fix_nonascii(lines, protected)
+=== MUTANT word boundary dropped (brief_fix.py) ===
+OLD:
+            lines[i], k = re.subn(r'\b' + re.escape(pat) + r'\b', rep, lines[i])
+NEW:
+            lines[i], k = re.subn(re.escape(pat), rep, lines[i])
+=== MUTANT Grep before the Grep tool (brief_fix.py) ===
+OLD:
+    ('the Grep tool', 'grep -n in Bash'),
+    ('Grep', 'grep -n in Bash'),
+NEW:
+    ('Grep', 'grep -n in Bash'),
+    ('the Grep tool', 'grep -n in Bash'),
+=== MUTANT END_LINES order swapped (brief_fix.py) ===
+OLD:
+    for needle, line in END_LINES:
+NEW:
+    for needle, line in reversed(END_LINES):
+=== MUTANT CRLF lost (brief_fix.py) ===
+OLD:
+            joiner = '\r\n' if has_crlf else '\n'
+NEW:
+            joiner = '\n'
+=== MUTANT EDIT block not protected (brief_fix.py) ===
+OLD:
+            else:
+                protected[i] = True
+NEW:
+            else:
+                protected[i] = False
+=== MUTANT CMD line not protected (brief_fix.py) ===
+OLD:
+        elif line.startswith(CMD_PREFIX):
+            protected[i] = True
+NEW:
+        elif line.startswith(CMD_PREFIX):
+            protected[i] = False
+=== MUTANT file rewritten on NO FIXES (brief_fix.py) ===
+OLD:
+        print('NO FIXES')
+NEW:
+        print('NO FIXES')
+        with open(args.BRIEF, 'w', encoding='utf-8') as f:
+            f.write(text)
+=== MUTANT exit code always 0 (brief_fix.py) ===
+OLD:
+        sys.exit(r.returncode)
+NEW:
+        sys.exit(0)

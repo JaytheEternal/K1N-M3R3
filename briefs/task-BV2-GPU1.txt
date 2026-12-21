@@ -2,7 +2,7 @@ TASK (spec BV2 v2 block, GPU jobs (a) layout v2 + (b) reflex + (c) leak, with V1
 In THIS folder (proofwork/bv2gpu) write TWO NEW files: brain_v2.py (driver, class GpuBrainsV2) and brain_v2.wgsl
 (kernels). brain.py and brain.wgsl here are today's v0.5 brains: READ them as the model to follow (blocks, wget/wset,
 dot4, the think workgroup, LIST pairs, get_rows_fast/put_rows/load_rows), never edit them. Every number GpuBrainsV2
-makes must equal the CPU ANSWER KEY exactly: class SizedBrains in <DEV-ROOT>\Documents\deepseek-harness\Kinmere\
+makes must equal the CPU ANSWER KEY exactly: class SizedBrains in <KINMERE>\
 bv2size\bv2_size_ref.py (it builds on V2Brains in ...\Kinmere\proofwork\bv2\brain_v2_ref.py). Read both; never edit
 them. Keep lines under 120 characters. This job does NOT write copy_mutate (job BV2-GPU2 adds it next).
 
@@ -62,7 +62,7 @@ think (one workgroup of 64 threads per slot; k-th listed slot, or every slot k w
   Dead or empty slots have all-zero rows (h 0): they still run and give OUT = clamp(r >> 9) = 0, as today.
 
 SELFTEST: python -B brain_v2.py --selftest prints 'BRAIN V2 SELFTEST OK' only if every check passes (each check
-prints PASS/FAIL with one detail). The CPU key: sys.path gets <DEV-ROOT>\Documents\deepseek-harness\Kinmere\bv2size;
+prints PASS/FAIL with one detail). The CPU key: sys.path gets <KINMERE>\bv2size;
 import brain FIRST (this folder's), then from bv2_size_ref import SizedBrains. Compare by unpack() of get_rows /
 get_state against the SizedBrains arrays (win, whh, wout, wr, bh, bo, h, HS) and OUT against SizedBrains.think.
   1. LAYOUT: BW == 1073; unpack(pack(random blocks)) round trip exact (h included).

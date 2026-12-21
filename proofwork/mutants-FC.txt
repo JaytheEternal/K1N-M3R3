@@ -1,0 +1,115 @@
+=== MUTANT capture share halved (forest_energy.wgsl) ===
+OLD:
+        cap = (L * u64(FE.share16)) >> 16u;
+NEW:
+        cap = (L * u64(FE.share16)) >> 17u;
+
+=== MUTANT no f0 limit (forest_energy.wgsl) ===
+OLD:
+        if (cap > f0) { cap = f0; }
+NEW:
+        // f0 limit removed
+
+=== MUTANT no store cap (forest_energy.wgsl) ===
+OLD:
+        if (cap > room) { cap = room; }
+NEW:
+        // store cap removed
+
+=== MUTANT room off by one (forest_energy.wgsl) ===
+OLD:
+        if (st < sm) { room = sm - st; }
+NEW:
+        if (st < sm) { room = sm - st + 1lu; }
+
+=== MUTANT drip rounds up (forest_energy.wgsl) ===
+OLD:
+        drip = (st2 * u64(FE.dq32)) >> 32u;
+NEW:
+        drip = ((st2 * u64(FE.dq32)) >> 32u) + 1lu;
+
+=== MUTANT dump lost (forest_energy.wgsl) ===
+OLD:
+        f1n = f1 + st;
+NEW:
+        f1n = f1;
+
+=== MUTANT overflow check misses ch1 (forest_energy.wgsl) ===
+OLD:
+    if (st3 > 4294967295lu || f0n > 4294967295lu || f1n > 4294967295lu) {
+NEW:
+    if (st3 > 4294967295lu || f0n > 4294967295lu) {
+
+=== MUTANT T.store counts before drip (forest_energy.wgsl) ===
+OLD:
+    atomicAdd(&T.store, st3 & 4294967295lu);
+NEW:
+    atomicAdd(&T.store, (st3 + drip) & 4294967295lu);
+
+=== MUTANT smax not sent to GPU (forest_world.py) ===
+OLD:
+np.array([self.S, self.share16, self.dq32, self.smax], np.uint32))
+NEW:
+np.array([self.S, self.share16, self.dq32, 2 ** 31], np.uint32))
+
+=== MUTANT smax range unchecked (forest_world.py) ===
+OLD:
+or not (1 <= smax <= 2 ** 31):
+NEW:
+or False:
+
+=== MUTANT spin-up 10x short (forest_world.py) ===
+OLD:
+        self.n_spin = round(p.forest_spinup * 100)
+NEW:
+        self.n_spin = round(p.forest_spinup * 10)
+
+=== MUTANT store left out of the step total (globe_gpu.py) ===
+OLD:
+        total_after = field_sum + parts_sum + (Fo["store"] if Fo is not None else 0)   # spec FC
+NEW:
+        total_after = field_sum + parts_sum   # spec FC
+
+=== MUTANT forest energy pass skipped (globe_gpu.py) ===
+OLD:
+            self.forest.encode(cp, c, t)
+NEW:
+            pass
+
+=== MUTANT forest not reset (globe_gpu.py) ===
+OLD:
+            self.forest.reset()
+        self._total
+NEW:
+            pass
+        self._total
+
+=== MUTANT forest overflow ignored (globe_gpu.py) ===
+OLD:
+or (Fo is not None and Fo["overflow"])   # spec FC
+NEW:
+  # spec FC
+
+=== MUTANT forests param unchecked (globe_cpu.py) ===
+OLD:
+        assert self.forests in (0, 1)
+NEW:
+        assert self.forests in (0, 1, 2)
+
+=== MUTANT store max param unchecked (globe_cpu.py) ===
+OLD:
+        assert 1 <= self.forest_store_max <= 2 ** 31
+NEW:
+        assert self.forest_store_max <= 2 ** 31
+
+=== MUTANT CPU world accepts forests (globe_cpu.py) ===
+OLD:
+or p.energy_cap != 0.0 or p.forests != 0):
+NEW:
+or p.energy_cap != 0.0):
+
+=== MUTANT forest saves allowed (savegame.py) ===
+OLD:
+        raise ValueError("saving a forests world is not supported yet (spec FC)")
+NEW:
+        pass

@@ -1,0 +1,66 @@
+SPEC SHARED-TOOLS v2, section T1 (whole spec: Kinmere proofwork/spec-SHARED-TOOLS.txt)
+
+SHARED-TOOL PATTERN (all tools here)
+- Built and proven in a STAGING folder (Kinmere proofwork/shared-tools/), then Claude copies the proven files into
+  <CODER-BENCH>/tools/ as NEW files (nothing there is overwritten). Those are the ORIGINALS.
+- Each original starts with a short "WHAT TO CHANGE FOR YOUR PROJECT" comment block (paths, names, template lines).
+- Other windows COPY an original into their own project and adapt it; every copy's first line is:
+    copied from <tool> (coder-bench) on <date>; changed: <what>
+  Nobody edits another window's copy or the original's behaviour without the Owner.
+- Plain ASCII files. Python 3, standard library only. No network (T5 talks only to the local Studio, as today).
+
+
+T1. brief_make.py - writes a brief with ALL the boilerplate; Claude writes only the task part.
+  Command: python -B brief_make.py --job NAME --kind code|proof --files F [F ...] --test-cmd "CMD" --ok "OK LINE"
+           --task TASKFILE --out BRIEF [--freeze PATH ...] [--interface FILE] [--model ALIAS] [--workdir DIR]
+  Top of file: WHAT TO CHANGE FOR YOUR PROJECT block: PREFIX = 'SIM' (e.g. 'BOT' for DeadLeagueBot) and the header
+  and footer lines below as constants.
+T1.0 ARGUMENT CHECKS (each -> 'ERROR <text>' on one line, exit 2, --out NOT written): TASKFILE missing or empty
+  after removing trailing whitespace lines; --kind proof with more than one --files name; --kind proof whose file
+  name does not end with '.py' (proofs are Python: brief_lint refuses a cat > heredoc for .ps1); a --freeze path or
+  the --interface file that does not exist.
+T1.1 BRIEF LAYOUT. Placeholders: <PREFIX>, <NAME> (--job), <FILES> (the --files names joined with ', ' in the given
+  order), <FILE> (the first --files name), <CMD> (--test-cmd), <OK> (--ok). Lines joined with '\n', file ends with
+  one '\n'. The EXACT lines (each line below between the two marker lines is ONE output line; this spec file has
+  no wrapped lines inside the markers):
+  ---8<--- code header
+<PREFIX> code job <NAME>. Edit ONLY these files in this folder: <FILES>. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+  ---8<--- proof header
+<PREFIX> proof job <NAME>. Write ONE new file, <FILE>, in this folder. Do not edit any other file.
+If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.
+Do not open ANY code file: everything you need is in this brief. Plan and write ONE part at a time, starting with part 1 right away.
+  ---8<--- end
+  then one empty line, then the TASKFILE text exactly (trailing whitespace lines removed), then one empty line;
+  then, only with --interface:  'INTERFACE TABLE:'  followed by the file's lines exactly (trailing empty lines
+  removed), then one empty line;
+  then, only with --freeze:  'These test files are FROZEN (do not edit them): ' + the paths, every backslash turned
+  into '/', joined with ', ' ;
+  then the footer, EXACT lines:
+  ---8<--- code footer
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+  ---8<--- proof footer
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > <FILE> <<'EOF' , next parts cat >> <FILE> <<'EOF' . Never write { and " together. No backslashes in the file.
+  ---8<--- both, after the code or proof footer
+The ONLY command you may run is exactly:  <CMD>
+Done = it prints <OK>. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints <OK>: one line.
+  ---8<--- end
+T1.2 After writing --out, run brief_fix.py from the same folder as brief_make.py (sys.executable -B) on --out with
+  --testcmd CMD and --model/--workdir when given; print its output; exit with its exit code. (A TASKFILE character
+  outside brief_fix's table stays, brief_lint fails on it and brief_make exits 1: a person must decide. Correct.)
+T1 PROOF (test_brief_make.py, staging folder, temp files; brief_fix.py from the staging folder and brief_lint.py from
+  coder-bench/tools copied next to brief_make.py). Cases: code and proof briefs for a 2-line task compared LINE BY
+  LINE with the exact lines above (placeholders filled); files order kept; --freeze with REAL temp files given with
+  backslashes -> '/' in the FROZEN line; a missing --freeze path -> exit 2 and no --out; --interface lines copied
+  after 'INTERFACE TABLE:'; proof with 2 files -> exit 2; proof with 'x.ps1' -> exit 2; empty task -> exit 2 and no
+  --out; a task with '{"' and a curly quote U+201C -> brief fixed by brief_fix and 'BRIEF LINT OK', exit 0; a task
+  with U+00E9 -> exit 1; a --test-cmd holding the word Grep -> the CMD line is in the brief unchanged and lint passes.
+  PREFIX case (added 12/12 after a planted bug was MISSED): copy brief_make.py, brief_fix.py and brief_lint.py into a
+  new temp folder, change the line  PREFIX = 'SIM'  to  PREFIX = 'BOT'  in the COPY only (plain text replace; exactly
+  one such line must exist), run the copy for a code brief and a proof brief: their first lines start with
+  'BOT code job ' and 'BOT proof job ' and no line of either brief starts with 'SIM '.
+  Last line: BRIEF MAKE OK (exit 0); any FAIL -> exit 1. Planted bugs: prefix hard-coded; files joined wrong; freeze
+  slashes kept; proof multi-file allowed; proof .ps1 allowed; brief_fix not run; exit code ignored; interface lines
+  dropped.

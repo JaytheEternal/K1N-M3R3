@@ -11,14 +11,14 @@ This window shares the Twitch bot's memory folder: NEVER write Neural Kimchi mem
   chemistry + NN, split/mutate, sunlight sources).
 
 ## Environment (12/7, host layout)
-- Dev is on the HOST (Windows user <USER>, <DEV-ROOT>). Old <HOME>\Documents\X = <DEV-ROOT>\Documents\X.
-  The VM is no longer used for dev. Project folder: <DEV-ROOT>\Documents\deepseek-harness\Kinmere
+- Dev is on the HOST (Windows user <USER>, <DEV-ROOT>). Old <HOME>\Documents\X = <WORKSPACE>\X.
+  The VM is no longer used for dev. Project folder: <KINMERE>
   (renamed 12/8 12:00 AM EST; was "Neural Kimchi (Name to be revised)")
 - Hardware: AMD RX 7800 XT 16 GB (~624 GB/s, no CUDA), Ryzen 5 7500X3D 6 cores, 16 GB DDR5. THIS window has the GPU.
 - Python 3.13.17 at <HOME>\AppData\Local\Programs\Python\Python313. Installed (global): numpy, pillow,
   wgpu, imageio-ffmpeg 0.8.2 (pip --user, 12/11; ffmpeg exe via imageio_ffmpeg.get_ffmpeg_exe()).
 - Local models: Unsloth Studio (127.0.0.1:8888, ROCm) + run-local-agent.ps1 workers. Rules + lineup:
-  <DEV-ROOT>\Documents\Claude-Handoffs\ENVIRONMENT-RUNBOOK-V2.md (read first every new chat). Ollama + DSH overlays GONE
+  <HANDOFFS>\ENVIRONMENT-RUNBOOK-V2.md (read first every new chat). Ollama + DSH overlays GONE
   for this workflow (the 12/4 team-small-web-research overlays are obsolete).
 - ONE GPU shared by: local LLMs (Qwen4 used 15.1 of 16 GB on 12/7 6:38 PM), the Twitch bot window, the fine-tune window,
   and this sim. Sim GPU runs need the LLM unloaded first (book a 'none (sim)' line). Model loads: the MCP free-use

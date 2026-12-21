@@ -2,7 +2,7 @@ TASK (spec BV2 v2 block, GPU job (d) per-birth mutation + jumps (V4 pool) with t
 In THIS folder (proofwork/bv2gpu), brain_v2.py + brain_v2.wgsl already hold GpuBrainsV2 (layout v2, randomize,
 think; job BV2-GPU1, its selftest passes). ADD copy_mutate + mutate_listed. Edit ONLY brain_v2.py and brain_v2.wgsl;
 use the Edit tool (grep -n the anchor first); keep checks 1-6 of the selftest as they are. Keep lines under 120
-characters. The CPU ANSWER KEY is SizedBrains.copy_mutate in <DEV-ROOT>\Documents\deepseek-harness\Kinmere\
+characters. The CPU ANSWER KEY is SizedBrains.copy_mutate in <KINMERE>\
 bv2size\bv2_size_ref.py (with birth_count, pool_size, BSALTS from ...\Kinmere\proofwork\bv2\brain_v2_ref.py): every
 GPU number must equal it exactly. Read them; never edit them.
 

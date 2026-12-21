@@ -1,0 +1,52 @@
+# batch 12/14 Gate 1 code (spec-G1 JOB SPEC v2; qwen4-128k). MEAS -> RUN -> REPORT -> PROOF, each gated on its own test.
+# NO suite and no study runs here: Claude reruns every test, then the 4 code reviews (one per change), then install.
+model qwen4-128k
+review-tokens 30000
+review-effort medium
+window KINMERE
+
+JOB kinmere-g1-meas-qwen4
+brief briefs/brief-G1-MEAS.txt
+task briefs/task-G1-MEAS.txt
+review reviews/spec-G1-A-review.txt
+workdir proofwork/g1
+test python -B gate1_measures.py --selftest
+turns 35
+minutes 50
+note G1-MEAS: gate1_measures.py (measures, block bootstrap, decide) (batch 12/14 G1 1/4)
+
+GATE G1 MEASURES SELFTEST OK | proofwork/g1 | python -B gate1_measures.py --selftest
+
+JOB kinmere-g1-run-qwen4
+brief briefs/brief-G1-RUN.txt
+task briefs/task-G1-RUN.txt
+review reviews/spec-G1-B-review.txt
+workdir proofwork/g1
+test python -B gate1_run.py --selftest
+turns 35
+minutes 60
+note G1-RUN: gate1_run.py (cover trace, calibration, one arm per call, selftest on a tiny world) (batch 12/14 G1 2/4)
+
+GATE G1 RUN SELFTEST OK | proofwork/g1 | python -B gate1_run.py --selftest
+
+JOB kinmere-g1-report-qwen4
+brief briefs/brief-G1-REPORT.txt
+task briefs/task-G1-REPORT.txt
+review reviews/spec-G1-B-review.txt
+workdir proofwork/g1
+test python -B gate1_report.py --selftest
+turns 35
+minutes 40
+note G1-REPORT: gate1_report.py (table + PASS lines) (batch 12/14 G1 3/4)
+
+GATE G1 REPORT SELFTEST OK | proofwork/g1 | python -B gate1_report.py --selftest
+
+JOB kinmere-g1-proof-qwen4
+brief briefs/brief-G1-PROOF.txt
+task briefs/task-G1-PROOF.txt
+review reviews/spec-G1-A-review.txt
+workdir proofwork/g1
+test python -B test_gate1.py
+turns 35
+minutes 50
+note G1-PROOF: test_gate1.py spec-only proof of gate1_measures (batch 12/14 G1 4/4, unload)

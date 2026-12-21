@@ -1,0 +1,19 @@
+SIM code job T3-PROOF2B. Edit ONLY these files in this folder: test_test_check.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+This is a PROOF job. test_test_check.py is the proof of spec-T3.txt. ONE fixture is wrong: A_HELPER_TEST. The spec
+(T3 PROOF, last fixture of the list) asks for 'a test using only check(...) helpers whose runner SWALLOWS failures'
+-> FLAG failexit. Today its run_all() calls test_p1() bare, so a forced failure exits 1 and test_check rightly
+passes it. Make exactly this edit inside A_HELPER_TEST: in run_all(), wrap the call so failures are swallowed:
+    try:
+        test_p1()
+    except Exception:
+        pass
+(keep sys.exit(CODE) after it). Read only the A_HELPER_TEST text and the case_a_helper function; do NOT open
+test_check.py. Change nothing else. If the test still fails, reply with the FAIL lines; never weaken a check.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+The ONLY command you may run is exactly:  python -B test_test_check.py
+Done = it prints TEST CHECK SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints TEST CHECK SELFTEST OK: one line.

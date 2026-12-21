@@ -1,0 +1,52 @@
+=== MUTANT only the last step counted (baseline_run.py) ===
+OLD:
+            eaten += int(L["absorbed"])
+NEW:
+            eaten = int(L["absorbed"])
+=== MUTANT no reset after a row (baseline_run.py) ===
+OLD:
+                fe.flush()
+                eaten = 0
+NEW:
+                fe.flush()
+=== MUTANT reset before the row is written (baseline_run.py) ===
+OLD:
+                eout.writerow([world.t, row[2], world.t - t_last, eaten])
+                fe.flush()
+                eaten = 0
+NEW:
+                eaten = 0
+                eout.writerow([world.t, row[2], world.t - t_last, eaten])
+                fe.flush()
+=== MUTANT steps always log_every (baseline_run.py) ===
+OLD:
+                eout.writerow([world.t, row[2], world.t - t_last, eaten])
+NEW:
+                eout.writerow([world.t, row[2], log_every, eaten])
+=== MUTANT header on every call (baseline_run.py) ===
+OLD:
+        if eat_new:
+            eout.writerow(EATEN_COLUMNS)
+NEW:
+        eout.writerow(EATEN_COLUMNS)
+=== MUTANT n_alive one step early (baseline_run.py) ===
+OLD:
+                eout.writerow([world.t, row[2], world.t - t_last, eaten])
+NEW:
+                eout.writerow([world.t, int(row[2]) - int(L["births"]) + int(L["deaths"]), world.t - t_last, eaten])
+=== MUTANT eaten.csv in the parent folder (baseline_run.py) ===
+OLD:
+    eat_path = os.path.join(os.path.dirname(log_path), "eaten.csv")   # spec RF1
+NEW:
+    eat_path = os.path.join(os.path.dirname(os.path.dirname(log_path)), "eaten.csv")   # spec RF1
+=== MUTANT counts births instead of absorbed (baseline_run.py) ===
+OLD:
+            eaten += int(L["absorbed"])
+NEW:
+            eaten += int(L["births"])
+=== MUTANT t_last not moved (baseline_run.py) ===
+OLD:
+                eaten = 0
+                t_last = world.t
+NEW:
+                eaten = 0

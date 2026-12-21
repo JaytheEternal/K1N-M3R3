@@ -1,0 +1,25 @@
+﻿ROOT <KINMERE>
+powershell : out-file : The process cannot access the file 
+At line:1 char:364
++ ... ss\Kinmere; powershell -NoProfile -ExecutionPolicy Bypass -File tools ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (out-file : The ...ccess the file :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+'<KINMERE>\proofwork\batch-1216-fe-a.log' because it is being used by another 
+process.
+At <KINMERE>\tools\run-batch.ps1:10 char:1
++ python -B (Join-Path $PSScriptRoot 'run_batch.py') $Batch 2>&1 | Tee- ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OpenError: (:) [out-file], IOException
+    + FullyQualifiedErrorId : FileOpenFailure,Microsoft.PowerShell.Commands.OutFileCommand
+ 
+out-file : The process cannot access the file 
+'<KINMERE>\proofwork\batch-1216-fe-a.log' because it is being used by another 
+process.
+At <KINMERE>\tools\run-batch.ps1:12 char:1
++ "RUN_BATCH exit $code" | Tee-Object -FilePath $log -Append
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OpenError: (:) [out-file], IOException
+    + FullyQualifiedErrorId : FileOpenFailure,Microsoft.PowerShell.Commands.OutFileCommand
+ 

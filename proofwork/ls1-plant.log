@@ -1,0 +1,20 @@
+ 1 CAUGHT child gets parent's slot number (14 s) | test_family.py: FAIL: test_f1_oracle 125338 alive creature-checks with family >= 50
+ 2 CAUGHT parent gets child's ID (9 s) | test_family.py: FAIL: test_f1_oracle 126827 alive creature-checks with family >= 50
+ 3 CAUGHT ID copied only with brains (14 s) | test_family.py: FAIL: test_f1_reset brains=0 30 steps changed no family ID at all (fixture blind)
+ 4 CAUGHT reset keeps old IDs (14 s) | test_family.py: FAIL: test_f1_reset brains=1 reset() after steps did not restore the IDs
+ 5 CAUGHT n_split / n_free swapped (13 s) | test_family.py: FAIL: test_f1_same_sim t=1 births 0 != min(n_split 19950, n_free 19950)
+ 6 CAUGHT save order reversed (12 s) | test_family.py: FAIL: test_f2_save_load saved fam != family()[alive slots ascending]
+ 7 CAUGHT no length check (13 s) | test_family.py: FAIL: test_f2_bad_and_old one short: ValueError text ValueError('shape mismatch: value array of shape (9588,) 
+ 8 CAUGHT old save -> NO_FAMILY (14 s) | test_family.py: FAIL: test_f2_bad_and_old old save: family()[alive] != alive slot numbers
+ 9 CAUGHT rewind skips set_family (15 s) | test_family.py: FAIL: test_f3_rewind brains=1 family() after rewind != family() at 50
+10 CAUGHT ties pick largest (14 s) | test_family.py: FAIL: test_f4_rows tie run row t=1: got ['1', '50', '3', '41', '0.400000', '2.778', '0'] want ['1', '50', '3',
+11 CAUGHT blocked not reset per row (14 s) | test_family.py: FAIL: test_f4_blocked row t=50: got ['50', '2000', '48', '14', '0.188500', '8.201', '18363'] want ['50', '2000
+12 CAUGHT noise rounds (+63) (12 s) | test_brain_settings.py: FAIL: test_b2_noise noise 127: X != expected at t=0: 1422 entries differ, first row 0 slot 0 got -122 want -12
+13 CAUGHT scramble never flips (15 s) | test_brain_settings.py: FAIL: test_b1_scramble scramble: X != expected at t=0: 112 entries differ, first row 1 slot 1 got 6 want -6
+14 CAUGHT u/v share stream 300 (15 s) | test_brain_settings.py: FAIL: test_b1_scramble scramble: X != expected at t=0: 119 entries differ, first row 3 slot 2 got 127 want -12
+15 CAUGHT shift ignored (>> 10u) (15 s) | test_brain_settings.py: FAIL: test_b5_shift shift 8: X != expected at t=0: 396 entries differ, first row 0 slot 1 got 68 want 127
+16 CAUGHT const only for alive (15 s) | test_brain_settings.py: FAIL: test_b4_const const 50: X != expected at t=0: 2600 entries differ, first row 400 slot 3 got 0 want 50
+17 CAUGHT rounding on hidden layer only (13 s) | test_brain_settings.py: FAIL: test_b3_round gpu rnd=1 output-layer act table [-1, -1, -1, -1, 0, 0, 0, 1, 1] want [-1, 0, 0, 0, 0, 0, 
+18 CAUGHT CPU rounding ignores rnd (13 s) | test_brain_settings.py: FAIL: test_b3_round cpu rnd=1 output-layer act table [-1, -1, -1, -1, 0, 0, 0, 1, 1] want [-1, 0, 0, 0, 0, 0, 
+19 CAUGHT CPU guard misses const (12 s) | test_brain_settings.py: FAIL: test_p_params CpuGlobe with brain_const=5 (extra {'brains': 1, 'brain_H': 16}) did not raise ValueError
+PLANTED 19/19 caught; missed: []

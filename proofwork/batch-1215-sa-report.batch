@@ -1,0 +1,16 @@
+# batch 12/15 SA-REPORT (spec-SA v2 Part 2 part 2; qwen4-128k): NEW sa_report.py = 24 main runs + reading rules (winding number, shuffle null, verdicts),
+# selftest P1-P6. Planted bugs after (Claude).
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-sa-report-qwen4
+brief briefs/brief-SA-REPORT.txt
+task briefs/task-SA-REPORT.txt
+review reviews/task-SA-REPORT-review.txt
+workdir proofwork/sa
+test python -B sa_report.py --selftest
+turns 60
+minutes 75
+note SA-REPORT: Study A reading rules (batch 12/15 SA run 2/2, unload)

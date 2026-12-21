@@ -1,0 +1,17 @@
+# batch 12/15 SA-PROOF-FIX1 (qwen4-128k): planted bugs 15/19; four survivors (harm cap, tolerance paid, tolerance byte
+# mutates, partial chance) get checks A3b, A6b, A7d + A7a/A7c tau. Claude probed A6b/A3b on correct code first.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-sa-proof-fix1-qwen4
+brief briefs/brief-SA-PROOF-FIX1.txt
+task briefs/task-SA-PROOF-FIX1.txt
+review reviews/task-SA-PROOF-FIX1-review.txt
+review-note one review 12/15: 3 findings, all recomputed NOT real (rows 15-17 are outputs of p_grant, zero absorb weights = no food; Claude probe 15017/15017 loss<g; jump 65536 redraws tau too, ~45 distinct of 50; 150 children over 9 tau values cannot give < 5)
+workdir proofwork/sa
+test python -B test_sa.py
+turns 40
+minutes 60
+note SA-PROOF-FIX1: 4 new proof checks for the 4 survivors (batch 12/15 SA proof fix 1, unload)

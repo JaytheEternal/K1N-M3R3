@@ -1,0 +1,15 @@
+REFERENCE PASS | BP PROOF OK
+CAUGHT ring source c+1 not c+3 | FAIL P3-0-n50 | alive=800 badrows=800 fielddiff=0 tot15=599134060/608339345 tot16=0/0 nhs=800 nloss_lt_hs=0
+CAUGHT immunity ignores the make share | FAIL P3-0-n50 | alive=800 badrows=800 fielddiff=0 tot15=884944819/578488948 tot16=0/0 nhs=800 nloss_lt_hs=0
+CAUGHT immunity not capped at 1 | FAIL P3-0-n50 | alive=800 badrows=1 fielddiff=0 tot15=597235284/596867938 tot16=0/0 nhs=800 nloss_lt_hs=0
+CAUGHT no-immunity arm ignored | FAIL P3-3-n50 | alive=800 badrows=800 fielddiff=0 tot15=596899570/1189246975 tot16=0/0 nhs=800 nloss_lt_hs=0
+CAUGHT harm still removed from field | FAIL P2-0 | err=1933925194766 ovf=65 harm=140743123999 tox=0
+CAUGHT harm still in the demand | FAIL P3-0-n50 | alive=800 badrows=532 fielddiff=56 tot15=627315167/627315167 tot16=0/0 nhs=800 nloss_lt_hs=0
+CAUGHT harm scaled by the fair share | FAIL P3-0-n50 | alive=800 badrows=73 fielddiff=0 tot15=590061978/604354009 tot16=0/0 nhs=800 nloss_lt_hs=0
+CAUGHT toxused still counts harm | FAIL P2-0 | err=295434317656 ovf=0 harm=295434317656 tox=295434317656
+CAUGHT creature loses half the harm | FAIL P3-0-n50 | alive=800 badrows=800 fielddiff=0 tot15=307886534/615773462 tot16=0/0 nhs=800 nloss_lt_hs=0
+CAUGHT immunity counts half | FAIL P3-0-n50 | alive=800 badrows=800 fielddiff=0 tot15=876773951/585630544 tot16=0/0 nhs=800 nloss_lt_hs=0
+CAUGHT sun split puts a quarter on ch2 | FAIL P6-split | startdiff=0 ch13diff=0 dB=3 dC=15 tol=419009.33660000004 gA0=4190093366 gC0=2095038822 gB2=1047527118 gA2=0
+CAUGHT sun channel 2 harms when split | FAIL P3-1-n50 | alive=800 badrows=800 fielddiff=0 tot15=1344592005/370099563 tot16=0/0 nhs=800 nloss_lt_hs=0
+CAUGHT unlink copies the same channel | FAIL P7d-branchlink | mismatched=3199
+MUTANTS 13/13 CAUGHT

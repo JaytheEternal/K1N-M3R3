@@ -1,0 +1,17 @@
+SIM proof job T3-PROOF. Write ONE new file, test_test_check.py, in this folder. Do not edit any other file.
+The SPEC is spec-T3.txt in this folder: read ALL of it first, then SPEC-TEMPLATE.md. Your test proves its T3 PROOF part (the fixtures listed there), exactly.
+If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.
+Do not open ANY .py file in this folder: run test_check.py only as a program (sys.executable -B test_check.py --test ... --spec ...).
+Every case prints OK: <case> or FAIL: <case> <got vs want>; run EVERY case (one failure does not stop the others); the last line is TEST CHECK SELFTEST OK only when all pass; exit 1 on any failure. Each fixture in its own tempfile.mkdtemp folder (fixture spec, mod.py, test file).
+Plan the file as these parts and write ONE part at a time, starting with part 1 right away:
+  1 helpers: fixture writer (spec text in the template format, mod.py, test file text), run helper
+  2 GOOD fixture case + checks a cases (no sys.exit; runner that swallows failures)
+  3 checks b, c, d cases
+  4 checks e, f cases
+  5 check g cases + CLAUDE READ variable case
+  6 --approve case, forced copy never left, missing --test exit 2; summary line
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > test_test_check.py <<'EOF' , next parts cat >> test_test_check.py <<'EOF' . Fix mistakes with the Edit tool. Never write { and " together.
+The ONLY command you may run is exactly:  python -B test_test_check.py
+Done = it prints TEST CHECK SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints TEST CHECK SELFTEST OK: one line (or after 3 failed tries: the last 10 output lines).

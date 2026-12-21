@@ -1,0 +1,150 @@
+SPEC BP-1 v1.3 - BY-PRODUCT CHEMISTRY (Owner's idea 12/15; design CS 29; lessons CS 30; review CS 31). Written 12/15 11:31 PM.
+v0 draft kept: proofwork/spec-BP1.v0.txt. STATUS: v1.3 (12/17 PM): B7 seeded start + Question reworded after D4 NO PICK (Owner OK, CS consult 13); v1.2 kept as spec-BP1.v1.2.txt. v1.2 (12/17 2 PM): D1 rule reworded after BP-RUN-D (Owner pick, CS consult 12); v1.1 kept as spec-BP1.v1.1.txt.
+v1.1 = v1 + CS 32 check applied (12/15 11:36 PM); OWNER OK 12/15 11:47 PM -> next: BP-CODE task (local team). NOT YET
+REGISTERED: predictions + hz_mid + the version pick are filled in only after DETECT FIRST (below), before any study run.
+
+OWNER DECISIONS (12/15 late, after CS 31)
+  O1. Build BOTH worlds as switches and let the detect-first invasion check decide which one BP-1 studies:
+      version A = FOOD CHAIN (sun on ch0 only, world as today); version B = TWO FOOD WEBS (one sun, its light SPLIT evenly
+      between ch0 and ch2 - not a second sun). Owner likes the split; later studies may add more energy sources / splits
+      for brain creatures to choose from. "Multiple, intermixing, competing food webs are real features of nature."
+  O2. Evolutionary freedom: no presets in measured arms; the rules open niches, creatures evolve into them (or don't).
+
+PURPOSE. Study A: an UNLINKED toxin gave makers no benefit (harm lands on clonal kin, CS 30). BP-1 links the KIND of waste
+to the creature's DIET and makes creatures immune to what they make AND what they eat, so harm lands only on OTHER guilds.
+Question (version B, v1.3): do two food webs, once present, hold ground and interact (zonation, territories, cycles) because of linked
+harm, compared with the same world without harm (HARMLESS) and with the link cut (UNLINKED)? Version A asks instead
+whether linked harm reshapes a food chain (depth, guild-1 share, where guilds sit).
+
+FACTS FROM THE CODE (Claude, 12/15): sunlight enters only ch0 (globe_cpu step 1: ch0 += light); forest fruit drips into
+ch0 (forest_energy.wgsl drip -> f0); write amount = e * wf16 >> 16 (write_frac 0.01) split by the write recipe (rows
+11-14); absorb uses the fair-share rule (req = fv * a * ar16 >> 32; over-asked square g = req * fv // D). Every channel
+has the SAME decay (one dk) and diffusion (same geometry weights); chemistry forces are off in this world. ABSORB AND WRITE RECIPES ARE BUDGETS: each sums to
+65536 per creature (founders renorm16, globe_cpu 255-257; test_world checks the sums), so eating more of one channel means
+less of another (CS 32's show-stopper does not apply). Recipes mutate through mut_sigma (SLOW 0.005), not the SA chem dials.
+savegame.save
+/ load store and restore a whole world (branching needs load + per-arm dial overrides).
+
+RULES (all new dials 0 = today, byte-identical; fractions /65536)
+B0 SUN SPLIT (version B): sun_split16. In step 1, part = (light * sun_split16) >> 16 goes to ch2, light - part to ch0
+   (sun_in unchanged). Forest fruit drip split the same way (CS 31: else web A gets a forest advantage). B uses 32768.
+B1 WASTE KIND FROM THE GENETIC DIET: bp_on 1 IGNORES the write recipe genes (rows 11-14 kept, unused). Write share on
+   channel j = absorb weight on RING^-1(j) / sum of absorb weights; ring 0 -> 1 -> 2 -> 3 -> 0 (eat i, excrete i+1).
+   Write amount unchanged (wf16). bp_link 0 (UNLINKED control): write shares come from the write recipe genes as today.
+B2 SUN CHANNELS ARE NEVER HARM (F1a rule): ch0 always; ch2 too when sun_split16 > 0. Harm channels: 1, 2, 3 (A) or 1, 3 (B).
+B3 IMMUNITY = MAKE OR EAT (CS 31 F5): on a harm channel c, immunity_c(x) = min(1, s_c(x) + a_c(x)) (s_c = own write share,
+   a_c = own absorb share, 0..1; integer imm16 = min(65536, s16 + a16)). Harm request, same scale as food (CS 32):
+   rh = ((((fv_c * ar16) >> 16) * hz16) >> 16) * (65536 - imm16) >> 16 (u64, this order, floor at each shift), through the
+   SAME demand / fair-share rule as food; harm grants are taken out of the field and debited from x (harm_out), never
+   credited. Immunity over HARM channels: version B imm_1 + imm_3 = 1 for every linked creature (the clean property);
+   version A = 1 + a1 + a2 (g1, g2 hold 2; g0, g3 hold 1 - a consequence of 'sun channels never harm'). The min cap never
+   binds when linked (s_c = a_{c-1}); in UNLINKED it can (eat ch1 + write ch3 = full immunity): that is the intended
+   'free immunity' the link removes.
+   Pure guilds, version B: ch1 hurts web B (g2, g3); ch3 hurts web A (g0, g1); inside each web waste is food.
+B4 FOOD AND HARM SPLIT, EXACT LEDGER: one demand per channel = food part (absorb, as today) + harm part (B3). Food credited,
+   harm destroyed; a quantum is food or harm, never both. error = total_after - (total_before + sun_in - decay_out -
+   metabolism_out - harm_out [+ forest terms as today]) = 0 every step.
+B5 NO MAKE COST, NO TOLERANCE GENE, NO DIET PRICE (CS 31 F3): diets are priced by scarcity only. tau unused (BP-2 later).
+B6 MUTATION: recipes mutate through mut_sigma (SLOW 0.005) as today - absorb recipe in every arm, write recipe too (unused
+   while linked, live in UNLINKED). SA chem dials (gains, tau) stay 0: forces are off.
+B7 BRANCH START (v1.3, Owner OK 12/17 after CS consult 13): per seed, SEEDED founders from the detect-first B web: g0 + g2
+   founders as in D1 B02, g1 and g3 added as in D1; HARMLESS (hz 0), mutation SLOW ON, 4-day spin-up counted from the last
+   add, SAVE. Every arm loads the same save (common garden). The seed web is a starting condition, not a preset: no dial
+   holds a creature to its guild (O2 holds). Report guild + generalist shares at day 0 of every branch; if any of g0-g3
+   is < 2% at day 0 on seed 1, NO STUDY RUN: report, Owner decides. v1.3 replaces the 'random founders' start below:
+   D4 v1.2 from random founders: 0% consumers after 8 days (competitive exclusion, CS 13) -> NO PICK.
+   FORMATION NOT REGISTERED (CS 13 check, seed 1, hz 1/4 from the generalist branch, day-4 sun specialists: BP 34.1%,
+   NO-IMMUN 59.8%, UNLINKED 22.5%): harm wasting ch1/ch3 food, not linked immunity, drives sun specialisation; side finding.
+   OLD B7 (v1.2): per seed, random founders, HARMLESS (hz 0), mutation ON, 4-day spin-up, SAVE;
+   every arm of that seed loads the same save and applies its own dials at day 0. Founder luck cancels between arms.
+   Spin-up uses the version's sun split (A: 0, B: 32768). BRANCH = SAME STATE incl. the random-number state (savegame
+   stores it, or every arm reseeds identically after load; BP-PROOF: two loads with identical dials give identical runs).
+   UNLINKED load: copy each creature's diet-derived write shares into its write-recipe genes, so day-0 phenotypes match
+   across arms and only the future freedom differs (CS 32). Report guild + generalist shares at day 0 of every branch; if
+   day-0 consumers < 2% on seed 1, the spin-up becomes 8 days (decided on seed 1 only).
+B8 ENERGY CAP (Owner 12/17 after CS 11): every BP world (spin-up, detect, arms) runs with energy_cap = 4 (spec FP1 E1);
+   a creature u32 energy wrap made an uncapped world invalid. Any step with overflow = that run is INVALID.
+TILE = 8 x 8 squares (16 x 16 tiles per face, 1536 tiles). The contested-tile threshold (< 20 = no test) is checked
+   against the D4 seed-1 run before registration.
+
+GUILD LABELS: guild g = argmax absorb share IF that share >= 0.5, else GENERALIST. Webs (B): web A = g0 + g1, web B =
+g2 + g3.
+
+DETECT FIRST (before registration; HARMLESS hz 0, mutation OFF, seed 1; BOTH versions)
+D1 INVASION (CS 31 Q2): version A: guild 0 alone 4 days; then for g = 1, 2, 3 in turn add guild g at 2% of n onto the
+   established world (upstream guilds present). Version B: webs' sun guilds g0 + g2 together 4 days; then add g1, then g3.
+   STARVED control = same guild added with its food channel's writers removed.
+   v1.2 (Owner 12/17 after CS consult 12; v1.1's 'growth > 0 on day 2' was noise: invasion finishes in day 1). DAY MEANS,
+   day d = rows with (d-1)*DAY < t - t0 <= d*DAY. PASS for g when (a) invasion: n_g at the end of day 1 >= 2 x n_g at
+   the start; (b) persistence: day-2 mean >= 0.5 x day-1 mean; (c) web dependence: day-2 mean >= 3 x the STARVED
+   control's day-2 mean (or that control extinct on day 2). Thresholds fixed before any further look.
+D2 NICHE: each passing guild has higher per-capita births when rare than when common (negative frequency dependence).
+   SUN GUILDS in B (CS 32): g0 and g2 PASS if each >= 20% of alive at day 4 of their joint run AND mutual invasion holds
+   (each added at 2% to a world of the other alone passes D1 (a) and (b) - v1.2).
+D1 RESULT NOTE (BP-RUN-D, Owner 12/17 accepts): g1 is a FACULTATIVE dependent: with its writers removed it settles at
+   ~12,000 (vs ~110,000 with them), so it has a second food source. D1 (c) still passes (9.7x A, 5.5x B). Report web B /
+   'two full webs' readings with this caveat.
+CAPACITY (Owner 12/17): the 450,000 creature cap bound at step 179 in every invasion run; BP worlds get a larger safe
+   capacity (measured 12/17 on the RX 7800 XT: 1,000,000 = 76 MB parts, 535 steps/s; 2,000,000 = 152 MB, 475 steps/s;
+   max storage binding 2.1 GB). Detect-first is rerun at the new capacity before D4; a run whose n reaches capacity
+   is reported. RESULT 12/17 PM: detect rerun at 2,000,000 (1M was reached in the selftest); D3 = B again. 2M is
+   still reached in A_INV_1, B_MI_0, B_MI_2 by a boom-bust inside the first 179 steps (invader on an uneaten food
+   pile); counts after it match the 450k run to 0.1%, so verdicts do not depend on the cap. Day windows: day d starts
+   at the row where day d - 1 ends (Owner 12/17).
+D3 PICK THE VERSION (registered now; "B preferred when viable", since B can answer the territory question; A is the
+   fallback and its D1 table is reported anyway): B if g0, g1, g2 AND g3 pass; else B if g0, g2 + at least one of g1/g3
+   pass (one shallow web: with g0, g1, g2 only, web A FEEDS web B through ch2 - report web shares against that, not 50/50);
+   else A. Owner sees the D1/D2 table before the pick is final.
+D4 hz LADDER on the picked version (branched state of seed 1, 4 days): {0, 1/64, 1/16, 1/4, 1/2}. hz_mid = SMALLEST hz
+   passing all of P1 harm reshapes interaction: pooled majority-minus-minority per-capita birth gap (8x8 tiles; majority
+      tile = guild (B: web) share > 0.5, minority < 0.2; passing guilds only) exceeds hz 0's by >= 5% of the mean
+      per-capita birth rate;
+   P2 no collapse: A: every passing guild keeps >= 50% of its hz-0 share; B: each web >= 20% of alive AND each web's
+      consumer share (g1/(g0+g1), g3/(g2+g3)) >= 50% of its hz-0 value (one web drifting to a majority is the effect
+      studied, not a collapse - CS 32); both: mean n >= 0.70 x hz 0;
+   P3 harm is real: harm received by non-immune guilds >= 10% of the food they receive.
+   None passes: NO PICK, report, Owner decides. Gate seeds 2-6 never used for picking.
+
+ARMS (picked version; 5 seeds 2-6 paired by branch; SLOW; 16 days; forces OFF)
+  BP        bp_on 1, bp_link 1, hz_mid
+  HARMLESS  bp_on 1, bp_link 1, hz 0
+  UNLINKED  bp_on 1, bp_link 0 (write shares from the free write recipe), hz_mid  (CS 31: Study A reuse NOT valid)
+  NO-IMMUN  bp_on 1, bp_link 1, hz_mid, immunity forced 0
+  FAST check: BP and HARMLESS once at FAST speed, seed 2.
+  PERMUTED DROPPED: with sun fixed, every ring is the same graph after relabelling, and channels 1-3 share all physics
+  (FACTS) - nothing for it to test.
+
+MEASURES (every 179 steps; continuous, not only labels)
+  guild shares + generalist share; web shares (B); mean absorb and write shares; diet breadth 1/sum(a_c^2);
+  HARM MATRIX: harm by source channel x receiving guild; food received per guild; TRANSFER EFFICIENCY: food received by
+  guild g+1 / leak written onto its channel; square FOREIGN SHARE (other guild / other web); guild + web shares per 8x8
+  tile; per-guild births per tile; minority-vs-majority per-capita birth gap.
+
+READINGS (registered after D3/D4; each paired by seed against HARMLESS AND UNLINKED, same sign on >= 4/5 seeds; note 4/5 is
+weak evidence, one-sided sign test p = 0.19, 5/5 p = 0.03)
+  DEPTH          effective number of guilds 1/sum(p_g^2) at day 16 (passing guilds + generalists); floor: each counted
+                 guild >= 10%.
+  ZONATION       observed/expected z of occupied 8-neighbour square pairs with guilds (i, i+1); null = 200 random longitude
+                 rotations of guild i+1's map (seed 31); reading z(BP) - z(HARMLESS) > 0 for pairs where both pass.
+  TERRITORY-HOLD contested tiles only (>= 30 creatures, >= 2 guilds (B: webs) each >= 20% at the previous dusk); share whose
+                 majority survives the dawn; < 20 contested tiles per run = "no test".
+  CYCLE          ring lead-lag (CS 30 Q3): 1-day smoothed row-level shares, peak cross-correlation lag per pair, each beats
+                 the 95th pct of 200 circular-shift surrogates; precondition every guild in the test >= 5% and PCA singular
+                 ratio >= 0.2, else "no test, degenerate". A: all 4 ring pairs, >= 3 in ring direction. B: the 2 BETWEEN-web
+                 pairs. Plus: lead-lag pair count in BP > HARMLESS (same seed).
+  DIET BREADTH   BP narrower than HARMLESS (report; CS 31 prediction).
+
+KNOWN WAYS BP-1 COULD FOOL US (CS 31 Q6): a pyramid read as coexistence (DEPTH vs HARMLESS); the sun's daily lead-lag
+read as a cycle (1-day smoothing + HARMLESS); founder lottery (branching); mutation-floor guilds as niches (10% floor,
+>= 0.5 label); generalists labelled as guilds; eaters starved by harm (B3 eater-immune); UNLINKED confounded (bp_link);
+forest fruit favouring one web (B0 splits fruit; report habitat splits anyway).
+
+PREDICTIONS: CS for version A in reviews/31-bp1-predictions_claude_science.md (written before reading v0). CS version-B predictions
+in reviews/32-bp1-predictions-B_claude_science.md (CS slip: written AFTER reading v1's readings - v1 holds no predictions,
+so only the list of measures leaked). Claude's own for both versions: proofwork/BP1-predictions-claude.txt, BEFORE D1 runs.
+
+CODE TASKS (local team; sizes to fit briefs under ~2000 words): BP-CODE (B0-B6 in globe_cpu / wgsl / globe_gpu / forest
+drip / savegame load with dial overrides; smoke = all-0 byte-identical) -> BP-PROOF (ledger exact, harm recompute, immunity
+min rule, sun split sums, link switch, branch = same state) -> BP-RUN (invasion D1/D2, ladder D4, arms, measures) ->
+BP-REPORT (readings). Each: task review, code review, planted bugs.
+LATER: tolerance gene (BP-2); more energy splits / sources for brain creatures (Owner O1); brains choose where to stand.

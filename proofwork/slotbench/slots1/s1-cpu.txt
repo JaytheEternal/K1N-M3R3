@@ -1,0 +1,9 @@
+1. D1 = no branch is impossible to honour: "If D1 = no: globe_cpu.py gets ONLY the field line ... and the guard moves to savegame.make (kind "cpu")" — but pasted `viewer.py` has its own `make_world` that calls `gc.CpuGlobe(p)` directly (never `savegame.make`), so the viewer's CPU mode with `--brain-senses 1` would silently think with S0, contradicting D's "shows the D1 error and exits (no silent S0)".
+
+2. A and C give mutually exclusive instructions for the same file: A says "Valid values 0 and 1: GlobeParams.__post_init__ asserts it" while C's D1 = no branch says globe_cpu.py "gets ONLY the field line"; under that branch the assert (and E.5's "GlobeParams(..., brain_senses=2) raises AssertionError") cannot exist.
+
+3. "C. CPU WORLD (gpu/globe_cpu.py, FROZEN since v0.5)" contradicts A and C both ordering edits to globe_cpu.py ("the assert is part of the OWNER DECISION D1 ... because GlobeParams lives in the frozen file", plus "two small changes in globe_cpu.py") — the freeze status, and whether anything else depends on it, is ambiguous.
+
+4. D says the flag is "passed into GlobeParams exactly where --brain-gain is passed today", but in the pasted baseline_run.py the `--resume` path builds the world as `savegame.load(a.resume, "gpu")` and never touches GlobeParams — the spec is silent on whether `--brain-senses` is honoured, ignored, or must match the save (and no proof check covers resume).
+
+5. C's save claim rests on unshown code that D forbids changing: "savegame.load wraps GlobeParams(**settings) errors already; a CPU load of an S1 save then fails with the plain ValueError above (the viewer shows load errors as a message)" — but D says "savegame.py: NO change" and pasted `make` returns `gc.CpuGlobe(p)`, so whether that ValueError is wrapped/shown as a message or crashes the viewer is unspecified.

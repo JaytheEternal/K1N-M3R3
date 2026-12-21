@@ -1,0 +1,15 @@
+﻿LINT WARN size: 1543 words is near the limit for qwen4-64k (warn above 1200)
+LINT BRIEF LINT OK (1 warnings)
+PRIORITY KINMERE
+BOOK KINMERE | qwen4-64k | 12/13 6:40 PM | ~7:30 PM | kinmere-fa-proof-qwen4
+STOP HELP: if this job is killed, run stop-job.ps1 -Window KINMERE -Label kinmere-fa-proof-qwen4
+Local agent 'kinmere-fa-proof-qwen4' finished: exit 0, watcher ok, 395 s, turns 18, tool errors 2. Result: 
+<DSH> Outputs\local-agent\kinmere-fa-proof-qwen4.json
+RUN exit 0
+CHECK none
+RUN   kinmere-fa-proof-qwen4 (qwen4-64k): exit 0, watcher ok, 395 s, 18 turns, 2 tool errors, success
+SAID  FA PROOF OK — all checks 1–9 pass, no spec/code mismatches found.
+LOG   progress-log row added
+GPU   released 1 booking line(s) for 'KINMERE'
+RELEASE KINMERE
+JOB kinmere-fa-proof-qwen4 DONE exit 0

@@ -1,0 +1,15 @@
+# batch 12/14 Gate 1 fix round: proof gains T8h (VOID mixed signs), the one planted bug that survived (9/10).
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+
+JOB kinmere-g1-proofvoid-qwen4
+brief briefs/brief-G1-PROOF-VOID.txt
+task briefs/task-G1-PROOF-VOID.txt
+review reviews/task-G1-PROOF-VOID-review.txt
+workdir proofwork/g1
+test python -B test_gate1.py
+turns 15
+minutes 20
+note G1-PROOF-VOID: T8h mixed-sign VOID check (fix round 1/1, unload)
