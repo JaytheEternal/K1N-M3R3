@@ -4,7 +4,7 @@
 # Each run folder is packed into one plain tar in a temp folder, uploaded, checked by MD5, then deleted, so at most one
 # archive (about 2.2 GB) is on disk at a time. Re-running resumes: files already in the draft with the same MD5 are skipped.
 # Usage (repo root): python -B PROJECTS/zenodo-data-upload.py [--dry-run]
-import hashlib, json, os, sys, tarfile, tempfile, urllib.request
+import hashlib, json, os, sys, tarfile, tempfile, urllib.error, urllib.request
 
 API = 'https://zenodo.org/api'
 SOFTWARE_CONCEPT_DOI = '10.5281/zenodo.25490665'
@@ -42,13 +42,23 @@ class FileBody:
     def __len__(self): return self.n
     def read(self, k=-1): return self.f.read(k if k and k > 0 else 8 << 20)
 
-def put_file(bucket, name, path):
-    req = urllib.request.Request(f'{bucket}/{name}', method='PUT', data=FileBody(path))
-    req.add_header('Authorization', 'Bearer ' + token())
-    req.add_header('Content-Type', 'application/octet-stream')
-    req.add_header('Content-Length', str(os.path.getsize(path)))
-    with urllib.request.urlopen(req, timeout=7200) as r:
-        return json.loads(r.read())
+def put_file(bucket, name, path, tries=4):
+    import time
+    for i in range(1, tries + 1):
+        body = FileBody(path)
+        try:
+            req = urllib.request.Request(f'{bucket}/{name}', method='PUT', data=body)
+            req.add_header('Authorization', 'Bearer ' + token())
+            req.add_header('Content-Type', 'application/octet-stream')
+            req.add_header('Content-Length', str(os.path.getsize(path)))
+            with urllib.request.urlopen(req, timeout=7200) as r:
+                return json.loads(r.read())
+        except (OSError, urllib.error.URLError) as e:  # connection resets on long uploads: retry the whole file
+            print(f'RETRY {name} try {i}/{tries}: {type(e).__name__}', flush=True)
+            if i == tries: raise
+            time.sleep(60 * i)
+        finally:
+            body.f.close()
 
 def md5(path):
     h = hashlib.md5()
