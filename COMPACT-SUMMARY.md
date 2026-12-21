@@ -104,8 +104,22 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   ROBUST g3 survives 4 days at 1/4 with brains (8.9-11.9k; pre-brain extinct on 3 of 4) but the scrambled arm survives
   too; full-brain g3 eats 7-14% more than scrambled on every seed. Owner prediction HELD, Claude's failed. NO PICK on
   every seed (P1-P3 as before). PROJECTS/F5-results.md. 'CAPACITY REACHED spinup' flag: likely counter reading, unconfirmed.
-- NEXT: Owner reads F5 -> what credits the brain-era g3 survival (scrambled arm survives too: reflex/leak/spin-up?).
-  Viewer update is NEXT after brain v2 (Owner 12/18; TRACKS row V; F-d tint folds in).
+- DONE 12/19-21: CS consult 22 (PROJECTS/consults/22-...): the brain-era g3 survival is a harm-independent consumer
+  advantage (also at hz 0), not sensing; spin-up add_guild causes a stock pulse/boom (fix: stock-triggered add + energy
+  assert). F5 capacity flag = 1.5M refused births (stated deviation). Owner OK plan. Main ab3dc50 (recalib + diag dials
+  brain_pull / brain_nogate) -> F5 diagnostic seeds 1/7/8/9 (PROJECTS/F5-DIAG-results.md): the push carries it, the gate
+  does not. bp world taxis_gain 0 = 'no push' is no steering at all.
+- DONE 12/21: REPO PUBLIC (scrubbed, re-signed history), MIT, CITATION.cff, release v0.3.5 -> Zenodo concept DOI
+  10.5281/zenodo.25490665 (each GitHub release = new version; Owner OK before any release; < 1.0 until the viewer is
+  ready). Data record (key runs) README + draft-only uploader in PROJECTS (zenodo-data-*).
+- DONE 12/21 (CS consult 23, PROJECTS/consults/23-...): labels under F6: retention WITH the push = ROBUST (8/8 runs);
+  loss WITHOUT it = CONTINGENT (3/4 per split rule); gate alone = nothing (ROBUST); hz 0 push vs no push = largest effect
+  (g3 54-71% vs 3-22%, all seeds; gate confound noted). Likely mechanism: a blind push is a PERSISTENT walk that beats
+  self-depletion of patchy consumer food (intake/head +7-10% at equal stock3, lower death rate); producers pay.
+- NEXT (Owner picks pending, consult 23): (1) register the F5-DIAG labels; (2) add-protocol fix (CS 22 Q3b, code only,
+  PC-light); (3) persistence test: fixed random heading vs matched noise, seeds 1+7, hz 0 + 1/4 (~50 min GPU) + |v| and
+  crowding report columns; (4) then BV2-S evolvable size (V11). GPU work waits for the Owner's Rattle compile.
+  Viewer (Bob geometry trial needs Rattle built) after that; sprites: Qwen-Image-2.1 in-sim, MiniMax-H3 hero art.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - OPEN: track proofwork specs in git? (proofwork/ is ignored today)

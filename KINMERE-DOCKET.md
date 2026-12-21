@@ -16,14 +16,15 @@ DONE (12/14-12/21): chemistry forces (CH1), poison study, Study A (toxin), BP-1 
 RELEASE (12/21): repo PUBLIC (old history archived as K1N-M3R3-private-archive); release v0.3.5; Zenodo concept DOI
   10.5281/zenodo.25490665; Discussions on; key-runs data record (~10.5 GB) uploaded as a DRAFT, the Owner publishes it.
   Every push passes git-hooks/pre-push (PROJECTS/public-scrub.py).
-1. CLAUDE SCIENCE CONSULT on the F5 diagnostic: register the label (ROBUST vs CONTINGENT for motion, s7 noted; Owner
-   picks) and ask WHY the brain push helps consumers even with scrambled senses. Does not wait for the GPU.
+1. F5 DIAGNOSTIC follow-up. CS 23 DONE (PROJECTS/consults/23-f5diag-motion*): split label under F6, retention WITH
+   the push = ROBUST (8/8), loss WITHOUT it = CONTINGENT (3/4); mechanism = persistent walk. NOW: Owner registers
+   the labels -> add-protocol fix (CS 22 Q3b) -> persistence test (CS 23, GPU ~50 min, after the Rattle compile).
 2. EVOLVABLE BRAIN SIZE study BV2-S (consult 21 / spec V11: cost ladder 0 / 1x / 4x).
 3. BONDS B1-B7 -> EATING B8 -> STEALING B9 (section 3). Owner leans bonding before the viewer.
 4. VIEWER (end users' way into the sim; section 7): sprite/art direction + Bob trial (section 7, 12/21 items).
    BOB TRIAL waits for the Rattle compile on the Owner's PC (needed to build Bob; GPU busy meanwhile).
 SIDE WORK: F-d viewer forest tint; housekeeping (trim oversized notes files: docket, scorecard, NK-NOTES).
-OPEN (Owner): the F5 diagnostic label; brain-gated writing (v2 outputs 4-7) REPLACE or sit ON TOP of the write tax?
+OPEN (Owner): register the F5 diagnostic labels as CS 23 split them; brain-gated writing (v2 outputs 4-7) REPLACE or sit ON TOP of the write tax?
   How do chemistry forces act on bonded bodies (per cell or per body)?
 Council copy of this docket: python -B tools/council_docket.py <out> (drops account/repo lines only).
 
