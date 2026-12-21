@@ -291,3 +291,14 @@ V11 EVOLVABLE BRAIN SIZE: BUILT IN, OFF FOR F5 (Owner, 12/18 3:00 AM ET; consult
    Report mean h + histogram per guild, per-weight rates. Prediction to write before it runs (CS 21): consumers (g1, g3)
    evolve larger h than the sun guilds at 5 %.
    CPU answer key first: job BV2-SIZE-REF (AGY brief 001).
+V12 F5 RESULT + F5 DIAGNOSTIC LABELS (Owner OK 12/21, CS consults 22 + 23; registered wording, rule F6).
+   F5 (seeds 1/7/8/9, hz 1/4): with brains g3 survives 4 days on all seeds (pre-brain: extinct or near on 3/4); the
+   scrambled-senses arm survives too; full senses add 7-14% g3 intake over scrambled (ROBUST). F5 spin-ups hit the 1M
+   cap (refused births during the add_guild pulse): stated deviation, arms valid.
+   F5 DIAGNOSTIC (dials brain_pull / brain_nogate, scrambled ON; bp world taxis_gain 0, so 'no push' = no steering):
+   "With the brain push, g3 kept >= 12% of its day-0 count at harm 1/4 on all 4 seeds, with or without the split gate
+   (ROBUST). Without the push it was lost on 3 of 4 seeds in each split rule (CONTINGENT: seed 1 ambiguous with the gate,
+   seed 7 retained under pre-brain rules). The split gate alone carries none of it (ROBUST). Senses scrambled throughout."
+   hz 0: push+gate keeps g3 54-71% vs no push+split_q 3-22% on all 4 seeds (ROBUST direction; gate also differs).
+   Mechanism (hypothesis, CS 23, not registered): a blind push is a persistent walk that beats self-depletion of patchy
+   consumer food. Test before BV2-S (Owner 12/21): persistence test (fixed heading vs matched noise).

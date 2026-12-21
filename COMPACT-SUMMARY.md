@@ -116,7 +116,8 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   loss WITHOUT it = CONTINGENT (3/4 per split rule); gate alone = nothing (ROBUST); hz 0 push vs no push = largest effect
   (g3 54-71% vs 3-22%, all seeds; gate confound noted). Likely mechanism: a blind push is a PERSISTENT walk that beats
   self-depletion of patchy consumer food (intake/head +7-10% at equal stock3, lower death rate); producers pay.
-- NEXT (Owner picks pending, consult 23): (1) register the F5-DIAG labels; (2) add-protocol fix (CS 22 Q3b, code only,
+- DONE 12/21: Owner OK split labels -> spec-BV2 V12 + F5-DIAG-results; Owner: persistence test BEFORE BV2-S.
+- NEXT: (2) add-protocol fix (CS 22 Q3b, code only,
   PC-light); (3) persistence test: fixed random heading vs matched noise, seeds 1+7, hz 0 + 1/4 (~50 min GPU) + |v| and
   crowding report columns; (4) then BV2-S evolvable size (V11). GPU work waits for the Owner's Rattle compile.
   Viewer (Bob geometry trial needs Rattle built) after that; sprites: Qwen-Image-2.1 in-sim, MiniMax-H3 hero art.

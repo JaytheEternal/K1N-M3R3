@@ -19,3 +19,9 @@ g3 at day 4 as % of day 0 (RETAINED >= 12, LOST <= 5):
 - Mechanism note: the bp world has taxis_gain 0 (asserted in bp_ladder.brain_params), so "no push" = no steering at all
   (noise only), not a food-slope pull. Consult 22's "lost sun-tracking" story does not apply; the brain push itself
   (even with scrambled senses) is what helps consumers. A Claude Science follow-up should explain why.
+
+## Registered labels (Owner OK 12/21, CS consult 23; supersedes "ROBUST for motion" above)
+- With the brain push, g3 kept >= 12% of its day-0 count at harm 1/4 on all 4 seeds, with or without the split gate
+  (ROBUST). Without the push it was lost on 3 of 4 seeds in each split rule (CONTINGENT: seed 1 ambiguous with the gate,
+  seed 7 retained under pre-brain rules). The split gate alone carries none of it (ROBUST). Senses scrambled throughout.
+- Mechanism and next test: PROJECTS/consults/23-f5diag-motion_answer_claude_science.md (persistence test, Owner OK).
