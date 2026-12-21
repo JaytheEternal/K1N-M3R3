@@ -18,7 +18,10 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   A Projects Remote Control thread has no claude.cmd on PATH: launch batches with PROJECTS/run-batch-rc.ps1 (shim
   PROJECTS/bin/claude.cmd -> the desktop app's bundled claude.exe). UNSLOTH_API_KEY is the Owner's user variable again.
 - START: PREFLIGHT.md + TRACKS.md. WHERE: MAIN checkout <KINMERE>, branch main.
-- REPO: main = e0e3d04 + this NOW commit (BP v1.5), private (anon API 404).
+- REPO (12/21, PUBLIC RELEASE): origin = github.com/JaytheEternal/K1N-M3R3 is the NEW scrubbed, re-signed history (going
+  public; Zenodo archives its GitHub releases). The old private repo is archived as K1N-M3R3-private-archive (remote
+  "archive"; local old-history branches kept as old/*). Every push runs git-hooks/pre-push = PROJECTS/public-scrub.py
+  --check: write labels (README "Neutral labels"), not real paths, PC name, ids or usage readings, in tracked files.
 - DONE 12/17: BP-1 CODE INSTALLED in gpu/ (backups proofwork/bp/before-install). BP-CODE1 hit 50 turns: check_3 failed on
   a creature u32 energy WRAP in the uncapped FOREST sun_split16=65536 world (step ~211; ledger exact otherwise; not a
   split bug). CS consult 11 (PROJECTS/11-...): OWNER: ALL BP WORLDS RUN WITH energy_cap = 4; any overflow = run invalid.

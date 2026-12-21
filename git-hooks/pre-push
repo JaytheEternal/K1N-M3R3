@@ -1,0 +1,6 @@
+#!/bin/sh
+# Kinmere pre-push hook (12/21, public repo): BLOCKS a push while any tracked file still holds a machine path,
+# the PC name, an account/session id or an AI-plan usage reading (rules: PROJECTS/public-scrub.py + its local file).
+# Install: cp git-hooks/pre-push .git/hooks/pre-push   (bypass in an emergency: git push --no-verify)
+top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$top" && python -B PROJECTS/public-scrub.py --check

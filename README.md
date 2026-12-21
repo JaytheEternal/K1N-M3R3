@@ -115,6 +115,7 @@ the science, numbers from runs and the process are unchanged.
 | `<LAN-IP>`, `<ID>`, `<1PASSWORD-ENV-ID>`, `<PROJECT-MEMORY>` | a local network address, chat/session/account ids, a secrets-store id, an assistant memory folder |
 | `<n>%` | an AI-plan usage reading (5-hour or weekly limit), removed as personal account data |
 
+A pre-push hook (`git-hooks/pre-push`, which runs `PROJECTS/public-scrub.py --check`) keeps new notes the same way.
 Scripts that used fixed paths now find shared files relative to the repository; set `KINMERE_WORKSPACE` to point them
 elsewhere.
 

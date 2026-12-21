@@ -2,6 +2,7 @@
 # readings with the neutral labels listed in README.md ("Neutral labels in the notes"). Science text is untouched.
 # Dry run:  python -B PROJECTS/public-scrub.py            (scans every tracked file; prints counts per rule)
 # Apply:    python -B PROJECTS/public-scrub.py --apply
+# Check:    python -B PROJECTS/public-scrub.py --check   (exit 1 on any hit; used by git-hooks/pre-push)
 # Or pass a file holding one path per line as the first argument. Run it before every public release.
 import re, sys, collections, os
 apply = '--apply' in sys.argv
@@ -33,21 +34,25 @@ rules = LOCAL + [
  ('usage-a',   re.compile(r'(?i)((?:5-hour|five-hour|\b5h|weekly)\b[^%\n]{0,28}?)\d+(?:\.\d+)? ?%'), r'\1<n>%'),
  ('usage-b',   re.compile(r'(?i)\b\d+(?:\.\d+)? ?%(\s+(?:of\s+)?(?:a\s+|the\s+)?(?:weekly|5-hour|five-hour)\b)'), r'<n>%\1'),
 ]
-cnt = collections.Counter(); touched = 0
+cnt = collections.Counter(); touched = 0; hit_files = []
 for f in files:
     if not os.path.isfile(f): continue
     b = open(f,'rb').read()
     if b'\x00' in b[:8000]: continue
-    try: t = b.decode('utf-8')
-    except UnicodeDecodeError: t = b.decode('latin-1')
+    try: t = b.decode('utf-8'); enc = 'utf-8'
+    except UnicodeDecodeError: t = b.decode('latin-1'); enc = 'latin-1'
     o = t
     for name, r, rep in rules:
         for _ in range(4):  # usage rules may need repeats on one line
             t, n = r.subn(rep, t); cnt[name]+=n
             if n == 0 or not name.startswith('usage'): break
     if t != o:
-        touched += 1
-        if apply: open(f,'wb').write(t.encode('utf-8'))
+        touched += 1; hit_files.append(f)
+        if apply: open(f,'wb').write(t.encode(enc))
 for k,v in cnt.items():
     if v: print(f'{k:14s}{v}')
 print('files touched', touched, 'APPLIED' if apply else 'DRY RUN')
+if '--check' in sys.argv and touched and not apply:
+    print('PUBLIC SCRUB CHECK FAILED - run: python -B PROJECTS/public-scrub.py --apply, commit, push again:')
+    for f in hit_files: print('  ', f)
+    sys.exit(1)
