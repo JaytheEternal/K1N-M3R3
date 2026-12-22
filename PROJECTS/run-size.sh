@@ -1,7 +1,8 @@
 #!/bin/sh
 # BV2-S queue (PROJECTS/BV2-S-design.md). One process per run; a finished run (its .json exists) is skipped, so starting
 # this script again goes on where it stopped. To stop after the current run: create PROJECTS/size-stop.
-# Usage: run-size.sh main | harm HZ16   (DRY=1 only prints the order)
+# Usage: run-size.sh main        the 20 main runs
+#        run-size.sh harm 4096   the 20 main runs, then the 8 harm runs   (DRY=1 only prints the order)
 cd "$(dirname "$0")/../gpu" || exit 1
 LOG=../PROJECTS/size-queue.log
 one() {   # seed cell out hz16
@@ -19,8 +20,13 @@ main() {
   for c in free c20 fixed c5; do for s in 8 9; do one $s $c size-s$s 0; done; done
 }
 harm() {
-  for c in free fixed c20; do for s in 1 7; do one $s $c size-h$1-s$s $1; done; done
+  for s in 1 7 8 9; do for c in free c20; do one $s $c size-h$1-s$s $1; done; done   # consult 24
 }
+if [ -z "$DRY" ]; then   # gate: the tests must pass on this machine first (~2 min)
+  python -B test_size.py > ../PROJECTS/size-test.log 2>&1
+  tail -1 ../PROJECTS/size-test.log | grep -q "^SIZE OK" || { echo "GATE FAILED $(date)" >> $LOG; exit 1; }
+  echo "GATE OK $(date)" >> $LOG
+fi
 for pass in 1 2; do   # pass 2 only retries runs that failed
   main
   [ "$1" = harm ] && harm "$2"

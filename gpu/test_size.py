@@ -87,5 +87,16 @@ for cell in (("t", 8192, 3277, 0), ("t_drift", 8192, 3277, 1)):
         for g in bp_size.G5:
             assert 0 <= int(t["n_" + g]) - int(s["n_" + g]) <= 0.05 * int(t["n_" + g]) + 5, "e counts " + g
             assert sum(int(s["n%d_%s" % (z, g)]) for z in bp_size.SIZES) == int(s["n_" + g])
-print("OK e files and rows")
+            assert abs(sum(int(s["b%d_%s" % (z, g)]) for z in bp_size.SIZES) - int(t["births_" + g])) <= 0.01 * int(
+                t["births_" + g]) + 5, "e births " + g
+    now, last = S[1], S[0]
+    dead = sum(int(last["n%d_%s" % (z, g)]) + int(now["c%d_%s" % (z, g)]) - int(now["n%d_%s" % (z, g)])
+               for z in bp_size.SIZES for g in bp_size.G5)
+    assert abs(dead - int(T[2]["deaths"])) <= 0.01 * int(T[2]["deaths"]) + 5, "e deaths %d, track says %s" % (
+        dead, T[2]["deaths"])
+w = bd.load(os.path.join(out, "t-world.npz"))
+with np.load(os.path.join(out, "t-end.npz")) as z:
+    pick = z["slot"][::50]
+    assert np.array_equal(w.brains.get_sizes(pick), z["h"][::50]), "e the saved end world has other sizes"
+print("OK e files and rows, births and deaths by size, end world")
 print("SIZE OK")

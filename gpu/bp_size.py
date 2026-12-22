@@ -7,8 +7,11 @@
 #   fixed                      size locked at 16, no upkeep = the F5 world itself (does evolving size change survival?)
 #   free_drift / c20_drift     the brain push is replaced by the same slow blind drift for every creature (consult 23
 #                              'drift'): size cannot act through the push, only through the split choice and upkeep
-# Files per cell: NAME.csv (bp_ladder.track), NAME-size.csv (sizes per guild and row), NAME-end.npz (every creature at
-# the end), NAME.json (summary).
+# Files per cell: NAME.csv (bp_ladder.track), NAME-size.csv (sizes per guild and row; no day-0 row: every brain is H16
+# there), NAME-end.npz (every creature at the end), NAME-world.npz (the end world, to run on or watch; not for the drift
+# cells, a save holds no headings), NAME.json (summary).
+# Does a bigger brain pay? b16_g3 = births since the last row by g3 parents of size 16, c16_g3 = children of that size that
+# joined g3. Deaths of a size = its count at the last row + c - its count now (report only; labels are renewed at rows).
 import argparse
 import ctypes
 import csv
@@ -21,13 +24,14 @@ import numpy as np
 import bp_detect as bd
 import bp_ladder
 import globe_cpu as gc
+import savegame
 
 CELLS = [("free", 256, 0, 0), ("c5", 256, 819, 0), ("c20", 256, 3277, 0), ("fixed", 0, 0, 0),
          ("free_drift", 256, 0, 1), ("c20_drift", 256, 3277, 1)]
 SIZES = np.arange(4, 33, 4)
 G5 = ("g0", "g1", "g2", "g3", "gen")
 COLS = (["t"] + ["%s_%s" % (k, g) for g in G5
-                 for k in ["n", "h", "hsd", "push", "spd_h", "push_h"] + ["n%d" % s for s in SIZES]])
+                 for k in ["n", "h", "hsd", "push", "spd_h", "push_h"] + ["%s%d" % (c, s) for c in "nbc" for s in SIZES]])
 
 
 def creatures(w, births):
@@ -43,7 +47,40 @@ def creatures(w, births):
     assert np.isin(h, SIZES).all(), "a size outside 4..32: %s" % np.unique(h)
     o = w.last_outputs()[a, :2].astype(np.float64) * w.p.push_q / 65536.0
     v = np.hypot(P[gc.ROW_VU][a].astype(np.int32), P[gc.ROW_VV][a].astype(np.int32)) / 65536.0
-    return dict(slot=a, lab=bd.guild_label(P, a), h=h, spd=v, push=np.hypot(o[:, 0], o[:, 1]))
+    return dict(slot=a, lab=bd.guild_label(P, a), h=h, spd=v, push=np.hypot(o[:, 0], o[:, 1]),
+                e=P[gc.ROW_E][a])
+
+
+class Counted:
+    """w.step plus births by the parent's size and children by their own size, per guild label."""
+
+    def __init__(self, w):
+        self.w, self.births = w, 0
+        P = w.get_parts()
+        self.lab = np.full(w.p.capacity, -1, np.int64)
+        a = np.flatnonzero(P[gc.ROW_ALIVE] == 1)
+        self.lab[a] = bd.guild_label(P, a)
+        self.kids = np.zeros(0, np.int64)   # last step's children: they think, and so show their size, in this step
+        self.zero()
+
+    def zero(self):
+        self.b = np.zeros((5, SIZES.size), np.int64)
+        self.c = np.zeros((5, SIZES.size), np.int64)
+
+    def add(self, T, slots, h):
+        k = self.lab[slots] * SIZES.size + h[slots] // 4 - 1
+        T += np.bincount(k[self.lab[slots] >= 0], minlength=T.size).reshape(T.shape)
+
+    def step(self):
+        r = type(self.w).step(self.w)
+        self.births = r["births"]
+        h = self.w.think_sizes()
+        self.add(self.c, self.kids, h)
+        lb = bp_ladder.birth_pairs(self.w, self.births)
+        self.add(self.b, lb[:, 1], h)
+        self.lab[lb[:, 0]] = self.lab[lb[:, 1]]
+        self.kids = lb[:, 0]
+        return r
 
 
 def slope(x, y):
@@ -53,8 +90,8 @@ def slope(x, y):
     return float((x * y).sum()) / s if s > 0 else float("nan")
 
 
-def size_row(w, births):
-    c = creatures(w, births)
+def size_row(w, count):
+    c = creatures(w, count.births)
     row = dict(t=int(w.t))
     for g, s in enumerate(G5):
         m = c["lab"] == g
@@ -67,6 +104,13 @@ def size_row(w, births):
         row["push_h_" + s] = "%.5f" % slope(h, c["push"][m])
         for z in SIZES:
             row["n%d_%s" % (z, s)] = int((h == z).sum())
+            row["b%d_%s" % (z, s)] = int(count.b[g, z // 4 - 1])
+            row["c%d_%s" % (z, s)] = int(count.c[g, z // 4 - 1])
+    count.zero()
+    kids = count.lab[count.kids].copy()
+    count.lab[:] = -1
+    count.lab[c["slot"]] = c["lab"]
+    count.lab[count.kids] = kids
     return row
 
 
@@ -78,30 +122,25 @@ def run_cell(branch, cell, days, hz16, steady, out):
     if drift:
         w.set_brain_walk(1, steady)
     rows = []
-    births = [0]
-    step = w.step
-
-    def counted():
-        r = step()
-        births[0] = r["births"]
-        return r
-
-    w.step = counted   # the size rows need the last step's birth count
+    count = Counted(w)
+    w.step = count.step   # track calls w.step
     fh = open(os.path.join(out, name + "-size.csv"), "w", newline="")
     wr = csv.DictWriter(fh, COLS)
     wr.writeheader()
 
     def on_row(_):
-        rows.append(size_row(w, births[0]))
+        rows.append(size_row(w, count))
         wr.writerow(rows[-1])
         fh.flush()
         return False
 
     r = bp_ladder.track(w, name, days, out, stop=on_row)
     fh.close()
-    np.savez_compressed(os.path.join(out, name + "-end.npz"), **creatures(w, births[0]))
-    del w.step   # w -> counted -> w is a loop: break it, or this world stays on the card when the next one loads
-    del w, step, counted, on_row
+    np.savez_compressed(os.path.join(out, name + "-end.npz"), **creatures(w, count.births))
+    del w.step   # w -> count -> w is a loop: break it, or this world stays on the card when the next one loads
+    if not drift:
+        savegame.save(w, os.path.join(out, name + "-world.npz"))
+    del w, count, on_row
     garbage.collect()
     a, z, s = r["rows"][0], r["rows"][-1], rows[-1]
     doc = dict(name=name, days=days, hz16=hz16, grow16=grow16, bc16=bc16, drift_q=steady if drift else 0,
