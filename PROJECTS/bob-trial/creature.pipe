@@ -1,0 +1,106 @@
+# Kinmere trial: one creature's traits -> one darkfield sprite. Not wired into the viewer.
+# Try: bob eval --set size=0.9 --set guild=2 --set limbs=7 --render out.png creature.pipe
+size = 0.55      # 0..1, body size
+guild = 0        # 0 food, 1 detritus, 2 chemical A, 3 chemical B
+limbs = 5        # 1..8, soft arms
+sockets = 6      # 1..6 bond sockets (docket B6: up to 6 bonds per creature)
+cpu = 6          # processor threads for the render
+seed = 7         # placement of the inner grains
+
+# sin/cos take radians in Bob; rot() takes degrees.
+def cd(a) = cos(radians(a))
+def sd(a) = sin(radians(a))
+
+# Guild look: body glow, nucleus colour, body lobes, inner grains
+glow = [(0.25,1.0,0.45), (1.0,0.62,0.2), (0.25,0.6,1.0), (0.78,0.4,1.0)][guild]
+core = [(0.85,1.0,0.5), (1.0,0.85,0.5), (0.5,1.0,1.0), (1.0,0.6,0.85)][guild]
+lobes = [3, 2, 5, 4][guild]
+grains = [34, 16, 26, 20][guild]
+grain_r = [0.050, 0.085, 0.055, 0.065][guild]
+
+R = 0.65 + 0.55*size
+H = 0.55*R
+# Outline of the body at angle a (degrees). Sockets and limbs are placed from this same function.
+def rim(a) = R*(1 + 0.045*cd(lobes*a) + 0.02*sd(2*a + 40))
+def polar(r, a, z=0) = (r*cd(a), r*sd(a), z)
+step_s = 360/max(sockets,1)
+reach = 0.11     # mating face of a socket: this far outside the rim, on the socket's own ray
+
+def rest(v) = [v[i] for i in range(1,len(v))]
+def ring(f, s) = [polar(s*rim(a)*cd(f), a, s*H*sd(f)) for a in linspace(0,356.25,96)]
+_outer = loft([[(0,0,-H)]] + [ring(f,1) for f in linspace(-85,85,35)] + [[(0,0,H)]])
+_inner = loft([[(0,0,-0.93*H)]] + [ring(f,0.93) for f in linspace(-85,85,35)] + [[(0,0,0.93*H)]])
+def tint(c, w) = (c[0]*(1-w)+w, c[1]*(1-w)+w, c[2]*(1-w)+w)
+membrane = _outer | cut(_inner) | smooth(60) | mat("membrane", color=tint(glow,0.45), transmission=1, ior=1.2, roughness=0.04)
+
+# Soft glow: nested faint shells, so a thicker part of the body glows more (a cheap stand-in for a glowing volume).
+_blob = loft([[(0,0,-H)]] + [ring(f,1) for f in linspace(-80,80,17)] + [[(0,0,H)]]) | smooth(60)
+haze = join(_blob | scale(0.91), [_blob | scale(s) for s in (0.83,0.75,0.66,0.56,0.45,0.33)]) | mat("haze", color=(0,0,0), emissive=glow, emission=0.42, alpha=0.035, roughness=1)
+
+_nuc = icosphere(0.29*R, 4) | scale(1,0.88,0.8)
+nucleus = join(_nuc, [_nuc | scale(s) for s in (0.93,0.86,0.78,0.7,0.61,0.52,0.42,0.3)]) | move(0.12*R,-0.08*R,0) | smooth(60) | mat("nucleus", color=(0,0,0), emissive=core, emission=0.8, alpha=0.075, roughness=1)
+nucleus_skin = _nuc | cut(_nuc | scale(0.9)) | move(0.12*R,-0.08*R,0) | smooth(60) | mat("nucleus_skin", color=tint(core,0.5), transmission=1, ior=1.12, roughness=0.08)
+_nl = icosphere(0.095*R, 3)
+nucleolus = join(_nl, [_nl | scale(s) for s in (0.8,0.6,0.4)]) | move(0.17*R,-0.04*R,0.05*R) | smooth(60) | mat("nucleolus", color=(0,0,0), emissive=tint(core,0.4), emission=2.2, alpha=0.2, roughness=1)
+
+# Vesicles are clear droplets: the lamp ring gives each one a bright edge, as in a real darkfield image.
+def gr(i) = grain_r*(0.5 + 0.95*rand(i,seed+2)**2)
+def gat(i, lo=0.42, hi=0.40, s=0) = polar((lo+hi*sqrt(rand(i,seed+s)))*rim(i*137.508), i*137.508 + 40*rand(i,seed+s+5), 0.3*H*(rand(i,seed+s+1)-0.5))
+_gr = [icosphere(gr(i), 3, at=gat(i)) for i in range(grains)]
+vesicle = join(_gr[0], rest(_gr)) | smooth(60) | mat("vesicle", color=tint(glow,0.35), transmission=1, ior=1.3, roughness=0.05)
+_gi = [icosphere(gr(i)*s, 2, at=gat(i)) for i in range(grains) for s in (0.7,0.45)]
+vesicle_glow = join(_gi[0], rest(_gi)) | smooth(60) | mat("vesicle_glow", color=(0,0,0), emissive=glow, emission=0.8, alpha=0.22, roughness=1)
+_sp = [icosphere(0.008 + 0.010*rand(i,seed+20), 1, at=gat(i, 0.10, 0.76, 30)) for i in range(150)]
+speck = join(_sp[0], rest(_sp)) | mat("speck", color=(0,0,0), emissive=tint(glow,0.3), emission=1.0, alpha=0.6, roughness=1)
+# Limbs: soft arms, spread evenly inside the gaps between sockets so no arm covers a socket; thick, blunt round tips (never hair-thin).
+def gap(k) = k*sockets//limbs                        # which gap between two sockets arm k grows from
+def first(g) = (g*limbs + sockets - 1)//sockets      # first arm in gap g
+def limb_a(k) = 90 + step_s*(gap(k) + (k - first(gap(k)) + 1)/(first(gap(k)+1) - first(gap(k)) + 1))
+L = 0.62*R
+# Arms in one gap curl together (same phase), so neighbours never cross.
+def arm(k, t) = polar(rim(limb_a(k)) - 0.01*R + L*t, limb_a(k) + 13*t*sin(4.2*t + gap(k)*2.1), 0)
+def arm_r(t) = 0.15*R*(1 - 0.38*t)
+# Round end: a half-sphere continuing straight along the arm's last direction.
+def tipdir(k) = atan2(arm(k,1)[1]-arm(k,0.97)[1], arm(k,1)[0]-arm(k,0.97)[0])
+def cap(k, q, s) = (arm(k,1)[0] + s*arm_r(1)*sd(q)*cos(tipdir(k)), arm(k,1)[1] + s*arm_r(1)*sd(q)*sin(tipdir(k)), 0)
+_q = (12,24,36,48,60,70,79,86)
+def armtube(k, s) = tube([arm(k,t) for t in linspace(0,1,28)] + [cap(k,q,s) for q in _q], r=[s*arm_r(t) for t in linspace(0,1,28)] + [s*arm_r(1)*cd(q) for q in _q], segs=24)
+_skin = _nuc | cut(_nuc | scale(0.9)) | move(0.12*R,-0.08*R,0) | smooth(60) | mat("nucleus_skin", color=tint(core,0.5), transmission=1, ior=1.12, roughness=0.08)
+_nl = icosphere(0.095*R, 3)
+nucleolus = join(_nl, [_nl | scale(s) for s in (0.8,0.6,0.4)]) | move(0.17*R,-0.04*R,0.05*R) | smooth(60) | mat("nucleolus", color=(0,0,0), emissive=tint(core,0.4), emission=2.2, alpha=0.2, roughness=1)
+
+# Vesicles are clear droplets: the lamp ring gives each one a bright edge, as in a real darkfield image.
+def gr(i) = grain_r*(0.5 + 0.95*rand(i,seed+2)**2)
+def gat(i, lo=0.42, hi=0.40, s=0) = polar((lo+hi*sqrt(rand(i,seed+s)))*rim(i*137.508), i*137.508 + 40*rand(i,seed+s+5), 0.3*H*(rand(i,seed+s+1)-0.5))
+_gr = [icosphere(gr(i), 3, at=gat(i)) for i in range(grains)]
+vesicle = join(_gr[0], rest(_gr)) | smooth(60) | mat("vesicle", color=tint(glow,0.35), transmission=1, ior=1.3, roughness=0.05)
+_gi = [icosphere(gr(i)*s, 2, at=gat(i)) for i in range(grains) for s in (0.7,0.45)]
+vesicle_glow = join(_gi[0], rest(_gi)) | smooth(60) | mat("vesicle_glow", color=(0,0,0), emissive=glow, emission=0.8, alpha=0.22, roughness=1)
+_sp = [icosphere(0.008 + 0.010*rand(i,seed+20), 1, at=gat(i, 0.10, 0.76, 30)) for i in range(150)]
+speck = join(_sp[0], rest(_sp)) | mat("speck", color=(0,0,0), emissive=tint(glow,0.3), emission=1.0, alpha=0.6, roughness=1)
+# Limbs: soft arms, spread evenly inside the gaps between sockets so no arm covers a socket; thick, blunt round tips (never hair-thin).
+def gap(k) = k*sockets//limbs                        # which gap between two sockets arm k grows from
+def first(g) = (g*limbs + sockets - 1)//sockets      # first arm in gap g
+def limb_a(k) = 90 + step_s*(gap(k) + (k - first(gap(k)) + 1)/(first(gap(k)+1) - first(gap(k)) + 1))
+L = 0.62*R
+def arm(k, t) = polar(rim(limb_a(k)) - 0.01*R + L*t, limb_a(k) + 13*t*sin(4.2*t + k*2.1), 0)
+def arm_r(t) = 0.15*R*(1 - 0.38*t)
+def armtube(k, s) = tube([arm(k,t) for t in linspace(0,1,28)] + [arm(k,1+0.02*j) for j in (1,2,3,4,5)], r=[s*arm_r(t) for t in linspace(0,1,28)] + [s*arm_r(1)*q for q in (0.98,0.9,0.74,0.5,0.12)], segs=24)
+_skin = [armtube(k,1) | cut(armtube(k,0.8)) for k in range(limbs)]
+limb = join(_skin[0], rest(_skin)) | smooth(60) | mat("limb", color=tint(glow,0.45), transmission=1, ior=1.2, roughness=0.04)
+_lg = [armtube(k,s) for k in range(limbs) for s in (0.76,0.66,0.56,0.46,0.36,0.26)]
+limb_glow = join(_lg[0], rest(_lg)) | smooth(60) | mat("limb_glow", color=(0,0,0), emissive=glow, emission=0.55, alpha=0.05, roughness=1)
+_lc = [armtube(k,s) for k in range(limbs) for s in (0.30,0.21,0.12)]
+limb_core = join(_lc[0], rest(_lc)) | smooth(60) | mat("limb_core", color=(0,0,0), emissive=tint(core,0.2), emission=1.1, alpha=0.08, roughness=1)
+
+# Bond sockets: a flared cup on its own ray, axis pointing straight out, mating face at rim + reach.
+_cup = revolve([(0.050,-0.17),(0.075,-0.17),(0.085,-0.08),(0.125,0),(0.095,0),(0.055,-0.08),(0.050,-0.17)], segs=40) | rot(0,90,0) | move(reach,0,0)
+_sock = [_cup | move(rim(90 + k*step_s),0,0) | rot(0,0,90 + k*step_s) for k in range(sockets)]
+socket = join(_sock[0], rest(_sock)) | smooth(40) | mat("socket", color=(0,0,0), emissive=tint(glow,0.5), emission=1.6, alpha=0.3, roughness=1)
+print("SOCKETS", [(polar(rim(90 + k*step_s) + reach, 90 + k*step_s), 90 + k*step_s) for k in range(sockets)])
+
+render(size=(1024,1024), spp=256, bounces=48, ground=false, bloom=0.5, tonemap=aces, threads=cpu)
+world(color=(0,0,0), strength=0)
+# Far away + narrow = no perspective, and one fixed scale for all sprites (frame 4.5 units wide; ortho=true would re-zoom to fit).
+camera((0,0,60), (0,0,0), fov=4.296)
+light("area", at=[polar(4.2, a, -2.2) for a in range(0,360,15)], look=(0,0,0), power=60, size=1.1, color=(0.85,0.95,1.0))
