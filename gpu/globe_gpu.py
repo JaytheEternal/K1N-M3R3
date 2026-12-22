@@ -682,6 +682,20 @@ class GpuGlobe:
         self.p = dataclasses.replace(self.p, brain_pull=pull, brain_nogate=nogate)
         self._write_pparams()
 
+    def set_brain_size(self, grow16, bc16):
+        """BV2-S (spec BV2 V11): switch evolvable brain size of a RUNNING brain_v2 world: grow16 = the grow (and the
+        shrink) chance per birth of 65536, bc16 = the upkeep dial. 0, 0 = fixed sizes, no upkeep (F5)."""
+        if self.brains is None or not self.p.brain_v2:
+            raise ValueError("set_brain_size needs a brain_v2 world")
+        self.p = dataclasses.replace(self.p, brain_grow16=int(grow16), brain_bc16=int(bc16))
+        self.brains.grow16 = self.p.brain_grow16
+        self._write_pparams()
+
+    def think_sizes(self):
+        """The active width h of every slot as of its last think (0 or an old value for a slot that never thought, so
+        a creature born in the last step reads wrong: leave this step's children out)."""
+        return np.frombuffer(self.device.queue.read_buffer(self.brains.HV), np.uint32).astype(np.int32)
+
     def set_brain_walk(self, mode, q=0):
         """Consult 23: replace the brain push of a RUNNING bp_on brain world by a blind walk of push size q (1/65536
         square per step): 1 = a fixed random heading per creature (drawn on its first step), 2 = a fresh heading
