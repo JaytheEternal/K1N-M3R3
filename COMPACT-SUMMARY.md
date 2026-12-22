@@ -118,7 +118,7 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   self-depletion of patchy consumer food (intake/head +7-10% at equal stock3, lower death rate); producers pay.
 - DONE 12/21 7 PM: PERSISTENCE TEST (5194b6d dial set_brain_walk; PROJECTS/WALK-results.md): registered arms A and B both
   lose g3; added equal-cost control: slow steady drift 26 / 56% vs random 1 / 8% at hz 0 (brain push 69 / 71%). Partial.
-  OPEN (Owner): drift at hz 1/4 (2 runs, ~17 min) before BV2-S. The persistence item (3) below is done.
+  Drift at hz 1/4 = 8.8 / 8.0% (ambiguous; half of the brain push). NEXT = BV2-S. The persistence item (3) below is done.
 - DONE 12/21: Owner OK split labels -> spec-BV2 V12 + F5-DIAG-results; Owner: persistence test BEFORE BV2-S.
 - NEXT: (2) add-protocol fix (CS 22 Q3b, code only,
   PC-light); (3) persistence test: fixed random heading vs matched noise, seeds 1+7, hz 0 + 1/4 (~50 min GPU) + |v| and

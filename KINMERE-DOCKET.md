@@ -20,7 +20,7 @@ RELEASE (12/21): repo PUBLIC (old history archived as K1N-M3R3-private-archive);
    the push = ROBUST (8/8), loss WITHOUT it = CONTINGENT (3/4); mechanism = persistent walk. Labels REGISTERED
    (Owner OK 12/21, spec-BV2 V12). Add-protocol fix DONE (eb4e978). PERSISTENCE TEST DONE 12/21 (PROJECTS/WALK-results.md,
    2 seeds): neither registered arm keeps g3; a slow steady drift does at equal cost (26 / 56% vs 1 / 8%) but not as
-   well as the brain push (69 / 71%). OPEN: drift at hz 1/4 (2 runs, ~17 min) before BV2-S?
+   well as the brain push (69 / 71%). Drift at hz 1/4: 8.8 / 8.0% = ambiguous, half of the brain push. CLOSED; next = BV2-S.
 2. EVOLVABLE BRAIN SIZE study BV2-S (consult 21 / spec V11: cost ladder 0 / 1x / 4x).
 3. BONDS B1-B7 -> EATING B8 -> STEALING B9 (section 3). Owner leans bonding before the viewer.
 4. VIEWER (end users' way into the sim; section 7): sprite/art direction + Bob trial (section 7, 12/21 items).

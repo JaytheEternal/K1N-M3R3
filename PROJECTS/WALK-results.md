@@ -89,3 +89,18 @@ hz0 drift         7   0  92.1 145.4 129.9  55.6 |  51.6  49.6  42.2  36.0  26.4 
 Same rule: g3 at day 4 RETAINED >= 12 %, LOST <= 5 %. Compare with noise (0.5 / 0.0 %), no push (9.5 / 0.0 %) and the
 scrambled brain push (17.3 / 15.0 %). RETAINED on both seeds -> a slow steady drift is enough under harm; LOST on both ->
 drift helps only without harm; anything else -> ambiguous on 2 seeds.
+
+### Result (2 runs, valid, 12/21 8:26-8:42 PM)
+| hz 1/4 arm | s1 | s7 | read |
+|---|---|---|---|
+| scrambled brain push | 17.3 | 15.0 | retained |
+| drift | 8.8 | 8.0 | AMBIGUOUS on both (between 5 and 12) |
+| no push (gate on) | 9.5 | 0.0 | s1 ambiguous, s7 lost |
+| noise | 0.5 | 0.0 | lost |
+
+- By the rule written before the runs: ambiguous on 2 seeds. Under harm a slow steady drift is not enough to retain g3.
+- Same order as at hz 0 on both seeds: brain push > drift > equal-cost noise. Drift keeps about half of what the brain push
+  keeps (8.8 vs 17.3, 8.0 vs 15.0). It is not clearly better than no push at all on seed 1 (8.8 vs 9.5).
+- Day-4 deaths per g3 match the brain push (0.099-0.103 vs 0.094-0.100); births are lower (0.064-0.070 vs 0.079-0.082).
+- For BV2-S: movement alone moves g3, so read any size effect next to the spd_, spd2_ and own_ columns (now in every
+  bp_ladder run).

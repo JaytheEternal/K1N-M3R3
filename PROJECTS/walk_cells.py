@@ -6,7 +6,7 @@ B = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'runs')
 C = [('hz0 push+gate', 'f5-s%d/hz0'), ('hz0 none+split_q', 'f5diag-s%d/pull_nogate_hz0'), ('hz0 persist', 'walk-s%d/persist_hz0'),
      ('hz0 noise', 'walk-s%d/noise_hz0'), ('hz0 noisec', 'walk-s%d/noisec_hz0'), ('hz0 drift', 'walk-s%d/drift_hz0'),
      ('1/4 push scr', 'f5-s%d/scr16384'), ('1/4 none+gate', 'f5diag-s%d/pull_gate'), ('1/4 persist', 'walk-s%d/persist_hz4'),
-     ('1/4 noise', 'walk-s%d/noise_hz4')]
+     ('1/4 noise', 'walk-s%d/noise_hz4'), ('1/4 drift', 'walk-s%d/drift_hz4')]
 print('%-17s s  inv   g0%%   g1%%   g2%%   g3%% | g3 k at row 1, day 1..4      | food/g3 d1 d4 (M) | deaths/g3 d1 d4 | births/g3 d1 d4 | spd2 d1 | own d1' % 'arm')
 for c, p in C:
     for s in (1, 7):
