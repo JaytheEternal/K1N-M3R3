@@ -23,8 +23,10 @@ RELEASE (12/21): repo PUBLIC (old history archived as K1N-M3R3-private-archive);
    well as the brain push (69 / 71%). Drift at hz 1/4: 8.8 / 8.0% = ambiguous, half of the brain push. CLOSED; next = BV2-S.
 2. EVOLVABLE BRAIN SIZE study BV2-S (consult 21 / spec V11): DONE 12/22 (PROJECTS/BV2-S-results.md).
 3. GENERALIST TAKEOVER (Owner 12/22: settle it BEFORE bonding). Mixed eaters replace g1/g3 by day 16, even with brain size
-   locked. Next = consult 25 (PROJECTS/consults/25-generalist-takeover.md); no long runs until the Owner's OK.
-4. BONDS B1-B7 -> EATING B8 -> STEALING B9 (section 3). Owner leans bonding before the viewer.
+   locked. Consult 26 ANSWERED (PROJECTS/consults/26-generalist-takeover*): advice = dark lowlands that collect waste, tested
+   against a sham. The Owner is still deciding; no build or run until the Owner's OK.
+4. BONDS B1-B7 -> EATING B8 -> STEALING B9 (section 3). ADOPTED PLAN = PROJECTS/bonding-design-draft-4.md (consult 25), WAITING
+   for item 3. Owner leans bonding before the viewer.
 5. VIEWER (end users' way into the sim; section 7): sprite/art direction + Bob trial (section 7, 12/21 items).
    BOB TRIAL waits for the Rattle compile on the Owner's PC (needed to build Bob; GPU busy meanwhile).
 SIDE WORK: F-d viewer forest tint; housekeeping (trim oversized notes files: docket, scorecard, NK-NOTES).

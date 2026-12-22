@@ -1,3 +1,5 @@
+RETIRED 12/22: never sent. Its questions went into consult 26 (PROJECTS/consults/26-generalist-takeover.md); 25 is the bonding consult.
+
 # Consult 25 question (DRAFT): why do mixed eaters replace the specialists, and how did brain size evolve? (Claude, 12/22)
 Read: PROJECTS/BV2-S-design.md (rules, before the runs), PROJECTS/BV2-S-results.md, size-report.txt, size-diet.txt, size-why.txt,
 proofwork/spec-BP1.txt (diet, harm, immunity), gpu/bp_size.py. Advice only; picks that change the science are the Owner's.
