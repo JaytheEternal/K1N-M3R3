@@ -65,27 +65,6 @@ def tipdir(k) = atan2(arm(k,1)[1]-arm(k,0.97)[1], arm(k,1)[0]-arm(k,0.97)[0])
 def cap(k, q, s) = (arm(k,1)[0] + s*arm_r(1)*sd(q)*cos(tipdir(k)), arm(k,1)[1] + s*arm_r(1)*sd(q)*sin(tipdir(k)), 0)
 _q = (12,24,36,48,60,70,79,86)
 def armtube(k, s) = tube([arm(k,t) for t in linspace(0,1,28)] + [cap(k,q,s) for q in _q], r=[s*arm_r(t) for t in linspace(0,1,28)] + [s*arm_r(1)*cd(q) for q in _q], segs=24)
-_skin = _nuc | cut(_nuc | scale(0.9)) | move(0.12*R,-0.08*R,0) | smooth(60) | mat("nucleus_skin", color=tint(core,0.5), transmission=1, ior=1.12, roughness=0.08)
-_nl = icosphere(0.095*R, 3)
-nucleolus = join(_nl, [_nl | scale(s) for s in (0.8,0.6,0.4)]) | move(0.17*R,-0.04*R,0.05*R) | smooth(60) | mat("nucleolus", color=(0,0,0), emissive=tint(core,0.4), emission=2.2, alpha=0.2, roughness=1)
-
-# Vesicles are clear droplets: the lamp ring gives each one a bright edge, as in a real darkfield image.
-def gr(i) = grain_r*(0.5 + 0.95*rand(i,seed+2)**2)
-def gat(i, lo=0.42, hi=0.40, s=0) = polar((lo+hi*sqrt(rand(i,seed+s)))*rim(i*137.508), i*137.508 + 40*rand(i,seed+s+5), 0.3*H*(rand(i,seed+s+1)-0.5))
-_gr = [icosphere(gr(i), 3, at=gat(i)) for i in range(grains)]
-vesicle = join(_gr[0], rest(_gr)) | smooth(60) | mat("vesicle", color=tint(glow,0.35), transmission=1, ior=1.3, roughness=0.05)
-_gi = [icosphere(gr(i)*s, 2, at=gat(i)) for i in range(grains) for s in (0.7,0.45)]
-vesicle_glow = join(_gi[0], rest(_gi)) | smooth(60) | mat("vesicle_glow", color=(0,0,0), emissive=glow, emission=0.8, alpha=0.22, roughness=1)
-_sp = [icosphere(0.008 + 0.010*rand(i,seed+20), 1, at=gat(i, 0.10, 0.76, 30)) for i in range(150)]
-speck = join(_sp[0], rest(_sp)) | mat("speck", color=(0,0,0), emissive=tint(glow,0.3), emission=1.0, alpha=0.6, roughness=1)
-# Limbs: soft arms, spread evenly inside the gaps between sockets so no arm covers a socket; thick, blunt round tips (never hair-thin).
-def gap(k) = k*sockets//limbs                        # which gap between two sockets arm k grows from
-def first(g) = (g*limbs + sockets - 1)//sockets      # first arm in gap g
-def limb_a(k) = 90 + step_s*(gap(k) + (k - first(gap(k)) + 1)/(first(gap(k)+1) - first(gap(k)) + 1))
-L = 0.62*R
-def arm(k, t) = polar(rim(limb_a(k)) - 0.01*R + L*t, limb_a(k) + 13*t*sin(4.2*t + k*2.1), 0)
-def arm_r(t) = 0.15*R*(1 - 0.38*t)
-def armtube(k, s) = tube([arm(k,t) for t in linspace(0,1,28)] + [arm(k,1+0.02*j) for j in (1,2,3,4,5)], r=[s*arm_r(t) for t in linspace(0,1,28)] + [s*arm_r(1)*q for q in (0.98,0.9,0.74,0.5,0.12)], segs=24)
 _skin = [armtube(k,1) | cut(armtube(k,0.8)) for k in range(limbs)]
 limb = join(_skin[0], rest(_skin)) | smooth(60) | mat("limb", color=tint(glow,0.45), transmission=1, ior=1.2, roughness=0.04)
 _lg = [armtube(k,s) for k in range(limbs) for s in (0.76,0.66,0.56,0.46,0.36,0.26)]
