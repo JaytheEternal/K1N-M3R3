@@ -120,9 +120,9 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   lose g3; added equal-cost control: slow steady drift 26 / 56% vs random 1 / 8% at hz 0 (brain push 69 / 71%). Partial.
   Drift at hz 1/4 = 8.8 / 8.0% (ambiguous; half of the brain push). NEXT = BV2-S. The persistence item (3) below is done.
 - DONE 12/21: Owner OK split labels -> spec-BV2 V12 + F5-DIAG-results; Owner: persistence test BEFORE BV2-S.
-- READY 12/21: BV2-S (Owner: plan A + 8 harm runs at 1/16, consult 24): gpu/bp_size.py, PROJECTS/BV2-S-design.md. Launch
-  `sh PROJECTS/run-size.sh harm 4096` ONLY when the Owner is done with the PC (12-16 h, restartable, stop file
-  PROJECTS/size-stop). Then results + consult question to Claude Science.
+- DONE 12/22: BV2-S, 28 runs valid (PROJECTS/BV2-S-results.md): 20 % upkeep shrinks brains in all guilds on 4/4 seeds, also under
+  harm 1/16 (g0, g1, g2); no paid case grew; free g0, g2 rise (cause open). Mixed eaters replace g1/g3 by day 16 even with size
+  locked. Owner 12/22: settle that BEFORE bonding. NEXT = consult 25 (draft in PROJECTS/consults), no long runs until Owner OK.
 - NEXT: (2) add-protocol fix (CS 22 Q3b, code only,
   PC-light); (3) persistence test: fixed random heading vs matched noise, seeds 1+7, hz 0 + 1/4 (~50 min GPU) + |v| and
   crowding report columns; (4) then BV2-S evolvable size (V11). GPU work waits for the Owner's Rattle compile.
