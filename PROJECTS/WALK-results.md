@@ -84,3 +84,8 @@ hz0 drift         7   0  92.1 145.4 129.9  55.6 |  51.6  49.6  42.2  36.0  26.4 
 1/4 noise         1   0  75.9  51.7  92.5   0.5 |  17.9  16.4  12.9   5.8   0.2 |   7.23   6.61 | 0.242 0.251 | 0.168 0.110 | 0.119 | 1.52
 1/4 noise         7   0  84.5  58.4  75.4   0.0 |  19.2  15.6   3.8   0.0   0.0 |   7.23   6.99 | 0.239 0.433 | 0.164 0.000 | 0.119 | 1.53
 ```
+
+## Follow-up: drift at hz 1/4 (Owner OK 12/21; written before the runs; PROJECTS/run-walk-drift.sh)
+Same rule: g3 at day 4 RETAINED >= 12 %, LOST <= 5 %. Compare with noise (0.5 / 0.0 %), no push (9.5 / 0.0 %) and the
+scrambled brain push (17.3 / 15.0 %). RETAINED on both seeds -> a slow steady drift is enough under harm; LOST on both ->
+drift helps only without harm; anything else -> ambiguous on 2 seeds.
