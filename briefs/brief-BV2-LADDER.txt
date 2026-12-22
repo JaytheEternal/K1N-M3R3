@@ -1,0 +1,71 @@
+TASK (spec BV2 v2 V8 job (h) bp_ladder BRAIN-ERA OPTIONS [R4], with V3, V5, V6 [R8, R9]; Track B). In THIS folder
+(proofwork/bv2h, a copy of gpu/ with brain v2 wired in and savegame format 3 for brain v2 worlds) teach bp_ladder.py
+to run the brain era. Edit ONLY bp_ladder.py and create test_bv2_ladder.py. Use the Edit tool (grep -n the anchor
+first). Lines under 120 chars. ZERO = IDENTICAL: without --brains every run, file and printed line is exactly as today
+(except fix 5 below, which only changes the capacity written for a --branch rerun).
+CONTEXT IS TIGHT: never read a whole big file. bp_ladder.py is 411 lines: read it in parts. In other files grep -n.
+
+1. A function brain_params(p) -> p with the brain-era settings [R9] (dataclasses.replace):
+   brains 1, brain_v2 1, brain_h0 16, brain_round 1, brain_push 0.25, brain_rate16 655, brain_size 4,
+   brain_jump16 655, brain_jump 32, brain_grow16 0, brain_bc16 0 (F5 is fixed H16: size step and upkeep OFF),
+   brain_table = senses.bv2_table(cal, 19) with cal = {k: int(v[k]) for k in v.files}, v = np.load(CALIB),
+   CALIB = <Kinmere root>/runs/bv2-v2/sense-v9/calib.npz (copy make_ref_scr.py's ROOT line exactly:
+   ROOT = next((d for d in (os.path.dirname(HERE), os.path.dirname(os.path.dirname(HERE))) if os.path.isdir(
+   os.path.join(d, "bv2size"))), os.path.dirname(HERE)); the calib file exists there. NEVER list or read folders
+   outside this one: everything you need is in this folder). taxis_gain 0 and chem_k 0 are already the bp world's values (gate1_run.world_params sets them):
+   assert them, do not set them. Import senses INSIDE brain_params (pre-brain runs must not need it).
+   PINNED, not options (F5 = fixed H16, spec V6 / V11): brain_h0 16 is a CLI option --brain-h0 (default 16, the only
+   value F5 uses); I is the brain_v2 constant: assert brain_v2.I == 64. The V4 counts (rate16 655, size 4, jump16 655,
+   jump 32 = 28 small + 28 jump draws per birth, job (d)) and the table (calib + cover CENTRE 19, spec V10; the table
+   has 20 rows, 19 is the cover row's centre, not a row count) are fixed: no CLI options for them.
+2. main() gets keyword args brains=False, prebrain=None (passed on to arms / seeded_spinup as needed);
+   CLI --brains (store_true) and --prebrain PATH set them; the __main__ call passes both on. With brains the seeded spin-up (seeded_spinup) and the random start build their world from
+   brain_params(bd.world_params(...)). Recipe mutation stays OFF in the spin-up (mut_sigma 0, as today); brain
+   mutation is ON from the first founder (it is the brain_rate16 / jump settings, nothing to switch). Founders'
+   brains are random (the world does that). Arms load the branch save (savegame keeps every setting) and switch recipe
+   mutation SLOW at day 0 exactly as today (set_bp_dials(bp_hz16=..., mut_sigma=MUT)).
+3. Scrambled arm [R8] (--brains only): after the LADDER arms, ONE more arm named "scr16384": load the same branch,
+   set_bp_dials(bp_hz16=16384, mut_sigma=MUT), then w.set_brain_scramble(1), track it as "scr16384" (CSV
+   scr16384.csv). Its measures go in d4.json as "scrambled" (the same keys as a ladder entry, verdict P1-P3 against
+   hz 0 as the ladder does). It is NOT part of the hz_mid pick: keep it OUT of the runs that
+   decide `invalid` / hz_mid; report its own "scrambled_invalid" flag, and DO count it in cap_reached. If --ladder
+   leaves out 16384, the scrambled arm still runs at 16384.
+4. Day-0 shares brain-era vs pre-brain (V3 [N3]): --prebrain PATH (a pre-brain d4.json). When given, d4.json also
+   holds "day0_shares_prebrain" = that file's "day0_shares", and one printed line
+   "DAY0 SHARES brain-era g0 .. g1 .. g2 .. g3 .. gen .. | pre-brain g0 .. ..." (bd.fmt: floats as %.6f). The v1.3
+   day-0 guard (any guild < 2% -> NO STUDY RUN) applies to brain-era spin-ups unchanged. Shares and the guard use
+   bd.guild_label on the creatures' recipes in parts, as today (recipe mutation is OFF in the spin-up, so labels are
+   the founders' guilds; brains do not change them).
+5. Capacity of a --branch rerun (bug): arms() and d4.json must use the capacity of the SAVED world (w.p.capacity of
+   the loaded branch), not the CLI --capacity. Read it once from the first loaded arm; use it for cap_reached and
+   the "capacity" key. arms() receives that saved capacity; in a fresh run it is the same number. The zero promise
+   for a --branch rerun covers the "capacity" key, cap_reached and the CAPACITY REACHED line (they may change).
+   In a --branch rerun the brain mode comes from the save: --brains must equal the saved p.brain_v2, else a plain
+   error before any arm runs.
+6. --brains needs capacity <= 1000000 (V5): refuse a bigger --capacity with a plain error before any GPU work.
+7. d4.json gets "brains": 1 for --brains runs, ALSO on the NO STUDY RUN path (key absent otherwise, so pre-brain
+   files stay byte-identical).
+
+test_bv2_ladder.py (GPU; short days: bd.DAY = 2 * bd.EVERY as selftest does; capacity 200000):
+ a ZERO: main(out, 200000, "seeded", days=1, ladder=[0, 16384]) without brains -> d4.json has no "brains" and
+   no "scrambled" key; capacity 200000.
+ b BRAINS: the same with brains on. If its d4.json has day0_low_guilds (the short-day guard tripped: allowed), check
+   "brains" 1 there, then run main(out, 200000, branch_from=<that branch.npz>, brains=True, days=1, ladder=[0, 16384])
+   to get the arms. Then: d4.json "brains" 1, "scrambled" present with the ladder-entry keys, files branch.npz,
+   hz0.csv, hz16384.csv, scr16384.csv exist; savegame.load(branch.npz) gives a world with p.brain_v2 1,
+   brain_scramble 0, brain_grow16 0, brain_bc16 0, brain_push 0.25, brain_round 1, brain_rate16 655, brain_jump 32,
+   brain_table == brain_params(...).brain_table, capacity 200000, and living creatures whose get_sizes are all 16.
+ c BRANCH CAPACITY: brains on, rerun --branch on b's branch.npz with CLI capacity 999999 -> d4.json capacity 200000.
+   And brains OFF on that brain save -> the plain error of item 5.
+ d PREBRAIN: brains on, rerun b's branch.npz with prebrain = a's d4.json -> "day0_shares_prebrain" equals a's
+   "day0_shares" and the DAY0 SHARES line is printed.
+ e REFUSE: brains with capacity 2000000 raises before any world is made.
+ Print one OK line per check, last line BV2 LADDER OK. Clean up the temp folders.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change (a new file: Write it once, then Edit).
+Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY commands you may run are exactly: python -B test_bv2_ladder.py  and  python -B bp_smoke.py   (they use the GPU; one at a time).
+Done = test_bv2_ladder.py prints BV2 LADDER OK and bp_smoke.py prints BP SMOKE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it passes: one line.

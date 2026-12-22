@@ -1,0 +1,1234 @@
+You are reviewing THREE task briefs before a local coder builds them (Kinmere brain v2, GPU world wiring).
+Task files reviewed: briefs/task-BV2-WIRE.txt, briefs/task-BV2-SENSEG.txt and briefs/task-BV2-SCRAMBLE.txt.
+Task files reviewed again after fixes 12/19.
+Answer with: VERDICT: TASKS OK or VERDICT: FIX, then a numbered list of concrete defects (task, line, what is wrong,
+what the code or spec below actually says). Check: every formula matches the spec text and the CPU answer key
+(bv2_sense.py); every test check can pass as written (sizes, memory, order of passes, what exists when); the zero =
+identical promises hold. No style comments.
+
+=== SPEC BV2 v2 block (V2, V5, V6, V9, V10, V11) ===
+=== BV2 v2 (12/18, after BP-1; Owner adopted all four Claude Science picks of consult 18, PROJECTS/consults/18-...answer) ===
+v1 kept as proofwork/spec-BV2.v1.txt. OVERRIDES the text above where they differ. The brain maths (Part 1, W2, W3, F2-F5,
+W10) is UNCHANGED except mutation counting (V4); what changes is the world brains are calibrated and judged in, the sense
+rows, mutation counting and capacity. One review done 12/18 (PROJECTS/reviews/review-BV2-v2.md, fresh Claude thread):
+R1-R9 and N1-N4 folded in below (marked [Rn]); no Owner choice needed.
+STATUS before this block: prototype NO PICK (EVO STUDY 1); CS 23 diagnostic never run; Owner parked brain v2 12/15; BP-1
+finished 12/18 (spec-BP1 v1.7, main 532736d). NOW: 'next = brain v2 / F5'.
+
+V1 (C1) CALIBRATION WORLD = BP VERSION B. The sense bank, traces and calib (Part 2, W4, W5) are REBUILT from the BP-1 seed-1
+   v1.4 day-0 save runs/bp-d4-v14/branch.npz, loaded EXACTLY AS SAVED (version B, sun_split16 32768, bp_on 1, bp_link 1,
+   hz 0, energy_cap 4, mut_sigma 0, forests on, smell 0 (taxis_gain 0), brains 0, chem_k 0, t 51600 = 12 days, capacity
+   2M) [R1: savegame.load needs parts shape (NROWS, capacity); brains are 0 here, so 2M costs only parts ~152 MB and the
+   sense values do not depend on capacity]. Settle 0 (the save IS the spin-up), 1 day, 24 hourly snapshots + the W5 trace
+   windows. The 12/14 bank (runs/bv2/sense) stays as history. Then, on the NEW bank, in this order, each read rule as
+   already written:
+   (a) CS 23 Q3 cover diagnostic: designs today + H32 L0 R0 J1 x cover encodings {as-is, half, centred}; M, V, M/V,
+       share at +-127, M/V by habitat. Read rule (CS 23, written 12/14): M/V >= 0.03 when saturation falls -> encoding
+       artefact -> adopt the better encoding; else keep NO PICK for cover.
+   (b) EVO study rerun with the UNCHANGED W7 read rule on FRESH founders (new founder seed 2, the same bank), plus CS3 (the
+       I 32 pick must pass at I 64). Mutation in (a) and (b) = V4 PER-BIRTH counts for every design [R2]; per-weight
+       (the 12/14 rule) is rerun and reported as a secondary only. Whatever the per-birth run says stands; NO PICK ->
+       report, back to CS, Owner decides.
+V2 (C2) SENSE ROWS FOR ALL FOUR CHANNELS (relative slope rule, rel_sense, as rows 1-2). New table (slots):
+   0 noise | 1-2 ch0 slope u/v | 3 const 64 | 4 cover | 5 light | 6 energy | 7 ch0 here | 8 crowd | 9-10 crowd slope u/v |
+   11-12 ch2 slope u/v | 13-14 ch1 slope u/v | 15-16 ch3 slope u/v | 17 ch1 here | 18 ch2 here | 19 ch3 here | 20-31 reserved 0.
+   Slots 0-12 keep their 12/14 meaning (ch2 is a sun channel in version B). Each slope row pair gets its own
+   (scale, floor) by the CH calib rule; level rows (4-8, 17-19, energy included) are CENTRED (CS 21 CS1: MED, DIV each).
+   Calibrated rows 1-2, 4-19 (0 and 3 exempt, F6). W2 reflex covers informative rows 1-2 and 4-19 (W_r stays I x R in the
+   layout; rows 0, 3 and 20+ have zero W_r at founding and are outside the mutation pool, V4).
+   No row says 'harm': ch1 and ch3 are food for consumers and harm for the rest (BP B2-B4); the brain must learn which.
+   READ RULE UNCHANGED (W7): pass bars on slots 1-2 (ch0 food slope), 4 (cover), 9-10 (neighbour slope) exactly as
+   registered. Slots 11-19 (ch2 slopes included) [R5] are REPORTED per row (V/L, M/V, split-half), outside every bar.
+   Reflex size (F2) with 18 informative rows: random-sign sum ~ 17 output units at RMUL 1 (was ~13); F2's saturation
+   flag still guards the pick [N4].
+V3 (C3) BRAINS EVOLVE IN THE SEEDED SPIN-UP. For the brain era (F5 and every brain BP world): B7's spin-up keeps recipe
+   mutation OFF (mut_sigma 0) but brain mutation is ON from the first founder (V4 counts). At day 0 each arm branches from
+   the brain-era save and switches recipe mutation SLOW on, as B7. Founders' brains are random (Owner choice 2).
+   Code fact (Claude 12/18, review confirmed): brain mutation already has its own dials (brain_rate16, brain_size;
+   globe_gpu.py 668-672), separate from mut_sigma; set_bp_dials touches only mut_sigma. GPU job (d) replaces those dials
+   with V4's counts. The v1.3 day-0 guard (any guild < 2% of alive -> no study run) applies to brain-era spin-ups; report
+   day-0 guild shares brain-era vs pre-brain (brains can change abundances with diets frozen) [N3].
+V4 MUTATION PER BIRTH (CS 23 Q4; technical, consult 18). Both are FIXED counts per birth (not Binomial) [R7], pinned to
+   the tested I32 H32 rule (2816 int8 weights at rate 655/65536 and jump 1/100 = 28.1 / 28.2 per birth): SMALL = 28
+   draws (each + uniform -4..4), JUMPS = 28 draws (each + uniform -32..32); clip -127..127. Biases: today's rule.
+   POOL [R7] = W_in + W_hh + W_out + W_r on informative rows only (W_r rows 0, 3, 20+ excluded); each draw picks a pool
+   weight by hash3 with fixed salts (W8 table), with replacement. Same counts for any I/H. Note: the 12/14 prototype's
+   per-weight rule hit 168 dead W_r weights (~26.5 effective small steps); at I 64 half of W_in sits on reserved rows
+   (input 0), so ~21 of 28 draws land on live inputs: neutral drift. Every report gives per birth, per mutated weight
+   AND 'mutations on weights with a live input' (W1b(b) stays visible). Old per-weight wording (Part 1, W1b) = history.
+V5 CAPACITY 1M for brain-era BP worlds (brain buffers are per capacity slot; device kernel, consult 18: I64 H32 = 4.42 GB at
+   1M, 8.83 GB at 2M; RX 7800 XT = 16 GB; brain.py splits the table into <= 4 blocks of <= 2.1 GB, so I64 H32 at 2M fails
+   its assert and 1M needs 3 blocks). Peaks alive [R6]: ladder arms 381,865-408,875; seeded spin-ups 512,867 (s1),
+   513,951 (s7), 524,249 (s8), 520,697 (s9) -> 1M gives ~1.9x headroom in the spin-up. Any step at capacity (spin-up or
+   arm) is flagged and reported; invalid only if births were refused. An H64 pick (10.3 GB at 1M) breaks the 4-block
+   limit (max ~850k slots) and would force a lower capacity: Owner told before any H64 build. Pre-brain F4 ran at 2M,
+   brain-era at 1M: slot-indexed hashes differ, harmless while capacity never binds; said in the F5 report [N3].
+V6 (C4) F5 PLAN (spec-BP1 F5 + F6). Seeds 1, 7, 8, 9 (the F4 set), each from its own brain-era seeded spin-up (V3), arms
+   hz 0 and hz 1/4 (hz16 16384), 4 days, P1-P3 UNCHANGED, F1-F3 columns, F6 labels (ROBUST / CONTINGENT; not TYPICAL, N < 8).
+   PLUS one control arm per seed: SCRAMBLED SENSES at hz 1/4, same day-0 save. Rule [R8]: each step, creature i reads
+   ALL its informative rows (1-2, 4-19, own energy row 6 INCLUDED, deliberately: the control removes every input that
+   carries information) from ONE donor = living slot LIST[hash3(salt, t, i) mod n_alive], with replacement (cross-row
+   structure kept). This is NOT the old scramble=1 flag (LS1 B1 sign randomiser, particles_globe.wgsl:674). Rows 0 and 3
+   untouched. A brain effect = full brain vs scrambled at 1/4; brain vs pre-brain alone is not credited to sensing.
+   SETTINGS for every brain-era world [R9]: brains 1, brain_push 0.25 (the v0.5 default the save carries), brain_round 1
+   (rounding on, as the v2 answer key and CS2), taxis_gain 0 (smell off), chem_k 0, I 64 (Owner W1b), H from V1's pick.
+   BEFORE the first brain-era run: the Owner's prediction (direction for g3 at 1/4 vs pre-brain) is written into
+   spec-BP1 F5, and Claude's into proofwork/BP1-predictions-claude.txt.
+V7 OUTPUTS: study 1 reads outputs 0-2 only (W10). Outputs 4-7 stay computed and logged: in a linked BP world (B1) there is
+   no write recipe to modulate. The docket question (brain-gated writing replaces or sits on top of the write tax) stays open.
+V8 ORDER.
+   (1) this block -> ONE review (done 12/18) -> fixes (this text).
+   (2) CPU jobs (local team): BV2-SENSE2 = bv2_sense.py --from-save <npz> at the save's capacity (R1), the 20 V2 rows,
+       selftest + the V1 run; BV2-REF2 = per-birth copy_mutate in brain_v2_ref.py (V4 pool, fixed counts) + selftest,
+       old per-weight kept behind a switch [R2]; bv2_evo.py reports the three V4 counts.
+   (3) V1a diagnostic, V1b EVO rerun (CPU). If V1 ends NO PICK, the Owner decides before (4).
+   (4) GPU jobs, each zero = identical:
+       (a) layout v2 + save version (I, H, O, R header; OUT buffer + read_outputs to O = 16; savegame FORMAT_BRAINS loads
+           the v2 header), (b) reflex, (c) leak, (d) per-birth mutation + jumps (V4 pool),
+       (e) SENSE ROWS [R3]: new CENTRED-LEVEL kind (MED, DIV per row) for light, energy, cover, ch0-ch3 'here', crowd;
+           'trees' layer (cover, slot 4; NOT_YET today); 'crowd' = per-square living-count pass (new kernel/buffer) +
+           rel_u/rel_v slopes on it (slots 9-10); the 20-row table text from the V1 calibration; a CPU = GPU row test on
+           the saved bank (CPU floor-on-|x| vs WGSL truncation must agree),
+       (f) SCRAMBLED SENSES per V6 (donor rule),
+       (g) GUILD LABELS + TOTALS WITH BRAINS [R4]: set_guild_labels refuses brain worlds today (globe_gpu.py:556, labels
+           ride the bp births log, blog = 0 with brains); children take the label through the brain births LIST,
+       (h) bp_ladder BRAIN-ERA OPTIONS [R4]: brains on, H/I, sense table, brain_push, V4 counts, scrambled arm, capacity
+           1M, brains saved in branch.npz.
+   (5) SMOKE CHECK (supports no claim) [N2]: seed 1, hz 0, 1 day, full vs scrambled; report intake per guild.
+   (6) Recalibrate the sense rows once from (5)'s full-brain run (CS 21 CS5) BEFORE any brain-era spin-up [N1].
+   (7) F5 per V6.
+
+V9 CH RULE v2 (Owner, 12/17 10:13 PM ET; consult 19, CS run run_3bgav56qscqx3tt31c1xhavj2f; amends CS 21 CH):
+   Why: V1 calibration on runs/bp-d4-v14/branch.npz left the ch0 food slope (slots 1-2) DEGENERATE: p5 floor = 1 (5.7 %
+   of creatures on bare ch0 squares), scale 1, 51 % of readings 0, 16 % at +-127. Decided from calibration data only,
+   before any V1a/V1b outcome. Pass bars (W7) UNCHANGED.
+   Rule: every slope row pair (ch0, crowd, ch2, ch1, ch3) uses floor CF = max(1, median of "here"); scale CS and the 15 %
+   saturation loop as before. Check on 80k samples: ch0 CF 19929 CS 77 sat 0.137 med 31; ch2 17966/70/0.132/27;
+   crowd 11/224/0.008/28; ch1 59395/120/0.053/31; ch3 66084/118/0.051/32.
+   GUARD: a slope row is DEGENERATE (usable in no bar) if the loop ends at CS 1 or > 25 % of samples read 0; calib.txt
+   prints share-at-0 per row. Applies to the CPU calibration, GPU job (6) and every later recalibration.
+   Next: bv2_sense.calib_slope -> CH v2 + guard, selftest, recalibrate V1 from the same save, then V1a/V1b as registered.
+
+V10 COVER CENTRED ON THE MEAN (Owner, 12/18 1:08 AM ET; consult 20, CS runs run_adyc38vw0pq2vd04jgdh1v2mzd +
+   run_beh4w4g144re75sr79p5h64scg; amends CS 21 CS1 for row 4 only):
+   Why: V1b per birth ended NO PICK on cover again. Consult 20: the twin test flips the SIGN of a row; cover is {0, 118}
+   and reads 0 on 69 % of trace steps (bare 91 / edge 65 / forest 52 %), so those trials carry zero contrast. CS1's
+   median centring is a no-op here (MED 0). Cover M/V is ~0.4-0.5x food M/V in all 48 designs; a full-contrast control
+   (cover - 59) lifts it as much as mean-centring. Saturation is 0, so the CS 23 trigger never fired: a test mechanism,
+   not a slow sense. Argued from the row's distribution and the test's mechanics.
+   Rule: row 4 = clip(cover level - MEAN, -127, 127), MEAN = round(bank mean of row 4) (19 on runs/bv2-v2/sense-v9),
+   recomputed at every recalibration (CS5, GPU job (6)); GPU job (e) carries it as the row's centre constant.
+   NOT the symmetric control (choosing between encodings by M/V would be post-hoc). Rows 1-3, 5-19 unchanged.
+   Pass bars (W7) UNCHANGED.
+   Next: V1b again, UNCHANGED W7 read rule + CS3 (whole read rule re-run at I 64, cover included), FRESH founders seed 3,
+   per birth primary (per weight secondary), the same bank with row 4 re-encoded. NO PICK -> report, back to CS.
+   PREDICTIONS (written before the seed-3 run): Claude Science (consult 20): H16 L0 R0 J1 passes food, nbr, centred cover
+   at I 32 and the read rule at I 64, and is picked; no H32 design passes. Main risk: centred cover at I 64 is marginal
+   (seed 2 as-is I 64 cover 0.0185 -> ~0.031 if x1.7).
+
+V11 EVOLVABLE BRAIN SIZE: BUILT IN, OFF FOR F5 (Owner, 12/18 3:00 AM ET; consult 21 option B, CS run
+   run_aahnwmp38vy76xc3fkt7rf9snx; PROJECTS/consults/21-bv2-evolvable-size_answer_claude_science.md):
+   Why: Owner idea: H16 (V10 pick) is the STARTING size, not a cap; bigger brains must pay for themselves.
+   Mechanism (dials; grow16 0 and bc16 0 = fixed H16, byte-identical):
+   - SIZE GENE h per creature, h in {4, 8, ..., 32} (HMAX 32, HMIN 4, step 4), founders h0 = 16. Units 0..h-1 active;
+     every weight, bias and memory of units h..HMAX-1 is 0. Founders are H16 brains (fair scale of H 16) padded to HMAX.
+   - AT BIRTH, order: copy parent (h included) -> size step -> V4 draws -> bias step -> HS 0. Size step: hg = hash3(key ^
+     SZ_GROW, c, 0) & 0xFFFF < grow16, hs = hash3(key ^ SZ_SHRINK, c, 0) & 0xFFFF < grow16 (same p, symmetric);
+     grow if hg and not hs and h < HMAX; shrink if hs and not hg and h > HMIN. Default grow16 256 (1/256 each way).
+   - GROW (Owner choice 1 / CS 13 rule): 4 new units j = h..h+3 get RANDOM INCOMING (W_in[:, j] uniform -127..127;
+     W_hh[k, j] for old k < h at the founders' fair scale; bh[j] -64..64; hash3 with SZ_NEW salts, s = child slot) and
+     ZERO OUTGOING (W_out[j, :], W_hh[j, :] incl. self and other new units). Outputs byte-identical at the switch.
+   - SHRINK drops units h-4..h-1: all their weights (in and out), bias and memory set to 0.
+   - V4 POOL = ACTIVE weights only, in the same flat order as an H = h brain (W_in[:, :h], W_hh[:h, :h], W_out[:h],
+     W_r informative rows). Fixed 28 + 28 draws per birth for every h, so the rate per weight falls with size
+     (H16 1.67 %, H32 0.75 %): kept on purpose (genome-wide rate ~ constant). Bias step over active units only.
+   - UPKEEP COST (amends Owner choice 6 'no thinking cost' for the size study): paid with basal each step,
+     cost = cb_q + u * (h - 16) / 4, u = (cb_q * bc16) >> 16 (as the SA M5 tolerance cost). H16 pays exactly today's
+     basal. Default bc16 = 819 (a whole H16 brain = 5 % of basal; 1.25 % per 4-unit block). Report-only total.
+   Memory (V5): HMAX 32 at I 64 = 4,744 B per slot = 4.42 GiB at 1M (fixed H16 would be 2.39 GiB); one u32 per slot for
+   h in the brain table; layout v2 header carries HMAX; think loops to each slot's h. HMAX 64 does not fit at 1M
+   (9.90 GiB, 4-block max 854,888 slots) and is chaotic at today's wiring (loop gain 45.6): not now.
+   GPU jobs: (a) HMAX + h word + saves; (d) size step + active-only pool; NEW (i) upkeep line in the pay step. Checks:
+   grow16 0, bc16 0 inside the HMAX-32 layout = a fixed H16 run step for step; speed vs fixed H16 reported.
+   F5 (V6) UNCHANGED: fixed H16 (grow16 0, bc16 0). V1-V10 unchanged.
+   BV2-S (later, its own registered study, from the same brain-era day-0 saves): size on, cost ladder bc16 {0, 819, 3277}
+   (free / 5 % / 20 % of basal); the 0 arm is the control (neutral mean h stays 16, lineage sd ~3 units over ~67 gens).
+   Report mean h + histogram per guild, per-weight rates. Prediction to write before it runs (CS 21): consumers (g1, g3)
+   evolve larger h than the sun guilds at 5 %.
+   CPU answer key first: job BV2-SIZE-REF (AGY brief 001).
+
+=== TASK BV2-WIRE ===
+TASK (spec BV2 v2 block, GPU job (a) world side + NEW job (i) brain upkeep from V11; Track B brain v2 GPU work).
+In THIS folder (proofwork/bv2w, a copy of gpu/ plus brain_v2.py + brain_v2.wgsl = GpuBrainsV2, whose selftest passes):
+switch a GPU world to the v2 brains when a new setting asks for it. Edit ONLY globe_cpu.py (GlobeParams + the
+CpuGlobe refusal), globe_gpu.py, particles_globe.wgsl, and create test_bv2_wire.py. Use the Edit tool (grep -n the
+anchor first). Keep lines under 120 characters. ZERO = IDENTICAL: with brain_v2 = 0 every world runs exactly as
+today (same buffers, same numbers).
+
+1. GlobeParams (globe_cpu.py, next to the other brain_ settings, each with a '# spec BV2 v2 ...' comment):
+   brain_v2: int = 0        # 1 = brain v2 (GpuBrainsV2: I 64, HMAX 32, O 16); needs brains 1 (brain_H is then unused)
+   brain_h0: int = 16       # founders' width (V11), 4..32 step 4
+   brain_leak: int = 0      # 0..7
+   brain_rmul: int = 0      # reflex multiplier, >= 0
+   brain_r0: int = 64       # reflex founder range 1..127
+   brain_jump16: int = 0    # big-jump draws per birth = birth_count(jump16) (655 -> 28)
+   brain_jump: int = 32     # largest big jump
+   brain_grow16: int = 0    # V11 size step chance each way, 0..65536 (0 = fixed width)
+   brain_bc16: int = 0      # V11 upkeep: a 4-unit block costs (cb_q * bc16) >> 16 per step; 0..16384
+   Checks: brain_v2 in (0, 1); brain_v2 1 needs brains 1; ranges as written. CpuGlobe raises its ValueError when
+   brain_v2 != 0 (add it to the GPU-only list).
+2. globe_gpu.py: when p.brains and p.brain_v2: self.brains = brain_v2.GpuBrainsV2(cap, p.seed, device=d,
+   h0=p.brain_h0, rnd=p.brain_round, leak=p.brain_leak, rmul=p.brain_rmul, gain100=p.brain_gain, r0=p.brain_r0,
+   grow16=p.brain_grow16); bbufs as today (X, OUT, LIST). The births call becomes, for v2,
+   mutate_listed(births, key, p.brain_rate16, p.brain_size, p.brain_jump16, p.brain_jump) (v0.5 call unchanged).
+   last_outputs() returns (capacity, 16) for v2, (capacity, 8) as today. reset() randomizes the first n0 slots with
+   gc.BRAIN_KEY (same call for both kinds). savegame.py stays untouched (v2 saves arrive
+   with job (h)).
+3. particles_globe.wgsl: bout stride. Today the push reads bout[i * 8u] and bout[i * 8u + 1u]. Use PP's spare word
+   (the first of the two 0 words after ecap_q in _write_pparams; name it bo_n) = 16 for v2, 8 otherwise:
+   bout[i * PP.bo_n], bout[i * PP.bo_n + 1u]. Nothing else reads bout.
+4. UPKEEP (job (i), spec V11): new binding (the next free number) bhv: array<u32> = GpuBrainsV2.HV (h per slot,
+   written by think before p_move_death); a 16-byte stand-in buffer otherwise. The second spare PP word = bc_u =
+   (cb_q * brain_bc16) >> 16 for v2 worlds (0 otherwise). In p_move_death's pay step, when bc_u != 0:
+   cost += bc_u * h / 4 - 4 * bc_u computed in i64 then added (h = bhv[i]; h = 16 adds exactly 0; h is a multiple of 4).
+   So cost = cb_q + bc_u * (h - 16) / 4 + the move cost + tolerance, as spec V11. NEW report-only total (as
+   tolcost: already inside metabolism, never added twice) brainup = sum over payers of bc_u * h / 4 (u64), returned
+   in step()'s dict as "brainup_out". With bc_u 0 nothing changes. The ledger stays exact (the cost is paid like basal).
+5. test_bv2_wire.py (GPU), prints 'BV2 WIRE OK' only if all pass:
+   a. ZERO: a brains-0 world (N 32, seed 3, 200 steps) and a v0.5 brains world (brain_H 16, brain_table "0 noise;
+      1 slope_u food; 2 slope_v food", 200 steps): every step's step() dict and the final get_parts() equal those of the
+      same worlds run by the ORIGINAL code: a subprocess (python -B, cwd ..\..\gpu, the script passed with -c) runs
+      them and saves the step dicts + parts to an .npz in a temp folder; this test compares: byte-identical.
+   b. V2 RUNS: brains 1, brain_v2 1, brain_h0 16, brain_round 1, brain_rate16 655, brain_size 4, brain_jump16 655,
+      brain_jump 32, the same table, capacity 60000, 300 steps: every step error 0 (no ledger break), alive > 0,
+      births > 0 on some step; last_outputs() has shape (capacity, 16).
+   c. THINK = KEY: at one step t of b, BEFORE stepping: W, HS = world.brains.get_state(); after the step read X back
+      (world.brains.X, capacity x 64 i32) and OUT (last_outputs). A SizedBrains (bv2size/bv2_size_ref.py, sys.path
+      as in brain_v2.py's selftest) loaded with unpack(W) and HS, think(all slots, X) == OUT exactly (rows of
+      living slots; dead slots too).
+   d. BIRTHS = KEY: at a step with births > 0: parents' rows before the step (from W of c), pairs = LIST (child, parent)
+      of that step, key = the key step() passed (field_cpu.step_key(p.seed, t)): SizedBrains.copy_mutate(children,
+      parents, key, 655, 4, 655, 32) gives exactly the children's rows after the step (memories: children 0, then
+      they do not think until the next step).
+   e. UPKEEP ZERO: two v2 worlds as b, one with brain_bc16 0 and one with 819, grow16 0 (every h stays 16): 300 steps,
+      step dicts (except brainup_out) and parts byte-identical; brainup_out of the 819 world = alive payers * bc_u * 4
+      on every step (> 0).
+   f. UPKEEP COST: a v2 world with brain_h0 32, brain_bc16 3277, grow16 0 vs the same with bc16 0: step 1 (same start): metabolism_out of the 3277
+      world - that of the 0 world == payers * bc_u * 4 (h 32: bc_u * 32 / 4 - 4 * bc_u), payers = alive creatures
+      that paid in step 1 (equal in both worlds on step 1); ledger exact in both for 50 steps.
+   g. SIZE STEP RUNS: brain_grow16 8192, 400 steps: error 0; world.brains.get_sizes(alive) has at least 2 distinct h.
+   Also run the existing selftests that cover the edited files and must still pass unchanged: python -B bp_smoke.py
+   (BP SMOKE OK), python -B test_brain_settings.py (its OK line).
+
+=== TASK BV2-SENSEG ===
+TASK (spec BV2 v2 block V2 + V9 + V10, GPU job (e) SENSE ROWS; Track B brain v2 GPU work). In THIS folder
+(proofwork/bv2w; job BV2-WIRE is done here) give the GPU sense table the v2 rows: a CENTRED LEVEL kind, three new
+layers (energy, trees = forest cover, crowd = living creatures per square) and a helper that writes the 20-row table
+from a calibration. The CPU ANSWER KEY is bv2_sense.py in this folder (raw_rows, rel_sense, level_value,
+sense_rows; read it, never edit it) plus spec V10: row 4 = clip(level_value(cover) - CENTRE, -127, 127). Edit ONLY
+senses.py, particles_globe.wgsl, globe_gpu.py, and create test_bv2_senseg.py. Use the Edit tool (grep -n the anchor
+first). Keep lines under 120 characters. ZERO = IDENTICAL: a table without the new kind/layers senses exactly as today.
+
+1. senses.py:
+   - new layers in layer_code: 'energy' -> 33 (the creature's own energy, parts ROW_E), 'trees' -> 34 (forest cover
+     of the square, 0 or 255; remove 'trees' from NOT_YET; a table that uses it in a world without forests raises
+     ValueError at rows()), 'crowd' -> 35 (number of LIVING creatures on the square, the creature itself included;
+     remove 'crowd' from NOT_YET). ENERGY, TREES, CROWD constants next to LIGHT.
+   - new kind "clevel": code 7, needs a layer, keys med (required, 0..2**31), div (required, 1..2**31),
+     centre (0, -127..127), others (0, 0..1). Row: y = med, z = div, w = centre as u32 (two's complement), flags
+     bit 2 (value 4) = others. Value on the GPU (i64): raw = layer value at the creature's square (energy: its own
+     energy), minus 1 when others = 1; c = (raw - med) * 32; v = c / div (cut toward zero = sign * floor(|c| / div),
+     as level_value); v = clamp(v, -127, 127); then v = clamp(v - centre, -127, 127). Only for living creatures
+     (dead slots read 0, as every layer row today).
+   - existing kinds accept the new layers where they make sense: rel_u / rel_v with layer crowd (the crowd slope:
+     d = crowd(+u) - crowd(-u), here = crowd here incl. itself). 'level' and slope_u/v with the new layers: allowed.
+   - bv2_table(cal, cover_centre, noise=127) -> table text for spec V2 slots 0-19 from a bv2_sense calib dict (the
+     keys of calib.npz: food_cs, food_cf, crowd_cs, crowd_cf, ch2_cs, ch2_cf, ch1_cs, ch1_cf, ch3_cs, ch3_cf,
+     cover_med, cover_div, light_med, light_div, energy_med, energy_div, food_here_med, food_here_div, crowd_med,
+     crowd_div, ch1_here_med/div, ch2_here_med/div, ch3_here_med/div):
+       0 noise size=<noise> | 1-2 rel_u/rel_v food scale=food_cs floor=food_cf | 3 const value=64 |
+       4 clevel trees med div centre=<cover_centre> | 5 clevel light | 6 clevel energy | 7 clevel food (food_here) |
+       8 clevel crowd others=1 | 9-10 rel_u/rel_v crowd crowd_cs crowd_cf | 11-12 rel ch2 | 13-14 rel ch1 |
+       15-16 rel ch3 | 17 clevel ch1 (ch1_here) | 18 clevel ch2 (ch2_here) | 19 clevel ch3 (ch3_here).
+     rows() parses it (no new rule for slots 20+: they stay 0).
+2. GPU: (a) a per-square crowd buffer (S u32) filled each step by a new kernel pass BEFORE b_senses (clear, then every
+   living slot adds 1 at cell_of(i), atomics); only when the table uses layer 35 (else not dispatched); (b) the
+   CURRENT forest cover (forest_gpu cover[cur], S u32) copied each step into a buffer b_senses reads (copy_buffer_to_
+   buffer before the pass) only when the table uses layer 34; (c) layer_at(33, sq) is not a square value: b_senses
+   handles energy itself (parts ROW_E of slot i); layer_at(34/35, sq) read the two buffers. New bindings take the
+   next free numbers; 16-byte stand-ins when unused.
+3. globe_gpu.py: GpuGlobe.read_senses() -> (capacity, 64) int32: runs ONLY the crowd pass + cover copy + b_senses on
+   the current state (no time step, no other change) and returns the X buffer (brains must be on).
+4. test_bv2_senseg.py (GPU), prints 'BV2 SENSEG OK' only if all pass:
+   a. TABLE: bv2_table(calib of runs/bv2-v2/sense-v9/calib.npz, 19) parses; its rows equal a hand-written text with
+      the numbers food 77/20451, crowd 216/11, ch2 79/18532, ch1 120/59236, ch3 117/66568, cover 0/69 centre 19,
+      light 166068/53296, energy 1158925/398254, food_here 20451/17505, crowd 10/4 others, ch1_here 59236/28556,
+      ch2_here 18532/15356, ch3_here 66568/31367 (path ..\..\runs\bv2-v2\sense-v9\calib.npz).
+   b. CPU = GPU ON THE SAVE: load ..\..\runs\bp-d4-v14\branch.npz with savegame.load, then build a SECOND world from
+      its settings with brains 1, brain_v2 0, brain_H 4 (v2 brains do not fit 2M slots;
+      senses do not depend on the brain kind), brain_table = the table of a, and copy the
+      state across as savegame.load does (forest state, field, parts, t). X = read_senses(). CPU: bv2_sense.raw_rows
+      on that world's field, parts, cover (forest.cover_soil()[0]), light (the GPU's lt buffer after read_senses),
+      nbr, N for every LIVING slot, then sense_rows(raw, cal) with row 4 recentred by 19 (clip(row4 - 19)): rows
+      1-19 of X == CPU exactly for every living slot; row 3 == 64; row 0 within -127..127; slots 20-63 all 0.
+      Report the count of living slots checked (should be ~500k at the save's capacity 2M).
+   c. ZERO: the FP1 tables of test_senses_s1.py still give the same X (run python -B test_senses_s1.py: its OK line).
+   d. NO FOREST: a table with 'trees' in a world with forests 0 raises ValueError.
+   Also run python -B bp_smoke.py and python -B test_bv2_wire.py (both OK lines unchanged).
+
+=== TASK BV2-SCRAMBLE ===
+TASK (spec BV2 v2 block V6 [R8], GPU job (f) SCRAMBLED SENSES; Track B brain v2 GPU work). In THIS folder
+(proofwork/bv2w; jobs BV2-WIRE and BV2-SENSEG are done here) add the control arm's sense scramble: each step every
+LIVING creature i reads ALL its informative rows (slots 1, 2 and 4..19, its own energy row 6 included) from ONE donor =
+the living slot LIST[hash3(SCR_SALT, t, i) mod n_alive] (LIST = the living slots in ascending slot order, with
+replacement; the donor may be i itself), taken from the donor's UNSCRAMBLED rows of the same step. Rows 0 (noise),
+3 (const) and 20..63 stay the creature's own. Dead slots unchanged. This is NOT the old scramble flag (LS1 B1 /
+the rel 'scramble' key), which stays as it is. Edit ONLY globe_cpu.py (one setting), particles_globe.wgsl,
+globe_gpu.py, and create test_bv2_scramble.py. Use the Edit tool (grep -n the anchor first). Lines under 120 chars.
+ZERO = IDENTICAL: brain_scramble 0 runs exactly as today (no new pass dispatched).
+
+1. GlobeParams: brain_scramble: int = 0   # spec BV2 v2 V6: 1 = scrambled-senses control arm (needs brain_v2 1).
+   Check 0/1 and brain_v2 1 when 1. CpuGlobe: GPU-only list. A running world can switch it with a new method
+   set_brain_scramble(on) (writes the param; used by bp_ladder at the day-0 branch, job (h)).
+   SCR_SALT = 0x53435200 (a constant in globe_gpu.py and the shader, commented 'spec BV2 v2 V6 donor salt').
+   hash3 as brain.wgsl (mix32 chain); t = the world step number (PStep t, u32); i = the slot.
+2. GPU, after b_senses and before the think pass, only when brain_scramble = 1:
+   (a) an ordered list of living slots (ascending) + its count n_alive, built with a prefix scan in the style of the
+       births free_list (scan + block sums; deterministic order, NO atomic append);
+   (b) b_scramble: one thread per slot i: if alive and n_alive > 0: d = LIST[hash3(SCR_SALT, t, i) % n_alive];
+       X'[i][r] = X[d][r] for r in {1, 2, 4..19}; other rows X'[i][r] = X[i][r]. X' must be computed from the
+       unscrambled X of every donor: write into a scratch buffer (capacity x 64 u32, allocated only when the world
+       can scramble: brain_v2 1) and copy back, or the reverse; your choice, documented in a comment.
+3. GpuGlobe.read_senses() (job (e)) gains an argument scrambled=False: True also runs (a)+(b) and returns X'; plus
+   last_scramble_debug() -> (LIST[:n_alive], n_alive) of the last scramble pass (for the test only).
+4. test_bv2_scramble.py (GPU), prints 'BV2 SCRAMBLE OK' only if all pass:
+   a. ZERO: world A = a v2 world (N 32, brains 1, brain_v2 1, forests 1, the table senses.bv2_table(calib numbers
+      of test_bv2_senseg.py, 19), capacity 60000, seed 5), 200 steps. BEFORE YOUR FIRST EDIT create make_ref_scr.py
+      that runs world A and saves every step dict + the final parts to ref_scr0.npz, and run it once (python -B
+      make_ref_scr.py). The test runs world A again with brain_scramble 0: byte-identical to ref_scr0.npz.
+   b. RULE: at some step, X = read_senses(False), Xs = read_senses(True), (LIST, n) = last_scramble_debug():
+      LIST == the ascending living slots (from get_parts); for every living i: Xs[i, r] == X[d, r] for r in
+      {1, 2, 4..19} with d computed on the CPU (brain.hash3(0x53435200, t, i) % n, same t); rows 0, 3, 20..63 of Xs
+      equal X's (row 0 is the noise: both reads use the same step key, so equal); dead slots equal X.
+   c. SPREAD: over the living slots, the share with d == i is < 1 %, and the donors cover > 50 % of LIST.
+   d. RUNS: a brain_scramble 1 world 300 steps, error 0 every step; set_brain_scramble(0) then 1 on a running world
+      works.
+   Also run python -B test_bv2_wire.py, python -B test_bv2_senseg.py, python -B bp_smoke.py (OK lines unchanged).
+
+=== CPU KEY bv2_sense.py (functions) ===
+# bv2_sense.py -- job BV2-SENSE: the v2 SENSE TABLE computed on the CPU from GPU world snapshots
+# (spec BV2 Part 2 + W4, W5, F1, F6). Every sense row is computed here on the CPU; job BV2-EVO (4)
+# reads the files written by run(): bank.npz, traces.npz, calib.npz, calib.txt, snap_HH.npz.
+import argparse
+import os
+import tempfile
+
+import numpy as np
+
+import globe_cpu as gc
+import globe_gpu as gg
+import globe_geom
+import savegame
+
+ROW_PU, ROW_PV = gc.ROW_PU, gc.ROW_PV
+ROW_E, ROW_ALIVE, ROW_FACE = gc.ROW_E, gc.ROW_ALIVE, gc.ROW_FACE
+
+NAMES = ['noise', 'food_u', 'food_v', 'const', 'cover', 'light', 'energy', 'food_here', 'crowd',
+         'crowd_u', 'crowd_v', 'ch2_u', 'ch2_v', 'ch1_u', 'ch1_v', 'ch3_u', 'ch3_v', 'ch1_here', 'ch2_here',
+         'ch3_here']
+NROWS = 20   # spec BV2 v2 V2: input slots 0-19 (slots 20-31 of a brain input stay 0)
+KEYS = ('food_du', 'food_dv', 'food_here', 'cover', 'light', 'energy', 'crowd_others',
+        'crowd_du', 'crowd_dv', 'crowd_here', 'ch2_du', 'ch2_dv', 'ch2_here',
+        'ch1_du', 'ch1_dv', 'ch1_here', 'ch3_du', 'ch3_dv', 'ch3_here')
+
+
+def squares(parts, N):
+    """Square of every column of parts: face * N * N + (pu >> 16) * N + (pv >> 16), int64."""
+    return (parts[ROW_FACE].astype(np.int64) * (N * N)
+            + (parts[ROW_PU].astype(np.int64) >> 16) * N
+            + (parts[ROW_PV].astype(np.int64) >> 16))
+
+
+def rel_sense(d, here, scale, flr):
+    """SLOPE rule: sign(d*scale) * (|d*scale| // max(here+flr, 1)), clipped to -127..127, int64."""
+    d = np.asarray(d, dtype=np.int64)
+    h = np.asarray(here, dtype=np.int64)
+    v = np.sign(d * scale) * (np.abs(d * scale) // np.maximum(h + flr, 1))
+    return np.clip(v, -127, 127).astype(np.int16)
+
+
+def level_value(raw, med, div):
+    """LEVEL rule, CENTRED (CS 21): c = (raw - med) * 32; value = sign(c) * (|c| // div), clipped.
+    div <= 0 (NO SIGNAL) gives value 0."""
+    raw = np.asarray(raw, dtype=np.int64)
+    if div <= 0:
+        return np.zeros(raw.shape, dtype=np.int16)
+    c = (raw - med) * 32
+    v = np.sign(c) * (np.abs(c) // div)
+    return np.clip(v, -127, 127).astype(np.int16)
+
+
+def raw_rows(field, parts, cover, light, nbr, N, cols):
+    """The 19 raw sense inputs, one value per column of cols: dict of int64 arrays of len(cols).
+    crowd[q] counts LIVING columns of parts on square q; crowd_others = crowd[sq] - 1."""
+    cols = np.asarray(cols, dtype=np.int64)
+    sq_all = squares(parts, N)
+    sq = sq_all[cols]
+    f0 = field[0].astype(np.int64)
+    f2 = field[2].astype(np.int64)
+    f1 = field[1].astype(np.int64)
+    f3 = field[3].astype(np.int64)
+    alive = parts[ROW_ALIVE] == 1
+    crowd = np.bincount(sq_all[alive].astype(np.int64), minlength=int(nbr.shape[0]))
+    ch = nbr[sq]
+    out = {
+        'food_du': f0[ch[:, 0]] - f0[ch[:, 1]],
+        'food_dv': f0[ch[:, 2]] - f0[ch[:, 3]],
+        'food_here': f0[sq],
+        'cover': np.asarray(cover, dtype=np.int64)[sq],
+        'light': np.asarray(light, dtype=np.int64)[sq],
+        'energy': parts[ROW_E].astype(np.int64)[cols],
+        'crowd_others': crowd[sq] - 1,
+        'crowd_du': crowd[ch[:, 0]] - crowd[ch[:, 1]],
+        'crowd_dv': crowd[ch[:, 2]] - crowd[ch[:, 3]],
+        'crowd_here': crowd[sq],
+        'ch2_du': f2[ch[:, 0]] - f2[ch[:, 1]],
+        'ch2_dv': f2[ch[:, 2]] - f2[ch[:, 3]],
+        'ch2_here': f2[sq],
+        'ch1_du': f1[ch[:, 0]] - f1[ch[:, 1]],
+        'ch1_dv': f1[ch[:, 2]] - f1[ch[:, 3]],
+        'ch1_here': f1[sq],
+        'ch3_du': f3[ch[:, 0]] - f3[ch[:, 1]],
+        'ch3_dv': f3[ch[:, 2]] - f3[ch[:, 3]],
+        'ch3_here': f3[sq],
+    }
+    return {k: np.asarray(v, dtype=np.int64) for k, v in out.items()}
+
+
+def calib_slope(d, here):
+    """SLOPE calibration (spec BV2 v2 V9, CH RULE v2) -> (CS, CF, flags). CF = max(1, median of here);
+    CS = median of 32*(here+CF)/|d| over d != 0, then the saturation loop (<= 15 % of samples at 127).
+    GUARD: DEGENERATE (usable in no bar) if the loop ends at CS 1 or > 25 % of samples read 0."""
+    d = np.asarray(d, dtype=np.int64)
+    here = np.asarray(here, dtype=np.int64)
+    if d.size == 0:
+        return 0, 1, 'NO SIGNAL'
+    CF = max(1, int(np.median(here)))
+    nz = d != 0
+    if not nz.any():
+        return 0, CF, 'NO SIGNAL'
+    ratio = 32.0 * (here[nz] + CF) / np.abs(d[nz])
+    CS = max(1, min(65535, int(np.round(np.median(ratio)))))
+    fl = '-'
+    while (np.abs(rel_sense(d, here, CS, CF)) == 127).mean() > 0.15 and CS > 1:
+        CS = max(1, CS * 7 // 8)
+        fl = 'SAT-ADJUSTED'
+    if CS == 1 or zero_share(d, here, CS, CF) > 0.25:
+        fl = 'DEGENERATE'
+    return CS, CF, fl
+
+
+def zero_share(d, here, CS, CF):
+    """Share of samples whose SLOPE value is 0 (V9 guard; printed per row in calib.txt)."""
+    d = np.asarray(d, dtype=np.int64)
+    if d.size == 0:
+        return 0.0
+    return float((rel_sense(d, here, CS, CF) == 0).mean())
+
+
+def calib_level(raw):
+    """LEVEL calibration -> (MED, DIV, flags): MED = median, DIV = MAD = median |raw - MED| (>= 1),
+    then the saturation loop (DIV = DIV * 8 // 7 + 1)."""
+    raw = np.asarray(raw, dtype=np.int64)
+    if raw.size == 0 or raw.max() == raw.min():
+        return 0, 0, 'NO SIGNAL'
+    MED = int(np.median(raw))
+    DIV = max(1, int(np.median(np.abs(raw - MED))))
+    fl = '-'
+    while (np.abs(level_value(raw, MED, DIV)) == 127).mean() > 0.15:
+        DIV = DIV * 8 // 7 + 1
+        fl = 'SAT-ADJUSTED'
+    return MED, DIV, fl
+
+
+def calibrate(raw):
+    """cal dict from the pooled raw_rows of every snapshot sample: food, crowd_slope, ch2, ch1 and ch3
+    slopes (u and v pooled: d = concat, here repeated twice), cover/light/energy/food_here/crowd levels,
+    ch1/ch2/ch3 here levels, and flags per key."""
+    cal, flags = {}, {}
+    for key, du, dv, here in (('food', 'food_du', 'food_dv', 'food_here'),
+                              ('crowd_slope', 'crowd_du', 'crowd_dv', 'crowd_here'),
+                              ('ch2', 'ch2_du', 'ch2_dv', 'ch2_here'),
+                              ('ch1', 'ch1_du', 'ch1_dv', 'ch1_here'),
+                              ('ch3', 'ch3_du', 'ch3_dv', 'ch3_here')):
+        d = np.concatenate([raw[du], raw[dv]])
+        h = np.concatenate([raw[here], raw[here]])
+        CS, CF, fl = calib_slope(d, h)
+        cal[key] = (CS, CF)
+        flags[key] = fl
+    for key, rk in (('cover', 'cover'), ('light', 'light'), ('energy', 'energy'),
+                    ('food_here', 'food_here'), ('crowd', 'crowd_others'),
+                    ('ch1_here', 'ch1_here'), ('ch2_here', 'ch2_here'), ('ch3_here', 'ch3_here')):
+        MED, DIV, fl = calib_level(raw[rk])
+        cal[key] = (MED, DIV)
+        flags[key] = fl
+    cal['flags'] = flags
+    return cal
+
+
+def sense_rows(raw, cal):
+    """The 20 input rows (slots 0-19) of every column of raw, int16 (n, 20); slots 20-31 are 0."""
+    n = int(np.asarray(raw['cover']).shape[0])
+    rows = np.zeros((NROWS, n), dtype=np.int16)
+    rows[3] = 64
+    fcs, fcf = cal['food']
+    rows[1] = rel_sense(raw['food_du'], raw['food_here'], fcs, fcf)
+    rows[2] = rel_sense(raw['food_dv'], raw['food_here'], fcs, fcf)
+    rows[4] = level_value(raw['cover'], *cal['cover'])
+    rows[5] = level_value(raw['light'], *cal['light'])
+    rows[6] = level_value(raw['energy'], *cal['energy'])
+    rows[7] = level_value(raw['food_here'], *cal['food_here'])
+    rows[8] = level_value(raw['crowd_others'], *cal['crowd'])
+    ccs, ccf = cal['crowd_slope']
+    rows[9] = rel_sense(raw['crowd_du'], raw['crowd_here'], ccs, ccf)
+    rows[10] = rel_sense(raw['crowd_dv'], raw['crowd_here'], ccs, ccf)
+    hcs, hcf = cal['ch2']
+    rows[11] = rel_sense(raw['ch2_du'], raw['ch2_here'], hcs, hcf)
+    rows[12] = rel_sense(raw['ch2_dv'], raw['ch2_here'], hcs, hcf)
+    for key, a, b in (('ch1', 13, 14), ('ch3', 15, 16)):
+        cs, cf = cal[key]
+        rows[a] = rel_sense(raw[key + '_du'], raw[key + '_here'], cs, cf)
+        rows[b] = rel_sense(raw[key + '_dv'], raw[key + '_here'], cs, cf)
+    for key, k in (('ch1_here', 17), ('ch2_here', 18), ('ch3_here', 19)):
+        rows[k] = level_value(raw[key], *cal[key])
+    return rows.T
+
+
+def habitat(cover, nbr, sq):
+    """int8 per square: 2 forest (cover == 255 here), 1 edge (any of the 4 neighbours differs
+    from here), else 0 bare."""
+    sq = np.asarray(sq, dtype=np.int64)
+    f = np.asarray(cover) == 255
+    edge = ~(f[nbr[sq]] == f[sq][:, None]).all(axis=1)
+    return np.where(edge, 1, np.where(f[sq], 2, 0)).astype(np.int8)
+
+
+def run(p, out, settle, hours, hour_steps, window_hours, win_len, track, sample, seed, world=None):
+    """Calibration run (spec Part 2, W4 smell 0 / brains 0, W5 traces): settle, then one day of
+    snapshots + samples + tracked windows. world = an already-built world (from a save); None builds
+
+=== calib.txt of runs/bv2-v2/sense-v9 (level rows: scale = DIV, floor = MED) ===
+row 0 noise exempt scale 0 floor 0 median 0 sat 0.000 zero 1.000 flags -
+row 1 food_u slope scale 77 floor 20451 median 31 sat 0.133 zero 0.062 flags -
+row 2 food_v slope scale 77 floor 20451 median 31 sat 0.131 zero 0.061 flags -
+row 3 const exempt scale 0 floor 0 median 64 sat 0.000 zero 0.000 flags -
+row 4 cover level scale 69 floor 0 median 0 sat 0.000 zero 0.838 flags SAT-ADJUSTED
+row 5 light level scale 53296 floor 166068 median 32 sat 0.000 zero 0.015 flags -
+row 6 energy level scale 398254 floor 1158925 median 32 sat 0.000 zero 0.018 flags -
+row 7 food_here level scale 17505 floor 20451 median 32 sat 0.077 zero 0.013 flags -
+row 8 crowd level scale 4 floor 10 median 32 sat 0.004 zero 0.072 flags -
+row 9 crowd_u slope scale 216 floor 11 median 28 sat 0.008 zero 0.107 flags -
+row 10 crowd_v slope scale 216 floor 11 median 28 sat 0.008 zero 0.109 flags -
+row 11 ch2_u slope scale 79 floor 18532 median 31 sat 0.150 zero 0.053 flags REPORTED -
+row 12 ch2_v slope scale 79 floor 18532 median 31 sat 0.149 zero 0.052 flags REPORTED -
+row 13 ch1_u slope scale 120 floor 59236 median 31 sat 0.057 zero 0.026 flags REPORTED -
+row 14 ch1_v slope scale 120 floor 59236 median 31 sat 0.056 zero 0.025 flags REPORTED -
+row 15 ch3_u slope scale 117 floor 66568 median 31 sat 0.052 zero 0.019 flags REPORTED -
+row 16 ch3_v slope scale 117 floor 66568 median 31 sat 0.052 zero 0.019 flags REPORTED -
+row 17 ch1_here level scale 28556 floor 59236 median 32 sat 0.054 zero 0.016 flags REPORTED -
+row 18 ch2_here level scale 15356 floor 18532 median 32 sat 0.094 zero 0.016 flags REPORTED -
+row 19 ch3_here level scale 31367 floor 66568 median 32 sat 0.057 zero 0.017 flags REPORTED -
+
+=== gpu/senses.py ===
+"""Spec FP1 part S: the brain SENSE TABLE (GPU worlds only).
+
+A world's senses are rows of text in GlobeParams.brain_table, split by ';':
+    SLOT KIND [LAYER] [key=value ...]
+e.g. "0 noise size=127; 1 slope_u food shift=10; 2 slope_v food shift=10; 4 rel_u food scale=512 floor=64;
+      6 level light shift=8; 7 energy at_split=31"
+An empty table means: the rows today's four knobs give (brain_senses, brain_noise, brain_const, sense_shift),
+so every world made before FP1 senses exactly as before.
+
+rows(p) -> (32, 4) uint32 array for the GPU (PParams.rows) and the number of rows used.
+Row layout (vec4<u32>): x = slot | kind << 8 | layer << 16 | flags << 24, y = a, z = b, w = 0.
+"""
+import numpy as np
+
+MAX_ROWS = 32
+N_SLOTS = 64
+
+# kind name -> (code, needs a layer, {key: (default or None = required, lo, hi)}, axis flag)
+KINDS = {
+    "noise":   (1, False, {"size": (127, 0, 127), "salt": (9, 0, 2 ** 31)}, 0),
+    "const":   (2, False, {"value": (None, -127, 127)}, 0),
+    "slope_u": (3, True, {"shift": (10, 0, 30), "scramble": (0, 0, 1), "salt": (300, 0, 2 ** 31)}, 0),
+    "slope_v": (3, True, {"shift": (10, 0, 30), "scramble": (0, 0, 1), "salt": (301, 0, 2 ** 31)}, 1),
+    "rel_u":   (4, True, {"scale": (None, 1, 2 ** 20), "floor": (None, 1, 2 ** 31), "scramble": (0, 0, 1),
+                          "salt": (300, 0, 2 ** 31)}, 0),
+    "rel_v":   (4, True, {"scale": (None, 1, 2 ** 20), "floor": (None, 1, 2 ** 31), "scramble": (0, 0, 1),
+                          "salt": (301, 0, 2 ** 31)}, 1),
+    "level":   (5, True, {"shift": (0, 0, 30)}, 0),
+    "energy":  (6, False, {"at_split": (31, 1, 127)}, 0),   # 31: the E1 cap (4 x split) reads 124, no saturation
+}
+LIGHT = 32          # layer code of 'light' (this step's sunlight per square, after the weather multiplier)
+NOT_YET = {"trees": "the 'trees' layer arrives with the forests (spec FP1 part F)",
+           "crowd": "the 'crowd' layer is reserved for the brain v2 neighbour sense"}
+
+
+def layer_code(name, F):
+    n = name.lower()
+    if n == "food":
+        return 0
+    if n == "detritus":
+        return 1
+    if n == "light":
+        return LIGHT
+    if n.startswith("ch") and n[2:].isdigit() and int(n[2:]) < F:
+        return int(n[2:])
+    if n in NOT_YET:
+        raise ValueError(NOT_YET[n])
+    raise ValueError(f"unknown layer '{name}' (food, detritus, ch0..ch{F - 1}, light)")
+
+
+def default_text(p):
+    """Today's senses as table text (spec LS1 knobs)."""
+    rows = [f"0 noise size={p.brain_noise}", f"3 const value={p.brain_const}"]
+    if p.brain_senses >= 1:
+        sc = 1 if p.brain_senses == 2 else 0
+        rows += [f"1 slope_u food shift={p.sense_shift} scramble={sc}",
+                 f"2 slope_v food shift={p.sense_shift} scramble={sc}"]
+    return "; ".join(rows)
+
+
+def parse(text, F):
+    """text -> list of (slot, kind code, layer code, flags, a, b). Raises ValueError with a plain message."""
+    out = []
+    seen = set()
+    for raw in text.split(";"):
+        words = raw.split()
+        if not words:
+            continue
+        if len(out) == MAX_ROWS:
+            raise ValueError(f"more than {MAX_ROWS} sense rows")
+        if not words[0].isdigit() or int(words[0]) >= N_SLOTS:
+            raise ValueError(f"'{raw.strip()}': the slot must be a number 0..{N_SLOTS - 1}")
+        slot = int(words[0])
+        if slot in seen:
+            raise ValueError(f"slot {slot} is used twice")
+        seen.add(slot)
+        if len(words) < 2 or words[1].lower() not in KINDS:
+            raise ValueError(f"'{raw.strip()}': unknown kind (one of {', '.join(KINDS)})")
+        kname = words[1].lower()
+        code, needs_layer, keys, axis = KINDS[kname]
+        rest = words[2:]
+        layer = 0
+        if needs_layer:
+            if not rest or "=" in rest[0]:
+                raise ValueError(f"'{raw.strip()}': {kname} needs a layer")
+            layer = layer_code(rest[0], F)
+            rest = rest[1:]
+        vals = {}
+        for kv in rest:
+            k, eq, v = kv.partition("=")
+            k = k.lower()
+            if not eq or k not in keys:
+                raise ValueError(f"'{raw.strip()}': unknown setting '{kv}' (for {kname}: {', '.join(keys)})")
+            try:
+                vals[k] = int(v)
+            except ValueError:
+                raise ValueError(f"'{raw.strip()}': {k} must be a whole number")
+        for k, (dflt, lo, hi) in keys.items():
+            if k not in vals:
+                if dflt is None:
+                    raise ValueError(f"'{raw.strip()}': {kname} needs {k}=")
+                vals[k] = dflt
+            if not lo <= vals[k] <= hi:
+                raise ValueError(f"'{raw.strip()}': {k} must be {lo}..{hi}")
+        flags = axis | (vals.get("scramble", 0) << 1)
+        if code == 1:
+            a, b = vals["size"], vals["salt"]
+        elif code == 2:
+            a, b = vals["value"] & 0xFFFFFFFF, 0
+        elif code == 3:
+            a, b = vals["shift"], vals["salt"]
+        elif code == 4:
+            a, b = vals["scale"], vals["floor"]   # rel rows keep their scramble salt in the w lane
+        elif code == 5:
+            a, b = vals["shift"], 0
+        else:
+            a, b = vals["at_split"], 0
+        out.append((slot, code, layer, flags, a, b, vals.get("salt", 0) if code == 4 else 0))
+    return out
+
+
+def rows(p):
+    """GlobeParams -> ((MAX_ROWS, 4) uint32, n_rows) for the GPU."""
+    if p.brain_table.strip():
+        if (p.brain_senses, p.brain_noise, p.brain_const, p.sense_shift) != (0, 127, 0, 10):
+            raise ValueError("use either a sense table or the old sense settings (senses, noise, constant, "
+                             "shift), not both")
+        text = p.brain_table
+    else:
+        text = default_text(p)
+    parsed = parse(text, p.F)
+    arr = np.zeros((MAX_ROWS, 4), np.uint32)
+    for k, (slot, code, layer, flags, a, b, w) in enumerate(parsed):
+        arr[k] = (slot | (code << 8) | (layer << 16) | (flags << 24), a, b, w)
+    return arr, len(parsed)
+
+=== particles_globe.wgsl: params, bindings, layer_at, rel_sense, b_senses, pay step ===
+// Kinmere globe creatures (SPEC-G1-globe.md 7a + 8e): particles.wgsl adapted by the local team (Qwen4) 12/9.
+// One world step = the M3 field step (field.wgsl), then these entry points in this order, in ONE compute pass:
+//   p_demand, p_grant, p_apply, p_write, p_move_death, s_local, s_blocks (1 group), s_scatter, s_birth,
+//   sum_parts, sum_field.   (math_check = test helper only.)
+// Everything is integer math (u32 / u64 / i64), so results never depend on thread order: the GPU equals the CPU
+// answer key (world_cpu.py) bit for bit. parts[r * cap + i] = row r of slot i (rows: spec section 2).
+// 64-bit rules used below: u32 -> i64 always goes through u64 (no sign extension); no 64-bit builtins
+// (min / abs / clamp are written out); kernels that do a workgroup sum never return early (barrier uniformity).
+
+struct PParams {
+    g: u32,         // grid side G
+    f: u32,         // channels F (2..64)
+    cap: u32,       // particle slots
+    gg: u32,        // G*G
+    n_blocks: u32,  // ceil(cap/256) scan blocks
+    pgx: u32,       // particle workgroups along x (2-D dispatch)
+    n_cells: u32,   // F*G*G
+    cgx: u32,       // cell workgroups along x
+    l: u32,         // position range L = G*65536
+    ar16: u32,      // absorb rate / 65536
+    wf16: u32,      // write fraction / 65536
+    tg16: u32,      // taxis gain / 65536
+    vd16: u32,      // velocity damping / 65536
+    n16: u32,       // noise sigma / 65536
+    vmax16: u32,    // speed limit (1/65536 cell per step)
+    cm16: u32,      // move cost / 65536
+    cb_q: u32,      // basal cost (quanta)
+    death_q: u32,   // dies below this (quanta)
+    split_q: u32,   // splits at or above this (quanta)
+    ms16: u32,      // mutation sigma / 65536
+    so16: u32,      // child offset sigma / 65536
+    brains: u32,    // spec v0.5: 1 = brains steer and choose when to split
+    push_q: u32,    // brain push per output unit (1/65536 square per step)
+    senses: u32,   // spec v0.6 C1: 0 = S0, 1 = S1; spec LS1 B1: 2 = scrambled sign
+    noise: u32,    // spec LS1 B2: slot-0 noise size 0..127 (127 = today)
+    konst: u32,    // spec LS1 B4: slot 3 constant input 0..127 (0 = today)
+    shift: u32,    // spec LS1 B5: slope-sense shift (10 = today)
+    follow: u32,   // spec CT1 (competition test hook): 0 = everyone follows the food slope (today); 1..10 = only
+                   // families with fam % 10 < follow follow it, the rest wander (no pull). Brainless worlds only matter.
+    n_rows: u32,   // spec FP1 S1: sense rows used (gpu/senses.py)
+    ecap_q: u32,   // spec FP1 E1: energy cap in quanta (0 = no cap = today)
+    pad_r1: u32,
+    pad_r2: u32,
+    rows: array<vec4<u32>, 32>,   // x = slot | kind << 8 | layer << 16 | flags << 24, y = a, z = b, w = rel salt
+}
+
+struct PStep {
+    key: u32,       // fc.step_key(seed, t)
+    t: u32,
+    pad0: u32,
+    pad1: u32,
+}
+
+struct PTot {
+    absorbed: atomic<u64>,
+    written: atomic<u64>,
+    metabolism: atomic<u64>,
+    detritus: atomic<u64>,
+    deaths: atomic<u64>,
+    births: atomic<u64>,
+    field_sum: atomic<u64>,
+    parts_sum: atomic<u64>,
+    n_alive: atomic<u64>,
+    overflow: atomic<u64>,
+    n_split: atomic<u64>,
+    n_free: atomic<u64>,
+    poisoned: atomic<u64>,   // spec PZ P5: energy destroyed by poison this step
+    births_a: atomic<u64>,   // spec PZ P6: children with gain g2 > 0
+    births_b: atomic<u64>,   // spec PZ P6: children with gain g2 < 0
+    harm: atomic<u64>,       // spec SA M2: energy creatures LOST to toxin (destroyed)
+    toxused: atomic<u64>,    // spec SA M2: toxin taken out of the field as it hurt (destroyed)
+    made: atomic<u64>,       // spec SA M4: extra energy paid for writing toxin (destroyed)
+    tolcost: atomic<u64>,    // spec SA M5: tolerance running cost (REPORT ONLY: already inside metabolism)
+}
+
+@group(0) @binding(11) var<storage, read_write> bx: array<u32>;     // brain senses (cap, 64) i32 (spec v0.5)
+@group(0) @binding(12) var<storage, read_write> bout: array<u32>;   // brain outputs (cap, 8) i32
+@group(0) @binding(13) var<storage, read_write> blist: array<u32>;  // births this step: (child, parent) pairs
+@group(0) @binding(14) var<storage, read_write> fam: array<u32>;    // spec LS1 F1: family ID (founder slot) per slot
+@group(0) @binding(15) var<storage, read> lt: array<u32>;   // spec FP1 S3: this step's sunlight per square
+struct CHParams {
+    k: u32,       // spec CH1: chemistry force strength (0 = off)
+    scale: u32,   // rel_sense scale
+    flr: u32,     // rel_sense floor
+    words: u32,   // GENOME words per creature (2*ceil(F/4)+1); 0 when chemistry is off
+    scr: u32,     // spec CH1b: 1 = scrambled sign (control)
+    pf16: u32,    // spec PZ: poison share destroyed /65536 (0 = off)
+    tox: u32,     // spec SA: 1 = channel 3 is toxin
+    hz16: u32,    // spec SA M2: harm strength /65536
+    mk16: u32,    // spec SA M4: make cost /65536
+    tc16: u32,    // spec SA M5: tolerance cost /65536 of cb_q
+    cmut16: u32,  // spec SA M6: chance per gene byte /65536
+    csize: u32,   // spec SA M6: largest step
+    cjump16: u32, // spec SA M6: chance of a redraw /65536
+    bp: u32,      // spec BP-1 B1: 1 = waste kind from the diet
+    link: u32,    // spec BP-1 B1: 1 = linked, 0 = UNLINKED (write recipe genes)
+    bhz16: u32,   // spec BP-1 B3: harm strength /65536
+    noimm: u32,   // spec BP-1 NO-IMMUN: 1 = immunity forced 0
+    hmask: u32,   // spec BP-1 B2: bit c set = channel c harms (host: 14 = ch 1,2,3; 10 = ch 1,3 when the sun is split)
+    blog: u32,    // spec BP-RUN: 1 = write (child, parent) pairs into blist (bp_on worlds without brains)
+    glog: u32,    // F3-lite (spec BP-1 v1.7): 1 = sum food / harm / deaths per guild label into GT (report only)
+}
+@group(0) @binding(16) var<uniform> CH: CHParams;
+@group(0) @binding(17) var<storage, read_write> gene: array<u32>;   // genome word w of slot i at i * CH.words + w
+@group(0) @binding(18) var<storage, read_write> glab: array<u32>;          // F3-lite: guild label per slot (5 = none)
+@group(0) @binding(19) var<storage, read_write> GT: array<atomic<u64>>;    // F3-lite: food[5], harm[5], deaths[5]
+@group(0) @binding(0) var<uniform> PP: PParams;
+@group(0) @binding(1) var<uniform> PS: PStep;
+@group(0) @binding(2) var<storage, read_write> fld: array<atomic<u32>>;       // CURRENT field buffer
+@group(0) @binding(3) var<storage, read_write> parts: array<u32>;            // (NROWS, cap) row-major
+@group(0) @binding(4) var<storage, read_write> demand: array<atomic<u64>>;   // F*G*G, zero between steps
+@group(0) @binding(5) var<storage, read_write> T: PTot;
+@group(0) @binding(6) var<storage, read_write> scan: array<vec2<u32>>;       // per slot: (split, free) local rank | flag<<31
+@group(0) @binding(7) var<storage, read_write> blocks: array<vec2<u32>>;     // per block sums -> exclusive offsets; [n_blocks] = totals
+@group(0) @binding(8) var<storage, read_write> free_list: array<u32>;        // free slots, lowest first
+@group(0) @binding(9) var<storage, read> nbr: array<u32>;    // (S, 4): neighbour square of sq in direction d, index sq*4+d (+u, -u, +v, -v)
+@group(0) @binding(10) var<storage, read> em: array<i32>;    // edge map (6, 4, 7): em[(f*4+d)*7 + k], k = nf, d', rev, R00, R01, R10, R11
+
+const M64: u64 = 4294967295lu;      // u32 max as u64
+const VLIM: i64 = 1073741824li;     // 2^30 velocity clip
+
+// ------------------------------------------------------------------ 6. MOVE + PAY, 7. DEATH
+
+// spec v0.5 stage S0 senses: slot 0 = a random number (-127..127), the other 63 read 0.
+// S1: slot 1 = food slope along u, slot 2 along v. LS1: S2 scramble, noise, const, shift. Since FP1 these are
+// the DEFAULT ROWS of the sense table (gpu/senses.py); PP.senses/noise/konst/shift are no longer read here.
+// spec FP1 S1: the value of LAYER on square sq: field channel 0..F-1, or 32 = this step's sunlight
+fn layer_at(layer: u32, sq: u32) -> i64 {
+    if (layer == 32u) {
+        return u2i(lt[sq]);
+    }
+    return u2i(atomicLoad(&fld[layer * PP.gg + sq]));
+}
+
+// spec FP1 S2: relative slope = d * scale / (here + floor), cut toward zero, capped +-127
+fn rel_sense(d: i64, here: i64, scale: u32, flr: u32) -> i32 {
+    var m = (d * u2i(scale)) / (here + u2i(flr));
+    if (m > 127li) {
+        m = 127li;
+    }
+    if (m < -127li) {
+        m = -127li;
+    }
+    return i32(m);
+}
+
+// spec CH1: gain of channel c = signed byte (c % 4) of genome word c / 4 (gains come first in the genome)
+fn gain(i: u32, c: u32) -> i64 {
+    let w = gene[i * CH.words + c / 4u];
+    return i64(bitcast<i32>(w << (24u - 8u * (c % 4u))) >> 24u);
+}
+// spec FP1 S1: senses from the TABLE (PP.rows). Every slot < cap: all 64 inputs 0, then noise and constant rows;
+// the sensing rows only for living creatures. Default rows (gpu/senses.py default_text) = spec v0.6 C1 + LS1, bit for bit.
+@compute @workgroup_size(256)
+fn b_senses(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (i < PP.cap) {
+        for (var c = 0u; c < 64u; c++) {
+            bx[i * 64u + c] = 0u;
+        }
+        let alive = is_alive(i);
+        var sq = 0u;
+        if (alive) {
+            sq = cell_of(i);
+        }
+        for (var k = 0u; k < PP.n_rows; k++) {
+            let row = PP.rows[k];
+            let slot = row.x & 255u;
+            let kind = (row.x >> 8u) & 255u;
+            let layer = (row.x >> 16u) & 255u;
+            let flags = row.x >> 24u;
+            var v: i32 = 0;
+            if (kind == 1u) {   // noise (spec LS1 B2; salt 9 = today)
+                let r = i32(h3(i, row.z) % 255u) - 127;
+                v = (r * i32(row.y)) / 127;   // i32 / cuts toward zero
+            } else if (kind == 2u) {   // constant (spec LS1 B4)
+                v = bitcast<i32>(row.y);
+            } else if (alive) {
+                if (kind == 3u || kind == 4u) {   // slope / relative slope along u (dirs 0, 1) or v (dirs 2, 3)
+                    let d0 = (flags & 1u) * 2u;
+                    let d = layer_at(layer, nbr[sq * 4u + d0]) - layer_at(layer, nbr[sq * 4u + d0 + 1u]);
+                    if (kind == 3u) {
+                        v = scramble(slope_sense(d, row.y), flags, row.z, i);
+                    } else {
+                        v = scramble(rel_sense(d, layer_at(layer, sq), row.y, row.z), flags, row.w, i);
+                    }
+                } else if (kind == 5u) {   // level here
+                    v = i32(min(u64(layer_at(layer, sq)) >> row.y, 127lu));
+                } else if (kind == 6u) {   // own energy: at_split at the split threshold, capped 127
+                    v = i32(min(u64(parts[ix(ROW_E, i)]) * u64(row.y) / u64(PP.split_q), 127lu));
+                }
+            }
+            bx[i * 64u + slot] = bitcast<u32>(v);
+        }
+    }
+}
+
+@compute @workgroup_size(256)
+fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
+                @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var paid: u64 = 0lu;
+    var tcs: u64 = 0lu;
+    var det: u64 = 0lu;
+    var dead: u64 = 0lu;
+    if (is_alive(i)) {
+        let g = PP.g;
+        let px = parts[ix(ROW_PX, i)];
+        let py = parts[ix(ROW_PY, i)];
+        let sq = cell_of(i);
+        // channel 0 of the 4 neighbour squares (+u, -u, +v, -v) via the nbr table (crosses cube edges)
+        let fxp = u2i(atomicLoad(&fld[nbr[sq * 4u + 0u]]));
+        let fxm = u2i(atomicLoad(&fld[nbr[sq * 4u + 1u]]));
+        let fyp = u2i(atomicLoad(&fld[nbr[sq * 4u + 2u]]));
+        let fym = u2i(atomicLoad(&fld[nbr[sq * 4u + 3u]]));
+        let tg = u2i(PP.tg16);
+        var tx = ((fxp - fxm) * tg) >> 21u;
+        var ty = ((fyp - fym) * tg) >> 21u;
+        if (PP.follow != 0u && (fam[i] % 10u) >= PP.follow) {   // spec CT1: a wanderer family feels no pull
+            tx = 0li;
+            ty = 0li;
+        }
+        if (PP.brains != 0u) {   // spec v0.5 D4: the brain's push replaces the pull up the food slope
+            tx = i64(bitcast<i32>(bout[i * 8u])) * u2i(PP.push_q);
+            ty = i64(bitcast<i32>(bout[i * 8u + 1u])) * u2i(PP.push_q);
+        }
+        let nf = r.f;
+        parts[ix(ROW_FACE, i)] = nf;
+        parts[ix(ROW_PX, i)] = npx;
+        parts[ix(ROW_PY, i)] = npy;
+        parts[ix(ROW_VX, i)] = vbits(vx);
+        parts[ix(ROW_VY, i)] = vbits(vy);
+        // pay: basal + move cost on the FINAL velocity
+        let s2c = u64(vx * vx + vy * vy);
+        var tc: u64 = 0lu;
+        if (CH.tox != 0u) {   // spec SA M5: running cost of tolerance, paid like the basal cost
+            tc = (((u64(PP.cb_q) * u64(CH.tc16)) >> 16u) * sens(i, 3u)) / 127lu;
+        }
+        tcs = tc;
+        let cost = u64(PP.cb_q) + ((s2c * u64(PP.cm16)) >> 28u) + tc;
+        var e = u64(parts[ix(ROW_E, i)]);
+        var pay = cost;
+        if (e < pay) {
+            pay = e;
+        }
+        e = e - pay;
+        paid = pay;
+        if (e < u64(PP.death_q)) {
+            // leftover energy -> detritus channel 1 at the NEW cell
+            if (e != 0lu) {
+                let nc = nf * g * g + (npx >> 16u) * g + (npy >> 16u);
+                let old = atomicAdd(&fld[PP.gg + nc], u32(e));
+                if (u64(old) + e > M64) {
+                    atomicOr(&T.overflow, 1lu);
+                }
+            }
+            det = e;
+            dead = 1lu;
+            e = 0lu;
+            parts[ix(ROW_ALIVE, i)] = 0u;
+        }
+        parts[ix(ROW_E, i)] = u32(e);
+    }
+    let s_paid = reduce_add(li, paid);
+    let s_det = reduce_add(li, det);
+    let s_dead = reduce_add(li, dead);
+    let s_tc = reduce_add(li, tcs);   // spec SA M5 (report only)
+    if (li == 0u && s_tc != 0lu) {
+        atomicAdd(&T.tolcost, s_tc);
+    }
+    if (li == 0u) {
+        atomicAdd(&T.metabolism, s_paid);
+
+=== globe_gpu.py: brains setup, pparams, step ===
+        d = self.device
+        st = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST
+
+        self.pparams_size = 640   # spec LS1 B5: 28 u32; spec FP1 S1: + n_rows, 3 pad, 32 sense rows x vec4<u32>
+        self.sense_rows, self.n_sense = senses.rows(p)   # spec FP1 S1 (a bad table raises ValueError here)
+        if p.energy_cap != 0.0 and not 1.0 <= p.energy_cap <= 64.0:   # spec FP1 E1
+            raise ValueError("energy_cap must be 0 (off) or 1..64 times split_at")
+        self.ecap_q = round(p.energy_cap * p.split_q)
+        if self.ecap_q >= 2 ** 32:
+            raise ValueError("energy_cap x split_at is too large for a creature's 32-bit energy")
+        self.pparams_buf = d.create_buffer(
+            size=self.pparams_size,
+            usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+
+        self.pstep_size = 16
+        self.pstep_buf = d.create_buffer(
+            size=self.pstep_size,
+            usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+
+        self.parts_size = 4 * p.NROWS * cap
+        self.parts_buf = d.create_buffer(size=self.parts_size, usage=st)
+
+        self.demand_size = 8 * self.n_cells
+        self.demand_buf = d.create_buffer(size=self.demand_size, usage=st)
+
+        self.ptot_size = 152   # spec PZ P5 + spec SA M8: + harm, toxused, made, tolcost
+        self.ptot_buf = d.create_buffer(size=self.ptot_size, usage=st)
+
+        self.scan_size = 8 * cap
+        self.scan_buf = d.create_buffer(size=self.scan_size, usage=st)
+
+        self.blocks_size = 8 * (self.n_blocks + 1)
+        self.blocks_buf = d.create_buffer(size=self.blocks_size, usage=st)
+
+        self.free_list_size = 4 * cap
+        self.free_list_buf = d.create_buffer(size=self.free_list_size, usage=st)
+
+        self.fam_size = 4 * cap   # spec LS1 F1: family ID per slot (always on; observation only)
+        self.fam_buf = d.create_buffer(size=self.fam_size, usage=st)
+
+        self.em_data = np.ascontiguousarray(self.geom["EM"], dtype=np.int32).ravel()   # 6*4*7 = 168 int32
+        self.em_size = 4 * self.em_data.size
+        self.em_buf = d.create_buffer_with_data(data=self.em_data, usage=wgpu.BufferUsage.STORAGE)
+        # brains (spec v0.5): one i8 brain per slot on THIS device; small stand-in buffers when brains are off
+        if p.brains:
+            self.brains = brain.GpuBrains(p.brain_H, cap, p.seed, device=d, gain100=p.brain_gain,
+                                          rnd=p.brain_round)   # spec LS1 B3
+            self.bbufs = (self.brains.X, self.brains.OUT, self.brains.LIST)
+            self.blog = 0   # spec BP-RUN: with brains the births list is already live (spec v0.5 D6)
+        else:
+            self.brains = None
+            self.blog = 1 if p.bp_on else 0   # spec BP-RUN: births log for bp_on worlds without brains
+            if self.blog:
+                self.bbufs = (d.create_buffer(size=16, usage=st), d.create_buffer(size=16, usage=st),
+                              d.create_buffer(size=8 * cap,
+                                              usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC))
+            else:
+                self.bbufs = tuple(d.create_buffer(size=16, usage=st) for _ in range(3))
+            self.last_births = np.zeros((0, 2), np.int64)
+        self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
+        self.follow = 0    # spec CT1 experiment hook (NOT a world option, NOT saved): see set_follow()
+        # F3-lite (spec BP-1 v1.7, report only): guild label per slot + food / harm / deaths totals per label
+        self.glog = 0
+        self.glab_size = 4 * cap if p.bp_on else 16   # spec BV2 v2 job (g): labels also in bp_on brain worlds
+        self.glab_buf = d.create_buffer(size=self.glab_size, usage=st)
+        self.gt_buf = d.create_buffer(size=120, usage=st)
+        self.reset()
+
+    # ---------------------------------------------------------------- helpers
+
+    def _write_pparams(self):
+        p = self.p
+        arr = np.array([p.N, p.F, p.capacity, p.S, self.n_blocks, self.pgx,
+                        self.n_cells, self.cgx, p.L, p.ar16, p.wf16, p.tg16, p.vd16,
+                        p.n16, p.vmax16, p.cm16, p.cb_q, p.death_q, p.split_q, p.ms16,
+                        p.so16, 1 if p.brains else 0, p.push_q, int(p.brain_senses),
+                        int(p.brain_noise), int(p.brain_const), int(p.sense_shift),   # spec LS1 B2/B4/B5
+                        int(self.follow),   # spec CT1
+                        self.n_sense, self.ecap_q, 0, 0],   # spec FP1 S1, E1
+                       dtype=np.uint32)
+        arr = np.concatenate([arr, self.sense_rows.ravel()])
+        assert arr.nbytes == self.pparams_size
+        self.queue.write_buffer(self.pparams_buf, 0, arr)
+
+    def _write_pstep(self, key, t):
+        self.queue.write_buffer(self.pstep_buf, 0,
+                                 np.array([key, t, 0, 0], dtype=np.uint32))
+
+    def _recompute_total(self):
+        raw = self.device.queue.read_buffer(self.parts_buf)
+        P = np.frombuffer(raw, dtype=np.uint32).reshape(self.p.NROWS, self.p.capacity)
+        a = P[wc.ROW_ALIVE] == 1
+        store = self.forest.store_total() if self.forest is not None else 0   # spec FC
+        return (int(self.fld.get_field().sum(dtype=np.uint64))
+                + int(P[wc.ROW_E][a].sum(dtype=np.uint64))
+                + store)
+
+    # ---------------------------------------------------------------- interface
+
+    def reset(self, keep_brains=False):
+        # spec v0.5 V5D2c3: keep_brains=True keeps the SAME brain object, weights and memories untouched
+        f0 = np.zeros((self.p.F, self.p.S), dtype=np.uint32)
+        f0[0] = self.geom["init_q"].astype(np.uint32)
+        self.fld.cur = 0
+        self.fld.set_field(f0)
+        parts0 = gc.make_initial_parts(self.p)
+        cw.apply_preset(parts0, self.p)   # spec CH1 (no change when the preset is off)
+        self.queue.write_buffer(self.parts_buf, 0, np.ascontiguousarray(parts0))
+        if self.chem_on:   # spec CH1: founder genomes, every other slot 0
+            g = np.zeros((self.p.capacity, self.gwords), dtype=np.uint32)
+            g[:self.p.n0] = cw.founder_genome(self.p)
+            self.queue.write_buffer(self.gene_buf, 0, g)
+        if not keep_brains and self.brains is not None:   # spec v0.5 D5: a new world = empty brains, random ones for the first creatures
+            self.brains.clear()
+            self.brains.randomize(np.arange(self.p.n0), key=gc.BRAIN_KEY)
+        fam = np.full(self.p.capacity, NO_FAMILY, dtype=np.uint32)   # spec LS1 F1: founder k = family k
+        fam[:self.p.n0] = np.arange(self.p.n0, dtype=np.uint32)
+    def total(self):
+        return self._total
+
+    def n_alive(self):
+        return int(np.count_nonzero(self.get_parts()[wc.ROW_ALIVE] == 1))
+
+    def last_outputs(self):
+        """Spec v0.5 V5D3: a copy of the LAST step's think outputs, shape (capacity, 8), int32.
+        None when brains are off."""
+        if self.brains is None:
+            return None
+        raw = self.device.queue.read_buffer(self.brains.OUT)
+        return np.frombuffer(raw, dtype=np.int32).reshape(self.p.capacity, 8).copy()
+
+    def step(self):
+        total_before = self._total
+
+        # ---- steps 1-3: FIELD (sun, diffuse, decay)
+        t = self.t
+        Lf = self.fld.step(t, self.K)
+        Fo = self.forest.read_totals() if self.forest is not None else None   # spec FC
+        key = fc.step_key(self.p.seed, t)
+        self._write_pstep(key, t)
+        if self.brains is not None:
+            self.brains.prepare_think_all()
+
+        enc = self.device.create_command_encoder()
+        enc.clear_buffer(self.ptot_buf)
+        bg = self.bg[self.fld.cur]  # the field buffer that is CURRENT after fld.step()
+        cp = enc.begin_compute_pass()
+
+        def pg(name):
+            cp.set_pipeline(self.pipe[name])
+            cp.set_bind_group(0, bg)
+            cp.dispatch_workgroups(self.pgx, self.pgy, 1)
+
+        pg("p_demand")
+        pg("p_grant")
+        pg("p_apply")
+        pg("p_write")
+        if self.brains is not None:   # spec v0.5: senses, then every slot thinks, before anyone moves
+            pg("b_senses")
+            self.brains.think_all_pass(cp)
+        pg("p_move_death")
+        pg("s_local")
+        cp.set_pipeline(self.pipe["s_blocks"])
+        cp.set_bind_group(0, bg)
+        cp.dispatch_workgroups(1, 1, 1)
+        pg("s_scatter")
+        pg("s_birth")
+        pg("sum_parts")
+        cp.set_pipeline(self.pipe["sum_field"])
+        cp.set_bind_group(0, bg)
+        cp.dispatch_workgroups(self.cgx, self.cgy, 1)
+
+        cp.end()
+        self.device.queue.submit([enc.finish()])
+
+        pt = np.frombuffer(self.device.queue.read_buffer(self.ptot_buf), dtype=np.uint64)
+        absorbed, written, metabolism, detritus, deaths, births, field_sum, parts_sum, \
+            n_alive, ov, _ns, _nf, poisoned, births_a, births_b, harm, toxused, made, tolcost = [int(x) for x in pt]
+
+        if self.blog and births > 0:   # spec BP-RUN: this step's (child, parent) slot pairs
+            braw = self.device.queue.read_buffer(self.bbufs[2], 0, 8 * births)
+            self.last_births = np.frombuffer(braw, np.uint32).reshape(births, 2).astype(np.int64)
+        elif self.blog:
+            self.last_births = np.zeros((0, 2), np.int64)
+
+        if self.brains is not None and births > 0:   # spec v0.5 D6: children get their parent's brain, mutated
+            if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite
+                slots = self.brains.listed_children(births)
+                self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
+            self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size)
+        total_after = field_sum + parts_sum + (Fo["store"] if Fo is not None else 0)   # spec FC
+        overflow = bool(Lf["overflow"]) or bool(ov != 0) or (Fo is not None and Fo["overflow"])   # spec FC
+        if overflow and self.overflow_at is None:   # spec CF1 G1: latch the first one; rewind keeps it
+            self.overflow_at = t
+        self.t = t + 1
+        self._total = total_after
+
+        return {
+
+=== part 1 brain_v2 interface (task BV2-GPU1) ===
+TASK (spec BV2 v2 block, GPU jobs (a) layout v2 + (b) reflex + (c) leak, with V11 HMAX 32; Track B brain v2 GPU work).
+In THIS folder (proofwork/bv2gpu) write TWO NEW files: brain_v2.py (driver, class GpuBrainsV2) and brain_v2.wgsl
+(kernels). brain.py and brain.wgsl here are today's v0.5 brains: READ them as the model to follow (blocks, wget/wset,
+dot4, the think workgroup, LIST pairs, get_rows_fast/put_rows/load_rows), never edit them. Every number GpuBrainsV2
+makes must equal the CPU ANSWER KEY exactly: class SizedBrains in <DEV-ROOT>\Documents\deepseek-harness\Kinmere\
+bv2size\bv2_size_ref.py (it builds on V2Brains in ...\Kinmere\proofwork\bv2\brain_v2_ref.py). Read both; never edit
+them. Keep lines under 120 characters. This job does NOT write copy_mutate (job BV2-GPU2 adds it next).
+
+CONSTANTS (brain_v2.py, top): I = 64, HMAX = 32, HMIN = 4, HSTEP = 4, O = 16, R = 8, SHIFT = 9, M = 0xFFFFFFFF,
+REFLEX_ROWS = (1, 2) + tuple(range(4, 20)), SALTS = dict(found=0xF0D50000, mut=0x6D750000), BLOCKS = ('win', 'whh',
+'wout', 'wr', 'bh', 'bo'), salt(kind, block) = SALTS[kind] + BLOCKS.index(block) (as brain_v2_ref). import brain
+(this folder's brain.py) for hash3, fair_scale, pack_rows, unpack_rows, ROWS_CHUNK.
+
+LAYOUT v2 (one row of BW u32 words per slot; 4 signed bytes per word, byte p = bits 8p..8p+7):
+  W_in : word OFF_WIN  + q*HMAX + j holds W_in[4q + p][j]      (q < I/4,    j < HMAX)
+  W_hh : word OFF_WHH  + q*HMAX + j holds W_hh[4q + p][j]      (q < HMAX/4, j < HMAX)
+  W_out: word OFF_WOUT + q*O + o    holds W_out[4q + p][o]     (q < HMAX/4, o < O)
+  W_r  : word OFF_WR   + q*R + r    holds W_r[4q + p][r]       (q < I/4,    r < R)
+  b_h  : word OFF_BH + j (i32, j < HMAX);  b_o : word OFF_BO + o (i32, o < O);  h: word OFF_H (u32, active width)
+  OFF_WIN 0, OFF_WHH = (I/4)*HMAX, OFF_WOUT = OFF_WHH + (HMAX/4)*HMAX, OFF_WR = OFF_WOUT + (HMAX/4)*O,
+  OFF_BH = OFF_WR + (I/4)*R, OFF_BO = OFF_BH + HMAX, OFF_H = OFF_BO + O, BW = OFF_H + 1  (= 1073 at I 64 HMAX 32).
+  brain_v2.py has layout_v2() -> that dict (keys as above + 'BW'), pack(blocks) -> (n, BW) uint32 rows and
+  unpack(W) -> dict(win (n,I,HMAX) int8, whh (n,HMAX,HMAX) int8, wout (n,HMAX,O) int8, wr (n,I,R) int8,
+  bh (n,HMAX) int32, bo (n,O) int32, h (n,) int32); unpack(pack(x)) == x exactly.
+  Units j >= h of a slot: every weight in and out, the bias and the memory are 0 (the answer key keeps them 0).
+
+CLASS GpuBrainsV2(capacity, seed, device=None, per=0, h0=16, rnd=1, leak=0, rmul=0, gain100=0, r0=64, grow16=0):
+  asserts as SizedBrains (h0 4..32 step 4, rnd 0/1, leak 0..7, rmul >= 0, r0 1..127, grow16 0..65536);
+  self.fair = brain.fair_scale(h0, gain100). Buffers as GpuBrains: up to 4 weight blocks (same 'per' rule and the
+  assert 'brain table needs more than 4 blocks'), X (capacity*I i32), HSb (capacity*HMAX i32), OUT (capacity*O i32,
+  O = 16), LIST (capacity*2 u32), HV (capacity u32: think writes each thinking slot's h here, for the world's
+  upkeep step, job (i)), P uniform (count, per, key, rate16, size, seed, mode, fair, rnd, leak, rmul, h0, r0, grow16,
+  jump16, jump: 16 u32; BV2-GPU2 uses the mutation fields). Methods with the SAME names and meaning as GpuBrains:
+  randomize(slots, key), think(slots, X) -> (n, O) int32, clear(), prepare_think_all(), think_all_pass(cp),
+  get_state() -> (W, HS), set_state(W, HS), get_rows(slots), get_rows_fast(slots), load_rows(slots, W, HS),
+  put_rows(slots, W, HS), listed_children(count). HS has HMAX columns. Plus get_sizes(slots) -> int32 h per slot
+  (read from the rows' OFF_H word).
+
+randomize (one thread per (listed slot, word)): slot s becomes SizedBrains.randomize(s, key) exactly: an H = h0
+  V2Brains founder in the top-left, everything else 0, h = h0, memory 0. The CPU formula (brain_v2_ref randomize),
+  base = (seed ^ key) & M, hash3(a, b, c) as brain.wgsl:
+    W_in[i][j] (j < h0)  = hash3(base ^ salt('found','win'), s, i*h0 + j) % 255 - 127
+    W_hh[k][j] (k, j < h0) = v = hash3(base ^ salt('found','whh'), s, k*h0 + j) % 255 - 127, then
+                           sign(v) * ((|v| * fair + 128) >> 8)
+    W_out[k][o] (k < h0) = the same with salt('found','wout') and index k*O + o (O = 16), fair-scaled
+    W_r[i][r]            = hash3(base ^ salt('found','wr'), s, i*R + r) % (2*r0 + 1) - r0 when i is in REFLEX_ROWS,
+                           else 0
+    b_h[j] (j < h0)      = hash3(base ^ salt('found','bh'), s, j) % 129 - 64;  b_o[o] = salt 'bo', index o, same
+  Note the INDEX uses h0 (the founder's own width), not HMAX.
+
+think (one workgroup of 64 threads per slot; k-th listed slot, or every slot k when mode = 1 as GpuBrains):
+  x = X row k (64 i32), m = memory (HMAX), h = the slot's OFF_H word. For j < h:
+    a_j = clamp((b_h[j] + sum_i x[i]*W_in[i][j] + sum_{k<h} m[k]*W_hh[k][j] + r) >> 9, -127, 127),  r = 256 if rnd
+    else 0 (arithmetic shift, as act() in brain.wgsl).
+    leak 0: m'_j = a_j;  leak L > 0: rnd 1: m'_j = m_j + (((a_j - m_j) + (1 << (L-1))) >> L);  rnd 0: m_j + ((a_j - m_j) >> L)
+  For j >= h: m'_j = 0 (identical to the key, which runs the formula on all 32 columns: a column j >= h has zero
+  weights and bias, so a_j = 0, and its memory is 0 from birth on, size steps happen only at birth). Write m' to HSb. Outputs o < 16:
+    q_o = b_o[o] + sum_{k<h} m'_k * W_out[k][o];  for o < 8 only: q_o += rmul * sum_i x[i] * W_r[i][o]
+    OUT row k [o] = clamp((q_o + r) >> 9, -127, 127).
+  HV[slot] = h is written by EVERY think dispatch (listed think and the mode-1 think_all_pass), one u32 per thinking
+  slot (thread 0 of its workgroup). All sums in i32 (they fit). Inner loops stop at h (speed: an H16 slot does H16 work).
+  Dead or empty slots have all-zero rows (h 0): they still run and give OUT = clamp(r >> 9) = 0, as today.
+
+SELFTEST: python -B brain_v2.py --selftest prints 'BRAIN V2 SELFTEST OK' only if every check passes (each check
+prints PASS/FAIL with one detail). The CPU key: sys.path gets <DEV-ROOT>\Documents\deepseek-harness\Kinmere\bv2size;
+import brain FIRST (this folder's), then from bv2_size_ref import SizedBrains. Compare by unpack() of get_rows /
+get_state against the SizedBrains arrays (win, whh, wout, wr, bh, bo, h, HS) and OUT against SizedBrains.think.
+  1. LAYOUT: BW == 1073; unpack(pack(random blocks)) round trip exact (h included).
+  2. FOUNDERS: capacity 3000, per 1000 (3 blocks, so wget/wset cross blocks), seed 5: randomize
+     slots 0..2999 step 3 with key 11, for h0 in (16, 8, 32) (a new GpuBrainsV2 each) and gain100 in (0, 80): every
+     row equals SizedBrains(3000, I=64, h0=h0, seed=5, gain100=g).randomize(same slots, 11); unlisted slots all 0.
+  3. THINK: h0 16, 300 random slots thinking 12 steps on random X in -127..127 (all 64 rows), for (rnd, leak, rmul) in
+     (1,0,0), (1,2,0), (0,3,0), (1,0,2), (0,2,4): OUT (16 columns) and memories equal SizedBrains.think every step.
+  4. MIXED WIDTHS: rows with h 4, 8, 16, 32 (build them on the CPU with SizedBrains(3000, I=64, h0=..., seed=5,
+     rnd=1, leak=0, rmul=2).randomize for 4 groups of slots, key 11; pack + load_rows them into ONE GpuBrainsV2
+     made with the same seed, rnd, leak, rmul): think 6 steps == CPU (CPU: one SizedBrains per group);
+     get_sizes() gives each slot's h; HV after a think_all pass holds each slot's h (0 for empty slots).
+  5. WORLD PATH: prepare_think_all + think_all_pass in an open compute pass (capacity 3000, X written for every slot)
+     gives the same OUT and memories as think(arange(3000), X).
+  6. ROWS: get_rows, get_rows_fast, put_rows, load_rows, get_state/set_state round trips exact (pattern of GpuBrains).
+  Every method above must be called by a check.

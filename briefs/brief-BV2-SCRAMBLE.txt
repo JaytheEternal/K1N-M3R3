@@ -1,0 +1,48 @@
+TASK (spec BV2 v2 block V6 [R8], GPU job (f) SCRAMBLED SENSES; Track B brain v2 GPU work). In THIS folder
+(proofwork/bv2w; jobs BV2-WIRE and BV2-SENSEG are done here) add the control arm's sense scramble: each step every
+LIVING creature i reads ALL its informative rows (slots 1, 2 and 4..19, its own energy row 6 included) from ONE donor =
+the living slot LIST[hash3(SCR_SALT, t, i) mod n_alive] (LIST = the living slots in ascending slot order, with
+replacement; the donor may be i itself), taken from the donor's UNSCRAMBLED rows of the same step. Rows 0 (noise),
+3 (const) and 20..63 stay the creature's own. Dead slots unchanged. This is NOT the old scramble flag (LS1 B1 /
+the rel 'scramble' key), which stays as it is. Edit ONLY globe_cpu.py (one setting), particles_globe.wgsl,
+globe_gpu.py, and create test_bv2_scramble.py. Use the Edit tool (grep -n the anchor first). Lines under 120 chars.
+ZERO = IDENTICAL: brain_scramble 0 runs exactly as today (no new pass dispatched).
+CONTEXT IS TIGHT: never read a whole big file. grep -n the anchors and read only what you need: the births scan
+kernels s_local / s_blocks / s_scatter + scan256 in particles_globe.wgsl are the model for the ordered list.
+
+1. GlobeParams: brain_scramble: int = 0   # spec BV2 v2 V6: 1 = scrambled-senses control arm (needs brain_v2 1).
+   Check 0/1 and brain_v2 1 when 1. CpuGlobe: GPU-only list. A running world can switch it with a new method
+   set_brain_scramble(on) (writes the param; used by bp_ladder at the day-0 branch, job (h)).
+   SCR_SALT = 0x53435200 (a constant in globe_gpu.py and the shader, commented 'spec BV2 v2 V6 donor salt').
+   hash3 as brain.wgsl (mix32 chain); t = the world step number (PStep t, u32); i = the slot.
+2. GPU, after b_senses and before the think pass, only when brain_scramble = 1:
+   (a) an ordered list of living slots (ascending) + its count n_alive, built with a prefix scan in the style of the
+       births free_list (scan + block sums; deterministic order, NO atomic append);
+   (b) b_scramble: one thread per slot i: if alive and n_alive > 0: d = LIST[hash3(SCR_SALT, t, i) % n_alive];
+       X'[i][r] = X[d][r] for r in {1, 2, 4..19}; other rows X'[i][r] = X[i][r]. X' must be computed from the
+       unscrambled X of every donor: write into a scratch buffer (capacity x 64 u32, allocated only when the world
+       can scramble: brain_v2 1) and copy back, or the reverse; your choice, documented in a comment.
+3. The donor hash uses t = world.t as it is when the pass runs (in step(): the t of the step being taken, the value
+   step() writes to PStep; read_senses() writes PStep with the CURRENT world.t first). GpuGlobe.read_senses() (job (e))
+   gains an argument scrambled=False: True also runs (a)+(b) and returns X'; plus
+   last_scramble_debug() -> (LIST[:n_alive], n_alive) of the last scramble pass (for the test only).
+4. test_bv2_scramble.py (GPU), prints 'BV2 SCRAMBLE OK' only if all pass:
+   a. ZERO: world A = a v2 world (N 32, brains 1, brain_v2 1, forests 1, the table senses.bv2_table(calib numbers
+      of test_bv2_senseg.py, 19), capacity 60000, seed 5), 200 steps. make_ref_scr.py and ref_scr0.npz ALREADY EXIST
+      (world_a() in make_ref_scr.py gives world A's params; import it). Do NOT run make_ref_scr.py again. The test
+      runs world A with brain_scramble 0: every step dict + the final parts byte-identical to ref_scr0.npz.
+   b. RULE: at some step, X = read_senses(False), Xs = read_senses(True), (LIST, n) = last_scramble_debug():
+      LIST == the ascending living slots (from get_parts); for every living i: Xs[i, r] == X[d, r] for r in
+      {1, 2, 4..19} with d computed on the CPU (brain.hash3(0x53435200, world.t, i) % n); rows 0, 3, 20..63 of Xs
+      equal X's (row 0 is the noise: both reads use the same step key, so equal); dead slots equal X.
+   c. SPREAD (on world A at step 200; assert n_alive >= 1000 there): over the living slots, the share with d == i is < 1 %, and the donors cover > 50 % of LIST.
+   d. RUNS: a brain_scramble 1 world (world A with brain_scramble 1) 100 steps, error 0 every step.
+   Also run python -B test_bv2_wire.py (OK line unchanged). Claude runs the other gates.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change (a new file: Write it once, then Edit).
+Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY commands you may run are exactly: python -B test_bv2_scramble.py  and  python -B test_bv2_wire.py   (they use the GPU; one at a time).
+Done = test_bv2_scramble.py prints BV2 SCRAMBLE OK and test_bv2_wire.py prints BV2 WIRE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it passes: one line.

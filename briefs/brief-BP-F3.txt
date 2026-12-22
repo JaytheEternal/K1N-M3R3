@@ -1,0 +1,181 @@
+TASK (spec BP-1 v1.7 F3-LITE, job BP-F3, REPORT ONLY). The D4 ladder CSVs get new columns per row: food and harm
+received per guild, births and deaths per guild, all deaths, and the field stock of channels 1 and 3. Nothing the
+world does may change: the old 23 columns of every row must stay byte-identical. The GPU sums food / harm / deaths per
+guild LABEL: Python uploads one label per slot (0-3 guilds, 4 generalist, 5 none) at each CSV row; a child takes its
+parent's label on the GPU; only two NEW buffers are written (labels, totals), never parts, field or genome.
+Edit ONLY particles_globe.wgsl, globe_gpu.py, bp_smoke.py and bp_ladder.py in this folder; every other line stays
+exactly as it is. Use the Edit tool for every change (grep -n the anchor first). Keep lines under 120 characters.
+
+EDIT 1 - particles_globe.wgsl.
+  a. In struct CHParams replace the line   pad2: u32,   with
+    glog: u32,    // F3-lite (spec BP-1 v1.7): 1 = sum food / harm / deaths per guild label into GT (report only)
+  b. After the line  @group(0) @binding(17) var<storage, read_write> gene: array<u32>;  (and its comment) add:
+@group(0) @binding(18) var<storage, read_write> glab: array<u32>;          // F3-lite: guild label per slot (5 = none)
+@group(0) @binding(19) var<storage, read_write> GT: array<atomic<u64>>;    // F3-lite: food[5], harm[5], deaths[5]
+  c. fn p_grant: after the block  if (li == 0u && su != 0lu) { atomicAdd(&T.toxused, su); }  and BEFORE the closing }
+     of p_grant, add (uniform control flow: CH is a uniform, the loop bound is fixed):
+    if (CH.glog != 0u) {   // F3-lite (spec BP-1 v1.7, report only): food and harm received per guild label
+        var gl = 5u;
+        if (i < PP.cap) {
+            gl = glab[i];
+        }
+        for (var g = 0u; g < 5u; g += 1u) {
+            let fg = reduce_add(li, select(0lu, tot, gl == g));
+            let hg = reduce_add(li, select(0lu, hl, gl == g));
+            if (li == 0u && fg != 0lu) {
+                atomicAdd(&GT[g], fg);
+            }
+            if (li == 0u && hg != 0lu) {
+                atomicAdd(&GT[5u + g], hg);
+            }
+        }
+    }
+  d. fn p_move_death: after the block  if (li == 0u) { atomicAdd(&T.metabolism, s_paid); ... atomicAdd(&T.deaths,
+     s_dead); }  and BEFORE the closing } of p_move_death, add:
+    if (CH.glog != 0u) {   // F3-lite (spec BP-1 v1.7, report only): deaths per guild label
+        var gl = 5u;
+        if (i < PP.cap) {
+            gl = glab[i];
+        }
+        for (var g = 0u; g < 5u; g += 1u) {
+            let dg = reduce_add(li, select(0lu, dead, gl == g));
+            if (li == 0u && dg != 0lu) {
+                atomicAdd(&GT[10u + g], dg);
+            }
+        }
+    }
+  e. fn s_birth: after the line  fam[j] = fam[i];   // spec LS1 F1: the child joins its parent's family (always)  add
+                if (CH.glog != 0u) {   // F3-lite (spec BP-1 v1.7): the child takes its parent's guild label
+                    glab[j] = glab[i];
+                }
+
+EDIT 2 - globe_gpu.py, class GpuGlobe.
+  a. In __init__, right after the line  self.follow = 0    # spec CT1 experiment hook ...  add (8 spaces indent):
+        # F3-lite (spec BP-1 v1.7, report only): guild label per slot + food / harm / deaths totals per label
+        self.glog = 0
+        self.glab_size = 4 * cap if self.blog else 16
+        self.glab_buf = d.create_buffer(size=self.glab_size, usage=st)
+        self.gt_buf = d.create_buffer(size=120, usage=st)
+  b. need = 15 becomes need = 17 with the comment  # spec CH1: storage bindings 2-8, 9-15, 17; F3-lite: + 18, 19
+     In the assert message replace "chemistry needs 15" with "this sim needs " + str(need).
+     for b in range(18): becomes for b in range(20): (18 and 19 are read_write storage: the else branch, no change).
+  c. In the bind group list, after  e(17, self.gene_buf, self.gene_size),  add
+                e(18, self.glab_buf, self.glab_size),
+                e(19, self.gt_buf, 120),
+  d. In _write_ch the list ends  hmask, self.blog, 0], dtype=np.uint32))  ; replace that final 0 with self.glog.
+  e. Add two methods right after set_bp_dials:
+    def set_guild_labels(self, lab):
+        """F3-lite (spec BP-1 v1.7, report only): upload the guild label of every slot (0-3 guilds, 4 generalist,
+        5 = none) and switch the per-guild totals on. A child takes its parent's label on the GPU. Only the label
+        and totals buffers are written: the world never changes."""
+        if not self.blog:
+            raise ValueError("set_guild_labels: only bp_on worlds without brains")
+        a = np.ascontiguousarray(lab, dtype=np.uint32)
+        if a.shape != (self.p.capacity,) or int(a.max(initial=0)) > 5:
+            raise ValueError("set_guild_labels: need one label in 0..5 per slot")
+        self.queue.write_buffer(self.glab_buf, 0, a)
+        if not self.glog:
+            self.glog = 1
+            self._write_ch()
+
+    def read_guild_totals(self):
+        """F3-lite: (food, harm, deaths) per label 0..4 since the last call, three int64 arrays of 5; zeroes them."""
+        raw = self.device.queue.read_buffer(self.gt_buf)
+        t = np.frombuffer(raw, dtype=np.uint64).astype(np.int64)
+        self.queue.write_buffer(self.gt_buf, 0, np.zeros(15, np.uint64))
+        return t[0:5].copy(), t[5:10].copy(), t[10:15].copy()
+
+EDIT 3 - bp_smoke.py. Add check_10 after check_9 (two blank lines between functions) and add
+("check_10", check_10) after ("check_9", check_9) in the tuple in main:
+def check_10():
+    """F3-lite (spec BP-1 v1.7): labels on never change the world; food, harm and deaths per label sum to the step
+    totals; a child takes its parent's label; a second read is zero; a bp_on 0 world refuses labels."""
+    bad = []
+    X = make_world(bp_on=1, bp_hz16=16384)
+    Y = make_world(bp_on=1, bp_hz16=16384)
+    X.set_guild_labels((np.arange(X.p.capacity) % 5).astype(np.uint32))
+    sf = 0
+    sh = 0
+    sd = 0
+    kids = 0
+    for i in range(200):
+        r = X.step()
+        sf += r["absorbed"]
+        sh += r["harm_out"]
+        sd += r["deaths"]
+        gl = np.frombuffer(X.device.queue.read_buffer(X.glab_buf), np.uint32)
+        for child, parent in X.last_births:
+            kids += 1
+            if gl[int(child)] != gl[int(parent)]:
+                bad.append("step " + str(i) + " child " + str(int(child)) + " label != parent's")
+    run(Y, 200)
+    food, harm, deaths = X.read_guild_totals()
+    if int(food.sum()) != sf:
+        bad.append("food per label sums to " + str(int(food.sum())) + " not " + str(sf))
+    if int(harm.sum()) != sh:
+        bad.append("harm per label sums to " + str(int(harm.sum())) + " not " + str(sh))
+    if int(deaths.sum()) != sd:
+        bad.append("deaths per label sum to " + str(int(deaths.sum())) + " not " + str(sd))
+    if sh <= 0:
+        bad.append("summed harm_out " + str(sh) + " not above 0")
+    if int((food > 0).sum()) < 2:
+        bad.append("food > 0 on fewer than 2 labels")
+    if kids <= 0:
+        bad.append("no births in 200 steps")
+    same = fingerprint(X) == fingerprint(Y)
+    if not same:
+        bad.append("labels on changed the world: X fingerprint != Y")
+    f2, h2, d2 = X.read_guild_totals()
+    if f2.any() or h2.any() or d2.any():
+        bad.append("second read not zero")
+    try:
+        make_world().set_guild_labels(np.zeros(800, np.uint32))
+        bad.append("no ValueError for a bp_on 0 world's set_guild_labels")
+    except ValueError:
+        pass
+    return bad, ("food " + str(sf) + " harm " + str(sh) + " deaths " + str(sd) + " kids " + str(kids)
+                 + " X==Y " + str(same))
+
+EDIT 4 - bp_ladder.py (function track, arms, main, argparse).
+  a. After the COLS list add:
+    COLS += (["deaths"] + [k + s for k in ("food_", "harm_", "births_", "deaths_")   # F3-lite (v1.7, report only)
+                           for s in ("g0", "g1", "g2", "g3", "gen")] + ["stock1", "stock3"])
+  b. After  aweb = [float("nan")] * 4 ...  add
+    accd = [0]                          # F3-lite: deaths since the previous row
+    accb = np.zeros(5, np.int64)        # F3-lite: births per parent label (0-3 guilds, 4 generalist)
+    stock = [0, 0]                      # F3-lite: field stock of channels 1 and 3 at the last refresh
+  c. At the END of refresh() (after the for v in (0, 1): ... EN[v] = ... loop, same indent as that for) add:
+        w.set_guild_labels(np.where(lab >= 0, lab, 5))   # F3-lite: the GPU sums food / harm / deaths per label
+        F = w.get_field()
+        stock[0] = int(F[1].astype(np.int64).sum())
+        stock[1] = int(F[3].astype(np.int64).sum())
+  d. In emit(), just before  acc[0] = 0  add:
+        food_g, harm_g, deaths_g = w.read_guild_totals()
+        row["deaths"] = accd[0]
+        for g, s in enumerate(("g0", "g1", "g2", "g3", "gen")):
+            row["food_" + s] = int(food_g[g])
+            row["harm_" + s] = int(harm_g[g])
+            row["births_" + s] = int(accb[g])
+            row["deaths_" + s] = int(deaths_g[g])
+        row["stock1"] = stock[0]
+        row["stock3"] = stock[1]
+        accd[0] = 0
+        accb[:] = 0
+  e. In the step loop after  acc[2] += r["absorbed"]  add   accd[0] += r["deaths"]
+     and inside  if ch.size:  as its FIRST line add   accb += np.bincount(lp, minlength=5)[:5]
+  f. Days per arm: def arms(out, capacity, start, branch, shares, s1, spin_days, s, days=4); in arms the line
+     r = track(w, "hz%d" % hz16, 4, out)  uses days instead of 4; json.dump(dict(start=start, ...  gets days=days
+     right after spin_days=spin_days. def main(..., ladder=None, days=4) passes days=days to BOTH arms(...) calls.
+     argparse: ap.add_argument("--days", type=int, default=4, help="F3-lite (v1.7): days per arm (4 = registered)")
+     and the last line becomes  main(a.out, a.capacity, a.start, a.branch, a.seed, lad, a.days)
+     (Measures over an 8-day arm cover the whole run; that is fine, report only.)
+  Nothing else in bp_ladder.py changes (the old 23 columns, their order and their values stay).
+
+When done, run: python -B bp_smoke.py   (BP SMOKE OK, every line PASS, check_10 included).
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B bp_smoke.py
+Done = it prints BP SMOKE OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BP SMOKE OK: one line.

@@ -1,0 +1,281 @@
+You are reviewing ONE task brief before a local coder builds it (Kinmere brain v2, job (h) bp_ladder brain-era options).
+Task file reviewed: briefs/task-BV2-LADDER.txt.
+Answer with: VERDICT: TASKS OK or VERDICT: FIX, then a numbered list of concrete defects (line, what is wrong,
+what the code or spec below actually says). Check: every setting matches the spec text (V3, V5, V6 R8/R9, V8 h);
+every test check can pass as written (files that exist when, capacity and memory, short days); the zero = identical
+promise holds for runs without --brains; savegame format 3 (brain v2 worlds) exists and keeps every GlobeParams
+setting. No style comments.
+
+=== SPEC BV2 v2, V3 .. V8 ===
+   flag still guards the pick [N4].
+V3 (C3) BRAINS EVOLVE IN THE SEEDED SPIN-UP. For the brain era (F5 and every brain BP world): B7's spin-up keeps recipe
+   mutation OFF (mut_sigma 0) but brain mutation is ON from the first founder (V4 counts). At day 0 each arm branches from
+   the brain-era save and switches recipe mutation SLOW on, as B7. Founders' brains are random (Owner choice 2).
+   Code fact (Claude 12/18, review confirmed): brain mutation already has its own dials (brain_rate16, brain_size;
+   globe_gpu.py 668-672), separate from mut_sigma; set_bp_dials touches only mut_sigma. GPU job (d) replaces those dials
+   with V4's counts. The v1.3 day-0 guard (any guild < 2% of alive -> no study run) applies to brain-era spin-ups; report
+   day-0 guild shares brain-era vs pre-brain (brains can change abundances with diets frozen) [N3].
+V4 MUTATION PER BIRTH (CS 23 Q4; technical, consult 18). Both are FIXED counts per birth (not Binomial) [R7], pinned to
+   the tested I32 H32 rule (2816 int8 weights at rate 655/65536 and jump 1/100 = 28.1 / 28.2 per birth): SMALL = 28
+   draws (each + uniform -4..4), JUMPS = 28 draws (each + uniform -32..32); clip -127..127. Biases: today's rule.
+   POOL [R7] = W_in + W_hh + W_out + W_r on informative rows only (W_r rows 0, 3, 20+ excluded); each draw picks a pool
+   weight by hash3 with fixed salts (W8 table), with replacement. Same counts for any I/H. Note: the 12/14 prototype's
+   per-weight rule hit 168 dead W_r weights (~26.5 effective small steps); at I 64 half of W_in sits on reserved rows
+   (input 0), so ~21 of 28 draws land on live inputs: neutral drift. Every report gives per birth, per mutated weight
+   AND 'mutations on weights with a live input' (W1b(b) stays visible). Old per-weight wording (Part 1, W1b) = history.
+V5 CAPACITY 1M for brain-era BP worlds (brain buffers are per capacity slot; device kernel, consult 18: I64 H32 = 4.42 GB at
+   1M, 8.83 GB at 2M; RX 7800 XT = 16 GB; brain.py splits the table into <= 4 blocks of <= 2.1 GB, so I64 H32 at 2M fails
+   its assert and 1M needs 3 blocks). Peaks alive [R6]: ladder arms 381,865-408,875; seeded spin-ups 512,867 (s1),
+   513,951 (s7), 524,249 (s8), 520,697 (s9) -> 1M gives ~1.9x headroom in the spin-up. Any step at capacity (spin-up or
+   arm) is flagged and reported; invalid only if births were refused. An H64 pick (10.3 GB at 1M) breaks the 4-block
+   limit (max ~850k slots) and would force a lower capacity: Owner told before any H64 build. Pre-brain F4 ran at 2M,
+   brain-era at 1M: slot-indexed hashes differ, harmless while capacity never binds; said in the F5 report [N3].
+V6 (C4) F5 PLAN (spec-BP1 F5 + F6). Seeds 1, 7, 8, 9 (the F4 set), each from its own brain-era seeded spin-up (V3), arms
+   hz 0 and hz 1/4 (hz16 16384), 4 days, P1-P3 UNCHANGED, F1-F3 columns, F6 labels (ROBUST / CONTINGENT; not TYPICAL, N < 8).
+   PLUS one control arm per seed: SCRAMBLED SENSES at hz 1/4, same day-0 save. Rule [R8]: each step, creature i reads
+   ALL its informative rows (1-2, 4-19, own energy row 6 INCLUDED, deliberately: the control removes every input that
+   carries information) from ONE donor = living slot LIST[hash3(salt, t, i) mod n_alive], with replacement (cross-row
+   structure kept). This is NOT the old scramble=1 flag (LS1 B1 sign randomiser, particles_globe.wgsl:674). Rows 0 and 3
+   untouched. A brain effect = full brain vs scrambled at 1/4; brain vs pre-brain alone is not credited to sensing.
+   SETTINGS for every brain-era world [R9]: brains 1, brain_push 0.25 (the v0.5 default the save carries), brain_round 1
+   (rounding on, as the v2 answer key and CS2), taxis_gain 0 (smell off), chem_k 0, I 64 (Owner W1b), H from V1's pick.
+   BEFORE the first brain-era run: the Owner's prediction (direction for g3 at 1/4 vs pre-brain) is written into
+   spec-BP1 F5, and Claude's into proofwork/BP1-predictions-claude.txt.
+V7 OUTPUTS: study 1 reads outputs 0-2 only (W10). Outputs 4-7 stay computed and logged: in a linked BP world (B1) there is
+   no write recipe to modulate. The docket question (brain-gated writing replaces or sits on top of the write tax) stays open.
+V8 ORDER.
+   (1) this block -> ONE review (done 12/18) -> fixes (this text).
+   (2) CPU jobs (local team): BV2-SENSE2 = bv2_sense.py --from-save <npz> at the save's capacity (R1), the 20 V2 rows,
+       selftest + the V1 run; BV2-REF2 = per-birth copy_mutate in brain_v2_ref.py (V4 pool, fixed counts) + selftest,
+       old per-weight kept behind a switch [R2]; bv2_evo.py reports the three V4 counts.
+   (3) V1a diagnostic, V1b EVO rerun (CPU). If V1 ends NO PICK, the Owner decides before (4).
+   (4) GPU jobs, each zero = identical:
+       (a) layout v2 + save version (I, H, O, R header; OUT buffer + read_outputs to O = 16; savegame FORMAT_BRAINS loads
+           the v2 header), (b) reflex, (c) leak, (d) per-birth mutation + jumps (V4 pool),
+       (e) SENSE ROWS [R3]: new CENTRED-LEVEL kind (MED, DIV per row) for light, energy, cover, ch0-ch3 'here', crowd;
+           'trees' layer (cover, slot 4; NOT_YET today); 'crowd' = per-square living-count pass (new kernel/buffer) +
+           rel_u/rel_v slopes on it (slots 9-10); the 20-row table text from the V1 calibration; a CPU = GPU row test on
+           the saved bank (CPU floor-on-|x| vs WGSL truncation must agree),
+       (f) SCRAMBLED SENSES per V6 (donor rule),
+       (g) GUILD LABELS + TOTALS WITH BRAINS [R4]: set_guild_labels refuses brain worlds today (globe_gpu.py:556, labels
+           ride the bp births log, blog = 0 with brains); children take the label through the brain births LIST,
+       (h) bp_ladder BRAIN-ERA OPTIONS [R4]: brains on, H/I, sense table, brain_push, V4 counts, scrambled arm, capacity
+           1M, brains saved in branch.npz.
+   (5) SMOKE CHECK (supports no claim) [N2]: seed 1, hz 0, 1 day, full vs scrambled; report intake per guild.
+   (6) Recalibrate the sense rows once from (5)'s full-brain run (CS 21 CS5) BEFORE any brain-era spin-up [N1].
+   (7) F5 per V6.
+
+V9 CH RULE v2 (Owner, 12/17 10:13 PM ET; consult 19, CS run run_3bgav56qscqx3tt31c1xhavj2f; amends CS 21 CH):
+
+=== TASK briefs/task-BV2-LADDER.txt ===
+TASK (spec BV2 v2 V8 job (h) bp_ladder BRAIN-ERA OPTIONS [R4], with V3, V5, V6 [R8, R9]; Track B). In THIS folder
+(proofwork/bv2h, a copy of gpu/ with brain v2 wired in and savegame format 3 for brain v2 worlds) teach bp_ladder.py
+to run the brain era. Edit ONLY bp_ladder.py and create test_bv2_ladder.py. Use the Edit tool (grep -n the anchor
+first). Lines under 120 chars. ZERO = IDENTICAL: without --brains every run, file and printed line is exactly as today
+(except fix 5 below, which only changes the capacity written for a --branch rerun).
+CONTEXT IS TIGHT: never read a whole big file. bp_ladder.py is 411 lines: read it in parts. In other files grep -n.
+
+1. A function brain_params(p) -> p with the brain-era settings [R9] (dataclasses.replace):
+   brains 1, brain_v2 1, brain_h0 16, brain_round 1, brain_push 0.25, brain_rate16 655, brain_size 4,
+   brain_jump16 655, brain_jump 32, brain_grow16 0, brain_bc16 0 (F5 is fixed H16: size step and upkeep OFF),
+   brain_table = senses.bv2_table(cal, 19) with cal = {k: int(v[k]) for k in v.files}, v = np.load(CALIB),
+   CALIB = <Kinmere root>/runs/bv2-v2/sense-v9/calib.npz (find the root as make_ref_scr.py does: the folder that
+   holds bv2size). taxis_gain 0 and chem_k 0 are already the bp world's values: assert them, do not set them.
+   Import senses at the top.
+2. main() gets keyword args brains=False, prebrain=None (passed on to arms / seeded_spinup as needed);
+   CLI --brains (store_true) sets brains. With brains the seeded spin-up (seeded_spinup) and the random start build their world from
+   brain_params(bd.world_params(...)). Recipe mutation stays OFF in the spin-up (mut_sigma 0, as today); brain
+   mutation is ON from the first founder (it is the brain_rate16 / jump settings, nothing to switch). Founders'
+   brains are random (the world does that). Arms load the branch save (savegame keeps every setting) and switch recipe
+   mutation SLOW at day 0 exactly as today (set_bp_dials(bp_hz16=..., mut_sigma=MUT)).
+3. Scrambled arm [R8] (--brains only): after the LADDER arms, ONE more arm named "scr16384": load the same branch,
+   set_bp_dials(bp_hz16=16384, mut_sigma=MUT), then w.set_brain_scramble(1), track it as "scr16384" (CSV
+   scr16384.csv). Its measures go in d4.json as "scrambled" (the same keys as a ladder entry, verdict P1-P3 against
+   hz 0 as the ladder does). It is NOT part of the hz_mid pick. If --ladder leaves out 16384, the scrambled arm still
+   runs at 16384.
+4. Day-0 shares brain-era vs pre-brain (V3 [N3]): --prebrain PATH (a pre-brain d4.json). When given, d4.json also
+   holds "day0_shares_prebrain" = that file's "day0_shares", and one printed line
+   "DAY0 SHARES brain-era g0 .. g1 .. g2 .. g3 .. gen .. | pre-brain g0 .. ..." (6 decimals, bd.fmt). The v1.3
+   day-0 guard (any guild < 2% -> NO STUDY RUN) applies to brain-era spin-ups unchanged.
+5. Capacity of a --branch rerun (bug): arms() and d4.json must use the capacity of the SAVED world (w.p.capacity of
+   the loaded branch), not the CLI --capacity. Read it once from the first loaded arm; use it for cap_reached and
+   the "capacity" key. In a fresh run they are the same number, so nothing else changes.
+6. --brains needs capacity <= 1000000 (V5): refuse a bigger --capacity with a plain error before any GPU work.
+7. d4.json gets "brains": 1 for --brains runs (key absent otherwise, so pre-brain files stay byte-identical).
+
+test_bv2_ladder.py (GPU; short days: bd.DAY = 2 * bd.EVERY as selftest does; capacity 200000):
+ a ZERO: main(out, 200000, "seeded", days=1, ladder=[0, 16384]) without brains -> d4.json has no "brains" and
+   no "scrambled" key; capacity 200000.
+ b BRAINS: the same with brains on -> d4.json "brains" 1, "scrambled" present with the ladder-entry keys, files
+   spinup.csv, branch.npz, hz0.csv, hz16384.csv, scr16384.csv exist; savegame.load(branch.npz) gives a world with
+   p.brain_v2 1, p.brain_scramble 0, brain_grow16 0 and living creatures whose brains.get_sizes are all 16.
+ c BRANCH CAPACITY: rerun --branch on b's branch.npz with CLI capacity 999999 -> d4.json capacity 200000.
+ d PREBRAIN: a rerun with prebrain = a's d4.json -> "day0_shares_prebrain" equals a's "day0_shares".
+ e REFUSE: brains with capacity 2000000 raises before any world is made.
+ Print one OK line per check, last line BV2 LADDER OK. Clean up the temp folders.
+
+
+=== gpu/bp_ladder.py lines 250-412 (the code to change) ===
+def seeded_spinup(out, capacity, seed=1):
+    """Spec BP-1 v1.4 B7 (Owner pick 12/17, CS consult 14): the detect-first B web with mutation OFF (mut_sigma 0),
+    hz 0: founders g0 + g2, 4 days; add g1 at 2%, 4 days; add g3 at 2%, then the 4-day spin-up counted from that
+    last add. Each arm turns mutation SLOW on at day 0 (main). F4 (v1.6): seed sets the world seed and the add_guild
+    placements (2001 / 2003 + 1000 * (seed - 1)); seed 1 is the registered D4 run, unchanged."""
+    p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=0.0, seed=seed)
+    k = 1000 * (seed - 1)
+    w = gg.GpuGlobe(p)
+    bd.set_founders(w, [0, 2])
+    track(w, "seed02", 4, out)
+    bd.add_guild(w, 1, 0.02, np.random.default_rng(2001 + k))
+    track(w, "seed1", 4, out)
+    bd.add_guild(w, 3, 0.02, np.random.default_rng(2003 + k))
+    return w, track(w, "spinup", 4, out)
+
+
+def day0_shares(branch):
+    """Guild + generalist shares of the alive creatures of a saved day-0 world (v1.5 --branch rerun)."""
+    w = bd.load(branch)
+    P = w.get_parts()
+    alive = np.flatnonzero(P[gc.ROW_ALIVE] == 1)
+    lab = bd.guild_label(P, alive)
+    n = alive.size
+    keys = ["n_g0", "n_g1", "n_g2", "n_g3", "n_gen"]
+    return {k: (int((lab == g).sum()) / n if n else 0.0) for g, k in enumerate(keys)}
+
+
+def main(out, capacity, start="seeded", branch_from=None, seed=1, ladder=None, days=4):
+    global LADDER
+    if ladder is not None:   # F4 (v1.6): run only these rungs (hz 0 must be one: verdicts compare with it)
+        LADDER = list(ladder)
+    os.makedirs(out, exist_ok=True)
+    if branch_from is not None:   # spec v1.5: rerun the ladder from an existing day-0 save (same branch)
+        arms(out, capacity, start, branch_from, day0_shares(branch_from), None, 0, None, days=days)
+        return
+    if start == "seeded":
+        w, s = seeded_spinup(out, capacity, seed)
+    else:
+        p = dataclasses.replace(bd.world_params("B", False, capacity), mut_sigma=MUT)
+        w = gg.GpuGlobe(p)   # v1.2: no set_founders, the founders keep the random recipes the world gives them
+        s = track(w, "spinup", 4, out)
+    s1 = s
+    spin_days = 4
+    last = s["rows"][-1]
+    n = last["n_alive"]
+    consumers = ratio(last["n_g1"] + last["n_g3"], n)
+    if start == "seeded":
+        low = [g for g in range(4) if ratio(last["n_g%d" % g], n) < 0.02]
+        if low:   # v1.3 day-0 guard: NO STUDY RUN, report, Owner decides
+            savegame.save(w, os.path.join(out, "branch.npz"))
+            with open(os.path.join(out, "d4.json"), "w") as fh:
+                json.dump(dict(start=start, capacity=capacity, day0_low_guilds=low,
+                               day0_shares={k: last[k] / n if n else 0.0
+                                            for k in ("n_g0", "n_g1", "n_g2", "n_g3", "n_gen")}), fh, indent=1)
+            print("BP D4 DONE NO STUDY RUN day-0 guilds below 2%%: %s" % low, flush=True)
+            return
+    elif consumers < 0.02:
+        s = track(w, "spinup2", 4, out)   # the same world goes on
+        spin_days = 8
+        last = s["rows"][-1]
+        n = last["n_alive"]
+    shares = dict()
+    for k in ("n_g0", "n_g1", "n_g2", "n_g3", "n_gen"):
+        shares[k] = last[k] / n if n else 0.0
+    branch = os.path.join(out, "branch.npz")
+    savegame.save(w, branch)
+    del w
+    arms(out, capacity, start, branch, shares, s1, spin_days, s, days=days)
+
+
+def arms(out, capacity, start, branch, shares, s1, spin_days, s, days=4):
+    """The hz16 ladder from the day-0 save branch; s1 / s = the spin-up runs (None when rerun from a save)."""
+    ms = {}
+    runs = {}
+    for hz16 in LADDER:
+        w = bd.load(branch)
+        w.set_bp_dials(bp_hz16=hz16, mut_sigma=MUT)   # v1.4 B7: arms mutate SLOW from day 0; no other dial changes
+        r = track(w, "hz%d" % hz16, days, out)
+        del w
+        ms[hz16] = measures(r)
+        runs["hz%d" % hz16] = r
+    if s1 is not None:
+        runs["spinup"] = s1
+    if spin_days == 8:
+        runs["spinup2"] = s
+
+    z = ms[0]
+    ladder = []
+    for hz16 in LADDER:
+        m = ms[hz16]
+        r = runs["hz%d" % hz16]
+        p1, p2, p3 = verdict(m, z)
+        ladder.append(dict(hz16=hz16, rate=m["rate"], gap=m["gap"], share_A=m["share_A"],
+                           share_B=m["share_B"], cons_A=m["cons_A"], cons_B=m["cons_B"],
+                           mean_n=m["mean_n"], harm_ratio=m["harm_ratio"], gap_A=m["gap_A"], gap_B=m["gap_B"],
+                           n_max=r["n_max"], invalid=bool(r["invalid"]),
+                           P1="PASS" if p1 else "FAIL", P2="PASS" if p2 else "FAIL",
+                           P3="PASS" if p3 else "FAIL",
+                           bmaj=r["bmaj"], bmin=r["bmin"],
+                           expo_maj=r["expo_maj"], expo_min=r["expo_min"]))
+
+    invalid = [name for name, r in runs.items() if r["invalid"]]
+    cap_reached = [name for name, r in runs.items() if r["n_max"] >= capacity]
+    hz_mid = None
+    if not invalid:
+        for hz16, e in zip(LADDER, ladder):
+            if hz16 > 0 and e["P1"] == "PASS" and e["P2"] == "PASS" and e["P3"] == "PASS":
+                hz_mid = hz16
+                break
+
+    with open(os.path.join(out, "d4.json"), "w") as fh:
+        json.dump(dict(start=start, capacity=capacity, branch=branch, spin_days=spin_days, days=days, day0_shares=shares, ladder=ladder,
+                       hz_mid=hz_mid, cap_reached=cap_reached, invalid=invalid), fh, indent=1,
+                  default=lambda x: None if x != x else x)
+    for e in ladder:
+        print("hz16 %d rate %s gap %s share_A %s share_B %s cons_A %s cons_B %s mean_n %s "
+              "harm_ratio %s n_max %d invalid %d P1 %s P2 %s P3 %s"
+              % (e["hz16"], bd.fmt(e["rate"]), bd.fmt(e["gap"]), bd.fmt(e["share_A"]),
+                 bd.fmt(e["share_B"]), bd.fmt(e["cons_A"]), bd.fmt(e["cons_B"]),
+                 bd.fmt(e["mean_n"]), bd.fmt(e["harm_ratio"]), e["n_max"], e["invalid"],
+                 e["P1"], e["P2"], e["P3"]), flush=True)
+    if cap_reached:
+        print("CAPACITY REACHED " + " ".join(cap_reached), flush=True)
+    print("BP D4 DONE " + ("hz_mid %d/65536" % hz_mid if hz_mid is not None else "NO PICK"), flush=True)
+
+
+def selftest(capacity, start="seeded"):
+    bd.DAY = 2 * bd.EVERY   # short days; bd.DAY is read through the module everywhere
+    out = tempfile.mkdtemp(prefix="bpd4_")
+    main(out, capacity, start)
+    need = [os.path.join(out, "spinup.csv"), os.path.join(out, "branch.npz"), os.path.join(out, "d4.json")]
+    need += [os.path.join(out, "hz%d.csv" % h) for h in LADDER]
+    missing = [q for q in need if not os.path.exists(q)]
+    bad = ["d4.json unreadable"]
+    try:
+        with open(os.path.join(out, "d4.json")) as fh:
+            bad = json.load(fh).get("invalid", [])
+    except Exception:
+        pass
+    if missing or bad:
+        print("BP D4 SELFTEST FAIL missing %s invalid %s" % (missing, bad))
+        sys.exit(1)
+    print("BP D4 SELFTEST OK")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=os.path.join("..", "runs", "bp-d4"))
+    ap.add_argument("--capacity", type=int, default=1000000)
+    ap.add_argument("--start", default="seeded", choices=["seeded", "random"])
+    ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--branch", default=None, help="v1.5: run only the ladder from this day-0 save")
+    ap.add_argument("--seed", type=int, default=1, help="F4 (v1.6): world seed of the seeded spin-up (1 = registered run)")
+    ap.add_argument("--ladder", default=None, help="F4 (v1.6): comma list of hz16 rungs, e.g. 0,16384")
+    ap.add_argument("--days", type=int, default=4, help="F3-lite (v1.7): days per arm (4 = registered)")
+    a = ap.parse_args()
+    lad = None if a.ladder is None else [int(x) for x in a.ladder.split(",")]
+    if lad is not None and lad[0] != 0:
+        ap.error("--ladder must start with 0 (verdicts compare with hz 0)")
+    if a.selftest:
+        selftest(a.capacity, a.start)
+    else:
+        main(a.out, a.capacity, a.start, a.branch, a.seed, lad, a.days)

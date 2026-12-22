@@ -1,0 +1,71 @@
+TASK (spec BV2 v2 block, GPU job (a) world side + NEW job (i) brain upkeep from V11; Track B brain v2 GPU work).
+In THIS folder (proofwork/bv2w, a copy of gpu/ plus brain_v2.py + brain_v2.wgsl = GpuBrainsV2, whose selftest passes):
+switch a GPU world to the v2 brains when a new setting asks for it. Edit ONLY globe_cpu.py (GlobeParams + the
+CpuGlobe refusal), globe_gpu.py, particles_globe.wgsl, and create test_bv2_wire.py. Use the Edit tool (grep -n the
+anchor first). Keep lines under 120 characters. ZERO = IDENTICAL: with brain_v2 = 0 every world runs exactly as
+today (same buffers, same numbers).
+
+1. GlobeParams (globe_cpu.py, next to the other brain_ settings, each with a '# spec BV2 v2 ...' comment):
+   brain_v2: int = 0        # 1 = brain v2 (GpuBrainsV2: I 64, HMAX 32, O 16); needs brains 1 (brain_H is then unused)
+   brain_h0: int = 16       # founders' width (V11), 4..32 step 4
+   brain_leak: int = 0      # 0..7
+   brain_rmul: int = 0      # reflex multiplier, >= 0
+   brain_r0: int = 64       # reflex founder range 1..127
+   brain_jump16: int = 0    # big-jump draws per birth = birth_count(jump16) (655 -> 28)
+   brain_jump: int = 32     # largest big jump
+   brain_grow16: int = 0    # V11 size step chance each way, 0..65536 (0 = fixed width)
+   brain_bc16: int = 0      # V11 upkeep: a 4-unit block costs (cb_q * bc16) >> 16 per step; 0..16384
+   Checks: brain_v2 in (0, 1); brain_v2 1 needs brains 1; ranges as written. CpuGlobe raises its ValueError when
+   brain_v2 != 0 (add it to the GPU-only list).
+2. globe_gpu.py: when p.brains and p.brain_v2: self.brains = brain_v2.GpuBrainsV2(cap, p.seed, device=d,
+   h0=p.brain_h0, rnd=p.brain_round, leak=p.brain_leak, rmul=p.brain_rmul, gain100=p.brain_gain, r0=p.brain_r0,
+   grow16=p.brain_grow16); bbufs as today (X, OUT, LIST). The births call becomes, for v2,
+   mutate_listed(births, key, p.brain_rate16, p.brain_size, p.brain_jump16, p.brain_jump) (v0.5 call unchanged).
+   last_outputs() returns (capacity, 16) for v2, (capacity, 8) as today. reset() randomizes the first n0 slots with
+   gc.BRAIN_KEY (same call for both kinds). savegame.py stays untouched (v2 saves arrive
+   with job (h)).
+3. particles_globe.wgsl: bout stride. Today the push reads bout[i * 8u] and bout[i * 8u + 1u]. Use PP's spare word
+   (the first of the two 0 words after ecap_q in _write_pparams; name it bo_n) = 16 for v2, 8 otherwise:
+   bout[i * PP.bo_n], bout[i * PP.bo_n + 1u]. Nothing else reads bout.
+4. UPKEEP (job (i), spec V11): new binding (the next free number) bhv: array<u32> = GpuBrainsV2.HV (h per slot,
+   written by think before p_move_death); a 16-byte stand-in buffer otherwise. The second spare PP word = bc_u =
+   (cb_q * brain_bc16) >> 16 for v2 worlds (0 otherwise). In p_move_death's pay step, when bc_u != 0:
+   cost += bc_u * h / 4 - 4 * bc_u computed in i64 then added (h = bhv[i]; h = 16 adds exactly 0; h is a multiple of 4).
+   So cost = cb_q + bc_u * (h - 16) / 4 + the move cost + tolerance, as spec V11. NEW report-only total (as
+   tolcost: already inside metabolism, never added twice) brainup = sum over payers of bc_u * h / 4 (u64), returned
+   in step()'s dict as "brainup_out" ONLY in brain_v2 worlds (other worlds' dicts keep exactly today's keys): one more
+   atomic<u64> at the end of PTot, ptot_size + 8, and one more name in step()'s unpack. With bc_u 0 nothing changes. The ledger stays exact (the cost is paid like basal).
+5. test_bv2_wire.py (GPU), prints 'BV2 WIRE OK' only if all pass:
+   a. ZERO: a brains-0 world (N 32, seed 3, 200 steps) and a v0.5 brains world (brain_H 16, brain_table "0 noise;
+      1 slope_u food; 2 slope_v food", 200 steps): every step's step() dict and the final get_parts() equal those of the
+      same worlds run by the ORIGINAL code: a subprocess (python -B, cwd ..\..\gpu, the script passed with -c) runs
+      them and saves the step dicts + parts to an .npz in a temp folder; this test compares: byte-identical.
+   b. V2 RUNS: brains 1, brain_v2 1, brain_h0 16, brain_round 1, brain_rate16 655, brain_size 4, brain_jump16 655,
+      brain_jump 32, the same table, capacity 60000, 300 steps: every step error 0 (no ledger break), alive > 0,
+      births > 0 on some step; last_outputs() has shape (capacity, 16).
+   c. THINK = KEY: at one step t of b, BEFORE stepping: W, HS = world.brains.get_state(); after the step read X back
+      (world.brains.X, capacity x 64 i32) and OUT (last_outputs). A SizedBrains (bv2size/bv2_size_ref.py, sys.path
+      as in brain_v2.py's selftest) loaded with unpack(W) and HS, think(all slots, X) == OUT exactly (rows of
+      living slots; dead slots too).
+   d. BIRTHS = KEY: at a step with births > 0: parents' rows before the step (from W of c), pairs = LIST (child, parent)
+      of that step, key = the key step() passed (field_cpu.step_key(p.seed, t)): SizedBrains.copy_mutate(children,
+      parents, key, 655, 4, 655, 32) gives exactly the children's rows after the step (memories: children 0, then
+      they do not think until the next step).
+   e. UPKEEP ZERO: two v2 worlds as b, one with brain_bc16 0 and one with 819, grow16 0 (every h stays 16, so the
+      upkeep term bc_u * (16 - 16) / 4 is 0 and metabolism is unchanged; only brainup_out differs): 300 steps,
+      step dicts (except brainup_out) and parts byte-identical; brainup_out of the 819 world = alive payers * bc_u * 4
+      on every step (> 0).
+   f. UPKEEP COST: a v2 world with brain_h0 32, brain_bc16 3277, grow16 0 vs the same with bc16 0: step 1 (same start): metabolism_out of the 3277
+      world - that of the 0 world == payers * bc_u * 4 (h 32: bc_u * 32 / 4 - 4 * bc_u), payers = alive creatures
+      that paid in step 1 (equal in both worlds on step 1); ledger exact in both for 50 steps.
+   g. SIZE STEP RUNS: brain_grow16 8192, 400 steps: error 0; world.brains.get_sizes(alive) has at least 2 distinct h.
+   Also run the existing selftests that cover the edited files and must still pass unchanged: python -B bp_smoke.py
+   (BP SMOKE OK), python -B test_brain_settings.py (its OK line).
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change (a new file: Write it once, then Edit).
+Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY commands you may run are exactly: python -B test_bv2_wire.py  and  python -B bp_smoke.py  and  python -B test_brain_settings.py   (they use the GPU; one at a time).
+Done = test_bv2_wire.py prints BV2 WIRE OK and the other two print their OK lines. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it passes: one line.

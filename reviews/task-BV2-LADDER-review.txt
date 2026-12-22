@@ -1,0 +1,31 @@
+VERDICT: FIX
+
+1. Item 1 (settings): H and I do not match the spec. The brief hardcodes `brain_h0 16` and never sets or asserts `I 64`. Spec V6 [R9] says "I 64 (Owner W1b), H from V1's pick", and V8 job (h) lists "H/I" as an *option* of bp_ladder. Fix: make H (and I) CLI-selectable with the F5 default H16, and set/assert `I == 64` in `brain_params`.
+
+2. Item 1 (sense table): V8 job (h) lists "sense table" as an option, but the brief pins `senses.bv2_table(cal, 19)` with a hardcoded CALIB path and a hardcoded row count 19. Make the table/caliber file selectable (at minimum the row count and cal path as args); 19 rows must also be cross-checked against "the 20-row table text from the V1 calibration" in job (e).
+
+3. Item 1 (V4 counts): V8 job (h) lists "V4 counts" as an option; the brief pins `brain_rate16 655` / `brain_jump16 655` / `brain_jump 32` with no way to set them, and the brief never states the V4 fixed counts (28 small draws in -4..4, 28 jump draws in -32..32, clip -127..127, biases = today's rule). If counts are options, `brain_params` must take them; if pinned, say so explicitly so the ladder cannot silently disagree with job (d).
+
+4. Item 4 (day-0 shares / 2% guard): the brief computes and guards on `bd.guild_label`, but spec job (g)/[R4] states `set_guild_labels` refuses brain worlds today (globe_gpu.py:556, labels ride the bp births log, blog = 0 with brains). In a brain world the labels may be degenerate, so V3 [N3]'s "report day-0 guild shares brain-era vs pre-brain" and the v1.3 day-0 guard are unreliable. The brief must say which label source the brain era uses (job (g) output or the births LIST), or state that the guard runs on a labelled proxy.
+
+5. Test b (can fail for the wrong reason): with brains on at capacity 200000 and 1 short day, V3's day-0 guard ("any guild < 2% -> NO STUDY RUN") can trip; in that path `main` saves `branch.npz`, writes `d4.json` with only `day0_low_guilds`/`day0_shares` and returns — so `hz0.csv` / `scr16384.csv` do not exist and `d4.json` has no `"scrambled"`/ladder keys, yet check b asserts all of them. Check b must pin a configuration where the guard passes (or branch on `day0_low_guilds` and report).
+
+6. Item 3 (control arm and the pick): `arms()` builds `invalid` from `runs` and gates `hz_mid` on `not invalid`. If the `"scr16384"` run is put into `runs`, a control invalidation blocks the ladder pick, contradicting "It is NOT part of the hz_mid pick". The brief must state the control's run is excluded from `invalid` / `hz_mid` (and reported separately), and that the control is still counted in `cap_reached`.
+
+7. Fix 5 vs the ZERO = IDENTICAL promise: the carve-out says fix 5 "only changes the capacity written for a --branch rerun", but `arms()` uses `capacity` for `cap_reached` as well, so the printed "CAPACITY REACHED" line can change on a branch rerun. Restate the promise as covering the written `capacity` key *and* `cap_reached`, and say `arms()` receives the saved capacity (threaded from the first loaded arm).
+
+8. Item 2 vs item 4 (CLI): item 2 adds only `--brains` to argparse; item 4 uses `--prebrain PATH`. The brief never says to add `--prebrain`, nor that the bottom `main(a.out, a.capacity, a.start, a.branch, a.seed, lad, a.days)` call must pass `brains`/`prebrain`. Add the flag explicitly.
+
+9. Test d: does not say whether the rerun is `--brains`. Without brains it compares a pre-brain file to a pre-brain rerun and tests nothing about V3/N3. State: rerun a's `branch.npz` with brains on and `prebrain=a's d4.json`, and assert the printed "DAY0 SHARES" line as well as the JSON key.
+
+10. Test c: does not say whether the rerun is with `--brains`. If brains is off, item 6's refusal is never exercised, the run happens with no brain dials (a mode the spec does not define), and `d4.json` would lose `"brains"`. State `--brains` on for check c (999999 <= 1000000).
+
+11. Item 4 formatting: the line is required to print "6 decimals, bd.fmt", but nothing confirms `bd.fmt` prints 6 decimals. Either verify `bd.fmt` or specify `'%.6f'` for the share fields.
+
+12. Item 1 ("Import senses at the top"): a top-level `import senses` makes every pre-brain run depend on `senses`/CALIB being importable, which weakens the ZERO = IDENTICAL promise. Import inside `brain_params` (lazy), and say so.
+
+13. Item 1 (taxis_gain / chem_k): the brief asserts they are "already the bp world's values" and does not set them. If `bd.world_params("B", False, capacity)` does not carry them, every `--brains` run crashes. Verify against the code and set them in `brain_params` (or assert after confirming the anchor), per V6 [R9].
+
+14. Item 7 / test b (save keeps every setting): test b checks only `brain_v2`, `brain_scramble`, `brain_grow16`, `get_sizes`. V6 [R9] and job (a) require the format-3 save to keep every GlobeParams setting the arms rely on (brain_push 0.25, brain_round 1, brain_rate16 655, brain_jump 32, the sense table, I/H, capacity). Add those to check b so `w.p.capacity` (fix 5) and the scrambled arm's dials are covered.
+
+15. Item 7: `d4.json` must also carry `"brains": 1` on the NO STUDY RUN path (the branch where `main` returns early), otherwise a brain-era aborted run is indistinguishable from a pre-brain one. State it.Task revised 12/19 after review (VERDICT FIX, 15 findings: 1-3 pinned instead, 4-15 folded in).

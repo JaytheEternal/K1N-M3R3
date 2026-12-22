@@ -1,0 +1,20 @@
+VERDICT: PASS
+
+No correctness defects found against the rule. Verification of the two required checks by hand:
+
+**slope1** — `d=[100,-50,0,200]`, `here=[0,1000,500,3000]`
+- CF = max(1, median([0,500,1000,3000])) = 750 ✓ (matches `bv2_sense.py:~98`, new `int(np.median(here))`).
+- CS initial, over `d != 0` only: 32·750/100 = 240, 32·1750/50 = 1120, 32·3750/200 = 600 → median = **600** ✓.
+- Saturation loop: |100·600|//750 = 80, |−50·600|//1750 = 17, 0, |200·600|//3750 = 32 → no ±127, loop does not run, flag stays `'-'` ✓.
+- zero share = 1/4 = 0.25, and the guard is `> 0.25`, so not DEGENERATE ✓ (exactly the boundary case the rule specifies).
+
+**slope4** — `d=[0,0,0,10]`, `here=[100]*4`
+- CF = max(1, 100) = 100 ✓.
+- CS initial over the single `d != 0` sample: 32·(100+100)/10 = **640**; 10·640 = 6400 // max(200,1) = 32 → no ±127, so the loop does not run and CS stays 640 ✓.
+- Guard: three of four samples read 0 → 0.75 > 0.25 → `DEGENERATE` ✓.
+
+Cross-checks of the rest of the diff:
+- `bv2_sense.py:~108-109` guard is evaluated *after* the saturation loop and with the final (CS, CF), which is what the rule requires ("the loop ends at CS 1 or > 25 % read 0"); `CS == 1` is the only exit at the floor since `CS = max(1, CS*7//8)`.
+- `zero_share` (`bv2_sense.py:~113-118`) measures all samples, including `d == 0` (which always read 0), consistent with "> 25 % of samples read 0"; the `d.size == 0` early-out is unreachable from `calib_slope`.
+- `calib.txt` (`bv2_sense.py:~331` and `~345-347`): 9 format specifiers vs 9 arguments, `Z0` is the applied share-at-0 per row, and the reported-row (`k >= 11`) `REPORTED` prefix logic is untouched.
+- Test `slope3` (`d=[1000]*10`, `here=[0]*10`): CF = 1, CS floors at 1, loop exits on `CS > 1` being false with every sample at 127 → `(1, 1, 'DEGENERATE')`, matching the assertion.

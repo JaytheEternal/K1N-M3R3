@@ -1,0 +1,63 @@
+TASK (spec BV2 v2 block V2 + V9 + V10, GPU job (e) SENSE ROWS; Track B brain v2 GPU work). In THIS folder
+(proofwork/bv2w; job BV2-WIRE is done here) give the GPU sense table the v2 rows: a CENTRED LEVEL kind, three new
+layers (energy, trees = forest cover, crowd = living creatures per square) and a helper that writes the 20-row table
+from a calibration. The CPU ANSWER KEY is bv2_sense.py in this folder (raw_rows, rel_sense, level_value,
+sense_rows; read it, never edit it) plus spec V10: row 4 = clip(level_value(cover) - CENTRE, -127, 127). Edit ONLY
+senses.py, particles_globe.wgsl, globe_gpu.py, and create test_bv2_senseg.py. Use the Edit tool (grep -n the anchor
+first). Keep lines under 120 characters. ZERO = IDENTICAL: a table without the new kind/layers senses exactly as today.
+
+1. senses.py:
+   - new layers in layer_code: 'energy' -> 33 (the creature's own energy, parts ROW_E), 'trees' -> 34 (forest cover
+     of the square, 0 or 255; remove 'trees' from NOT_YET; a table that uses it in a world without forests raises
+     ValueError at rows()), 'crowd' -> 35 (number of LIVING creatures on the square, the creature itself included;
+     remove 'crowd' from NOT_YET). ENERGY, TREES, CROWD constants next to LIGHT.
+   - new kind "clevel": code 7, needs a layer, keys med (required, 0..2**31), div (required, 1..2**31),
+     centre (0, -127..127), others (0, 0..1). Row: y = med, z = div, w = centre as u32 (two's complement), flags
+     bit 2 (value 4) = others. Value on the GPU (i64): raw = layer value at the creature's square (energy: its own
+     energy), minus 1 when others = 1; c = (raw - med) * 32; v = c / div (cut toward zero = sign * floor(|c| / div),
+     as level_value); v = clamp(v, -127, 127); then v = clamp(v - centre, -127, 127). Only for living creatures
+     (dead slots read 0, as every layer row today).
+   - existing kinds accept the new layers where they make sense: rel_u / rel_v with layer crowd (the crowd slope:
+     d = crowd(+u) - crowd(-u), here = crowd here incl. itself). 'level' and slope_u/v with the new layers: allowed.
+   - bv2_table(cal, cover_centre, noise=127) -> table text for spec V2 slots 0-19 from a bv2_sense calib dict (the
+     keys of calib.npz: food_cs, food_cf, crowd_cs, crowd_cf, ch2_cs, ch2_cf, ch1_cs, ch1_cf, ch3_cs, ch3_cf,
+     cover_med, cover_div, light_med, light_div, energy_med, energy_div, food_here_med, food_here_div, crowd_med,
+     crowd_div, ch1_here_med/div, ch2_here_med/div, ch3_here_med/div):
+       0 noise size=<noise> | 1-2 rel_u/rel_v food scale=food_cs floor=food_cf | 3 const value=64 |
+       4 clevel trees med div centre=<cover_centre> | 5 clevel light | 6 clevel energy | 7 clevel food (food_here) |
+       8 clevel crowd others=1 | 9-10 rel_u/rel_v crowd crowd_cs crowd_cf | 11-12 rel ch2 | 13-14 rel ch1 |
+       15-16 rel ch3 | 17 clevel ch1 (ch1_here) | 18 clevel ch2 (ch2_here) | 19 clevel ch3 (ch3_here).
+     rows() parses it (no new rule for slots 20+: they stay 0).
+2. GPU: (a) a per-square crowd buffer (S u32) filled each step by a new kernel pass BEFORE b_senses (clear, then every
+   living slot adds 1 at cell_of(i), atomics); only when the table uses layer 35 (else not dispatched); (b) the
+   CURRENT forest cover (forest_gpu cover[cur], S u32) copied each step into a buffer b_senses reads (copy_buffer_to_
+   buffer before the pass) only when the table uses layer 34; (c) layer_at(33, sq) is not a square value: b_senses
+   handles energy itself (parts ROW_E of slot i); layer_at(34/35, sq) read the two buffers. New bindings take the
+   next free numbers; 16-byte stand-ins when unused.
+3. globe_gpu.py: GpuGlobe.read_senses() -> (capacity, 64) int32: runs ONLY the crowd pass + cover copy + b_senses on
+   the current state (no time step, no other change) and returns the X buffer (brains must be on).
+4. test_bv2_senseg.py (GPU), prints 'BV2 SENSEG OK' only if all pass:
+   a. TABLE: bv2_table(calib of runs/bv2-v2/sense-v9/calib.npz, 19) parses; its rows equal a hand-written text with
+      the numbers food 77/20451, crowd 216/11, ch2 79/18532, ch1 120/59236, ch3 117/66568, cover 0/69 centre 19,
+      light 166068/53296, energy 1158925/398254, food_here 20451/17505, crowd 10/4 others, ch1_here 59236/28556,
+      ch2_here 18532/15356, ch3_here 66568/31367 (path ..\..\runs\bv2-v2\sense-v9\calib.npz).
+   b. CPU = GPU ON THE SAVE: load ..\..\runs\bp-d4-v14\branch.npz with savegame.load, then build a SECOND world from
+      its settings with brains 1, brain_v2 0, brain_H 4 (v2 brains do not fit 2M slots;
+      senses do not depend on the brain kind), brain_table = the table of a, and copy the
+      state across as savegame.load does (forest state, field, parts, t). X = read_senses(). CPU: bv2_sense.raw_rows
+      on that world's field, parts, cover (forest.cover_soil()[0]), light (the GPU's lt buffer as read_senses saw it: read_senses does NOT refresh lt, so this is the sunlight of
+      the last step or of construction; equality is against that buffer, by design),
+      nbr, N for every LIVING slot, then sense_rows(raw, cal) with row 4 recentred by 19 (clip(row4 - 19)): rows
+      1-19 of X == CPU exactly for every living slot; row 3 == 64; row 0 within -127..127; slots 20-63 all 0.
+      Report the count of living slots checked (should be ~500k at the save's capacity 2M).
+   c. ZERO: the FP1 tables of test_senses_s1.py still give the same X (run python -B test_senses_s1.py: its OK line).
+   d. NO FOREST: a table with 'trees' in a world with forests 0 raises ValueError.
+   Also run python -B bp_smoke.py and python -B test_bv2_wire.py (both OK lines unchanged).
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change (a new file: Write it once, then Edit).
+Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY commands you may run are exactly: python -B test_bv2_senseg.py  and  python -B test_senses_s1.py  and  python -B bp_smoke.py  and  python -B test_bv2_wire.py   (they use the GPU; one at a time).
+Done = test_bv2_senseg.py prints BV2 SENSEG OK and the other three print their OK lines. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it passes: one line.

@@ -1,0 +1,114 @@
+You are reviewing ONE small change to proofwork/bp/bv2_sense.py (Kinmere brain v2 sensory calibration).
+Answer with: VERDICT: PASS or VERDICT: FAIL, then a numbered list of concrete defects (file:line, what is wrong,
+the failing input). Do not suggest style changes. Check only correctness against the rule below.
+
+THE RULE (spec BV2 v2, V9 CH RULE v2, Owner decision):
+  every slope row pair (ch0 food, crowd, ch2, ch1, ch3) uses floor CF = max(1, median of "here"); scale CS and the
+  15 % saturation loop as before (CS = median of 32*(here+CF)/|d| over d != 0, then CS = CS*7//8 while > 15 % of
+  samples read +-127 and CS > 1).
+  GUARD: a slope row is DEGENERATE (usable in no bar) if the loop ends at CS 1 or > 25 % of samples read 0;
+  calib.txt prints share-at-0 per row.
+  Previously CF was max(1, 5th percentile of here).
+
+rel_sense (unchanged): sign(d*scale) * (|d*scale| // max(here+flr, 1)), clipped to -127..127.
+
+THE DIFF:
+--- bv2_sense.pre-v9.py.bak	2026-12-17 22:15:00.617021800 -0500
++++ bv2_sense.py	2026-12-17 22:15:41.913552300 -0500
+@@ -88,13 +88,14 @@
+ 
+ 
+ def calib_slope(d, here):
+-    """SLOPE calibration -> (CS, CF, flags). CF = max(1, 5th percentile of here); CS = median of
+-    32*(here+CF)/|d| over d != 0, then the saturation loop (<= 15 % of samples at 127)."""
++    """SLOPE calibration (spec BV2 v2 V9, CH RULE v2) -> (CS, CF, flags). CF = max(1, median of here);
++    CS = median of 32*(here+CF)/|d| over d != 0, then the saturation loop (<= 15 % of samples at 127).
++    GUARD: DEGENERATE (usable in no bar) if the loop ends at CS 1 or > 25 % of samples read 0."""
+     d = np.asarray(d, dtype=np.int64)
+     here = np.asarray(here, dtype=np.int64)
+     if d.size == 0:
+         return 0, 1, 'NO SIGNAL'
+-    CF = max(1, int(np.percentile(here, 5)))
++    CF = max(1, int(np.median(here)))
+     nz = d != 0
+     if not nz.any():
+         return 0, CF, 'NO SIGNAL'
+@@ -104,9 +105,19 @@
+     while (np.abs(rel_sense(d, here, CS, CF)) == 127).mean() > 0.15 and CS > 1:
+         CS = max(1, CS * 7 // 8)
+         fl = 'SAT-ADJUSTED'
++    if CS == 1 or zero_share(d, here, CS, CF) > 0.25:
++        fl = 'DEGENERATE'
+     return CS, CF, fl
+ 
+ 
++def zero_share(d, here, CS, CF):
++    """Share of samples whose SLOPE value is 0 (V9 guard; printed per row in calib.txt)."""
++    d = np.asarray(d, dtype=np.int64)
++    if d.size == 0:
++        return 0.0
++    return float((rel_sense(d, here, CS, CF) == 0).mean())
++
++
+ def calib_level(raw):
+     """LEVEL calibration -> (MED, DIV, flags): MED = median, DIV = MAD = median |raw - MED| (>= 1),
+     then the saturation loop (DIV = DIV * 8 // 7 + 1)."""
+@@ -317,6 +328,7 @@
+         v = bank_rows[:, k].astype(np.int64) if len(bank_rows) else np.zeros(0, np.int64)
+         M = int(np.median(np.abs(v))) if len(v) else 0
+         Z = float((np.abs(v) == 127).mean()) if len(v) else 0.0
++        Z0 = float((v == 0).mean()) if len(v) else 0.0
+         fl = cal['flags']
+         if k in (0, 3):
+             rule, X, Y, F = 'exempt', 0, 0, '-'
+@@ -330,7 +342,8 @@
+             rule, X, Y, F = 'level', cal[key][1], cal[key][0], fl[key]
+         if k >= 11:
+             F = 'REPORTED ' + F   # spec BV2 v2 V2: rows 11-19 are reported per row, outside every pass bar
+-        lines.append('row %d %s %s scale %d floor %d median %d sat %.3f flags %s' % (k, NAMES[k], rule, X, Y, M, Z, F))
++        lines.append('row %d %s %s scale %d floor %d median %d sat %.3f zero %.3f flags %s'
++                     % (k, NAMES[k], rule, X, Y, M, Z, Z0, F))
+     txt = '\n'.join(lines) + '\n'
+     with open(os.path.join(out, 'calib.txt'), 'w') as fh:
+         fh.write(txt)
+@@ -451,23 +464,29 @@
+             return False
+     d, h = [100, -50, 0, 200], [0, 1000, 500, 3000]
+     CS, CF, fl = calib_slope(d, h)
+-    if (CS, CF, fl) != (84, 75, 'SAT-ADJUSTED'):
++    if (CS, CF, fl) != (600, 750, '-'):   # V9: CF = median of here; zero share 0.25 is not > 0.25
+         print('slope1 = %r' % ((CS, CF, fl),))
+         return False
+     v = rel_sense(d, h, CS, CF)
+-    if list(v) != [112, -3, 0, 5]:
++    if list(v) != [80, -17, 0, 32]:
+         print('slope1 values = %s' % list(v))
+         return False
+     d = [100, -50, 0, 200, 30, -30, 10, 5]
+     h = [0, 1000, 500, 3000, 900, 900, 100, 100]
+     CS, CF, fl = calib_slope(d, h)
+-    if (CS, CF, fl) != (662, 35, '-'):
++    if (CS, CF, fl) != (1707, 700, '-'):
+         print('slope2 = %r' % ((CS, CF, fl),))
+         return False
+     v = rel_sense(d, h, CS, CF)
+-    if list(v) != [127, -31, 0, 43, 21, -21, 49, 24]:
++    if list(v) != [127, -50, 0, 92, 32, -32, 21, 10]:
+         print('slope2 values = %s' % list(v))
+         return False
++    if calib_slope([1000] * 10, [0] * 10) != (1, 1, 'DEGENERATE'):   # V9 guard: loop ends at CS 1
++        print('slope3 = %r' % (calib_slope([1000] * 10, [0] * 10),))
++        return False
++    if calib_slope([0, 0, 0, 10], [100] * 4) != (640, 100, 'DEGENERATE'):   # V9 guard: 75 % read 0
++        print('slope4 = %r' % (calib_slope([0, 0, 0, 10], [100] * 4),))
++        return False
+     field, parts, cover, light, nbr, N = _hand_world()
+     raw = raw_rows(field, parts, cover, light, nbr, N, [0, 1])
+     cal = calibrate(raw)
+
+Hand values the new tests assert (verify at least slope1 and slope4 by hand):
+ slope1 d=[100,-50,0,200] h=[0,1000,500,3000] -> (600, 750, '-'), values [80,-17,0,32], zero share exactly 0.25
+ slope2 d=[100,-50,0,200,30,-30,10,5] h=[0,1000,500,3000,900,900,100,100] -> (1707, 700, '-')
+ slope3 d=[1000]*10 h=[0]*10 -> (1, 1, 'DEGENERATE')
+ slope4 d=[0,0,0,10] h=[100]*4 -> (640, 100, 'DEGENERATE')
+Selftest result after the change: 6/6 PASS (BV2 SENSE OK).
