@@ -53,6 +53,17 @@ day. SURVIVAL is report only. SCOPE: mild harm only; no claim about 1/4.
 Prediction (Claude Science): H1 holds for g1 (75 %); H2 shows nothing clear in g3 (75 %).
 
 ## Predictions (main runs)
+- Owner (Jay, 12/21 9:21 PM ET, before the launch, own words): "gut call is that brain growth wont be chosen by evolution
+  naturally except in rare cases, in regards to their impact during this study, I think it may have a serious observable
+  impact towards the end of the runs, when the brains have had a chance to become properly wired."
+  How it is judged (rules by Claude, also before the launch; main runs, seeds 1, 7, 8, 9):
+  - NOT CHOSEN, EXCEPT RARELY: a case = one guild in one paid cell (c5, c20), 8 cases. Chosen = mean h at least 0.2 units
+    above 16 on 4 of 4 seeds on the read day (h_ columns). HELD at 0-2 cases, FAILED at 3 or more. The free arm is reported
+    beside it but does not decide, since shrink damage alone can lift it.
+  - IMPACT LATE: per head, births minus deaths of sizes 20 and up minus that of size 16, same guild, free arm (b, c, n
+    columns), days 13-16 against days 4-7. HELD if in at least one guild the late difference is above 0 and above the early
+    one on 4 of 4 seeds; otherwise not shown. A guild and seed counts only with 100 or more creatures of 20 and up, on
+    average, in both windows. Free against fixed counts at day 16 are reported beside it.
 - Claude Science (consult 21): at 5 % the consumers (g1, g3) evolve larger h than the sun guilds.
 - Claude: c20 below free in all four guilds on 4 of 4 seeds (80 %); c5 vs free unclear in g3 (75 %); g1 moves most (70 %);
   free arm slightly above 16 in most guilds, from shrink damage (65 %).
