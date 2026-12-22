@@ -1,0 +1,16 @@
+#!/bin/sh
+# Kinmere commit-msg hook (Owner 12/21): BLOCKS a commit whose message lacks the Claude or the Team Sylas co-author tag.
+# Tags count only in the LAST paragraph of the message, which is where git and GitHub read them (interpret-trailers).
+# The Claude name may vary (older commits name a model); the addresses may not. Merge commits need the tags too.
+# Install: cp git-hooks/commit-msg .git/hooks/commit-msg   (bypass in an emergency: git commit --no-verify)
+tags=$(git interpret-trailers --parse "$1") || exit 1
+missing=
+echo "$tags" | grep -qiE '^Co-Authored-By: Claude( [^<>]+)? <noreply@anthropic\.com>$' ||
+  missing="$missing
+  Co-Authored-By: Claude Code <noreply@anthropic.com>"
+echo "$tags" | grep -qiE '^Co-Authored-By: Team Sylas <368143261\+teamsylas-local@users\.noreply\.github\.com>$' ||
+  missing="$missing
+  Co-Authored-By: Team Sylas <368143261+teamsylas-local@users.noreply.github.com>"
+[ -z "$missing" ] && exit 0
+echo "COMMIT BLOCKED: add the missing tag(s) to the last paragraph of the message:$missing" >&2
+exit 1

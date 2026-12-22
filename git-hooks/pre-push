@@ -1,6 +1,39 @@
 #!/bin/sh
-# Kinmere pre-push hook (12/21, public repo): BLOCKS a push while any tracked file still holds a machine path,
-# the PC name, an account/session id or an AI-plan usage reading (rules: PROJECTS/public-scrub.py + its local file).
+# Kinmere pre-push hook. BLOCKS a push when any of these fails:
+# 1. (12/21, public repo) any tracked file still holds a machine path, the PC name, an account/session id or an AI-plan
+#    usage reading (rules: PROJECTS/public-scrub.py + its local file).
+# 2. (Owner 12/21) a commit new to the remote is unsigned or its signature is bad.
+# 3. (Owner 12/21) a version tag of 1.0 or higher: versions stay below 1.0 until the viewer is ready for users.
 # Install: cp git-hooks/pre-push .git/hooks/pre-push   (bypass in an emergency: git push --no-verify)
+refs=$(cat)   # git lists the pushed refs on stdin; read them before anything else can
 top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
-cd "$top" && python -B PROJECTS/public-scrub.py --check
+cd "$top" && python -B PROJECTS/public-scrub.py --check </dev/null || exit 1
+
+bad=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -n "$local_sha" ] || continue
+  case "$local_sha" in *[!0]*) ;; *) continue ;; esac   # all zeros = deleting a remote ref: nothing to check
+
+  case "$remote_ref" in refs/tags/*)
+    if echo "${remote_ref#refs/tags/}" | grep -qE '(^|[-_/])([vV][1-9][0-9]*([^0-9]|$)|[1-9][0-9]*\.[0-9])'; then
+      echo "PUSH BLOCKED: tag ${remote_ref#refs/tags/} is version 1.0 or higher; versions stay below 1.0 for now." >&2
+      bad=1
+    fi ;;
+  esac
+
+  # Only commits the remote does not have yet: what is already public cannot be fixed by blocking here.
+  known=
+  case "$remote_sha" in *[!0]*) git cat-file -e "$remote_sha" 2>/dev/null && known="^$remote_sha" ;; esac
+  new=$(git rev-list "$local_sha" $known --not --remotes="$1") || exit 1
+  for c in $new; do
+    # Read the signature header itself: %G? also says N when a machine has no allowed-signers file.
+    if ! git cat-file commit "$c" | sed '/^$/q' | grep -q '^gpgsig'; then why='is not signed'
+    elif [ "$(git log -1 --format=%G? "$c" 2>/dev/null)" = B ]; then why='has a bad signature'
+    else continue; fi
+    echo "PUSH BLOCKED: commit $(git log -1 --format='%h (%s)' "$c") $why." >&2
+    bad=1
+  done
+done <<REFS
+$refs
+REFS
+exit $bad

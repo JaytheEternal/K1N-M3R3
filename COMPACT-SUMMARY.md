@@ -22,6 +22,8 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   public; Zenodo archives its GitHub releases). The old private repo is archived as K1N-M3R3-private-archive (remote
   "archive"; local old-history branches kept as old/*). Every push runs git-hooks/pre-push = PROJECTS/public-scrub.py
   --check: write labels (README "Neutral labels"), not real paths, PC name, ids or usage readings, in tracked files.
+- HOOKS (Owner 12/21; source git-hooks/, installed by cp into .git/hooks): commit-msg blocks a message without the Claude +
+  Team Sylas tags; pre-push also blocks unsigned commits and tags >= 1.0; run-batch-rc.ps1 exits 5 while a batch runs.
 - DONE 12/17: BP-1 CODE INSTALLED in gpu/ (backups proofwork/bp/before-install). BP-CODE1 hit 50 turns: check_3 failed on
   a creature u32 energy WRAP in the uncapped FOREST sun_split16=65536 world (step ~211; ledger exact otherwise; not a
   split bug). CS consult 11 (PROJECTS/11-...): OWNER: ALL BP WORLDS RUN WITH energy_cap = 4; any overflow = run invalid.
