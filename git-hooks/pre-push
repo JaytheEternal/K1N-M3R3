@@ -6,7 +6,7 @@
 # 3. (Owner 12/21) a version tag of 1.0 or higher: versions stay below 1.0 until the viewer is ready for users.
 # Install: cp git-hooks/pre-push .git/hooks/pre-push   (bypass in an emergency: git push --no-verify)
 refs=$(cat)   # git lists the pushed refs on stdin; read them before anything else can
-top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+top=$(git rev-parse --show-toplevel) || exit 1
 cd "$top" && python -B PROJECTS/public-scrub.py --check </dev/null || exit 1
 
 bad=0
@@ -15,7 +15,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   case "$local_sha" in *[!0]*) ;; *) continue ;; esac   # all zeros = deleting a remote ref: nothing to check
 
   case "$remote_ref" in refs/tags/*)
-    if echo "${remote_ref#refs/tags/}" | grep -qE '(^|[-_/])([vV][1-9][0-9]*([^0-9]|$)|[1-9][0-9]*\.[0-9])'; then
+    # The first version in the name decides (v0.9-cuda-12.4 is 0.9): dotted numbers anywhere, or a separate v + number.
+    version=$(echo "${remote_ref#refs/tags/}" | grep -oE '[0-9]+(\.[0-9]+)+|(^|[^a-zA-Z0-9])[vV][0-9]+' | head -1)
+    if echo "$version" | grep -qE '^[^0-9]*0*[1-9]'; then
       echo "PUSH BLOCKED: tag ${remote_ref#refs/tags/} is version 1.0 or higher; versions stay below 1.0 for now." >&2
       bad=1
     fi ;;
@@ -27,9 +29,13 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   new=$(git rev-list "$local_sha" $known --not --remotes="$1") || exit 1
   for c in $new; do
     # Read the signature header itself: %G? also says N when a machine has no allowed-signers file.
-    if ! git cat-file commit "$c" | sed '/^$/q' | grep -q '^gpgsig'; then why='is not signed'
-    elif [ "$(git log -1 --format=%G? "$c" 2>/dev/null)" = B ]; then why='has a bad signature'
-    else continue; fi
+    if ! git cat-file commit "$c" | sed '/^$/q' | grep -qE '^gpgsig(-sha256)? -----BEGIN '; then why='is not signed'
+    else
+      case "$(git log -1 --format=%G? "$c" 2>/dev/null)" in
+        B|R|X|Y) why='has a bad, expired or revoked signature' ;;
+        *) continue ;;
+      esac
+    fi
     echo "PUSH BLOCKED: commit $(git log -1 --format='%h (%s)' "$c") $why." >&2
     bad=1
   done

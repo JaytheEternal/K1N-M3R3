@@ -3,7 +3,8 @@
 # Tags count only in the LAST paragraph of the message, which is where git and GitHub read them (interpret-trailers).
 # The Claude name may vary (older commits name a model); the addresses may not. Merge commits need the tags too.
 # Install: cp git-hooks/commit-msg .git/hooks/commit-msg   (bypass in an emergency: git commit --no-verify)
-tags=$(git interpret-trailers --parse "$1") || exit 1
+# --no-divider: a "---" line in the body must not hide the tags below it. tr: messages written with Windows line ends.
+tags=$(tr -d '\r' < "$1" | git interpret-trailers --no-divider --parse) || exit 1
 missing=
 echo "$tags" | grep -qiE '^Co-Authored-By: Claude( [^<>]+)? <noreply@anthropic\.com>$' ||
   missing="$missing
