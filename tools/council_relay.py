@@ -61,8 +61,8 @@ def safe_path(root, rel):
     if os.path.isabs(rel) or rel.startswith(("/", "\\")) or ":" in rel:
         return None
     full = os.path.realpath(os.path.join(root, rel))
-    root_real = os.path.realpath(root)
-    if os.path.commonpath([full, root_real]) != root_real or full == root_real:
+    inside = os.path.join(os.path.realpath(root), "")  # ends in a separator, so a sibling "council-x" is not inside
+    if not full.startswith(inside):
         return None
     return full
 
@@ -102,16 +102,23 @@ def make_handler(root, token):
         def log_message(self, fmt, *args):  # one short line per request on stderr
             sys.stderr.write("RELAY %s %s\n" % (self.command, self.path.split("?")[0]))
 
-        def _origin_ok(self):
+        def _allowed_origin(self):
+            """Our own copy of the request's Origin if it is allowed, else None (header text is never echoed back)."""
             o = self.headers.get("Origin", "")
-            if o in ALLOWED_ORIGINS or o == "http://127.0.0.1:%d" % self.server.server_address[1]:
-                return True  # a council site, or the relay's own bridge page (POST)
+            own = "http://127.0.0.1:%d" % self.server.server_address[1]  # the relay's own bridge page (POST)
+            return next((a for a in (*ALLOWED_ORIGINS, own) if a == o), None)
+
+        def _origin_ok(self):
+            if self._allowed_origin():
+                return True
+            o = self.headers.get("Origin", "")
             # the bridge page's own GETs carry no Origin; Sec-Fetch-Site cannot be set by page scripts
             return o == "" and self.headers.get("Sec-Fetch-Site", "") == "same-origin"
 
         def _cors(self):
-            if self._origin_ok():
-                self.send_header("Access-Control-Allow-Origin", self.headers["Origin"])
+            allowed = self._allowed_origin()
+            if allowed:
+                self.send_header("Access-Control-Allow-Origin", allowed)
                 self.send_header("Vary", "Origin")
 
         def _send(self, code, body, ctype="application/json; charset=utf-8"):

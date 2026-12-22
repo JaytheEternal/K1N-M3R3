@@ -352,7 +352,7 @@ def case_g_network():
     folder = write_fixture(SPEC, test_text)
     rc, out, err = run_tc(folder, [])
     flag = flag_line(out, 'FLAG network')
-    if flag and 'example.com' in flag:
+    if flag == 'FLAG network: hosts: example.com':
         ok('g_network')
     else:
         bad('g_network', flag, 'FLAG network naming example.com')

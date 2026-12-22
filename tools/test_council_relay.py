@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Proof for tools/council_relay.py: every safety rule must be able to FAIL. Prints COUNCIL RELAY OK on success."""
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,8 +18,8 @@ GOOD = "https://chatgpt.com"
 fails = []
 
 
-def req(port, method, path, origin=GOOD, token=None, body=None):
-    h = {}
+def req(port, method, path, origin=GOOD, token=None, body=None, extra=None):
+    h = dict(extra or {})
     if origin:
         h["Origin"] = origin
     if token is not None:
@@ -91,8 +93,10 @@ def main():
         s, _, h = req(port, "GET", "/ping", token=tok)
         check("R18 CORS header echoes only the allowed origin", h.get("Access-Control-Allow-Origin") == GOOD)
         s, b, h = req(port, "GET", "/bridge", origin=None)
+        m = re.search(rb"const ALLOWED = (\[.*?\]);", b)
         check("R21 bridge page served, holds no token, checks council origins, locked CSP",
-              s == 200 and b"t0k" not in b and b"ALLOWED.includes(e.origin)" in b and b"https://chatgpt.com" in b
+              s == 200 and b"t0k" not in b and b"ALLOWED.includes(e.origin)" in b
+              and m is not None and json.loads(m.group(1)) == sorted(cr.ALLOWED_ORIGINS)
               and "connect-src 'self'" in h.get("Content-Security-Policy", ""))
         s, _, _ = req(port, "POST", "/put?path=01-x/self.md", origin="http://127.0.0.1:%d" % port, token=tok, body=b"x")
         check("R22 bridge's own origin may write with the token", s == 200)
@@ -100,9 +104,13 @@ def main():
         check("R23 bridge's own origin still needs the token", s == 403)
         s, _, _ = req(port, "GET", "/ping", origin="http://127.0.0.1:1", token=tok)
         check("R24 another localhost port refused", s == 403)
+        s, _, h = req(port, "GET", "/ping", origin=None, token=tok, extra={"Sec-Fetch-Site": "same-origin"})
+        check("R25 bridge's own GET (no Origin) served, without a CORS header",
+              s == 200 and "Access-Control-Allow-Origin" not in h)
         s, _, _ = req(port, "GET", "/get?path=01-x/../01-x/a.md", token=tok)
         check("R19 '..' refused even when it stays inside", s == 400)
-        outdir = tempfile.mkdtemp(prefix="relay-outdir-")
+        outdir = root + "-sibling"  # shares the root's name as a prefix: a bare startswith(root) would let it in
+        os.mkdir(outdir)
         with open(os.path.join(outdir, "secret.md"), "w", encoding="utf-8") as f:
             f.write("SECRET")
         link = os.path.join(root, "01-x", "link")
