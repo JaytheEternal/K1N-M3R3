@@ -9,7 +9,7 @@ Kinmere is a world of creatures on the graphics card. Three promises hold after 
 
 1. **Energy adds up exactly.** The step's `error` is 0. Not small: 0.
 2. **Same start, same run.** Same seed and settings give the same bits, every time.
-3. **Off means unchanged.** A new feature that is switched off gives byte-identical results to the code before it.
+3. **Off means unchanged.** A new feature that is switched off gives byte-identical results to the code before it. With every GPU-only setting off, the GPU world equals the CPU world bit for bit.
 
 The task text gives names, formulas and allowed files. If it cannot be done without breaking a promise, do not guess: reply `SPEC PROBLEM:` and one line.
 
@@ -17,7 +17,7 @@ The task text gives names, formulas and allowed files. If it cannot be done with
 
 - Energy is counted in quanta: 1 energy = 2**20 quanta, stored as `u32`. Positions and speeds: 1 square = 65536.
 - No floats in anything a step computes. Floats are allowed once, at setup, to turn a setting into a whole number: `ar16 = round(absorb_r * 65536)`.
-- A name ending in `16` is a share of 65536. A name ending in `_q` is in quanta.
+- A name ending in `16` is a number times 65536, so 65536 means 1.0. Shares stay at or below 65536; speeds, gains and noise sizes may be larger. A name ending in `_q` is in quanta.
 - Multiply first, then shift, in 64 bits: `(u64(e) * u64(PP.wf16)) >> 16u`.
 - Every shift or division drops a remainder. Keep the order of operations the task gives: another order gives other bits.
 
@@ -68,7 +68,8 @@ if (u64(old) + wr > M64) {
 | `u32` to `i64` | Go through `u64`: `i64(u64(x))` |
 | 64-bit literals | `5li` for `i64`, `5lu` for `u64` |
 | Shift amounts | Always `u32`: `x >> 16u` |
-| `/` and `%` on negative numbers | WGSL cuts toward zero, Python `//` rounds down. Work on the absolute value, then put the sign back |
+| `/` on negative numbers | WGSL cuts toward zero, Python `//` rounds down. In Python, divide the absolute value, then put the sign back |
+| `%` on negative numbers | WGSL gives `-5 % 8 = -5`, Python gives 3. To wrap into 0..n-1 in WGSL: `((x % n) + n) % n` |
 | `>>` on negative numbers | Rounds down in both, so it is NOT the same as `/` |
 | `return` before a workgroup sum or barrier | Not allowed. Wrap the work in `if (is_alive(i)) { ... }` and let every thread reach the sum |
 | More than 65535 workgroups | Use the 2-D dispatch the file already has |
