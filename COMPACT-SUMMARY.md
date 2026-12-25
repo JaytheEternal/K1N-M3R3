@@ -125,11 +125,11 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
 - DONE 12/22: BV2-S, 28 runs valid (PROJECTS/BV2-S-results.md): 20 % upkeep shrinks brains in all guilds on 4/4 seeds, also under
   harm 1/16 (g0, g1, g2); no paid case grew; free g0, g2 rise (cause open). Mixed eaters replace g1/g3 by day 16 even with size
   locked. Owner 12/22: settle that BEFORE bonding. Consult 26 answered (PROJECTS/consults/26-*);
-  the Owner is deciding on its test, no build or run until Owner OK. Bonding draft 4 (consult 25) = adopted plan, waiting for that.
-- NEXT: (2) add-protocol fix (CS 22 Q3b, code only,
-  PC-light); (3) persistence test: fixed random heading vs matched noise, seeds 1+7, hz 0 + 1/4 (~50 min GPU) + |v| and
-  crowding report columns; (4) then BV2-S evolvable size (V11). GPU work waits for the Owner's Rattle compile.
-  Viewer (Bob geometry trial needs Rattle built) after that; sprites: Qwen-Image-2.1 in-sim, MiniMax-H3 hero art.
+  Owner 12/24-25: its lowlands test is picked (next line). Bonding draft 4 (consult 25) = adopted plan, after the lowlands.
+- NEXT (Owner 12/24-25; order = KINMERE-DOCKET section 0): (1) LOWLANDS first, food regions beside it: spec TR1 being written,
+  nothing built or run; (2) BONDING, draft 4; (3) final BOB SPRITES (look picked 12/25: soft joins + glass skin,
+  PROJECTS/bob-trial/NOTES.md); (4) VIEWER. Mountains and cliffs come later on the lowlands' terrain map. The big design
+  thinking (lowlands, then bonding) goes before Jan 3. Done since the old list: add-protocol fix, persistence test, BV2-S.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - OPEN: track proofwork specs in git? (proofwork/ is ignored today)

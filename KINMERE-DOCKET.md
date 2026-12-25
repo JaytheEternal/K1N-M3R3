@@ -4,7 +4,7 @@ Status: DONE / NOW / NEXT / LATER / IDEA (not decided). "Owner OK" = the Owner a
 Sources folded in: HANDOFF-2026-12-06 (goals), PLAN-PROPOSAL-2026-12-07, COMPACT-SUMMARY decisions,
 specs/IDEA-bonds-eating.md (B1-B9). Add new ideas at the bottom of their section with a date.
 
-## 0. ORDER NOW (12/22; the ONE authoritative order. The 12/14 order + 0b/0c notes: archive/KINMERE-DOCKET.before-1221-order.md)
+## 0. ORDER NOW (12/25; the ONE authoritative order. The 12/14 order + 0b/0c notes: archive/KINMERE-DOCKET.before-1221-order.md)
 BRAINS ARE A REQUIREMENT (Owner 12/13, unchanged). Design value: EVOLUTIONARY FREEDOM. Seeds are universes (F6).
 DONE (12/14-12/21): chemistry forces (CH1), poison study, Study A (toxin), BP-1 food webs (D4 finding = NO PICK, seed 1;
   F4 replicate: ROBUST vs CONTINGENT), brain v2 GPU build (jobs a-i, H16, evolvable size built in but OFF), step (6)
@@ -22,13 +22,17 @@ RELEASE (12/21): repo PUBLIC (old history archived as K1N-M3R3-private-archive);
    2 seeds): neither registered arm keeps g3; a slow steady drift does at equal cost (26 / 56% vs 1 / 8%) but not as
    well as the brain push (69 / 71%). Drift at hz 1/4: 8.8 / 8.0% = ambiguous, half of the brain push. CLOSED; next = BV2-S.
 2. EVOLVABLE BRAIN SIZE study BV2-S (consult 21 / spec V11): DONE 12/22 (PROJECTS/BV2-S-results.md).
-3. GENERALIST TAKEOVER (Owner 12/22: settle it BEFORE bonding). Mixed eaters replace g1/g3 by day 16, even with brain size
-   locked. Consult 26 ANSWERED (PROJECTS/consults/26-generalist-takeover*): advice = dark lowlands that collect waste, tested
-   against a sham. The Owner is still deciding; no build or run until the Owner's OK.
-4. BONDS B1-B7 -> EATING B8 -> STEALING B9 (section 3). ADOPTED PLAN = PROJECTS/bonding-design-draft-4.md (consult 25), WAITING
-   for item 3. Owner leans bonding before the viewer.
-5. VIEWER (end users' way into the sim; section 7): sprite/art direction + Bob trial (section 7, 12/21 items).
-   BOB TRIAL waits for the Rattle compile on the Owner's PC (needed to build Bob; GPU busy meanwhile).
+3. LOWLANDS, WITH FOOD REGIONS BESIDE IT = NOW (Owner picked it 12/24, start OK 12/25; settles the GENERALIST TAKEOVER, which
+   the Owner wants done BEFORE bonding: mixed eaters replace g1/g3 by day 16, even with brain size locked). Dark lowlands that
+   collect waste, tested against a sham (consult 26, PROJECTS/consults/26-generalist-takeover*). The spec (TR1) is BEING
+   WRITTEN; nothing is built or run yet. Kinmere's first terrain: MOUNTAINS AND CLIFFS come LATER and reuse the same terrain map.
+4. BONDS B1-B7 -> EATING B8 -> STEALING B9 (section 3). ADOPTED PLAN = PROJECTS/bonding-design-draft-4.md (consult 25), starts
+   after item 3.
+5. FINAL BOB SPRITES. Trial DONE; look picked by the Owner 12/25: soft joins with the glass skin (PROJECTS/bob-trial/NOTES.md).
+6. VIEWER (end users' way into the sim; section 7), using those sprites.
+PACE (12/25): the big design thinking, lowlands then bonding, goes as far as it can BEFORE Jan 3; after that mostly
+  building and running.
+READING: PROJECTS/fraser-helical-chains-1224.md (12/24 post: structure forms at borders between places; nothing decided from it).
 SIDE WORK: F-d viewer forest tint; housekeeping (trim oversized notes files: docket, scorecard, NK-NOTES).
 OPEN (Owner): register the F5 diagnostic labels as CS 23 split them; brain-gated writing (v2 outputs 4-7) REPLACE or sit ON TOP of the write tax?
   How do chemistry forces act on bonded bodies (per cell or per body)?
