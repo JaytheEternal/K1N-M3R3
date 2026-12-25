@@ -1,0 +1,16 @@
+REFERENCE PASS | TR1 BOTH OK
+CAUGHT off-keys | FAIL 1 AssertionError new key present in OFF world
+CAUGHT flat-split | FAIL 2 AssertionError FLAT reports differ from ref
+CAUGHT remainder-lost | FAIL 6 error not zero at step 2
+CAUGHT pool-not-in-total | FAIL 6 error not zero at step 1
+CAUGHT every-square-sinks | FAIL 6 error not zero at step 2
+CAUGHT light-not-set | FAIL 6 light on lowland at step 1
+CAUGHT wrong-channels | FAIL 3 AssertionError ledger pools not above zero at end
+CAUGHT carry-a-quarter | FAIL 5 AssertionError pure ch0 sent1 outside half bound
+CAUGHT pools-swapped | FAIL 5 AssertionError pure ch0 diet sent wrong
+CAUGHT trees-keep-light | FAIL 6 tree light on lowland at step 1
+CAUGHT trees-old-split | FAIL 7 channel 2 changed on split 0 squares
+CAUGHT save-drops-pool | FAIL 9 digest differs after save and load
+CAUGHT ch3-gets-add1 | FAIL 6 error not zero at step 2
+CAUGHT sham-is-low | FAIL 8 fields identical after second step
+MUTANTS 14/14 CAUGHT

@@ -73,7 +73,7 @@ def edge_dist(kind, nbr):
     S = kind.shape[0]
     d_low = _bfs_from(kind == LOW, nbr, S)
     d_land = _bfs_from(kind == LAND, nbr, S)
-    return np.where(kind == LAND, d_low, d_land) - 1
+    return (np.where(kind == LAND, d_low, d_land) - 1).astype(np.int32)
 
 
 def pack(split, sink, kind):

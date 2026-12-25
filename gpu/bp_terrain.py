@@ -66,6 +66,7 @@ def ways(a):
     out[100 * a[2] >= 75 * total] = 2
     out[100 * a[0] >= 75 * total] = 1
     out[100 * (a[1] + a[3]) >= 75 * total] = 0
+    out[total == 0] = 4   # no diet at all: broad, never a waste eater
     return out
 
 
@@ -129,8 +130,8 @@ def day_row(w, terr, old_of_new, day):
         row["n_%s_land" % way] = int(m_land.sum())
         row["e_%s_low" % way] = int(e_all[m_low].sum(dtype=np.int64))
         row["e_%s_land" % way] = int(e_all[m_land].sum(dtype=np.int64))
-    g1p = 100 * a[1] >= 75 * diet
-    g3p = 100 * a[3] >= 75 * diet
+    g1p = (diet > 0) & (100 * a[1] >= 75 * diet)
+    g3p = (diet > 0) & (100 * a[3] >= 75 * diet)
     row["g1p_low"] = int((g1p & is_low).sum())
     row["g1p_land"] = int((g1p & is_land).sum())
     row["g3p_low"] = int((g3p & is_low).sum())

@@ -1,0 +1,70 @@
+=== MUTANT off-keys (globe_gpu.py) ===
+OLD:
+        if self.terrain is not None:   # spec TR1: the carry keys, only when the map is on (today's keys unchanged)
+NEW:
+        if True:
+=== MUTANT flat-split (field_globe.wgsl) ===
+OLD:
+tm[sq] & 0x1ffffu
+NEW:
+tm[sq] & 0x0ffffu & 0x3fffu
+=== MUTANT remainder-lost (globe_gpu.py) ===
+OLD:
+            self.pool1 -= add1 * self.n_sink
+NEW:
+            self.pool1 = 0
+=== MUTANT pool-not-in-total (globe_gpu.py) ===
+OLD:
+            + self.pool1 + self.pool3   # spec FC; spec TR1: the pools hold energy of this world
+NEW:
+            + self.pool1
+=== MUTANT every-square-sinks (field_globe.wgsl) ===
+OLD:
+(tm[sq] & 0x20000u) != 0u
+NEW:
+(tm[sq] | 1u) != 0u
+=== MUTANT light-not-set (globe_gpu.py) ===
+OLD:
+        self.set_light_mult(terr["light"])
+NEW:
+        pass
+=== MUTANT wrong-channels (particles_globe.wgsl) ===
+OLD:
+(c == 1u || c == 3u)
+NEW:
+(c == 0u || c == 2u)
+=== MUTANT carry-a-quarter (particles_globe.wgsl) ===
+OLD:
+sent = (wr * u64(PS.carry16)) >> 16u;
+NEW:
+sent = (wr * u64(PS.carry16)) >> 17u;
+=== MUTANT pools-swapped (particles_globe.wgsl) ===
+OLD:
+if (c == 1u) { s1 = s1 + sent; }
+NEW:
+if (c == 3u) { s1 = s1 + sent; }
+=== MUTANT trees-keep-light (globe_gpu.py) ===
+OLD:
+            self.forest.set_dark(np.asarray(terr["light"]) == 0)
+NEW:
+            pass
+=== MUTANT trees-old-split (forest_energy.wgsl) ===
+OLD:
+        ss = tm[sq] & 0x1ffffu;
+NEW:
+        ss = FE.ss16 + (tm[sq] & 0u);
+=== MUTANT save-drops-pool (savegame.py) ===
+OLD:
+        world.pool3 = int(tkeys["tpool3"])
+NEW:
+        world.pool3 = 0
+=== MUTANT ch3-gets-add1 (field_globe.wgsl) ===
+OLD:
+u64(S.add3)
+NEW:
+u64(S.add1)
+=== MUTANT sham-is-low (terrain.py) ===
+OLD:
+        sink = np.ones(S, dtype=np.uint32)
+NEW:
+        sink = (kind == LOW).astype(np.uint32)

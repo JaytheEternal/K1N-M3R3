@@ -295,6 +295,8 @@ def make_fld(dev, S, F):
     fld = types.SimpleNamespace()
     fld.fields = [dev.create_buffer(size=4 * F * S, usage=usage) for _ in range(2)]
     fld.light_buf = dev.create_buffer(size=4 * S, usage=usage)
+    fld.terr_buf = dev.create_buffer(size=4 * S, usage=usage)   # spec TR1: the map, off
+    fld.terr_on = 0
     return fld
 
 def c4_setup(device, share=0.5, smax=2**30, seed=1):
