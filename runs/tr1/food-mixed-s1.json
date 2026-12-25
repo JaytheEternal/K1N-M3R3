@@ -1,0 +1,8 @@
+{
+ "name": "food-mixed-s1",
+ "arm": "food",
+ "start": "fixed-world.npz",
+ "days": 16,
+ "invalid": 0,
+ "n_max": 391029
+}

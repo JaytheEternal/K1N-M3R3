@@ -1,0 +1,417 @@
+{
+ "rules": {
+  "R1": "PASS",
+  "R2": "PASS",
+  "R3": "PASS",
+  "R4": "PASS",
+  "R5": "PASS"
+ },
+ "evaluations": [
+  {
+   "rule": "R1",
+   "names": [
+    "low-spec-s1"
+   ],
+   "numbers": {
+    "min_waste": 0.07892362609343741,
+    "shares": [
+     0.08231505756297731,
+     0.0828683020343857,
+     0.07892362609343741,
+     0.08566074352935943
+    ]
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R1",
+   "names": [
+    "low-spec-s7"
+   ],
+   "numbers": {
+    "min_waste": 0.07666589018758821,
+    "shares": [
+     0.07967014715489465,
+     0.07666589018758821,
+     0.07934966169604521,
+     0.07764278618308551
+    ]
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R1",
+   "names": [
+    "low-mixed-s1"
+   ],
+   "numbers": {
+    "min_waste": 0.1104756828176346,
+    "shares": [
+     0.1104756828176346,
+     0.11782220691913006,
+     0.11549137626392167,
+     0.11808332000639693
+    ]
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R1",
+   "names": [
+    "low-mixed-s7"
+   ],
+   "numbers": {
+    "min_waste": 0.09835359918073835,
+    "shares": [
+     0.09918173660863719,
+     0.0994940930416596,
+     0.09835359918073835,
+     0.09877601868093806
+    ]
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R2",
+   "names": [
+    "low-spec-s1",
+    "sham-spec-s1"
+   ],
+   "numbers": {
+    "low_mean": 0.08244193230503996,
+    "sham_mean": 0.026964000709268035
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R2",
+   "names": [
+    "low-spec-s7",
+    "sham-spec-s7"
+   ],
+   "numbers": {
+    "low_mean": 0.0783321213054034,
+    "sham_mean": 0.01737397206767821
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R2",
+   "names": [
+    "low-mixed-s1",
+    "sham-mixed-s1"
+   ],
+   "numbers": {
+    "low_mean": 0.11546814650177081,
+    "sham_mean": 0.054483831442191745
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R2",
+   "names": [
+    "low-mixed-s7",
+    "sham-mixed-s7"
+   ],
+   "numbers": {
+    "low_mean": 0.0989513618779933,
+    "sham_mean": 0.014529024904749733
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R3",
+   "names": [
+    "low-spec-s1"
+   ],
+   "numbers": {
+    "low_mean": 0.20405111593152034,
+    "land_mean": 0.04575729390302061
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R3",
+   "names": [
+    "low-spec-s7"
+   ],
+   "numbers": {
+    "low_mean": 0.19951069202842192,
+    "land_mean": 0.041922717931633886
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R3",
+   "names": [
+    "low-mixed-s1"
+   ],
+   "numbers": {
+    "low_mean": 0.27342490409708065,
+    "land_mean": 0.06584806883267828
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R3",
+   "names": [
+    "low-mixed-s7"
+   ],
+   "numbers": {
+    "low_mean": 0.21394609537470563,
+    "land_mean": 0.06079445178567266
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R4",
+   "names": [
+    "food-spec-s1"
+   ],
+   "numbers": {
+    "min_waste": 0.07484359928345047,
+    "min_sun": 0.3686093324212486
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R4",
+   "names": [
+    "food-spec-s7"
+   ],
+   "numbers": {
+    "min_waste": 0.11606550031012369,
+    "min_sun": 0.44253910867762103
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R4",
+   "names": [
+    "food-mixed-s1"
+   ],
+   "numbers": {
+    "min_waste": 0.09405741044091287,
+    "min_sun": 0.5139898276349251
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R4",
+   "names": [
+    "food-mixed-s7"
+   ],
+   "numbers": {
+    "min_waste": 0.11727935413074149,
+    "min_sun": 0.48625792220007613
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R5",
+   "names": [
+    "low-spec-s1",
+    "sham-spec-s1"
+   ],
+   "numbers": {
+    "day": 16,
+    "low_gap": 0.28834301303676046,
+    "sham_gap": 0.0947173120314328
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R5",
+   "names": [
+    "low-spec-s7",
+    "sham-spec-s7"
+   ],
+   "numbers": {
+    "day": 16,
+    "low_gap": 0.2568450036198769,
+    "sham_gap": 0.08842496850853224
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R5",
+   "names": [
+    "low-mixed-s1",
+    "sham-mixed-s1"
+   ],
+   "numbers": {
+    "day": 16,
+    "low_gap": 0.2971245135657116,
+    "sham_gap": 0.13325928413619062
+   },
+   "status": "PASS"
+  },
+  {
+   "rule": "R5",
+   "names": [
+    "low-mixed-s7",
+    "sham-mixed-s7"
+   ],
+   "numbers": {
+    "day": 16,
+    "low_gap": 0.2988673679450531,
+    "sham_gap": 0.12080287328285977
+   },
+   "status": "PASS"
+  }
+ ],
+ "last_day": {
+  "low-spec-s1": {
+   "day": 16,
+   "n": 359663,
+   "waste": 0.08566074352935943,
+   "g1p": 0,
+   "g3p": 3149,
+   "stock1": 2504515089,
+   "stock3": 3500892869,
+   "pool1": 676479282,
+   "pool3": 705424119,
+   "stock_pool_total": 7387311359
+  },
+  "low-spec-s7": {
+   "day": 16,
+   "n": 368418,
+   "waste": 0.07764278618308551,
+   "g1p": 0,
+   "g3p": 2109,
+   "stock1": 2430401839,
+   "stock3": 3735569383,
+   "pool1": 680107721,
+   "pool3": 717935708,
+   "stock_pool_total": 7564014651
+  },
+  "low-mixed-s1": {
+   "day": 16,
+   "n": 350168,
+   "waste": 0.11808332000639693,
+   "g1p": 0,
+   "g3p": 0,
+   "stock1": 2428909754,
+   "stock3": 3236313775,
+   "pool1": 663575430,
+   "pool3": 685081881,
+   "stock_pool_total": 7013880840
+  },
+  "low-mixed-s7": {
+   "day": 16,
+   "n": 358012,
+   "waste": 0.09877601868093806,
+   "g1p": 0,
+   "g3p": 0,
+   "stock1": 2617677537,
+   "stock3": 3245777295,
+   "pool1": 704275324,
+   "pool3": 729300070,
+   "stock_pool_total": 7297030226
+  },
+  "sham-spec-s1": {
+   "day": 16,
+   "n": 365777,
+   "waste": 0.02610333618570878,
+   "g1p": 0,
+   "g3p": 0,
+   "stock1": 3743859470,
+   "stock3": 5117511297,
+   "pool1": 711454602,
+   "pool3": 702652974,
+   "stock_pool_total": 10275478343
+  },
+  "sham-spec-s7": {
+   "day": 16,
+   "n": 369082,
+   "waste": 0.013102779328170975,
+   "g1p": 0,
+   "g3p": 0,
+   "stock1": 3820357671,
+   "stock3": 5447906666,
+   "pool1": 706179654,
+   "pool3": 740661176,
+   "stock_pool_total": 10715105167
+  },
+  "sham-mixed-s1": {
+   "day": 16,
+   "n": 349785,
+   "waste": 0.05925925925925926,
+   "g1p": 0,
+   "g3p": 0,
+   "stock1": 3950456826,
+   "stock3": 4931082127,
+   "pool1": 689972733,
+   "pool3": 697644853,
+   "stock_pool_total": 10269156539
+  },
+  "sham-mixed-s7": {
+   "day": 16,
+   "n": 357886,
+   "waste": 0.02032211374571791,
+   "g1p": 0,
+   "g3p": 0,
+   "stock1": 4099275897,
+   "stock3": 4994356645,
+   "pool1": 714159428,
+   "pool3": 740823724,
+   "stock_pool_total": 10548615694
+  },
+  "food-spec-s1": {
+   "day": 16,
+   "n": 363469,
+   "waste": 0.07701069417199266,
+   "g1p": 0,
+   "g3p": 6089,
+   "stock1": 2496030834,
+   "stock3": 3409656688,
+   "pool1": 669711879,
+   "pool3": 698155227,
+   "stock_pool_total": 7273554628
+  },
+  "food-spec-s7": {
+   "day": 16,
+   "n": 365983,
+   "waste": 0.11606550031012369,
+   "g1p": 0,
+   "g3p": 2829,
+   "stock1": 2736352739,
+   "stock3": 3521316616,
+   "pool1": 707226676,
+   "pool3": 710662399,
+   "stock_pool_total": 7675558430
+  },
+  "food-mixed-s1": {
+   "day": 16,
+   "n": 349797,
+   "waste": 0.09405741044091287,
+   "g1p": 0,
+   "g3p": 0,
+   "stock1": 2483676132,
+   "stock3": 3450440286,
+   "pool1": 661843467,
+   "pool3": 680949733,
+   "stock_pool_total": 7276909618
+  },
+  "food-mixed-s7": {
+   "day": 16,
+   "n": 357224,
+   "waste": 0.11727935413074149,
+   "g1p": 0,
+   "g3p": 0,
+   "stock1": 2662179473,
+   "stock3": 3277237355,
+   "pool1": 689713881,
+   "pool3": 703302494,
+   "stock_pool_total": 7332433203
+  }
+ },
+ "early": {
+  "low-spec-s1": "never",
+  "low-spec-s7": "never",
+  "sham-spec-s1": "never",
+  "sham-spec-s7": "never",
+  "food-spec-s1": "never",
+  "food-spec-s7": "never"
+ }
+}

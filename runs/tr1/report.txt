@@ -1,0 +1,43 @@
+R1 low-spec-s1 min_waste=0.0789 shares=0.0823,0.0829,0.0789,0.0857 PASS
+R1 low-spec-s7 min_waste=0.0767 shares=0.0797,0.0767,0.0793,0.0776 PASS
+R1 low-mixed-s1 min_waste=0.1105 shares=0.1105,0.1178,0.1155,0.1181 PASS
+R1 low-mixed-s7 min_waste=0.0984 shares=0.0992,0.0995,0.0984,0.0988 PASS
+R2 low-spec-s1 sham-spec-s1 low_mean=0.0824 sham_mean=0.0270 PASS
+R2 low-spec-s7 sham-spec-s7 low_mean=0.0783 sham_mean=0.0174 PASS
+R2 low-mixed-s1 sham-mixed-s1 low_mean=0.1155 sham_mean=0.0545 PASS
+R2 low-mixed-s7 sham-mixed-s7 low_mean=0.0990 sham_mean=0.0145 PASS
+R3 low-spec-s1 low_mean=0.2041 land_mean=0.0458 PASS
+R3 low-spec-s7 low_mean=0.1995 land_mean=0.0419 PASS
+R3 low-mixed-s1 low_mean=0.2734 land_mean=0.0658 PASS
+R3 low-mixed-s7 low_mean=0.2139 land_mean=0.0608 PASS
+R4 food-spec-s1 min_waste=0.0748 min_sun=0.3686 PASS
+R4 food-spec-s7 min_waste=0.1161 min_sun=0.4425 PASS
+R4 food-mixed-s1 min_waste=0.0941 min_sun=0.5140 PASS
+R4 food-mixed-s7 min_waste=0.1173 min_sun=0.4863 PASS
+R5 low-spec-s1 sham-spec-s1 day=16 low_gap=0.2883 sham_gap=0.0947 PASS
+R5 low-spec-s7 sham-spec-s7 day=16 low_gap=0.2568 sham_gap=0.0884 PASS
+R5 low-mixed-s1 sham-mixed-s1 day=16 low_gap=0.2971 sham_gap=0.1333 PASS
+R5 low-mixed-s7 sham-mixed-s7 day=16 low_gap=0.2989 sham_gap=0.1208 PASS
+LAST low-spec-s1 day 16 n=359663 waste=0.0857 g1p=0 g3p=3149 stock1=2504515089 stock3=3500892869 pool1=676479282 pool3=705424119 stock_pool_total=7387311359
+LAST low-spec-s7 day 16 n=368418 waste=0.0776 g1p=0 g3p=2109 stock1=2430401839 stock3=3735569383 pool1=680107721 pool3=717935708 stock_pool_total=7564014651
+LAST low-mixed-s1 day 16 n=350168 waste=0.1181 g1p=0 g3p=0 stock1=2428909754 stock3=3236313775 pool1=663575430 pool3=685081881 stock_pool_total=7013880840
+LAST low-mixed-s7 day 16 n=358012 waste=0.0988 g1p=0 g3p=0 stock1=2617677537 stock3=3245777295 pool1=704275324 pool3=729300070 stock_pool_total=7297030226
+LAST sham-spec-s1 day 16 n=365777 waste=0.0261 g1p=0 g3p=0 stock1=3743859470 stock3=5117511297 pool1=711454602 pool3=702652974 stock_pool_total=10275478343
+LAST sham-spec-s7 day 16 n=369082 waste=0.0131 g1p=0 g3p=0 stock1=3820357671 stock3=5447906666 pool1=706179654 pool3=740661176 stock_pool_total=10715105167
+LAST sham-mixed-s1 day 16 n=349785 waste=0.0593 g1p=0 g3p=0 stock1=3950456826 stock3=4931082127 pool1=689972733 pool3=697644853 stock_pool_total=10269156539
+LAST sham-mixed-s7 day 16 n=357886 waste=0.0203 g1p=0 g3p=0 stock1=4099275897 stock3=4994356645 pool1=714159428 pool3=740823724 stock_pool_total=10548615694
+LAST food-spec-s1 day 16 n=363469 waste=0.0770 g1p=0 g3p=6089 stock1=2496030834 stock3=3409656688 pool1=669711879 pool3=698155227 stock_pool_total=7273554628
+LAST food-spec-s7 day 16 n=365983 waste=0.1161 g1p=0 g3p=2829 stock1=2736352739 stock3=3521316616 pool1=707226676 pool3=710662399 stock_pool_total=7675558430
+LAST food-mixed-s1 day 16 n=349797 waste=0.0941 g1p=0 g3p=0 stock1=2483676132 stock3=3450440286 pool1=661843467 pool3=680949733 stock_pool_total=7276909618
+LAST food-mixed-s7 day 16 n=357224 waste=0.1173 g1p=0 g3p=0 stock1=2662179473 stock3=3277237355 pool1=689713881 pool3=703302494 stock_pool_total=7332433203
+EARLY low-spec-s1 never
+EARLY low-spec-s7 never
+EARLY sham-spec-s1 never
+EARLY sham-spec-s7 never
+EARLY food-spec-s1 never
+EARLY food-spec-s7 never
+R1 PASS
+R2 PASS
+R3 PASS
+R4 PASS
+R5 PASS

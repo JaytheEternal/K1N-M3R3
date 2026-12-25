@@ -126,10 +126,14 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   harm 1/16 (g0, g1, g2); no paid case grew; free g0, g2 rise (cause open). Mixed eaters replace g1/g3 by day 16 even with size
   locked. Owner 12/22: settle that BEFORE bonding. Consult 26 answered (PROJECTS/consults/26-*);
   Owner 12/24-25: its lowlands test is picked (next line). Bonding draft 4 (consult 25) = adopted plan, after the lowlands.
-- NEXT (Owner 12/24-25; order = KINMERE-DOCKET section 0): (1) LOWLANDS first, food regions beside it: spec TR1 being written,
-  nothing built or run; (2) BONDING, draft 4; (3) final BOB SPRITES (look picked 12/25: soft joins + glass skin,
-  PROJECTS/bob-trial/NOTES.md); (4) VIEWER. Mountains and cliffs come later on the lowlands' terrain map. The big design
-  thinking (lowlands, then bonding) goes before Jan 3. Done since the old list: add-protocol fix, persistence test, BV2-S.
+- DONE 12/25: LOWLANDS TR1, 12 runs valid (PROJECTS/lowlands/TR1-results.md, commits 62bcd1c to the results commit): R1-R5 all
+  pass on seeds 1 and 7. LOW waste eaters 8-12 % (SHAM 1-6 %; R2 on mixed s1 only just). Lowlands alone leave broad eaters at
+  about 90 %; with food regions 20-29 %. The spec thread gives the verdict against section 6. Not ROBUST until seeds 8, 9.
+- NEXT (Owner 12/24-25; order = KINMERE-DOCKET section 0): (1) LOWLANDS verdict, then the spec's follow-ups: seeds 8 and 9
+  and a run with 25 % carried (not started; Owner decides); (2) BONDING, draft 4; (3) final BOB SPRITES (look picked 12/25:
+  soft joins + glass skin, PROJECTS/bob-trial/NOTES.md); (4) VIEWER (rewind empties the terrain pools: fix there). Mountains
+  and cliffs come later on the lowlands' terrain map. The big design thinking goes before Jan 3.
+- OLDER FAILING CHECKS (same before TR1): test_bp, test_cross_globe (binding 640 vs 656), test_fp1s. For the local team.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - OPEN: track proofwork specs in git? (proofwork/ is ignored today)

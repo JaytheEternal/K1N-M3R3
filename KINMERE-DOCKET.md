@@ -22,10 +22,10 @@ RELEASE (12/21): repo PUBLIC (old history archived as K1N-M3R3-private-archive);
    2 seeds): neither registered arm keeps g3; a slow steady drift does at equal cost (26 / 56% vs 1 / 8%) but not as
    well as the brain push (69 / 71%). Drift at hz 1/4: 8.8 / 8.0% = ambiguous, half of the brain push. CLOSED; next = BV2-S.
 2. EVOLVABLE BRAIN SIZE study BV2-S (consult 21 / spec V11): DONE 12/22 (PROJECTS/BV2-S-results.md).
-3. LOWLANDS, WITH FOOD REGIONS BESIDE IT = NOW (Owner picked it 12/24, start OK 12/25; settles the GENERALIST TAKEOVER, which
-   the Owner wants done BEFORE bonding: mixed eaters replace g1/g3 by day 16, even with brain size locked). Dark lowlands that
-   collect waste, tested against a sham (consult 26, PROJECTS/consults/26-generalist-takeover*). The spec (TR1) is BEING
-   WRITTEN; nothing is built or run yet. Kinmere's first terrain: MOUNTAINS AND CLIFFS come LATER and reuse the same terrain map.
+3. LOWLANDS, WITH FOOD REGIONS BESIDE IT = RUN 12/25, waits for the spec thread's verdict (Owner picked it 12/24; it settles the
+   GENERALIST TAKEOVER, which the Owner wants done BEFORE bonding). TR1, 12 runs valid, R1-R5 pass on seeds 1 and 7
+   (PROJECTS/lowlands/TR1-results.md). Lowlands give waste eaters a living; the food regions are what cuts broad eaters (about
+   90 % to 20-29 %). NEXT, Owner decides: seeds 8 and 9, and 25 % carried. MOUNTAINS AND CLIFFS come LATER on the same terrain map.
 4. BONDS B1-B7 -> EATING B8 -> STEALING B9 (section 3). ADOPTED PLAN = PROJECTS/bonding-design-draft-4.md (consult 25), starts
    after item 3.
 5. FINAL BOB SPRITES. Trial DONE; look picked by the Owner 12/25: soft joins with the glass skin (PROJECTS/bob-trial/NOTES.md).

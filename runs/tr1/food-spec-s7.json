@@ -1,0 +1,8 @@
+{
+ "name": "food-spec-s7",
+ "arm": "food",
+ "start": "branch.npz",
+ "days": 16,
+ "invalid": 0,
+ "n_max": 379722
+}
