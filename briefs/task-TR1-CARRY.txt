@@ -1,0 +1,48 @@
+Read SKILL.md first; its rules apply to this job.
+GOAL: part of the waste is carried into a world pool and lands on the sink squares one step later (spec TR1). Terrain off = byte for byte
+today, with the same keys in the step result. The energy error stays exactly 0.
+Edit ONLY particles_globe.wgsl, globe_gpu.py (class GpuGlobe) and savegame.py. Write ONE new file, tr1_carry_check.py.
+CONTEXT: do not read whole big files. grep -n the anchor, read that part, make one small edit per change.
+Already done by the job before: FieldRig.set_terrain(packed or None), FieldRig.step(t, K, add1, add3), ForestWorld.set_dark(mask).
+terrain.py has build, flat, pack and unpack.
+
+1. particles_globe.wgsl
+   - struct PStep: rename pad0 to carry16 (share of ch1 and ch3 waste that is carried, of 65536). pad1 stays.
+   - struct PTot: two new atomic<u64> at the END: sent1, sent3.
+   - p_write, in the channel loop, after wr is computed: var sent: u64 = 0lu; when PS.carry16 != 0u and c is 1u or 3u:
+     sent = (wr * u64(PS.carry16)) >> 16u. The square gets wr - sent (skip the atomicAdd when that is 0; same overflow check).
+     tot still adds the full wr: the creature pays for all of it. Keep two sums, s1 for c == 1u and s3 for c == 3u.
+   - after the reduce_add calls that are there, two more in the same style: s1 into T.sent1 and s3 into T.sent3. Every thread must reach them.
+2. globe_gpu.py, class GpuGlobe
+   - ptot_size 176. In step() the unpacked tuple gets sent1, sent3 after brainup.
+   - in __init__, BEFORE self.reset() is called: self.terrain = None, self.carry16 = 0, self.n_sink = 0, self.pool1 = 0, self.pool3 = 0
+     (the pools are Python whole numbers, in quanta). reset() sets both pools to 0.
+   - _write_pstep writes [key, t, self.carry16, 0].
+   - _recompute_total adds pool1 + pool3.
+   - step(), only when self.terrain is not None: before self.fld.step: add1 = pool1 // n_sink, pool1 -= add1 * n_sink, the same for 3, and
+     pass add1, add3 to self.fld.step. An add of 2**32 or more raises OverflowError. After ptot is read: pool1 += sent1, pool3 += sent3.
+     total_after also adds pool1 + pool3 (the new values). total_before is self._total and already holds the old ones.
+   - the result dict gets the keys sent1, sent3, pool1, pool3 ONLY when self.terrain is not None.
+   - new method set_terrain(self, terr, carry16): switches a RUNNING world, like set_bp_dials. terr = a dict of terrain.build / terrain.flat.
+     ValueError unless: p.bp_on == 1, p.sun_split16 > 0, p.F == 4, 0 <= carry16 <= 65536, light split sink kind all have shape (S,), and
+     n_sink = count of sink == 1 is above 0. It keeps self.terrain = the packed map (uint32 copy), self.carry16, self.n_sink; calls
+     self.fld.set_terrain(packed), self.set_light_mult(light) and, when self.forest is not None, self.forest.set_dark(light == 0).
+     The pools keep their values. It changes no creature and no field value.
+3. savegame.py
+   - save: when getattr(world, 'terrain', None) is not None, add the keys tmap (packed, uint32), tlight (world.light_mult()), tcarry, tpool1,
+     tpool3 (int64 or uint64 scalars). TERRAIN_KEYS = those five names. A world without terrain writes the same keys as today.
+   - load: read the ones that are there. None of the five = as today. Some but not all = ValueError 'save file terrain state is incomplete'.
+     Wrong shapes = ValueError. kind 'cpu' with terrain = ValueError. After world.reset() and BEFORE set_field: unpack tmap, call
+     world.set_terrain with a dict of light, split, sink, kind; then set world.pool1 and world.pool3. set_field and set_parts then
+     recompute the total with the pools in it.
+4. tr1_carry_check.py prints TR1 CARRY OK only if all pass. Worlds: tr1_world.params() (N 32) unless named.
+   a. OFF: 60 steps equal ref_tr1.json: key steps against [tr1_world.report(w.step()) ...], key digest against
+      tr1_world.digest(tr1_world.snapshot(w)). Never change that file.
+   b. LEDGER: for each of build(p, geom, K), build(..., sham=True), build(..., regions=True) with carry16 32768: 500 steps, error 0 and overflow
+      False on every step, and sent1 > 0 and sent3 > 0 on some step.
+   c. SAME TOTAL: a real and a sham world, one step each from the same start, carry16 32768: equal sent1 and equal sent3.
+   d. SAVE: a real-map world, 100 steps, savegame.save to a temp file, load, 100 more steps: digest of the snapshot and both pools equal a
+      world that ran 200 steps without a stop. At the save at least one pool is above 0. Then remove one terrain key from the file (np.load, drop
+      it, np.savez): load raises ValueError. Do this for each of the five keys.
+   e. REFUSED: set_terrain raises ValueError for carry16 65537, for a sink of all zeros, and in a world with bp_on 0.
+   f. Run as subprocesses with sys.executable -B, one after the other: savegame.py ; tr1_field_check.py. Exit code 0 each, else print the last 15 lines and fail.

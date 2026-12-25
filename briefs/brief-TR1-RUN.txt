@@ -1,0 +1,51 @@
+Read SKILL.md first; its rules apply to this job.
+SIM code job TR1-RUN. Edit ONLY these files in this folder: bp_terrain.py, test_bp_terrain.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+GOAL: the runner of the lowlands study (spec TR1 sections 4 and 5). Write TWO new files in this folder: bp_terrain.py
+and test_bp_terrain.py. Change no other file. Lines under 120 characters. Measuring never changes the world.
+READ FIRST: bp_size.py (the pattern to follow). Do not read other big files; grep a name when needed.
+
+FACTS
+- w = bp_detect.load(path): a saved world. bp_detect.DAY = 4300 steps, always read through the module (the test sets it).
+- bp_ladder.track(w, name, days, out, stop=None) runs the steps with w.step and writes out/name.csv (the old columns). Returns a dict with rows,
+  invalid (True after any energy error or overflow) and n_max.
+- terrain.build(p, geom, K, regions=False, sham=False) -> dict kind, light, split, sink, edge, n_sink. geom = w.geom, K = w.K.
+- w.set_terrain(terr, 32768): switches the running world. w.family() / w.set_family(arr): uint32, one id per slot; a child inherits its parent's id.
+  globe_gpu.NO_FAMILY marks an empty slot. A save keeps the ids, the terrain and the pools (w.pool1, w.pool3).
+- P = w.get_parts(): P[gc.ROW_ALIVE] == 1 is alive, P[gc.ROW_E] energy (uint32, sum in int64), P[gc.ROW_A + c] = diet weight on channel c of 65536.
+  Square of a creature: (P[gc.ROW_FACE] * N + (P[gc.ROW_PU] >> 16)) * N + (P[gc.ROW_PV] >> 16), in int64. w.get_field() is (4, S).
+
+PART 1, bp_terrain.py
+- ways(a): a = the four diet weights (4, n). Returns int per creature, FIRST rule that fits: 0 waste (a1 + a3 >= 0.75 * T), 1 sun0 (a0 >= 0.75 T),
+  2 sun2 (a2 >= 0.75 T), 3 own (the two largest weights are channels 0 and 1, or 2 and 3, and together >= 0.80 T), 4 broad. T = sum of the four.
+  Whole numbers only: compare 100 * x >= 75 * T. Largest two: a stable sort, ties = the lower channel first. WAYS = waste sun0 sun2 own broad.
+- day_row(w, terr, old_of_new, day) -> (row, famrows). low = terr kind == terrain.LOW at the creature's square. row has: day, t, n, n_low, n_land, e, e_low, e_land;
+  for each way n_WAY_low, n_WAY_land, e_WAY_low, e_WAY_land; g1p_low, g1p_land, g3p_low, g3p_land (creatures with at least 75 % from ch1 alone, from ch3 alone);
+  stock1_low, stock1_land, stock3_low, stock3_land (field sums); pool1, pool3; for SIDE in low, land and the bins 0 (edge 0-3), 1 (4-7), 2 (8-15), 3 (16 and more):
+  dN_SIDE_ALL and dN_SIDE_WAY = creatures there, sq_SIDE_N = squares there; gap_new, gap_old.
+- gap(fam_low, fam_land) = half the sum over all families of |share among lowland creatures - share among land creatures|; nan if a side is empty. gap_new uses w.family(),
+  gap_old uses old_of_new[w.family()].
+- famrows: for idkind new and old, for side low and land: the ten biggest families, one row each: day, idkind, side, rank (1..10), fam, count, share. Ties: the lower id first.
+- run(start, arm, days, out, name): ARMS low = (regions False, sham False), sham = (False, True), food = (True, False).
+  w = load; w.set_bp_dials(bp_hz16=0, mut_sigma=bp_ladder.MUT); w.set_brain_size(0, 0); terr = build; w.set_terrain(terr, 32768).
+  old_of_new = NO_FAMILY everywhere, for living slots their old id; set_family: each living slot gets its own slot number, others NO_FAMILY. Save old_of_new to name-fam.npz.
+  Write a day-0 row, then after every bd.DAY steps a row (wrap w.step as bp_size does, count the steps, undo the wrap at the end) to name-days.csv and name-fams.csv, flushed
+  at once. Track is called with name. Then savegame.save to name-world.npz, then name.json LAST: name, arm, start file name without folders, days, invalid, n_max.
+- extend(out, name, days_more): the world of name-world.npz goes on. No dial, no family id and no terrain is set again; terr is rebuilt from the arm, its light, split, sink and kind must equal
+  the saved ones (w.light_mult(), terrain.unpack(w.terrain)), else ValueError. Day numbers go on (17, 18, ..). Files: name-x.csv, name-x-days.csv (no repeat of the start day), name-x-fams.csv,
+  name-x-world.npz, name-x.json last.
+- Command line: --start FILE --arm low|sham|food --days 16 --out DIR --name NAME, or --extend NAME --out DIR --days 8. Keep the PC awake as bp_size does. Skip when the json exists.
+
+PART 2, test_bp_terrain.py prints BP TERRAIN OK only if all pass.
+ a. ways: hand cases with the exact borders (75 %, 80 %, one below each), a tie, and the order (a1 + a3 at 75 % beats everything).
+ b. gap: same mix = 0, nothing in common = 1, one hand example with shares .5 .5 and .8 .2 = 0.3.
+ c. GPU: save a world of tr1_world.params() after 20 steps, bp_detect.DAY = 358 (2 * EVERY), run(...) for each arm, 2 days: files exist, invalid is 0, 3 day rows, the ways of low and land add up to n,
+    gap_old and gap_new are between 0 and 1. extend by 1 day: its last t equals start + 3 * 358, and its final parts equal those of one run of 3 days.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_bp_terrain.py
+Done = it prints BP TERRAIN OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BP TERRAIN OK: one line.

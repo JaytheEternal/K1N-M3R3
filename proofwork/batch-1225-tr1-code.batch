@@ -1,0 +1,45 @@
+# batch 12/25 TR1 lowlands, jobs 1-3 of the spec: map, light and pool in the field pass, carrying and saving (PROJECTS/lowlands/spec-TR1.md).
+# First real job with skills/kinmere-code-rules: SKILL.md lies in the work folder and every brief starts by naming it.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+COPY proofwork/tr1 | skills/kinmere-code-rules/SKILL.md
+
+JOB kinmere-tr1-map-qwen4
+brief briefs/brief-TR1-MAP.txt
+task briefs/task-TR1-MAP.txt
+review reviews/task-TR1-review.txt
+workdir proofwork/tr1
+test python -B terrain.py --selftest
+turns 30
+minutes 40
+note TR1-MAP: terrain.py
+
+GATE TERRAIN SELFTEST OK | proofwork/tr1 | python -B terrain.py --selftest
+
+JOB kinmere-tr1-field-qwen4
+brief briefs/brief-TR1-FIELD.txt
+task briefs/task-TR1-FIELD.txt
+review reviews/task-TR1-review.txt
+workdir proofwork/tr1
+test python -B tr1_field_check.py
+turns 80
+minutes 90
+note TR1-FIELD: split map and pool in the sun and forest pass
+
+GATE TR1 FIELD OK | proofwork/tr1 | python -B tr1_field_check.py
+
+JOB kinmere-tr1-carry-qwen4
+brief briefs/brief-TR1-CARRY.txt
+task briefs/task-TR1-CARRY.txt
+review reviews/task-TR1-review.txt
+workdir proofwork/tr1
+test python -B tr1_carry_check.py
+turns 80
+minutes 90
+note TR1-CARRY: p_write carry, pools, set_terrain, saves
+
+GATE TR1 CARRY OK | proofwork/tr1 | python -B tr1_carry_check.py

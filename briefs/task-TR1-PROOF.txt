@@ -1,0 +1,33 @@
+Read SKILL.md first; its rules apply to this job.
+Independent proof of the terrain change (spec TR1 section 8). You see only this text, not the code. If the code disagrees with this text, keep the check and report it.
+
+RULES OF THE WORLD (spec TR1)
+- terrain.build(p, geom, K, regions=False, sham=False) -> dict: kind uint8 (0 land, 1 lowland), light uint32 (0 on lowland, one same number on land, 65536 = 1.0), split uint32 (share of a square's
+  sunlight that goes to channel 2 instead of channel 0, of 65536), sink uint32 (1 = carried waste lands here), edge, n_sink. terrain.flat(p) = the same dict for no terrain at all. S = 6 * N * N squares.
+- w.set_terrain(terr, carry16) switches the map on in a running world.
+- One step, in this order. (1) Pool: add = pool // n_sink for each of the two pools, the pool keeps the remainder. (2) Sun: light = (sunlight * terr light) >> 16; part = (light * split) >> 16;
+  channel 0 gets light - part, channel 2 gets part; every sink square gets add1 on channel 1 and add3 on channel 3. (3) Forest, then spreading and decay, then creatures eat. (4) Waste: a creature
+  writes wr on channel c. For c = 1 and c = 3 only: sent = (wr * carry16) >> 16 goes to pool1 or pool3, the square gets wr - sent, the creature pays all of wr. Channels 0 and 2 always keep all.
+- error = 0 on every step. Trees on squares with light 0 get no light of their own.
+
+CALLS
+- import globe_cpu as gc, globe_gpu, terrain, savegame, tr1_world, json. p = tr1_world.params(); w = globe_gpu.GpuGlobe(p); w.geom, w.K, w.t.
+- r = w.step() -> dict with error, overflow, sun_in, written, n_alive, births, forest (dict); with terrain on also sent1, sent3, pool1, pool3. w.pool1, w.pool3 are whole numbers.
+- w.get_field() uint32 (4, S); w.set_field(arr); w.get_parts(); w.set_parts(arr); rows gc.ROW_ALIVE, gc.ROW_E, gc.ROW_A + c (diet weight of channel c, sum 65536), gc.ROW_FACE, gc.ROW_PU, gc.ROW_PV.
+  The square of a creature: (face * N + (pu >> 16)) * N + (pv >> 16), in int64.
+- gc.sun_light(p, geom, K, gc.sun_vector(p, t)) -> uint64 (S,): sunlight of step t before the map. w.light() -> uint32 (S,): the sunlight each square got in the last step.
+- w.forest.get_store() uint32 (S,), w.forest.cover_soil() -> (cover, soil), 255 = forest. w.forest.rig.light = a GPU buffer; read it with
+  np.frombuffer(w.device.queue.read_buffer(w.forest.rig.light), np.uint32). w.forest.light16 = the trees' normal light. w.forest.energy_step(w.fld.cur) runs ONLY the forest pass on the current field.
+- tr1_world.report(r) and tr1_world.digest(tr1_world.snapshot(w)) are dicts to compare. ref_tr1.json holds keys steps (60 reports) and digest, made by the code before the change.
+- savegame.save(w, path); savegame.load(path)[0].
+
+WRITE test_terrain.py. Each part prints 'OK n ...' with its main numbers. The last line is TERRAIN OK only if all parts pass; a failed part prints FAIL n and the exit code is 1.
+ 1. OFF: 60 steps of a world without set_terrain equal ref_tr1.json, steps and digest. The result dict has none of sent1, sent3, pool1, pool3.
+ 2. FLAT: set_terrain(terrain.flat(p), 0) before the first step, 60 steps: digest equals ref_tr1.json; each report without the four new keys equals the reference report. Both pools stay 0.
+ 3. LEDGER: three arms (real map, sham, regions), carry16 32768, 500 steps each: error 0 and overflow False on every step, pools above 0 at the end.
+ 4. ONE STEP: regions map, carry16 32768. Run 100 steps. Then set every creature dead (ROW_ALIVE 0 and ROW_E 0 with set_parts) so that nobody eats. Set pool1 = 1000003 and pool3 = 2000003 plus three times n_sink. Take the field F0 before
+    the step, step once, and build the expected totals in uint64: sun_in = sum of the light. For each channel the field total after sun and pool must fit: total of the whole field after the step +
+    decay_out + store after - store before = total of F0 + sun_in + add1 * n_sink + add3 * n_sink. pool1 and pool3 after = the remainders. Then compare single squares: w.light() equals
+    (sunlight * terr light) >> 16 on every square.
+ 5. WASTE: real map, carry16 32768, one step of a fresh world after 50 steps with carry 32768. Make every living creature a pure ch0 eater (diet 65536 on ch0, 0 else): then sent1 > 0 and sent3 == 0. Pure ch2 eaters: sent3 > 0 and
+    sent1 == 0. Pure ch1 and pure ch3 eaters: both 0. For pure ch0 eaters: written // 2 - n_alive <= sent1 <= written // 2 (half of each creature's waste, each rounded down).

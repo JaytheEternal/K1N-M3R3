@@ -1,0 +1,48 @@
+# batch 12/25 TR1 lowlands, job 4 and the proof: Muse writes the runner, the report and the test (blind to the code of jobs 1-3).
+model muse-256k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+COPY proofwork/tr1 | skills/kinmere-code-rules/SKILL.md
+
+JOB kinmere-tr1-proof-muse
+brief briefs/brief-TR1-PROOF.txt
+task briefs/task-TR1-PROOF.txt
+review reviews/task-TR1-review.txt
+workdir proofwork/tr1
+test python -B test_terrain.py
+turns 50
+minutes 60
+note TR1-PROOF: test_terrain.py parts 1-5
+
+JOB kinmere-tr1-proof2-muse
+brief briefs/brief-TR1-PROOF2.txt
+task briefs/task-TR1-PROOF2.txt
+review reviews/task-TR1-review.txt
+workdir proofwork/tr1
+test python -B test_terrain2.py
+turns 50
+minutes 60
+note TR1-PROOF2: test_terrain2.py parts 6-9
+
+JOB kinmere-tr1-run-muse
+brief briefs/brief-TR1-RUN.txt
+task briefs/task-TR1-RUN.txt
+review reviews/task-TR1-review.txt
+workdir proofwork/tr1
+test python -B test_bp_terrain.py
+turns 70
+minutes 80
+note TR1-RUN: bp_terrain.py
+
+JOB kinmere-tr1-report-muse
+brief briefs/brief-TR1-REPORT.txt
+task briefs/task-TR1-REPORT.txt
+review reviews/task-TR1-review.txt
+workdir proofwork/tr1
+test python -B test_terrain_report.py
+turns 50
+minutes 50
+note TR1-REPORT: terrain_report.py

@@ -1,0 +1,55 @@
+Read SKILL.md first; its rules apply to this job.
+SIM code job TR1-MAP. Edit ONLY these files in this folder: terrain.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+GOAL: write ONE new file, terrain.py, in this folder: the map of a world with lowlands. CPU only, numpy only. No GPU code.
+Floats are allowed only for the one light multiplier. Lines under 120 characters. Comments name "spec TR1".
+
+WHAT EXISTS (import it, do not read whole files):
+- import globe_cpu as gc, globe_geom as gg. geom = gg.build_geom(p.N, d16=p.d16) is a dict; geom['nbr'] has shape (S, 4):
+  the 4 neighbour squares of each square, already right across cube edges. K = gc.sun_K(p, geom).
+- gc.sun_light(p, geom, K, gc.sun_vector(p, t)) = the sunlight per square at step t, uint64 (S,). p.day_steps = steps per day.
+- p.N = squares along a face side, p.S = 6*N*N, p.sun_split16 = today's share of sunlight on channel 2.
+- Square number: sq = (face * N + u) * N + v.
+
+FUNCTIONS
+1. kinds(N) -> uint8 (S,). N must be divisible by 4, else ValueError. b = N // 4, i = u // b, j = v // b.
+   kind 1 (lowland) where j == [1, 3, 0, 2][i], else 0 (land). Constants LAND = 0, LOW = 1. Kinds 2 and up stay free.
+2. light_mult(p, geom, K, kind) -> int: total sunlight of all squares over one day / total sunlight of the squares that are
+   not LOW, times 65536, rounded. Sum the day over t in range(0, p.day_steps, 43).
+3. edge_dist(kind, nbr) -> int32 (S,): for every square, the number of steps between neighbours to the nearest square of the
+   other sort (lowland for a land square, land for a lowland square), MINUS 1. So a square that touches the edge has 0.
+   Do it with whole-array steps (a frontier that grows by one step per round), not a Python loop over squares.
+4. pack(split, sink, kind) -> uint32 (S,): bits 0-16 split, bit 17 sink, bits 24-31 kind. unpack(m) -> (split uint32, sink
+   uint32, kind uint8). pack raises ValueError when split > 65536, sink > 1 or kind > 255.
+5. build(p, geom, K, regions=False, sham=False) -> dict with
+     kind   uint8 (S,)
+     light  uint32 (S,): 0 on lowland, light_mult on land
+     split  uint32 (S,): the share of a square's sunlight that goes to channel 2, of 65536. regions False: p.sun_split16
+            everywhere. regions True: lowland 32768; land 0 when i + j is even, 65536 when i + j is odd.
+     sink   uint32 (S,): 1 where carried waste lands. sham False: lowland only. sham True: 1 on EVERY square.
+     edge   int32 (S,): edge_dist
+     n_sink int: the number of squares with sink 1
+   The sham changes ONLY sink and n_sink. kind, light, split and edge stay those of the real map.
+6. flat(p) -> the same dict for a world without terrain: kind 0, light 65536, split p.sun_split16, sink 1, edge 0, n_sink S.
+
+SELFTEST: python -B terrain.py --selftest prints one line per check and at the end TERRAIN SELFTEST OK only if all pass.
+Get p with: import bp_detect as bd; p = bd.world_params('B', False, 1000)  (N 128, S 98304).
+ a. 24576 lowland squares, 4096 on each face.
+ b. Lowland squares joined through nbr form exactly 24 patches of 1024 squares each.
+ c. light_mult is 86906.
+ d. For t in range(0, p.day_steps, 43): the sum over squares of (light * mult) >> 16 is within 0.5 % of the sum of light.
+ e. edge on lowland squares: 10752 squares with 0-3, 7680 with 4-7, 6144 with 8-15, none above 15. On land none is negative.
+ f. unpack(pack(split, sink, kind)) gives back the same three arrays for all of: real, sham, regions, flat. Also for split 65536
+    with sink 1 and kind 255. The three ValueError cases raise.
+ g. regions: 36 land blocks with split 0 and 36 with split 65536 (36864 squares each), lowland 32768.
+ h. sham and real maps differ only in sink and n_sink; n_sink is 24576 for real and 98304 for sham.
+ i. The same calls work for N = 32: 1536 lowland squares.
+The whole selftest should take under 30 seconds.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B terrain.py --selftest
+Done = it prints TERRAIN SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints TERRAIN SELFTEST OK: one line.

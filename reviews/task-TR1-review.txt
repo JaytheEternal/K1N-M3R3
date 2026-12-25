@@ -1,0 +1,3 @@
+TASKS OK (Claude check 12/25 against PROJECTS/lowlands/spec-TR1.md and today's code: map numbers recomputed with proofwork/tr1_mapcheck.py (24 patches of 1024,
+multiplier 86906); PStep.pad0 is used nowhere else; result-dict keys only with terrain on, because test_f5_dials compares every key; the forest branch must run where the split is 0;
+R3 cannot pass with no waste eaters. Qwen4 codes the sim, Muse writes the runner, the report and the proof without seeing the code.)

@@ -1,0 +1,2 @@
+Task check of briefs/task-TR1-MAP.txt, task-TR1-FIELD.txt, task-TR1-CARRY.txt, task-TR1-RUN.txt, task-TR1-REPORT.txt, task-TR1-PROOF.txt and task-TR1-PROOF2.txt (Claude, 12/25; no local
+review call). The one outside review of the change is Gemini's, on the code (spec TR1 section 8).

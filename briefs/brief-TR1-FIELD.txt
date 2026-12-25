@@ -1,0 +1,65 @@
+Read SKILL.md first; its rules apply to this job.
+SIM code job TR1-FIELD. Edit ONLY these files in this folder: field_globe.wgsl, forest_energy.wgsl, forest_gpu.py, forest_world.py, globe_gpu.py, test_field_globe.py, tr1_field_check.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+GOAL: the sun pass and the forest pass read a per-square map (spec TR1). Map off = byte for byte today.
+Edit ONLY field_globe.wgsl, forest_energy.wgsl, forest_gpu.py, forest_world.py, globe_gpu.py (class FieldRig only) and
+test_field_globe.py (only its FieldRig). Write ONE new file, tr1_field_check.py.
+CONTEXT: do not read whole big files. grep -n the anchor, read that part, make one small edit per change.
+The map word of a square (made by terrain.pack, already in this folder): bits 0-16 = split, the share of sunlight for channel 2
+of 65536; bit 17 = sink, carried waste lands here; bits 24-31 = kind. The shader never looks at kind.
+
+1. field_globe.wgsl
+   - struct GStep: rename pad1 to terr_on, then add four u32 fields: add1, add3, pad2, pad3. The struct is now 48 bytes.
+   - new binding: @group(0) @binding(12) var<storage, read> tm: array<u32>;
+   - sun_planet: today `if (S.ss16 != 0u)` computes part from S.ss16. New: var ss = S.ss16; when S.terr_on != 0u then
+     ss = tm[sq] & 0x1ffffu. Compute part from ss, when ss != 0u.
+   - after the channel 2 block, still inside if (sq < P.s): when S.terr_on != 0u and bit 17 of tm[sq] is 1, add S.add1 to
+     src[1u * P.s + sq] and S.add3 to src[3u * P.s + sq], in u64, with the same overflow check as the lines above it.
+   - light (wsum, T.sunin, lt) counts only sunlight, never add1 or add3.
+2. globe_gpu.py, class FieldRig
+   - step_size 48. New buffer self.terr_buf (4 * S bytes, STORAGE | COPY_SRC | COPY_DST, all zero) and self.terr_on = 0. Create them
+     BEFORE the bind groups. Bind terr_buf as binding 12 in bg_sun only.
+   - _step_bytes(self, sx, sy, sz, key, K, add1=0, add3=0) returns 48 bytes: today's first 28 bytes, then self.terr_on, add1, add3,
+     0, 0 as uint32. step(self, t, K, add1=0, add3=0) passes them on. hash() needs no change.
+   - new method set_terrain(self, packed): None sets terr_on = 0. Otherwise packed must be uint32 with shape (S,) and self.p.F
+     must be 4 (ValueError if not); it is written to terr_buf and terr_on = 1.
+3. forest_energy.wgsl
+   - FEParams: rename pad0 to terr_on. New binding: @group(0) @binding(6) var<storage, read> tm: array<u32>;
+   - at the top of forest_energy: var ss = FE.ss16; when FE.terr_on != 0u then ss = tm[sq] & 0x1ffffu.
+   - the condition of the split branch becomes: cover[sq] == 255u && (ss != 0u || FE.terr_on != 0u). With the map on, the split
+     branch runs even where ss is 0. Inside that branch use ss in place of FE.ss16, in both places.
+   - correct the comment at the top of the file that names FE.ss16.
+4. forest_world.py
+   - bind fld.terr_buf as binding 6 in __init__. In _prepare the word after sun_split16 becomes int(self.fld.terr_on); keep fld as
+     self.fld. The file's own selftest has a stand-in class Fl: give it terr_buf (4 * S bytes) and terr_on = 0.
+   - new method set_dark(self, mask): mask is None or a bool array (S,). The trees' own light is today's
+     fr.light16(geom['centre']), kept once as self.light16; where mask is True it is 0. Write it with the new rig method below.
+5. forest_gpu.py: new method ForestRig.set_light(self, light16): shape (S,), written to self.light as uint32.
+6. test_field_globe.py, its own FieldRig: step_size 48; a zero buffer of 4 * S bytes bound as binding 12 in bg_sun; its _step_bytes
+   returns 48 bytes (the last words 0). Change no check and no expected value.
+7. tr1_field_check.py prints TR1 FIELD OK only if all pass. World: import tr1_world, globe_gpu, terrain; p = tr1_world.params();
+   w = globe_gpu.GpuGlobe(p) (N 32). geom = w.geom, K = w.K.
+   a. OFF: 60 steps; [tr1_world.report(w.step()) ...] equals json ref_tr1.json key steps, and
+      tr1_world.digest(tr1_world.snapshot(w)) equals its key digest. Never change that file.
+   b. FLAT: a new world, w.fld.set_terrain(terrain.pack of terrain.flat(p)), 60 steps: the same two comparisons.
+   c. ONE PASS against numpy, on the rig alone: use a world's w.fld with w.fld.forest = None, set random uint32 values below 2**24 as the
+      field, set the light multiplier of terrain.build(p, geom, K, regions=True) with w.set_light_mult, set its packed map, add1 = 12345,
+      add3 = 777. After w.fld.step(t, K, add1, add3) read the OTHER field buffer (index 1 - w.fld.cur): it holds the field after the sun
+      pass. Compare every square of all 4 channels with a plain numpy version in uint64: light = gc.sun_light(p, geom, K,
+      gc.sun_vector(p, t)) then (light * mult) >> 16, part = (light * split) >> 16, ch0 += light - part, ch2 += part, and the two adds
+      where sink is 1. Do it for t = 100 and t = 2500. sunin equals the sum of the light only.
+   d. FOREST: in a world with the regions map (set the map and the light multiplier), after 200 steps, a square that has kind 0, split 0 and
+      cover 255 exists; and run w.forest.energy_step(w.fld.cur) once: channel 2 does not change on any square with split 0, and
+      channel 0 does not change on any square with split 65536.
+   e. set_dark(mask) writes 0 under the mask and today's values elsewhere (read w.forest.rig.light back; give that buffer COPY_SRC);
+      set_dark(None) restores all of them.
+   f. Run these as subprocesses with sys.executable -B, one after the other; each must end with exit code 0, else print its last 15 lines and fail:
+      forest_world.py --selftest ; forest_gpu.py --selftest ; test_field_globe.py
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B tr1_field_check.py
+Done = it prints TR1 FIELD OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints TR1 FIELD OK: one line.

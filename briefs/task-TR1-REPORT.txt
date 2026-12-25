@@ -1,0 +1,27 @@
+Read SKILL.md first; its rules apply to this job.
+GOAL: the report of the lowlands study (spec TR1 section 6). Write TWO new files in this folder: terrain_report.py and
+test_terrain_report.py. Change no other file. Lines under 120 characters. Standard library only.
+
+INPUT. DIR/NAME.json holds name, arm, start, days, invalid (0 or 1), n_max. DIR/NAME-days.csv has one row per day, day 0 first, with a header. Columns used: day, n, n_low, n_land,
+n_WAY_low and n_WAY_land for WAY = waste sun0 sun2 own broad, g1p_low, g1p_land, g3p_low, g3p_land, stock1_low, stock1_land, stock3_low, stock3_land, pool1, pool3, gap_new, gap_old.
+
+terrain_report.py. No GPU, no import of globe files. Reads DIR/ARM-START-sSEED.json and -days.csv; ARM low sham food, START spec mixed, SEED 1 7. If the -x.json file exists its rows are
+added after the first ones. waste share = (n_waste_low + n_waste_land) / n. The last days L = 13..16, or 21..24 when a LOW or FOOD run was extended; its sham twin is then judged on 21..24
+as well for that pair.
+- R1 per low run: waste share >= 0.05 on EVERY day of L.
+- R2 per pair (same start and seed): mean over L of the sham's waste share < half of the mean of low's.
+- R3 per low run: mean over L of n_waste_low / n_low  >=  1.5 * mean over L of n_waste_land / n_land, and the first mean is above 0 (no waste eaters at all = FAIL).
+- R4 per food run: its own R1 rule holds AND (n_sun0 + n_sun2, both sides) / n >= 0.10 on EVERY day of L.
+- R5 per pair: gap_new on the last day of L of low >= 0.20 and >= 1.5 * that of the sham.
+- A rule passes when it passes in all 4 runs or pairs. A missing or invalid run gives NO DATA or INVALID for its rows, and the rule cannot pass.
+- rising(out): names of mixed low and food runs of 16 days with a day-16 share < 0.05, >= 0.001 and >= 1.5 times the day-12 share. python terrain_report.py --out DIR --rising prints these names and the
+  name of the sham twin of each, once each, one per line, nothing else.
+- Early die-off: for each specialist-start run, print the first day before day 4 (1, 2 or 3) with waste share below 0.005, or 'never'. No rule reads it.
+- python terrain_report.py --out DIR prints one line per run and rule with the numbers and PASS or FAIL, then R1..R5 with PASS, FAIL or NO DATA, and writes DIR/report.json.
+  It also prints for every run on the last day: n, waste share, g1p and g3p, stock1 + stock3 + pools.
+
+test_terrain_report.py prints TERRAIN REPORT OK only if all pass (temp folder, made-up csv and json files).
+ a. One full set where all five rules pass; then for every rule one changed number just below its bar makes exactly that rule FAIL;
+ b. rising finds a run at 0.02 that had 0.01 on day 12, not one at 0.0005, not one at 0.06.
+ c. An extended run is judged on days 21..24.
+ d. A run with invalid 1 gives INVALID, a missing one NO DATA, and the rule does not pass.

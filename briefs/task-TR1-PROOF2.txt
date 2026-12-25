@@ -1,0 +1,29 @@
+Read SKILL.md first; its rules apply to this job.
+Independent proof of the terrain change (spec TR1 section 8). You see only this text, not the code. If the code disagrees with this text, keep the check and report it.
+
+RULES OF THE WORLD (spec TR1)
+- terrain.build(p, geom, K, regions=False, sham=False) -> dict: kind uint8 (0 land, 1 lowland), light uint32 (0 on lowland, one same number on land, 65536 = 1.0), split uint32 (share of a square's
+  sunlight that goes to channel 2 instead of channel 0, of 65536), sink uint32 (1 = carried waste lands here), edge, n_sink. terrain.flat(p) = the same dict for no terrain at all. S = 6 * N * N squares.
+- w.set_terrain(terr, carry16) switches the map on in a running world.
+- One step, in this order. (1) Pool: add = pool // n_sink for each of the two pools, the pool keeps the remainder. (2) Sun: light = (sunlight * terr light) >> 16; part = (light * split) >> 16;
+  channel 0 gets light - part, channel 2 gets part; every sink square gets add1 on channel 1 and add3 on channel 3. (3) Forest, then spreading and decay, then creatures eat. (4) Waste: a creature
+  writes wr on channel c. For c = 1 and c = 3 only: sent = (wr * carry16) >> 16 goes to pool1 or pool3, the square gets wr - sent, the creature pays all of wr. Channels 0 and 2 always keep all.
+- error = 0 on every step. Trees on squares with light 0 get no light of their own.
+
+CALLS
+- import globe_cpu as gc, globe_gpu, terrain, savegame, tr1_world, json. p = tr1_world.params(); w = globe_gpu.GpuGlobe(p); w.geom, w.K, w.t.
+- r = w.step() -> dict with error, overflow, sun_in, written, n_alive, births, forest (dict); with terrain on also sent1, sent3, pool1, pool3. w.pool1, w.pool3 are whole numbers.
+- w.get_field() uint32 (4, S); w.set_field(arr); w.get_parts(); w.set_parts(arr); rows gc.ROW_ALIVE, gc.ROW_E, gc.ROW_A + c (diet weight of channel c, sum 65536), gc.ROW_FACE, gc.ROW_PU, gc.ROW_PV.
+  The square of a creature: (face * N + (pu >> 16)) * N + (pv >> 16), in int64.
+- gc.sun_light(p, geom, K, gc.sun_vector(p, t)) -> uint64 (S,): sunlight of step t before the map. w.light() -> uint32 (S,): the sunlight each square got in the last step.
+- w.forest.get_store() uint32 (S,), w.forest.cover_soil() -> (cover, soil), 255 = forest. w.forest.rig.light = a GPU buffer; read it with
+  np.frombuffer(w.device.queue.read_buffer(w.forest.rig.light), np.uint32). w.forest.light16 = the trees' normal light. w.forest.energy_step(w.fld.cur) runs ONLY the forest pass on the current field.
+- tr1_world.report(r) and tr1_world.digest(tr1_world.snapshot(w)) are dicts to compare. ref_tr1.json holds keys steps (60 reports) and digest, made by the code before the change.
+- savegame.save(w, path); savegame.load(path)[0].
+
+WRITE test_terrain2.py. Each part prints 'OK n ...' with its main numbers. The last line is TERRAIN2 OK only if all parts pass; a failed part prints FAIL n and the exit code is 1.
+ 6. NO SUN: real map: w.light() is 0 on every lowland square after each of steps 1, 1000 and 2000 (run 2000 steps). The trees' light buffer is 0 on lowland and equals w.forest.light16 on land.
+ 7. REGIONS: in the regions map after 300 steps run the forest pass alone (energy_step): channel 2 is unchanged on squares with split 0, channel 0 is unchanged on squares with split 65536, and at least one forest square with a
+    store above 0 is in each of the two groups.
+ 8. SHAM = REAL AT FIRST: from the same start one step with the real map and one with the sham map give the same sent1 and sent3. After the second step the fields differ.
+ 9. SAVE: 100 steps, save to a temp file, load, 100 more: digest and pools equal 200 steps without a stop; pool1 + pool3 > 0 at the save.
