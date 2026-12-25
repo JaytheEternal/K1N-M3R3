@@ -5,6 +5,7 @@ pair = 0         # 0 one creature, 1 two bonded creatures
 vox = 0.02       # grid of the smooth joins
 # (smooth_add has a silent limit on its grid, about 1/130 of the part, so a smaller vox does not help;
 #  that is too bumpy for a glass skin, so the outline is an exact 2D curve instead)
+glassy = 1       # 1 clear glass skin with a thin coloured glow in it, 0 glow only
 cpu = 6
 seed = 7
 gap = 0.5        # bond length between the two socket faces
@@ -62,7 +63,7 @@ bond2 = [side(bp(u),bd(u),br(u)) for u in linspace(-1,1,60)] + [side(bp(u),bd(u)
 one = uni(0, len(arms[0])-1)
 raw = one if not pair else (one | union2d(uni(1, len(arms[1])-1)) | union2d(bond2))
 # Round the inner corners: every point becomes a weighted mean of its neighbours. (offset2d out and back would do it,
-# but growing leaves slivers at sharp inner corners in Bob 1.3.)
+# but growing can split an outline in Bob 1.3: see offset2d-sliver.pipe.)
 gw = [exp(-(j/3.2)**2/2) for j in range(-9,10)]
 def soften(v, n) = [(sum([gw[j]*v[(i+j-9+n)%n][0] for j in range(19)])/sum(gw), sum([gw[j]*v[(i+j-9+n)%n][1] for j in range(19)])/sum(gw)) for i in range(n)]
 line = soften(raw, len(raw))
@@ -72,13 +73,16 @@ bands = [(0,0.054),(0.005,0.043),(0.009,0.034),(0.013,0.028),(0.070,0.080)]
 bs = [edge(q[0]) | cut2d(edge(q[1])) for q in bands]
 def skinpart(x0, x1) = all([extrude2d(bs[i] | intersect2d([(x0,-3),(x1,-3),(x1,3),(x0,3)]), 0.6+0.02*i, 0.61+0.02*i) for i in range(5)])
 def mix(w) = [glows[G[0]][i]*(1-w) + glows[G[1]][i]*w for i in range(3)]
-def skinmat(p, col) = p | mat("skin", color=(0,0,0), emissive=tint(col,0.12), emission=2.6, alpha=0.13, roughness=1)
+def skinmat(p, col) = p | mat("skin", color=(0,0,0), emissive=tint(col,0.12), emission=1.5 if glassy else 2.6, alpha=0.09 if glassy else 0.13, roughness=1)
 # In a pair the colour changes in small steps along the bond.
 sx = [xm + 0.09*(i-4) for i in range(9)]
 skin = skinmat(skinpart(-6, sx[0] if pair else 6), glows[G[0]])
 # Bright cores in the arms
 def core(c) = all([tube([arm(c,k,t) for t in linspace(-0.5,1,40)], r=[s*ar(c,t)*sqrt(clamp((t+0.5)/0.6,0.02,1)) for t in linspace(-0.5,1,40)], segs=20) for k in range(len(arms[c])) for s in (0.34,0.24,0.14)]) | smooth(60) | mat("core", color=(0,0,0), emissive=glows[G[c]], emission=1.9, alpha=0.06, roughness=1)
 core_a = core(0)
+# Glass skin: a flattened glass bead swept along the exact outline, so nothing bumpy can break up its reflections.
+mid = edge(0.034)
+glass = sweep(ellipse2d(0.034,0.11), [(p[0],p[1],0) for p in mid], closed=true) | smooth(60) | mat("glass_skin", color=(0.9,0.97,0.95), transmission=1, ior=1.2, roughness=0.04)
 
 # Glow: nested blended shells, so the light runs from the body into the arms with no edge.
 _sb = [0.90,0.82,0.74,0.65,0.55,0.44]

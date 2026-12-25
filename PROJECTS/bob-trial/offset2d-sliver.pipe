@@ -1,0 +1,5 @@
+# Bob 1.3: a plain outline in one piece, grown with offset2d, comes out in two pieces.
+# bob eval offset2d-sliver.pipe   -> before: one piece; after: pieces=2
+v = [(-1.516, -0.191), (-1.497, -0.16), (-1.486, -0.142), (-0.783, 0.14)]
+before = extrude2d(v, 0, 1)
+after = extrude2d(v | offset2d(0.13, join=round), 0, 1)
