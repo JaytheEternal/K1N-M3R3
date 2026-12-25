@@ -1,0 +1,4 @@
+".
+3. STUDIO-JOB / P8 step 2: "for a second file with the same base name (reason 'duplicate file name')" is ambiguous whether the first file also prints/returns 3, or only the later duplicate. Fix: say only the later duplicate is refused, and only when the first had no P2 reason.
+4. STUDIO-JOB / P8 step 8: the behavior when <proposed> does not exist (create it, or refuse?) is unspecified while step 9 still exits 0. Fix: say os.makedirs(<proposed>, exist_ok=True).
+5. STUDIO-JOB / P1 vs PROOF: "a 100-character label = 64" is only checkable with some fixed stamp, but the proof gives none; the result also depends on the stamp's length. Fix: proof should pin the stamp (e.g. "1225") and state the expected string.

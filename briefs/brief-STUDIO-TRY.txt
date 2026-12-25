@@ -1,0 +1,10 @@
+Read SKILL.md first; its rules apply to this job.
+
+TASK (job STUDIO-TRY, first real run of the STUDIO step): two small things in the current folder.
+1. bins.py has two functions that break their own docstrings. Run python test_bins.py, fix bins.py (never edit
+   test_bins.py), run it again until it prints BINS OK.
+2. With the web tools, open https://docs.python.org/3/library/statistics.html and find in which Python version the function
+   fmean was added. Write facts.txt with exactly two lines: the version number (like 3.x), then the address you read it from.
+Your final message: what was wrong in each function (one line each) and the last line the test printed.
+
+Also say in the final message which SKILL.md rules mattered here.

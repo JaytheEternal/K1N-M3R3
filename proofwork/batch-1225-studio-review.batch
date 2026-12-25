@@ -1,0 +1,8 @@
+# batch 12/25: Qwen4 spec review of the STUDIO step (spec-STUDIO v1). Review only; the code batch comes after.
+model qwen4-128k
+review-tokens 40000
+review-effort medium
+window KINMERE
+unload yes
+
+REVIEW reviews/spec-STUDIO-review-prompt.txt | reviews/spec-STUDIO-review.txt

@@ -1,0 +1,8 @@
+# batch 12/25: Qwen4 code review of the STUDIO step.
+model qwen4-128k
+review-tokens 40000
+review-effort medium
+window KINMERE
+unload yes
+
+REVIEW reviews/code-STUDIO-review-prompt.txt | reviews/code-STUDIO-review.txt

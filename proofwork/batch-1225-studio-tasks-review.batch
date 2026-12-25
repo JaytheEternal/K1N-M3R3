@@ -1,0 +1,9 @@
+# batch 12/25: Qwen4 review of the STUDIO task texts (spec-STUDIO v2), two prompts, one load.
+model qwen4-128k
+review-tokens 40000
+review-effort medium
+window KINMERE
+unload yes
+
+REVIEW reviews/task-STUDIO-A-review-prompt.txt | reviews/task-STUDIO-A-review.txt
+REVIEW reviews/task-STUDIO-B-review-prompt.txt | reviews/task-STUDIO-B-review.txt

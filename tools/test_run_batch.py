@@ -23,7 +23,7 @@ def guardify(text):
     k = 0
     for line in text.splitlines():
         lines.append(line)
-        if line.startswith('JOB '):
+        if line.startswith('JOB ') or line.startswith('STUDIO '):
             k += 1
             lines.append('task t-%d.txt' % k)
             lines.append('review r-%d.txt' % k)
@@ -42,7 +42,7 @@ def guardify(text):
     return '\n'.join(lines)
 
 def put(name, text):
-    if any(l.startswith('JOB ') for l in text.splitlines()):
+    if any(l.startswith('JOB ') or l.startswith('STUDIO ') for l in text.splitlines()):
         text = guardify(text)
     write(name, text)
 
@@ -329,7 +329,136 @@ check(11, 'no key: exit 4', r.returncode == 4, 'rc=' + str(r.returncode))
 check(11, 'no key: BATCH STOP message', any('BATCH STOP: UNSLOTH_API_KEY not set' in l for l in ln), str(ln[:3]))
 check(11, 'no key: no ARGS line', not any(l.startswith('ARGS ') for l in ln), str(ln[:5]))
 
-# --- Cleanup and summary ---
+# --- Check 12: STUDIO ---
+FAKE_STUDIO = os.path.join(T, 'fake_studio.py')
+write('fake_studio.py', """import os, sys
+print('STUDIO ARGS ' + ' '.join(sys.argv[1:]))
+n = int(os.environ.get('FAKE_STUDIO_EXIT', '0'))
+sys.exit(n)
+""")
+os.environ['KINMERE_STUDIO_JOB'] = FAKE_STUDIO
+KEYX = {'UNSLOTH_API_KEY': 'x'}
+
+STU = """model m1
+window W1
+STUDIO s-1
+brief b1.txt
+workdir w1
+outputs a.py|b.py
+"""
+put('stu.txt', STU)
+rc, ln = rb([os.path.join(T, 'stu.txt'), '--dry-run'], KEYX)
+stu = next((l for l in ln if l.startswith('STEP 1 STUDIO ')), '')
+check(12, 'plan line', stu == 'STEP 1 STUDIO s-1 | 0 files -> a.py,b.py | web no', stu)
+check(12, 'PLAN 1 steps 0 jobs', 'PLAN 1 steps, 0 jobs, model m1' in ln, str(ln[-1:]))
+
+def stu_args(ln, label):
+    for l in ln:
+        if l.startswith('STUDIO ARGS ') and '--label ' + label + ' ' in l:
+            return l
+    return ''
+
+rc, ln = rb([os.path.join(T, 'stu.txt')], KEYX)
+sa = stu_args(ln, 's-1')
+toks = sa.split(' ')[1:] if sa else []
+check(12, 'exit 0 done', any(l.startswith('BATCH DONE') for l in ln), str(ln[-2:]))
+check(12, 'default tokens', '--tokens' in toks and toks[toks.index('--tokens') + 1] == '30000', sa[:120])
+check(12, 'default web no', '--web' in toks and toks[toks.index('--web') + 1] == 'no', sa[:120])
+check(12, 'default minutes', '--minutes' in toks and toks[toks.index('--minutes') + 1] == '45', sa[:120])
+check(12, 'files empty', '--files' in toks and toks[toks.index('--files') + 1] == '', sa[:120])
+check(12, 'lessons path', os.path.abspath(os.path.join(T, 'PROJECTS', 'team-lessons',
+      'lessons.md')) in sa, sa[:120])
+check(12, 'proposed path', os.path.abspath(os.path.join(T, 'PROJECTS', 'team-lessons',
+      'proposed')) in sa, sa[:120])
+check(12, 'prompt-file abs b1.txt', '--prompt-file ' in sa and
+      sa.split('--prompt-file ')[1].split(' --workdir')[0].endswith('b1.txt'), sa[:200])
+
+def stu_parse(text, name, exp=None):
+    write('sp.txt', text)
+    rc, ln = rb([os.path.join(T, 'sp.txt'), '--dry-run'])
+    ok = rc == 2 and any(l.startswith('PARSE ERROR') for l in ln)
+    if exp is not None:
+        ok = ok and any(exp in l for l in ln)
+    check(12, name, ok, str(ln[:3]))
+
+STU_FULL = 'model m1\nSTUDIO s-1\nbrief b1.txt\ntask t1.txt\nreview r1.txt\n' \
+           'workdir w1\noutputs a.py|b.py\n'
+for key in ('brief', 'task', 'review', 'workdir', 'outputs'):
+    body = [l for l in STU_FULL.splitlines() if not l.startswith(key + ' ')]
+    stu_parse('\n'.join(body) + '\n', 'STUDIO missing ' + key, 'missing required key ' + key)
+
+stu_parse(STU + 'test x\n', 'test key refused', "unknown word 'test' inside STUDIO s-1")
+STU_T = 'model m1\nSTUDIO s-1\nbrief b1.txt\nworkdir w1\ntokens %s\noutputs a.py|b.py\n'
+for v, good in (('999', False), ('60001', False), ('1000', True), ('60000', True)):
+    put('st.txt', STU_T % v)
+    rc, ln = rb([os.path.join(T, 'st.txt'), '--dry-run'], KEYX)
+    if good:
+        check(12, 'tokens ' + v + ' ok', rc == 0, str(ln[:2]))
+    else:
+        check(12, 'tokens ' + v + ' refused', rc == 2 and any(l.startswith('PARSE ERROR') for l in ln),
+              str(ln[:2]))
+
+stu_parse(STU + 'web maybe\n', 'web maybe refused', "web value 'maybe' must be yes or no")
+
+write('w1/d.txt', 'in root')
+put('sf.txt', 'model m1\nSTUDIO f-1\nbrief b1.txt\nworkdir w1\nfiles w1/d.txt\noutputs a.py|b.py\n')
+rc, ln = rb([os.path.join(T, 'sf.txt'), '--dry-run'], KEYX)
+check(12, 'plan files count', any(l == 'STEP 1 STUDIO f-1 | 1 files -> a.py,b.py | web no'
+      for l in ln), str(ln[:3]))
+put('sf2.txt', 'model m1\nSTUDIO f-2\nbrief b1.txt\nworkdir w1\nfiles ../evil.py\noutputs a.py|b.py\n')
+rc, ln = rb([os.path.join(T, 'sf2.txt'), '--dry-run'], KEYX)
+check(12, 'file outside ROOT exit 2', rc == 2 and any('outside ROOT' in l for l in ln), str(ln[:3]))
+
+write('gt.txt', 'task 1')
+write('sg.txt', 'model m1\nSTUDIO g-1\nbrief b1.txt\ntask gt.txt\nreview rg.txt\n'
+      'workdir w1\noutputs o.txt\n')
+rc, ln = rb([os.path.join(T, 'sg.txt'), '--dry-run'], KEYX)
+check(12, 'review guard exit 6', rc == 6 and any('REVIEW GUARD' in l and ' STUDIO ' in l for l in ln),
+      str(ln[:4]))
+
+STU_ONE = 'model m1\nSTUDIO s-1\nbrief b1.txt\nworkdir w1\nminutes 10\noutputs a.py|b.py\n'
+put('stuone.txt', STU_ONE)
+rc, ln = rb([os.path.join(T, 'stuone.txt')], KEYX)
+book = next((l for l in ln if l.startswith('BOOK ')), '')
+check(12, 'STUDIO-only books', '+15 min' in book, book)
+check(12, 'GPU released', any(l == 'GPU released' for l in ln), str(ln[-3:]))
+check(12, 'RELEASE line', any(l.startswith('RELEASE ') for l in ln), str(ln[-3:]))
+
+for v in ('0', '1', '5', '3'):
+    rc, ln = rb([os.path.join(T, 'stu.txt')], dict(KEYX, FAKE_STUDIO_EXIT=v))
+    stop = next((l for l in ln if l.startswith('BATCH STOP at step ')), '')
+    loaded = any('MODEL STILL LOADED' in l for l in ln)
+    if v == '0':
+        check(12, 'fake exit 0 ok', rc == 0 and loaded and not stop, 'rc=' + str(rc))
+    else:
+        check(12, 'fake exit ' + v + ' stop', rc == 3 and 'studio exit ' + v in stop, 'rc=' + str(rc) + ' ' + stop)
+        check(12, 'fake exit ' + v + ' loaded', loaded == (v != '3'), str(ln[-3:]))
+
+STU_TWO = 'model m1\nSTUDIO s-1\nbrief b1.txt\nworkdir w1\noutputs a.py|b.py\n' \
+          'STUDIO s-2\nbrief b2.txt\nworkdir w1\noutputs c.py|d.py\n'
+put('stutwo.txt', STU_TWO)
+rc, ln = rb([os.path.join(T, 'stutwo.txt')], KEYX)
+check(12, 'two STUDIO: first no own-model', '--own-model' not in stu_args(ln, 's-1'), stu_args(ln, 's-1')[:150])
+check(12, 'two STUDIO: second own-model', '--own-model' in stu_args(ln, 's-2'), stu_args(ln, 's-2')[:150])
+
+# the arguments run_batch hands over must be read back the same by the real studio_job.py
+sys.path.insert(0, HERE)
+import studio_job
+write('w1/e.txt', 'second file')
+write('echo_studio.py', "import json, sys\nprint('ARGV ' + json.dumps(sys.argv[1:]))\n")
+put('sj.txt', 'model m1\nSTUDIO j-1\nbrief b1.txt\nworkdir w1\nfiles w1/d.txt|w1/e.txt\noutputs a.py|b.py\n')
+rc, ln = rb([os.path.join(T, 'sj.txt')], dict(KEYX, KINMERE_STUDIO_JOB=os.path.join(T, 'echo_studio.py')))
+got = next((l for l in ln if l.startswith('ARGV ')), 'ARGV []')
+import json
+opts = studio_job.parse_args(json.loads(got[5:])) or dict(files=[], outputs=[])
+check(12, 'real studio_job reads files', [os.path.basename(f) for f in opts['files']] == ['d.txt', 'e.txt']
+      and all(os.path.isfile(f) for f in opts['files']), str(opts['files']))
+check(12, 'real studio_job reads outputs', opts['outputs'] == ['a.py', 'b.py'], str(opts['outputs']))
+
+missing = os.path.join(T, 'no_studio.py')
+rc, ln = rb([os.path.join(T, 'stu.txt')], dict(KEYX, KINMERE_STUDIO_JOB=missing))
+check(12, 'missing script stops', rc == 3 and any(l == 'BATCH STOP at step 1: studio script missing: '
+      + missing for l in ln), str(ln[-3:]))
 shutil.rmtree(T, ignore_errors=True)
 if failures:
     print('FAILED ' + str(len(failures)))

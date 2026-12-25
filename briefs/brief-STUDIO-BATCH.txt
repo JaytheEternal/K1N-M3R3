@@ -1,0 +1,47 @@
+SIM code job STUDIO-BATCH. Edit ONLY these files in this folder: run_batch.py, test_run_batch.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (spec STUDIO v2, job STUDIO-BATCH): add the STUDIO step to run_batch.py in this folder, and its checks to test_run_batch.py. Edit
+ONLY these two files. studio_job.py is another job's file: do not open it. All old checks must keep passing unchanged.
+
+P9. Batch syntax: STUDIO <label>, then its keys, like JOB. Required: brief, task, review, workdir, outputs. Optional: files
+    (default none), web (yes or no, default no), tokens (1000 to 60000, default 30000), minutes (default 45), review-note,
+    review-prompt. files and outputs are separated by |. Any other key, or a JOB key like test or turns: ParseError
+    "unknown word '<w>' inside STUDIO <label>". Path checks: brief, task, every file (existing files) and workdir (existing
+    folder) inside ROOT. The review guard checks STUDIO steps exactly like JOB steps; its
+    message says STUDIO instead of JOB for them. STUDIO never counts in njobs or jn. "no JOB or REVIEW step" does
+    not fire when there is a STUDIO. Plan line: "STEP <i> STUDIO <label> | <files> files -> <outputs> | web <yes|no>";
+    <files> is a count, <outputs> joined with a comma: "STEP 1 STUDIO s-1 | 0 files -> a.py,b.py | web no".
+    hold_booking adds minutes + 5 per STUDIO, and a batch with only STUDIO steps books too (uses_gpu, reassert).
+    Run: sys.executable -B <STUDIO_JOB> with the P8 arguments, output passed through line by line; STUDIO_JOB = env
+    KINMERE_STUDIO_JOB or studio_job.py beside run_batch.py. --lessons ROOT/PROJECTS/team-lessons/lessons.md, --proposed
+    ROOT/PROJECTS/team-lessons/proposed (neither is path-checked, neither has to exist), --own-model when state loaded is true
+    (whatever step loaded it). STUDIO_JOB is not a file -> the step stops the batch: "BATCH STOP at step <i>: studio script
+    missing: <path>". Exit 0, 1 or 5 -> state loaded = True.
+    Exit not 0 -> the batch stops: "BATCH STOP at step <i>: studio exit <n>".
+
+
+P8 ARGUMENTS OF studio_job.py: --model --label --prompt-file --workdir --files a|b --outputs c|d --web yes|no --tokens N
+--minutes N --lessons <file> --proposed <folder> --own-model. Paths absolute (abs_path); --prompt-file is the brief. Give
+--files and --outputs as one argument each, joined with |, --files as absolute paths.
+
+PLACES TO CHANGE in run_batch.py: parse (step word, keys, required keys, no-step rule), path_problems, review_guard,
+plan_lines, do_step, run (uses_gpu), run_steps (reassert), hold_booking. Keep one shared code path for JOB and STUDIO where
+the rule is the same.
+
+NEW CHECKS in test_run_batch.py, number 12, using the check() helper and a fake studio script named by env KINMERE_STUDIO_JOB
+(it prints its arguments and exits with the number in env FAKE_STUDIO_EXIT, default 0): parse and defaults; each missing
+required key; key test refused; tokens 999 and 60001 refused, 1000 and 60000 accepted; web maybe refused; a file outside ROOT
+(exit 2); review guard (exit 6); the plan line; a STUDIO-only batch books the GPU with minutes + 5 and releases the line;
+fake exit 0, 1, 5 leave MODEL STILL LOADED, exit 3 does not; exit 3 stops the batch with studio exit 3; in a batch of two STUDIO steps only, the second
+gets --own-model and the first does not; a missing studio script stops the batch. guardify() adds task and review lines to JOB only: extend it to
+STUDIO. When done, run: python -B test_run_batch.py  (last line BT PROOF OK)
+
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: <one line>. Lines under 120 characters. ASCII only.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_run_batch.py
+Done = it prints BT PROOF OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints BT PROOF OK: one line.

@@ -30,3 +30,6 @@ research/visual-reference/**/*.jpeg
 research/visual-reference/**/*.gif
 research/visual-reference/**/*.webp
 PROJECTS/zenodo-data-draft.json
+
+# lessons proposed by local models: unchecked, never published
+PROJECTS/team-lessons/proposed/

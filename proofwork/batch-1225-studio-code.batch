@@ -1,0 +1,38 @@
+# batch 12/25: build the STUDIO step (spec-STUDIO v2). The proof runs last: a FAIL there may be a code bug, Claude reads it.
+model qwen4-128k
+window KINMERE
+unload yes
+
+JOB kinmere-studio-job-qwen4
+brief briefs/brief-STUDIO-JOB.txt
+task briefs/task-STUDIO-JOB.txt
+review reviews/task-STUDIO-A-review.txt
+workdir proofwork/studio
+test python -B studio_job.py --selftest
+turns 35
+minutes 40
+note STUDIO-JOB (batch 12/25, spec-STUDIO v2)
+
+GATE STUDIO SELFTEST OK | proofwork/studio | python -B studio_job.py --selftest
+
+JOB kinmere-studio-batch-qwen4
+brief briefs/brief-STUDIO-BATCH.txt
+task briefs/task-STUDIO-BATCH.txt
+review reviews/task-STUDIO-B-review.txt
+workdir proofwork/studio
+test python -B test_run_batch.py
+turns 40
+minutes 45
+note STUDIO-BATCH (batch 12/25, spec-STUDIO v2)
+
+GATE BT PROOF OK | proofwork/studio | python -B test_run_batch.py
+
+JOB kinmere-studio-proof-qwen4
+brief briefs/brief-STUDIO-PROOF.txt
+task briefs/task-STUDIO-PROOF.txt
+review reviews/task-STUDIO-A-review.txt
+workdir proofwork/studio
+test python -B test_studio_job.py
+turns 40
+minutes 45
+note STUDIO-PROOF (batch 12/25, spec-STUDIO v2)

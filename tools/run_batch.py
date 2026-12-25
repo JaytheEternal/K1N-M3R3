@@ -45,6 +45,20 @@ JOB_KEYS = {
     "review-prompt": ("file", None),
 }
 REQUIRED = ("brief", "workdir", "test", "task", "review")
+STUDIO_KEYS = {
+    "brief": ("file", None),
+    "task": ("file", None),
+    "review": ("file", None),
+    "workdir": ("file", None),
+    "outputs": ("filelist", ""),
+    "files": ("filelist", ""),
+    "web": ("bool", "no"),
+    "tokens": ("num", "30000"),
+    "minutes": ("num", "45"),
+    "review-note": ("text", ""),
+    "review-prompt": ("file", None),
+}
+STUDIO_REQUIRED = ("brief", "task", "review", "workdir", "outputs")
 
 
 class ParseError(Exception):
@@ -87,6 +101,11 @@ def strip_outer_quotes(part):
     return part
 
 
+def pipe_list(value):
+    """Split a '|' separated value into stripped, non-empty parts."""
+    return [part.strip() for part in (value or "").split("|") if part.strip()]
+
+
 def review_prompt_rel(job):
     """The review's prompt file: review path with its final '.txt' replaced by '-prompt.txt'."""
     given = job["keys"].get("review-prompt")
@@ -117,7 +136,7 @@ def parse(text):
             continue
         word = line.split(None, 1)[0]
         body = line[len(word):].strip()
-        if word in ("JOB", "GATE", "COPY", "REVIEW"):
+        if word in ("JOB", "STUDIO", "GATE", "COPY", "REVIEW"):
             job = None
             started = True
             parts = [p.strip() for p in body.split("|")]
@@ -125,6 +144,11 @@ def parse(text):
                 if not body:
                     raise ParseError(lineno, "JOB without label")
                 job = dict(kind="JOB", line=lineno, label=body, keys=dict())
+                steps.append(job)
+            elif word == "STUDIO":
+                if not body:
+                    raise ParseError(lineno, "STUDIO without label")
+                job = dict(kind="STUDIO", line=lineno, label=body, keys=dict())
                 steps.append(job)
             elif word == "GATE":
                 if len(parts) < 3:
@@ -141,15 +165,23 @@ def parse(text):
                 steps.append(dict(kind="REVIEW", line=lineno, prompt=parts[0], out=parts[1]))
             continue
         if job is not None:
-            if word not in JOB_KEYS:
-                raise ParseError(lineno, "unknown word '%s' inside JOB %s" % (word, job["label"]))
+            kind = job["kind"]
+            keys_map = JOB_KEYS if kind == "JOB" else STUDIO_KEYS
+            if word not in keys_map:
+                raise ParseError(lineno, "unknown word '%s' inside %s %s" % (word, kind, job["label"]))
             if word in job["keys"]:
-                raise ParseError(lineno, "key '%s' twice in JOB %s" % (word, job["label"]))
+                raise ParseError(lineno, "key '%s' twice in %s %s" % (word, kind, job["label"]))
             if word in ("turns", "minutes"):
                 if not body.isdigit() or int(body) <= 0:
-                    raise ParseError(lineno, "JOB %s %s must be a positive integer" % (job["label"], word))
+                    raise ParseError(lineno, "%s %s %s must be a positive integer" % (kind, job["label"], word))
             if word == "brief" and not body:
-                raise ParseError(lineno, "JOB %s brief is empty" % job["label"])
+                raise ParseError(lineno, "%s %s brief is empty" % (kind, job["label"]))
+            if kind == "STUDIO" and word == "tokens":
+                if not body.isdigit() or not 1000 <= int(body) <= 60000:
+                    raise ParseError(lineno, "STUDIO %s tokens must be an integer 1000..60000" % job["label"])
+            if kind == "STUDIO" and word == "web":
+                if body.lower() not in ("yes", "no"):
+                    raise ParseError(lineno, "STUDIO %s web value '%s' must be yes or no" % (job["label"], body))
             job["keys"][word] = body
             continue
         if word in ("model", "window", "check", "review-tokens", "review-effort",
@@ -172,11 +204,13 @@ def parse(text):
         else:
             raise ParseError(lineno, "unknown word '%s'" % word)
     for step in steps:
-        if step["kind"] == "JOB":
-            for key in REQUIRED:
+        kind = step["kind"]
+        if kind in ("JOB", "STUDIO"):
+            needed = REQUIRED if kind == "JOB" else STUDIO_REQUIRED
+            for key in needed:
                 if key not in step["keys"]:
-                    raise ParseError(step["line"], "JOB %s missing required key %s" % (step["label"], key))
-    if not any(step["kind"] in ("JOB", "REVIEW") for step in steps):
+                    raise ParseError(step["line"], "%s %s missing required key %s" % (kind, step["label"], key))
+    if not any(step["kind"] in ("JOB", "REVIEW", "STUDIO") for step in steps):
         raise ParseError(len(text.splitlines()), "no JOB or REVIEW step")
     if settings["model"] is None:
         raise ParseError(0, "model required")
@@ -290,6 +324,16 @@ def path_problems(steps):
                 problem = path_problem(line, key, keys[key], key == "workdir")
                 if problem:
                     found.append(problem)
+        elif kind == "STUDIO":
+            keys = step["keys"]
+            for key in ("brief", "task", "workdir"):
+                problem = path_problem(line, key, keys[key], key == "workdir")
+                if problem:
+                    found.append(problem)
+            for src in pipe_list(keys.get("files", "")):
+                problem = path_problem(line, "file", src, False)
+                if problem:
+                    found.append(problem)
         elif kind == "GATE":
             problem = path_problem(line, "workdir", step["workdir"], True)
             if problem:
@@ -317,10 +361,11 @@ def review_guard(steps):
             review_outs.add(os.path.normcase(abs_path(step["out"])))
     found = []
     for step in steps:
-        if step["kind"] != "JOB":
+        if step["kind"] not in ("JOB", "STUDIO"):
             continue
         line = step["line"]
         label = step["label"]
+        kind = step["kind"]
         keys = step["keys"]
         review_abs = abs_path(keys["review"])
         why = []
@@ -356,7 +401,7 @@ def review_guard(steps):
                 if name not in prompt.lower():
                     why.append("review prompt does not mention the task file %s" % keys["task"])
         for reason in why:
-            found.append("REVIEW GUARD line %d JOB %s: %s" % (line, label, reason))
+            found.append("REVIEW GUARD line %d %s %s: %s" % (line, kind, label, reason))
     return found
 
 
@@ -379,6 +424,11 @@ def plan_lines(settings, steps, args):
             if note:
                 plan += " | review-note %s" % note
             lines.append(plan)
+        elif kind == "STUDIO":
+            keys = step["keys"]
+            lines.append("STEP %d STUDIO %s | %d files -> %s | web %s" % (
+                i, step["label"], len(pipe_list(keys.get("files", ""))),
+                ",".join(pipe_list(keys.get("outputs", ""))), keys.get("web", "no").lower()))
         elif kind == "GATE":
             lines.append("STEP %d GATE %s | %s | wants %s" % (i, step["workdir"], step["command"], step["ok"]))
         elif kind == "COPY":
@@ -402,6 +452,8 @@ def unload_model(model):
         if not isinstance(reply, dict):
             return False, "status reply is not JSON object"
         identifier = reply.get("model_identifier")
+        if not identifier:
+            return True, "nothing loaded"
         body = json.dumps(dict(model_path=identifier)).encode("utf-8")
         headers["Content-Type"] = "application/json"
         with urllib.request.urlopen(
@@ -495,6 +547,37 @@ def do_step(step, settings, i, jn, njobs, args, state):
         if n != 0:
             return "exit %d" % n
         return None
+    if kind == "STUDIO":
+        script = os.environ.get("KINMERE_STUDIO_JOB") or os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "studio_job.py")
+        if not os.path.isfile(script):
+            return "studio script missing: %s" % script
+        keys = step["keys"]
+        cmd = [sys.executable, "-B", script,
+               "--model", settings["model"],
+               "--label", step["label"],
+               "--prompt-file", abs_path(keys["brief"]),
+               "--workdir", abs_path(keys["workdir"]),
+               "--files", "|".join(abs_path(f) for f in pipe_list(keys.get("files", ""))),
+               "--outputs", "|".join(pipe_list(keys.get("outputs", ""))),
+               "--web", keys.get("web", "no").lower(),
+               "--tokens", keys.get("tokens", "30000"),
+               "--minutes", keys.get("minutes", "45"),
+               "--lessons", os.path.join(ROOT, "PROJECTS", "team-lessons", "lessons.md"),
+               "--proposed", os.path.join(ROOT, "PROJECTS", "team-lessons", "proposed")]
+        if state["loaded"]:
+            cmd.append("--own-model")
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, errors="replace")
+        for out_line in proc.stdout:
+            sys.stdout.write(out_line)
+        sys.stdout.flush()
+        code = proc.wait()
+        if code in (0, 1, 5):
+            state["loaded"] = True
+        if code != 0:
+            return "studio exit %d" % code
+        return None
     if kind == "GATE":
         cmd = [strip_outer_quotes(part) for part in shlex.split(step["command"], posix=False)]
         try:
@@ -570,7 +653,7 @@ def run(settings, steps, args):
     jobs = [s for s in steps if s["kind"] == "JOB"]
     njobs = len(jobs)
     state = dict(loaded=args.after_keep_loaded, review_failures=0)
-    uses_gpu = any(s["kind"] in ("JOB", "REVIEW") for s in steps)
+    uses_gpu = any(s["kind"] in ("JOB", "REVIEW", "STUDIO") for s in steps)
     hold = None
     if uses_gpu:
         hold = hold_booking(settings, steps)
@@ -601,7 +684,7 @@ def run_steps(settings, steps, args, state, njobs, hold):
     for i, step in enumerate(steps, 1):
         if step["kind"] == "JOB":
             jn += 1
-        if hold is not None and step["kind"] in ("JOB", "REVIEW"):
+        if hold is not None and step["kind"] in ("JOB", "REVIEW", "STUDIO"):
             reassert_booking(hold)
         try:
             reason = do_step(step, settings, i, jn, njobs, args, state)
@@ -635,7 +718,7 @@ def hold_booking(settings, steps):
         return None
     minutes = 0
     for s in steps:
-        if s["kind"] == "JOB":
+        if s["kind"] in ("JOB", "STUDIO"):
             minutes += int(s["keys"].get("minutes", "45")) + 5
         elif s["kind"] == "REVIEW":
             minutes += settings["review_timeout"] // 60

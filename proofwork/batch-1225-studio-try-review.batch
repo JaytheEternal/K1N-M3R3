@@ -1,0 +1,8 @@
+# batch 12/25: first real run of the STUDIO step (sandbox tools + our web tool).
+model qwen4-128k
+review-tokens 20000
+review-effort medium
+window KINMERE
+unload yes
+
+REVIEW reviews/task-STUDIO-TRY-review-prompt.txt | reviews/task-STUDIO-TRY-review.txt

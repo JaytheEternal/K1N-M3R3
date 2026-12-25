@@ -1,0 +1,9 @@
+1. `--own-model`: "state loaded is true" and "the second of two STUDIO steps gets --own-model, the first does not" conflict when a JOB/REVIEW step ran first (state already true, so the first STUDIO would get it too). Fix: state the rule as positional (own-model from the 2nd STUDIO on), independent of prior steps.
+
+2. "The review guard is the JOB one" while STUDIO requires a `review` key: unclear whether review_guard must also validate STUDIO steps, and what message to print (it hardcodes "REVIEW GUARD ... JOB <label>"). Fix: say the guard runs on every step with a `review` key, message says the step kind/label.
+
+3. Plan line `| <files> files -> <outputs> |` does not say whether `<files>` is a count or the joined list, nor how the "default none" and multi-`outputs` render. Fix: give one exact example line, e.g. `0 files -> a,b,c`.
+
+4. `--lessons`/`--proposed` paths (and whether the file/folder must exist or be inside ROOT) are not covered by the path-check list. Fix: state whether lessons/proposed are path-checked and whether missing is an error.
+
+5. Default `STUDIO_JOB = studio_job.py` beside run_batch.py, but that file may be absent and its env override may be outside ROOT; no exit code/message given. Fix: specify the error (exit code + text) when the resolved STUDIO_JOB script does not exist.

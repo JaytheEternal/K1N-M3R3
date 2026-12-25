@@ -1,0 +1,1 @@
+TASK OK — the worker must deliver a corrected bins.py that prints BINS OK from test_bins.py (split_energy must distribute the remainder in descending order, bin_of must wrap 16.16 positions modulo the cell count including negatives) plus a facts.txt containing exactly two lines: the Python version fmean was added (3.8) and the URL it was read from.

@@ -1,0 +1,19 @@
+# batch 12/25: first real run of the STUDIO step (sandbox tools + our web tool).
+model qwen4-128k
+review-tokens 20000
+review-effort medium
+window KINMERE
+unload yes
+
+
+STUDIO try-1
+brief briefs/brief-STUDIO-TRY.txt
+task briefs/task-STUDIO-TRY.txt
+review reviews/task-STUDIO-TRY-review.txt
+workdir proofwork/studio/try
+files skills/kinmere-code-rules/SKILL.md|proofwork/studio/try/bins.py|proofwork/studio/try/test_bins.py
+outputs bins.py|facts.txt
+web yes
+minutes 15
+
+GATE BINS OK | proofwork/studio/try | python -B test_bins.py
