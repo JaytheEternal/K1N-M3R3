@@ -1,0 +1,109 @@
+# Kinmere trial, needs Bob 1.3: body, arms and bond flow into each other (smooth_add for the glow, 2D sketch for the outline).
+# Try: bob eval -q --render out.png soft.pipe
+# Pair: cat soft.pipe soft-pair.pipe | bob eval -q --set pair=1 --render out.png -
+pair = 0         # 0 one creature, 1 two bonded creatures
+vox = 0.02       # grid of the smooth joins
+# (smooth_add has a silent limit on its grid, about 1/130 of the part, so a smaller vox does not help;
+#  that is too bumpy for a glass skin, so the outline is an exact 2D curve instead)
+cpu = 6
+seed = 7
+gap = 0.5        # bond length between the two socket faces
+
+def cd(a) = cos(radians(a))
+def sd(a) = sin(radians(a))
+def rest(v) = [v[i] for i in range(1,len(v))]
+def all(v) = join(v[0], rest(v))
+def tint(c, w) = (c[0]*(1-w)+w, c[1]*(1-w)+w, c[2]*(1-w)+w)
+glows = [(0.25,1.0,0.45), (1.0,0.62,0.2), (0.25,0.6,1.0), (0.78,0.4,1.0)]
+cores = [(0.85,1.0,0.5), (1.0,0.85,0.5), (0.5,1.0,1.0), (1.0,0.6,0.85)]
+lobes = [3,2,5,4]
+grains = [34,16,26,20]
+grain_r = [0.050,0.085,0.055,0.065]
+
+# The two creatures: guild, body radius, arm angles (seen from the body; the bond side stays free)
+G = [0, 3]
+RR = [0.65+0.55*0.55, 0.65+0.55*0.2]
+arms = [[72,128,180,232,288], [252,325,35,108]]
+def rim(c, a) = RR[c]*(1 + 0.045*cd(lobes[G[c]]*a) + 0.02*sd(2*a+40))
+reach = 0.11
+dist = rim(0,0) + rim(1,180) + 2*reach + gap
+X = [-dist/2 + 0.12 if pair else 0, dist/2 + 0.12]
+def pol(c, r, a, z=0) = (X[c] + r*cd(a), r*sd(a), z)
+
+def ring(c, f, s) = [pol(c, s*rim(c,a)*cd(f), a, s*0.55*RR[c]*sd(f)) for a in linspace(0,356.25,96)]
+def body(c, s) = loft([[(X[c],0,-s*0.55*RR[c])]] + [ring(c,f,s) for f in linspace(-85,85,35)] + [[(X[c],0,s*0.55*RR[c])]])
+# Arm k: t<0 is the root inside the body, t=1 the tip. Round ends come from a sphere.
+def arm(c, k, t) = pol(c, rim(c,arms[c][k]) + 0.62*RR[c]*t, arms[c][k] + 11*t*sin(3.7*t + k*2.1))
+def ar(c, t) = 0.15*RR[c]*(1 - 0.38*max(t,0))
+def armt(c, k, s, t0) = join(tube([arm(c,k,t) for t in linspace(t0,1,34)], r=[s*ar(c,t) for t in linspace(t0,1,34)], segs=24), icosphere(s*ar(c,1),3,at=arm(c,k,1)))
+def armset(c, s, t0) = all([armt(c,k,s,t0) for k in range(len(arms[c]))])
+def creature(c, sb, sa, t0, r, v=vox) = body(c,sb) | smooth_add(armset(c,sa,t0), r, v)
+
+# The bond: a gently curved strand from inside one body to inside the other, narrowest in the middle.
+xa = X[0] + rim(0,0) - 0.2
+xb = X[1] - rim(1,180) + 0.2
+xm = (xa+xb)/2
+hb = (xb-xa)/2
+def bp(u) = (xm + hb*u, 0.05*sin(pi*u)*(1-u*u), 0)
+def br(u) = 0.085 + 0.06*u*u
+def strand(s, u0=-1, u1=1, soft=0) = tube([bp(u) for u in linspace(u0,u1,60)], r=[s*br(u)*sqrt(max(1 - max(abs(u)*1.0-0.55,0)**2/0.21, 0.004)) if soft else s*br(u) for u in linspace(u0,u1,60)], segs=32)
+
+# Outline seen from above: one curve round body, arms and bond, with rounded inner corners.
+def dirv(a, b) = ((b[0]-a[0])/sqrt((b[0]-a[0])**2+(b[1]-a[1])**2), (b[1]-a[1])/sqrt((b[0]-a[0])**2+(b[1]-a[1])**2))
+def side(p, d, r) = (p[0]-r*d[1], p[1]+r*d[0])
+def an(c, k, t) = dirv(arm(c,k,t-0.01), arm(c,k,t+0.01))
+def tip(p, d, r, q) = (p[0]+r*(d[0]*sd(q)-d[1]*cd(q)), p[1]+r*(d[1]*sd(q)+d[0]*cd(q)))
+def arm2(c, k) = [side(arm(c,k,t),an(c,k,t),ar(c,t)) for t in linspace(-0.3,1,50)] + [tip(arm(c,k,1),an(c,k,1),ar(c,1),q) for q in linspace(9,171,19)] + [side(arm(c,k,t),an(c,k,t),-ar(c,t)) for t in linspace(1,-0.3,50)]
+def bodyo(c) = [pol(c,rim(c,a),a) for a in linspace(0,358.5,240)]
+def xy(v) = [(p[0],p[1]) for p in v]
+def uni(c, n) = xy(bodyo(c)) if n < 0 else (uni(c,n-1) | union2d(arm2(c,n)))
+def bd(u) = dirv(bp(u-0.01), bp(u+0.01))
+bond2 = [side(bp(u),bd(u),br(u)) for u in linspace(-1,1,60)] + [side(bp(u),bd(u),-br(u)) for u in linspace(1,-1,60)]
+one = uni(0, len(arms[0])-1)
+raw = one if not pair else (one | union2d(uni(1, len(arms[1])-1)) | union2d(bond2))
+# Round the inner corners: every point becomes a weighted mean of its neighbours. (offset2d out and back would do it,
+# but growing leaves slivers at sharp inner corners in Bob 1.3.)
+gw = [exp(-(j/3.2)**2/2) for j in range(-9,10)]
+def soften(v, n) = [(sum([gw[j]*v[(i+j-9+n)%n][0] for j in range(19)])/sum(gw), sum([gw[j]*v[(i+j-9+n)%n][1] for j in range(19)])/sum(gw)) for i in range(n)]
+line = soften(raw, len(raw))
+def edge(d) = line | offset2d(-d,join=round)
+# The bright skin: nested bands, so it is brightest in its middle and fades softly to both sides; a fainter second line inside.
+bands = [(0,0.054),(0.005,0.043),(0.009,0.034),(0.013,0.028),(0.070,0.080)]
+bs = [edge(q[0]) | cut2d(edge(q[1])) for q in bands]
+def skinpart(x0, x1) = all([extrude2d(bs[i] | intersect2d([(x0,-3),(x1,-3),(x1,3),(x0,3)]), 0.6+0.02*i, 0.61+0.02*i) for i in range(5)])
+def mix(w) = [glows[G[0]][i]*(1-w) + glows[G[1]][i]*w for i in range(3)]
+def skinmat(p, col) = p | mat("skin", color=(0,0,0), emissive=tint(col,0.12), emission=2.6, alpha=0.13, roughness=1)
+# In a pair the colour changes in small steps along the bond.
+sx = [xm + 0.09*(i-4) for i in range(9)]
+skin = skinmat(skinpart(-6, sx[0] if pair else 6), glows[G[0]])
+# Bright cores in the arms
+def core(c) = all([tube([arm(c,k,t) for t in linspace(-0.5,1,40)], r=[s*ar(c,t)*sqrt(clamp((t+0.5)/0.6,0.02,1)) for t in linspace(-0.5,1,40)], segs=20) for k in range(len(arms[c])) for s in (0.34,0.24,0.14)]) | smooth(60) | mat("core", color=(0,0,0), emissive=glows[G[c]], emission=1.9, alpha=0.06, roughness=1)
+core_a = core(0)
+
+# Glow: nested blended shells, so the light runs from the body into the arms with no edge.
+_sb = [0.90,0.82,0.74,0.65,0.55,0.44]
+_sa = [0.74,0.65,0.56,0.47,0.38,0.29]
+def shells(c) = all([creature(c,_sb[i],_sa[i],-(1-_sb[i])/0.62-0.12,0.1) for i in range(6)])
+def haze(c) = shells(c) | smooth(60) | mat("haze", color=(0,0,0), emissive=glows[G[c]], emission=1.0, alpha=0.045, roughness=1)
+haze_a = haze(0)
+# Inside: nucleus, clear droplets, specks (as in creature.pipe)
+def nuc(c) = icosphere(0.29*RR[c],4) | scale(1,0.88,0.8)
+def nmove(c, p) = p | move(X[c]+0.12*RR[c], -0.08*RR[c], 0)
+def nucleus(c) = nmove(c, all([nuc(c) | scale(s) for s in (1,0.93,0.86,0.78,0.7,0.61,0.52,0.42,0.3)])) | smooth(60) | mat("nucleus", color=(0,0,0), emissive=[0.55*glows[G[c]][i]+0.45*cores[G[c]][i] for i in range(3)], emission=1.0, alpha=0.075, roughness=1)
+def nucleolus(c) = all([icosphere(0.095*RR[c]*s,3) for s in (1,0.8,0.6,0.4)]) | move(X[c]+0.17*RR[c],-0.04*RR[c],0.05*RR[c]) | smooth(60) | mat("nucleolus", color=(0,0,0), emissive=tint(cores[G[c]],0.1), emission=2.4, alpha=0.2, roughness=1)
+def gr(c, i) = grain_r[G[c]]*(0.5 + 0.95*rand(i,seed+2)**2)
+def gat(c, i, lo=0.42, hi=0.36, s=0) = pol(c, (lo+hi*sqrt(rand(i,seed+s)))*rim(c,i*137.508), i*137.508+40*rand(i,seed+s+5), 0.165*RR[c]*(rand(i,seed+s+1)-0.5))
+def vesicle(c) = all([icosphere(gr(c,i),3,at=gat(c,i)) for i in range(grains[G[c]])]) | smooth(60) | mat("vesicle", color=tint(glows[G[c]],0.35), transmission=1, ior=1.3, roughness=0.05)
+def vglow(c) = all([icosphere(gr(c,i)*s,2,at=gat(c,i)) for i in range(grains[G[c]]) for s in (0.7,0.45)]) | smooth(60) | mat("vglow", color=(0,0,0), emissive=glows[G[c]], emission=0.8, alpha=0.22, roughness=1)
+def speck(c) = all([icosphere(0.008+0.010*rand(i,seed+20),1,at=gat(c,i,0.10,0.76,30)) for i in range(150)]) | mat("speck", color=(0,0,0), emissive=tint(glows[G[c]],0.3), emission=1.0, alpha=0.6, roughness=1)
+nucleus_a = nucleus(0)
+nucleolus_a = nucleolus(0)
+vesicle_a = vesicle(0)
+vglow_a = vglow(0)
+speck_a = speck(0)
+
+render(size=(1600,1024) if pair else (1024,1024), spp=128, bounces=48, ground=false, bloom=0.8, tonemap=aces, threads=cpu)
+world(color=(0,0,0), strength=0)
+camera((0,0,60), (0,0,0), fov=4.296)
+def lamps(x) = [(x+(5.6 if pair else 4.2)*cd(a), 4.2*sd(a), -2.2) for a in range(0,360,15)]
+light("area", at=lamps(0), look=(0,0,0), power=90 if pair else 60, size=1.1, color=(0.85,0.95,1.0))
