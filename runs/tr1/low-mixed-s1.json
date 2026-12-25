@@ -1,0 +1,8 @@
+{
+ "name": "low-mixed-s1",
+ "arm": "low",
+ "start": "fixed-world.npz",
+ "days": 16,
+ "invalid": 0,
+ "n_max": 390655
+}

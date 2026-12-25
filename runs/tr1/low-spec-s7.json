@@ -1,0 +1,8 @@
+{
+ "name": "low-spec-s7",
+ "arm": "low",
+ "start": "branch.npz",
+ "days": 16,
+ "invalid": 0,
+ "n_max": 384859
+}

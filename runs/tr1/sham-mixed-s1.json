@@ -1,0 +1,8 @@
+{
+ "name": "sham-mixed-s1",
+ "arm": "sham",
+ "start": "fixed-world.npz",
+ "days": 16,
+ "invalid": 0,
+ "n_max": 392103
+}

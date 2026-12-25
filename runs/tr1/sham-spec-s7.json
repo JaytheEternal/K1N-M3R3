@@ -1,0 +1,8 @@
+{
+ "name": "sham-spec-s7",
+ "arm": "sham",
+ "start": "branch.npz",
+ "days": 16,
+ "invalid": 0,
+ "n_max": 388942
+}
