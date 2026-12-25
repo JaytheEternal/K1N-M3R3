@@ -1,7 +1,7 @@
 # TR1, the lowlands test: what the 12 runs gave (12/25/2026)
 
 All 12 runs finished with exit 0 and valid energy books, on the final code (46c6ba0). No run met the rule for going on to day 24.
-This page gives the numbers. The official verdict against section 6 of [the spec](spec-TR1.md) belongs to the thread that wrote it.
+This page gives the numbers. The verdict against section 6 of [the spec](spec-TR1.md) is in [TR1-verdict.md](TR1-verdict.md).
 Everything here can be rebuilt with `python -B PROJECTS/terrain_report.py --out runs/tr1`; its output is in runs/tr1/report.txt.
 
 ## The bars (days 13 to 16)

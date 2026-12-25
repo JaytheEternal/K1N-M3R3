@@ -125,14 +125,16 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
 - DONE 12/22: BV2-S, 28 runs valid (PROJECTS/BV2-S-results.md): 20 % upkeep shrinks brains in all guilds on 4/4 seeds, also under
   harm 1/16 (g0, g1, g2); no paid case grew; free g0, g2 rise (cause open). Mixed eaters replace g1/g3 by day 16 even with size
   locked. Owner 12/22: settle that BEFORE bonding. Consult 26 answered (PROJECTS/consults/26-*);
-  Owner 12/24-25: its lowlands test is picked (next line). Bonding draft 4 (consult 25) = adopted plan, after the lowlands.
-- DONE 12/25: LOWLANDS TR1, 12 runs valid (PROJECTS/lowlands/TR1-results.md, commits 62bcd1c to the results commit): R1-R5 all
-  pass on seeds 1 and 7. LOW waste eaters 8-12 % (SHAM 1-6 %; R2 on mixed s1 only just). Lowlands alone leave broad eaters at
-  about 90 %; with food regions 20-29 %. The spec thread gives the verdict against section 6. Not ROBUST until seeds 8, 9.
-- NEXT (Owner 12/24-25; order = KINMERE-DOCKET section 0): (1) LOWLANDS verdict, then the spec's follow-ups: seeds 8 and 9
-  and a run with 25 % carried (not started; Owner decides); (2) BONDING, draft 4; (3) final BOB SPRITES (look picked 12/25:
-  soft joins + glass skin, PROJECTS/bob-trial/NOTES.md); (4) VIEWER (rewind empties the terrain pools: fix there). Mountains
-  and cliffs come later on the lowlands' terrain map. The big design thinking goes before Jan 3.
+  Owner 12/24-25: its lowlands test is picked (next line). Bonding draft 4 (consult 25) = adopted plan, now next.
+- DONE 12/25: LOWLANDS TR1, 12 runs valid, R1-R5 PASS on seeds 1 and 7, NOT ROBUST (PROJECTS/lowlands/TR1-verdict.md, numbers
+  TR1-results.md, plain words TR1-for-the-team.md). LOW waste eaters 8-12 % (SHAM 1-6 %; R2 on mixed s1 is close). Lowlands
+  alone leave broad eaters at about 90 %; with food regions 20-29 %. Follow-ups (seeds 8, 9; 25 % carried; LOW+FOOD to day 24)
+  = possible later work, none planned. KEEP the four LOW+FOOD end worlds runs/tr1/food-*-world.npz on the PC (bonding may
+  start from them).
+- NEXT (Owner 12/25; order = KINMERE-DOCKET section 0): (1) BONDING, draft 4: its spec is being prepared, nothing built; which
+  world it runs in is open; (2) final BOB SPRITES (look picked 12/25: soft joins + glass skin, PROJECTS/bob-trial/NOTES.md);
+  (3) VIEWER (rewind empties the terrain pools: fix there). Mountains and cliffs come later on the lowlands' terrain map.
+  The big design thinking goes before Jan 3.
 - OLDER FAILING CHECKS (same before TR1): test_bp, test_cross_globe (binding 640 vs 656), test_fp1s. For the local team.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.

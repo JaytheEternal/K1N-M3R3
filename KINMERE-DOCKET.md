@@ -22,12 +22,14 @@ RELEASE (12/21): repo PUBLIC (old history archived as K1N-M3R3-private-archive);
    2 seeds): neither registered arm keeps g3; a slow steady drift does at equal cost (26 / 56% vs 1 / 8%) but not as
    well as the brain push (69 / 71%). Drift at hz 1/4: 8.8 / 8.0% = ambiguous, half of the brain push. CLOSED; next = BV2-S.
 2. EVOLVABLE BRAIN SIZE study BV2-S (consult 21 / spec V11): DONE 12/22 (PROJECTS/BV2-S-results.md).
-3. LOWLANDS, WITH FOOD REGIONS BESIDE IT = RUN 12/25, waits for the spec thread's verdict (Owner picked it 12/24; it settles the
-   GENERALIST TAKEOVER, which the Owner wants done BEFORE bonding). TR1, 12 runs valid, R1-R5 pass on seeds 1 and 7
-   (PROJECTS/lowlands/TR1-results.md). Lowlands give waste eaters a living; the food regions are what cuts broad eaters (about
-   90 % to 20-29 %). NEXT, Owner decides: seeds 8 and 9, and 25 % carried. MOUNTAINS AND CLIFFS come LATER on the same terrain map.
-4. BONDS B1-B7 -> EATING B8 -> STEALING B9 (section 3). ADOPTED PLAN = PROJECTS/bonding-design-draft-4.md (consult 25), starts
-   after item 3.
+3. LOWLANDS, WITH FOOD REGIONS BESIDE IT = DONE 12/25 (TR1, 12 runs; settles the GENERALIST TAKEOVER question enough to go on).
+   R1-R5 PASS on seeds 1 and 7, NOT ROBUST (verdict PROJECTS/lowlands/TR1-verdict.md; numbers TR1-results.md; plain words
+   TR1-for-the-team.md). Lowlands give waste eaters a living; the food regions are what cuts broad eaters (about 90 % to
+   20-29 %). POSSIBLE LATER WORK, none planned (Owner 12/25: go on to bonding): seeds 8 and 9; 25 % carried; LOW+FOOD to
+   day 24. MOUNTAINS AND CLIFFS come LATER on the same terrain map.
+4. BONDS B1-B7 -> EATING B8 -> STEALING B9 (section 3) = NOW (Owner 12/25). ADOPTED PLAN = PROJECTS/bonding-design-draft-4.md
+   (consult 25). The build spec is BEING PREPARED; nothing is built. It may start from the four LOW+FOOD end worlds
+   (runs/tr1/food-*-world.npz, on the PC only): KEEP THEM.
 5. FINAL BOB SPRITES. Trial DONE; look picked by the Owner 12/25: soft joins with the glass skin (PROJECTS/bob-trial/NOTES.md).
 6. VIEWER (end users' way into the sim; section 7), using those sprites.
 PACE (12/25): the big design thinking, lowlands then bonding, goes as far as it can BEFORE Jan 3; after that mostly
