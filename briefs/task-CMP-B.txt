@@ -1,0 +1,9 @@
+TASK (job CMP-B): write one new file rings.py in this folder. Python standard library only, no other file changed.
+A ring is a list of whole numbers in which the last cell is the neighbour of the first.
+runs(ring) returns the runs of equal neighbours as a list of (start, length, value). A run may cross from the last cell to
+the first: it is then ONE run whose start is the cell where it begins. A ring in which all cells are equal is one run
+(0, len(ring), value). An empty ring gives []. The list is sorted by start.
+unruns(items, n) does the opposite: it rebuilds the ring of n cells from such a list, in any order. If the runs do not cover
+every cell exactly once, or a length is below 1, or a start is outside 0..n-1, it raises ValueError.
+For every ring: unruns(runs(ring), len(ring)) == ring.
+When done, run: python -B test_rings.py   (last line RINGS OK)

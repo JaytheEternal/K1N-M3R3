@@ -1,0 +1,8 @@
+# review of the three comparison tasks
+model qwen4-128k
+review-tokens 20000
+review-effort medium
+window KINMERE
+unload yes
+
+REVIEW reviews/task-CMP-review-prompt.txt | reviews/task-CMP-review.txt

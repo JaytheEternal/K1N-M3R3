@@ -1,0 +1,22 @@
+SIM code job CMP-C. Edit ONLY these files in this folder: batchlog.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (job CMP-C): write one new file batchlog.py in this folder. Python standard library only, no other file changed.
+summary(text) reads the log of a batch and returns a dictionary with exactly these keys:
+  jobs     list of (label, exit code) for each line of the form: JOB <label> DONE exit <number>   (number may be negative)
+  seconds  dictionary label -> whole seconds, from lines of the form:
+           Local agent '<label>' finished: exit 0, watcher ok, 507 s, turns 31, tool errors 8. Result: <anything>
+           The exit number, the word after watcher and the numbers vary. If a label comes twice, add the seconds up.
+  stopped  the text after "BATCH STOP at step <number>: " of the FIRST such line, or None
+  ok       True only when there is a line starting with "BATCH DONE", stopped is None and every job exit code is 0
+Lines may end in CR LF and may have spaces before or after them. Labels never contain spaces. A line that only mentions
+these words somewhere in the middle (for example in a model's answer) does not count: the form must start the line.
+When done, run: python -B test_batchlog.py   (last line LOG OK)
+
+These test files are FROZEN (do not edit them): test_batchlog.py
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_batchlog.py
+Done = it prints LOG OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints LOG OK: one line.

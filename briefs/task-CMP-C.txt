@@ -1,0 +1,11 @@
+TASK (job CMP-C): write one new file batchlog.py in this folder. Python standard library only, no other file changed.
+summary(text) reads the log of a batch and returns a dictionary with exactly these keys:
+  jobs     list of (label, exit code) for each line of the form: JOB <label> DONE exit <number>   (number may be negative)
+  seconds  dictionary label -> whole seconds, from lines of the form:
+           Local agent '<label>' finished: exit 0, watcher ok, 507 s, turns 31, tool errors 8. Result: <anything>
+           The exit number, the word after watcher and the numbers vary. If a label comes twice, add the seconds up.
+  stopped  the text after "BATCH STOP at step <number>: " of the FIRST such line, or None
+  ok       True only when there is a line starting with "BATCH DONE", stopped is None and every job exit code is 0
+Lines may end in CR LF and may have spaces before or after them. Labels never contain spaces. A line that only mentions
+these words somewhere in the middle (for example in a model's answer) does not count: the form must start the line.
+When done, run: python -B test_batchlog.py   (last line LOG OK)

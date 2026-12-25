@@ -1,0 +1,69 @@
+# batch 12/25: same three small tasks through JOB (Claude Code worker) and STUDIO (Unsloth tools); hidden tests afterwards.
+model qwen4-128k
+review-tokens 20000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB cmp-a-job
+brief briefs/brief-CMP-A.txt
+task briefs/task-CMP-A.txt
+review reviews/task-CMP-review.txt
+review-prompt reviews/task-CMP-review-prompt.txt
+workdir proofwork/studio/compare/job-a
+test python -B test_pay.py
+turns 25
+minutes 15
+note CMP-A
+
+STUDIO cmp-a-studio
+brief briefs/task-CMP-A.txt
+task briefs/task-CMP-A.txt
+review reviews/task-CMP-review.txt
+review-prompt reviews/task-CMP-review-prompt.txt
+workdir proofwork/studio/compare/studio-a
+files proofwork/studio/compare/studio-a/test_pay.py|proofwork/studio/compare/studio-a/pay.py
+outputs pay.py
+minutes 15
+
+STUDIO cmp-b-studio
+brief briefs/task-CMP-B.txt
+task briefs/task-CMP-B.txt
+review reviews/task-CMP-review.txt
+review-prompt reviews/task-CMP-review-prompt.txt
+workdir proofwork/studio/compare/studio-b
+files proofwork/studio/compare/studio-b/test_rings.py
+outputs rings.py
+minutes 15
+
+JOB cmp-b-job
+brief briefs/brief-CMP-B.txt
+task briefs/task-CMP-B.txt
+review reviews/task-CMP-review.txt
+review-prompt reviews/task-CMP-review-prompt.txt
+workdir proofwork/studio/compare/job-b
+test python -B test_rings.py
+turns 25
+minutes 15
+note CMP-B
+
+JOB cmp-c-job
+brief briefs/brief-CMP-C.txt
+task briefs/task-CMP-C.txt
+review reviews/task-CMP-review.txt
+review-prompt reviews/task-CMP-review-prompt.txt
+workdir proofwork/studio/compare/job-c
+test python -B test_batchlog.py
+turns 25
+minutes 15
+note CMP-C
+
+STUDIO cmp-c-studio
+brief briefs/task-CMP-C.txt
+task briefs/task-CMP-C.txt
+review reviews/task-CMP-review.txt
+review-prompt reviews/task-CMP-review-prompt.txt
+workdir proofwork/studio/compare/studio-c
+files proofwork/studio/compare/studio-c/test_batchlog.py
+outputs batchlog.py
+minutes 15

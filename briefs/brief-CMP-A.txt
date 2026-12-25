@@ -1,0 +1,19 @@
+SIM code job CMP-A. Edit ONLY these files in this folder: pay.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+TASK (job CMP-A): fix pay.py in this folder. Edit only pay.py. Whole numbers only, no floats, no imports.
+pay_all(energy, costs, field) charges living costs. energy and costs are lists of whole numbers >= 0 with the same length;
+field is a whole number >= 0. Creature i pays min(cost, energy) of ITS OWN energy. Everything paid goes into the field.
+Returns (new_energy, new_field, paid) where paid is the total paid. The input lists must not be changed. The total
+sum(new_energy) + new_field always equals sum(energy) + field.
+share(requests, have): when sum(requests) <= have everyone gets the request; else creature i gets
+request * have // sum(requests). Returns (grants, left) with left = have - sum(grants). Empty lists are allowed in both.
+The code there now has mistakes. When done, run: python -B test_pay.py   (last line PAY OK)
+
+These test files are FROZEN (do not edit them): test_pay.py
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_pay.py
+Done = it prints PAY OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints PAY OK: one line.

@@ -1,0 +1,7 @@
+TASKS OK
+
+- CMP-A: Deliver an edited `pay.py` (no other file touched, no imports, integer-only arithmetic) where `pay_all` gives each creature `min(costs[i], energy[i])` from its own energy into the field and returns non-mutating `(new_energy, new_field, field+paid)` conserving the total, and `share` grants full requests when `sum(requests) <= have` else `request*have//sum(requests)` with `left` as the remainder, tolerating empty lists.
+- CMP-B: Deliver a new `rings.py` with `runs(ring)` returning wrap-aware, start-sorted `(start, length, value)` runs (empty ring `[]`, all-equal ring `[(0, len(ring), value)]`) and a validating `unruns(items, n)` that rebuilds any ring in any order and raises `ValueError` on bad start, length < 1, or non-exact cell coverage, so the round trip is exact.
+- CMP-C: Deliver a new `batchlog.py` whose `summary(text)` returns exactly `jobs`, `seconds`, `stopped`, `ok`, parsing only whitespace/CRLF-stripped line-initial matches for the three line forms, summing seconds for repeated labels, taking the first `BATCH STOP` payload (else `None`), and setting `ok` only when a `BATCH DONE` line exists with no stop and all job exit codes zero.
+
+(Note: the three files and the test scripts are not present in this conversation, so this is a spec review only — I cannot run the tests here.)
