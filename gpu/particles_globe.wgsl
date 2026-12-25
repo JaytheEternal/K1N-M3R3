@@ -52,7 +52,7 @@ struct PParams {
 struct PStep {
     key: u32,       // fc.step_key(seed, t)
     t: u32,
-    pad0: u32,
+    carry16: u32,   // spec TR1: share of ch1/ch3 waste carried into the pool, /65536 (0 = off = today)
     pad1: u32,
 }
 
@@ -77,6 +77,8 @@ struct PTot {
     made: atomic<u64>,       // spec SA M4: extra energy paid for writing toxin (destroyed)
     tolcost: atomic<u64>,    // spec SA M5: tolerance running cost (REPORT ONLY: already inside metabolism)
     brainup: atomic<u64>,    // spec BV2 v2 (V11): upkeep bc_u * h / 4 summed over payers (REPORT ONLY: inside metabolism)
+    sent1: atomic<u64>,      // spec TR1: ch1 waste carried into the pool this step (report: inside written)
+    sent3: atomic<u64>,      // spec TR1: ch3 waste carried into the pool this step (report: inside written)
 }
 
 @group(0) @binding(11) var<storage, read_write> bx: array<u32>;     // brain senses (cap, 64) i32 (spec v0.5)
@@ -579,6 +581,8 @@ fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
     let i = slot_id(gid);
     var tot: u64 = 0lu;
     var mk: u64 = 0lu;
+    var s1: u64 = 0lu;   // spec TR1: ch1 waste carried this step
+    var s3: u64 = 0lu;   // spec TR1: ch3 waste carried this step
     if (is_alive(i)) {
         let cell = cell_of(i);
         let rw = ROW_A + PP.f;
@@ -586,11 +590,19 @@ fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
         let amount = (e * u64(PP.wf16)) >> 16u;
         for (var c = 0u; c < PP.f; c += 1u) {
             let wr = (amount * wshare(i, c)) >> 16u;   // spec BP-1 B1 (bp off or UNLINKED: the write recipe, as today)
-            if (wr != 0lu) {
-                let old = atomicAdd(&fld[c * PP.gg + cell], u32(wr));
-                if (u64(old) + wr > M64) {
+            var sent: u64 = 0lu;   // spec TR1: share of ch1/ch3 waste carried into the world pool
+            if (PS.carry16 != 0u && (c == 1u || c == 3u)) {
+                sent = (wr * u64(PS.carry16)) >> 16u;
+            }
+            let keep = wr - sent;
+            if (keep != 0lu) {
+                let old = atomicAdd(&fld[c * PP.gg + cell], u32(keep));
+                if (u64(old) + keep > M64) {
                     atomicOr(&T.overflow, 1lu);
                 }
+            }
+            if (sent != 0lu) {
+                if (c == 1u) { s1 = s1 + sent; } else { s3 = s3 + sent; }
             }
             tot = tot + wr;
         }
@@ -613,6 +625,14 @@ fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
     let sm = reduce_add(li, mk);   // spec SA M8
     if (li == 0u && sm != 0lu) {
         atomicAdd(&T.made, sm);
+    }
+    let sc1 = reduce_add(li, s1);   // spec TR1 (uniform control flow, like the calls above)
+    if (li == 0u) {
+        atomicAdd(&T.sent1, sc1);
+    }
+    let sc3 = reduce_add(li, s3);   // spec TR1 (uniform control flow, like the calls above)
+    if (li == 0u) {
+        atomicAdd(&T.sent3, sc3);
     }
 }
 

@@ -1,0 +1,341 @@
+# bp_terrain.py -- TR1 lowlands runner (spec TR1 sections 4 and 5).
+import argparse
+import ctypes
+import csv
+import gc as garbage
+import json
+import os
+
+import numpy as np
+
+import bp_detect as bd
+import bp_ladder
+import globe_cpu as gc
+import globe_gpu as gg
+import savegame
+import terrain
+
+WAYS = ("waste", "sun0", "sun2", "own", "broad")
+ARMS = dict(low=(False, False), sham=(False, True), food=(True, False))
+FAM_COLS = ["day", "idkind", "side", "rank", "fam", "count", "share"]
+
+
+def _day_cols():
+    cols = ["day", "t", "n", "n_low", "n_land", "e", "e_low", "e_land"]
+    for way in WAYS:
+        cols += ["n_%s_low" % way, "n_%s_land" % way,
+                 "e_%s_low" % way, "e_%s_land" % way]
+    cols += ["g1p_low", "g1p_land", "g3p_low", "g3p_land",
+             "stock1_low", "stock1_land", "stock3_low", "stock3_land",
+             "pool1", "pool3"]
+    sides = ["low", "land", "0", "1", "2", "3"]
+    for side in sides:
+        cols.append("dN_%s_ALL" % side)
+        for way in WAYS:
+            cols.append("dN_%s_%s" % (side, way))
+        cols.append("sq_%s_N" % side)
+    for base in ("low", "land"):
+        for b in range(4):
+            tag = "%s%d" % (base, b)
+            cols.append("dN_%s_ALL" % tag)
+            for way in WAYS:
+                cols.append("dN_%s_%s" % (tag, way))
+            cols.append("sq_%s_N" % tag)
+    cols += ["gap_new", "gap_old"]
+    return cols
+
+
+DAY_COLS = _day_cols()
+
+
+def ways(a):
+    a = np.asarray(a, dtype=np.int64)
+    if a.ndim != 2 or a.shape[0] != 4:
+        raise ValueError("ways needs shape (4, n)")
+    total = a.sum(axis=0)
+    out = np.full(a.shape[1], 4, dtype=np.int64)
+    order = np.argsort(-a, axis=0, kind="stable")
+    idx = np.arange(a.shape[1])
+    top1 = order[0]
+    top2 = order[1]
+    pair_sum = a[top1, idx] + a[top2, idx]
+    is_pair = (((top1 == 0) & (top2 == 1)) | ((top1 == 1) & (top2 == 0))
+               | ((top1 == 2) & (top2 == 3)) | ((top1 == 3) & (top2 == 2)))
+    own = is_pair & (100 * pair_sum >= 80 * total)
+    out[own] = 3
+    out[100 * a[2] >= 75 * total] = 2
+    out[100 * a[0] >= 75 * total] = 1
+    out[100 * (a[1] + a[3]) >= 75 * total] = 0
+    return out
+
+
+def gap(fam_low, fam_land):
+    lo = np.asarray(fam_low).ravel()
+    la = np.asarray(fam_land).ravel()
+    if lo.size == 0 or la.size == 0:
+        return float("nan")
+    ids = np.unique(np.concatenate([lo, la]))
+
+    def shares(arr):
+        vals, cnts = np.unique(arr, return_counts=True)
+        pos = np.searchsorted(ids, vals)
+        sh = np.zeros(ids.shape[0], dtype=np.float64)
+        sh[pos] = cnts.astype(np.float64) / float(arr.size)
+        return sh
+    return float(0.5 * np.abs(shares(lo) - shares(la)).sum())
+
+
+def _bin_of(edge):
+    edge = np.asarray(edge)
+    return np.where(edge <= 3, 0, np.where(edge <= 7, 1, np.where(edge <= 15, 2, 3)))
+
+
+def day_row(w, terr, old_of_new, day):
+    P = w.get_parts()
+    alive = np.flatnonzero(P[gc.ROW_ALIVE] == 1)
+    N = int(w.p.N)
+    kind = np.asarray(terr["kind"])
+    low_sq = kind == terrain.LOW
+    row = dict(day=int(day), t=int(w.t), n=int(alive.size))
+    if alive.size:
+        sq = ((P[gc.ROW_FACE][alive].astype(np.int64) * N
+               + (P[gc.ROW_PU][alive].astype(np.int64) >> 16)) * N
+              + (P[gc.ROW_PV][alive].astype(np.int64) >> 16))
+        is_low = low_sq[sq]
+        is_land = ~is_low
+        e_all = P[gc.ROW_E][alive].astype(np.int64)
+        a = P[gc.ROW_A:gc.ROW_A + 4][:, alive].astype(np.int64)
+        wv = ways(a)
+        diet = a.sum(axis=0)
+        edge_alive = _bin_of(np.asarray(terr["edge"])[sq])
+    else:
+        sq = np.zeros(0, dtype=np.int64)
+        is_low = np.zeros(0, dtype=bool)
+        is_land = np.zeros(0, dtype=bool)
+        e_all = np.zeros(0, dtype=np.int64)
+        wv = np.zeros(0, dtype=np.int64)
+        a = np.zeros((4, 0), dtype=np.int64)
+        diet = np.zeros(0, dtype=np.int64)
+        edge_alive = np.zeros(0, dtype=np.int64)
+    row["n_low"] = int(is_low.sum())
+    row["n_land"] = int(is_land.sum())
+    row["e"] = int(e_all.sum(dtype=np.int64))
+    row["e_low"] = int(e_all[is_low].sum(dtype=np.int64)) if alive.size else 0
+    row["e_land"] = int(e_all[is_land].sum(dtype=np.int64)) if alive.size else 0
+    for wi, way in enumerate(WAYS):
+        m_low = is_low & (wv == wi)
+        m_land = is_land & (wv == wi)
+        row["n_%s_low" % way] = int(m_low.sum())
+        row["n_%s_land" % way] = int(m_land.sum())
+        row["e_%s_low" % way] = int(e_all[m_low].sum(dtype=np.int64))
+        row["e_%s_land" % way] = int(e_all[m_land].sum(dtype=np.int64))
+    g1p = 100 * a[1] >= 75 * diet
+    g3p = 100 * a[3] >= 75 * diet
+    row["g1p_low"] = int((g1p & is_low).sum())
+    row["g1p_land"] = int((g1p & is_land).sum())
+    row["g3p_low"] = int((g3p & is_low).sum())
+    row["g3p_land"] = int((g3p & is_land).sum())
+    F = w.get_field()
+    row["stock1_low"] = int(F[1][low_sq].sum(dtype=np.int64))
+    row["stock1_land"] = int(F[1][~low_sq].sum(dtype=np.int64))
+    row["stock3_low"] = int(F[3][low_sq].sum(dtype=np.int64))
+    row["stock3_land"] = int(F[3][~low_sq].sum(dtype=np.int64))
+    row["pool1"] = int(w.pool1)
+    row["pool3"] = int(w.pool3)
+    bin_sq = _bin_of(np.asarray(terr["edge"]))
+    side_masks = dict(low=is_low, land=is_land)
+    sq_masks = dict(low=low_sq, land=~low_sq)
+    for b in range(4):
+        side_masks[str(b)] = edge_alive == b
+        sq_masks[str(b)] = bin_sq == b
+    for base, base_mask, base_sq in (("low", is_low, low_sq), ("land", is_land, ~low_sq)):
+        for b in range(4):
+            tag = "%s%d" % (base, b)
+            side_masks[tag] = base_mask & (edge_alive == b)
+            sq_masks[tag] = base_sq & (bin_sq == b)
+    for tag in ("low", "land", "0", "1", "2", "3", "low0", "low1", "low2", "low3",
+                "land0", "land1", "land2", "land3"):
+        mask = side_masks[tag]
+        row["dN_%s_ALL" % tag] = int(mask.sum())
+        for wi, way in enumerate(WAYS):
+            row["dN_%s_%s" % (tag, way)] = int((mask & (wv == wi)).sum())
+        row["sq_%s_N" % tag] = int(sq_masks[tag].sum())
+    fam_all = w.family()[alive] if alive.size else np.zeros(0, dtype=np.uint32)
+    old_map = np.asarray(old_of_new, dtype=np.uint32)
+    if alive.size:
+        safe = fam_all < old_map.shape[0]
+        old_all = np.full(fam_all.shape, gg.NO_FAMILY, dtype=np.uint32)
+        old_all[safe] = old_map[fam_all[safe]]
+    else:
+        old_all = np.zeros(0, dtype=np.uint32)
+    keep_new = fam_all != gg.NO_FAMILY
+    keep_old = old_all != gg.NO_FAMILY
+    row["gap_new"] = gap(fam_all[is_low & keep_new], fam_all[is_land & keep_new])
+    row["gap_old"] = gap(old_all[is_low & keep_old], old_all[is_land & keep_old])
+    famrows = []
+    for idkind, ids_all, keep in (("new", fam_all, keep_new), ("old", old_all, keep_old)):
+        for side_name, side_mask in (("low", is_low), ("land", is_land)):
+            ids_side = ids_all[side_mask & keep]
+            if ids_side.size == 0:
+                continue
+            vals, cnts = np.unique(ids_side, return_counts=True)
+            order = np.lexsort((vals, -cnts))[:10]
+            for rank, pos in enumerate(order, start=1):
+                famrows.append(dict(day=int(day), idkind=idkind, side=side_name,
+                                    rank=int(rank), fam=int(vals[pos]),
+                                    count=int(cnts[pos]),
+                                    share=float(cnts[pos]) / float(ids_side.size)))
+    return row, famrows
+
+
+def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial):
+    os.makedirs(out, exist_ok=True)
+    fh = open(os.path.join(out, track_name + "-days.csv"), "w", newline="")
+    ffh = open(os.path.join(out, track_name + "-fams.csv"), "w", newline="")
+    wr = csv.DictWriter(fh, DAY_COLS)
+    fwr = csv.DictWriter(ffh, FAM_COLS)
+    wr.writeheader()
+    fwr.writeheader()
+    fh.flush()
+    ffh.flush()
+    count = [0]
+    next_day = [int(start_day) + 1]
+    if write_initial:
+        row, famrows = day_row(w, terr, old_of_new, int(start_day))
+        wr.writerow(row)
+        for fr in famrows:
+            fwr.writerow(fr)
+        fh.flush()
+        ffh.flush()
+    orig_step = w.step
+
+    def wrapped_step():
+        r = orig_step()
+        count[0] += 1
+        if count[0] % bd.DAY == 0:
+            row, famrows = day_row(w, terr, old_of_new, next_day[0])
+            wr.writerow(row)
+            for fr in famrows:
+                fwr.writerow(fr)
+            fh.flush()
+            ffh.flush()
+            next_day[0] += 1
+        return r
+
+    w.step = wrapped_step
+    try:
+        result = bp_ladder.track(w, track_name, days, out)
+    finally:
+        try:
+            del w.step
+        finally:
+            fh.close()
+            ffh.close()
+    return result
+
+
+def run(start, arm, days, out, name):
+    if arm not in ARMS:
+        raise ValueError("unknown arm %r" % (arm,))
+    os.makedirs(out, exist_ok=True)
+    w = bd.load(start)
+    w.set_bp_dials(bp_hz16=0, mut_sigma=bp_ladder.MUT)
+    w.set_brain_size(0, 0)
+    regions, sham = ARMS[arm]
+    terr = terrain.build(w.p, w.geom, w.K, regions=regions, sham=sham)
+    w.set_terrain(terr, 32768)
+    P = w.get_parts()
+    alive = np.flatnonzero(P[gc.ROW_ALIVE] == 1)
+    old_ids = w.family()
+    old_of_new = np.full(w.p.capacity, gg.NO_FAMILY, dtype=np.uint32)
+    old_of_new[alive] = old_ids[alive]
+    new_fam = np.full(w.p.capacity, gg.NO_FAMILY, dtype=np.uint32)
+    new_fam[alive] = alive.astype(np.uint32)
+    w.set_family(new_fam)
+    np.savez_compressed(os.path.join(out, name + "-fam.npz"), old_of_new=old_of_new)
+    result = _drive(w, terr, old_of_new, days, out, name, 0, True)
+    savegame.save(w, os.path.join(out, name + "-world.npz"))
+    doc = dict(name=name, arm=arm, start=os.path.basename(str(start)),
+               days=days, invalid=int(bool(result["invalid"])),
+               n_max=int(result["n_max"]))
+    with open(os.path.join(out, name + ".json"), "w") as fh:
+        json.dump(doc, fh, indent=1)
+    del w
+    garbage.collect()
+    return doc
+
+
+def extend(out, name, days_more):
+    os.makedirs(out, exist_ok=True)
+    world_path = os.path.join(out, name + "-world.npz")
+    with open(os.path.join(out, name + ".json")) as fh:
+        base = json.load(fh)
+    arm = base["arm"]
+    if arm not in ARMS:
+        raise ValueError("unknown arm %r" % (arm,))
+    regions, sham = ARMS[arm]
+    w = bd.load(world_path)
+    with np.load(os.path.join(out, name + "-fam.npz")) as z:
+        old_of_new = np.array(z["old_of_new"])
+    terr = terrain.build(w.p, w.geom, w.K, regions=regions, sham=sham)
+    saved = getattr(w, "terrain", None)
+    ok = saved is not None
+    if ok:
+        split, sink, kind_saved = terrain.unpack(saved)
+        ok = (np.array_equal(np.asarray(terr["light"], dtype=np.uint32),
+                             np.asarray(w.light_mult(), dtype=np.uint32))
+              and np.array_equal(np.asarray(terr["split"]), np.asarray(split))
+              and np.array_equal(np.asarray(terr["sink"]), np.asarray(sink))
+              and np.array_equal(np.asarray(terr["kind"]), np.asarray(kind_saved)))
+    if not ok:
+        del w
+        garbage.collect()
+        raise ValueError("saved terrain does not match rebuilt terrain")
+    start_day = int(base.get("days", 0))
+    days_path = os.path.join(out, name + "-days.csv")
+    if os.path.exists(days_path):
+        with open(days_path, newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        if rows:
+            start_day = int(rows[-1]["day"])
+    track_name = name + "-x"
+    result = _drive(w, terr, old_of_new, days_more, out, track_name,
+                    start_day, False)
+    savegame.save(w, os.path.join(out, track_name + "-world.npz"))
+    doc = dict(name=track_name, arm=arm, start=os.path.basename(world_path),
+               days=days_more, invalid=int(bool(result["invalid"])),
+               n_max=int(result["n_max"]))
+    with open(os.path.join(out, track_name + ".json"), "w") as fh:
+        json.dump(doc, fh, indent=1)
+    del w
+    garbage.collect()
+    return doc
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--start", default=None)
+    ap.add_argument("--arm", default=None, choices=list(ARMS))
+    ap.add_argument("--days", type=int, default=None)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--name", default=None)
+    ap.add_argument("--extend", default=None)
+    a = ap.parse_args()
+    if os.name == "nt":
+        ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(0x80000001))
+    if a.extend is not None:
+        if os.path.exists(os.path.join(a.out, a.extend + "-x.json")):
+            print("SKIP", a.extend, flush=True)
+            return
+        extend(a.out, a.extend, a.days if a.days is not None else 8)
+        return
+    if not a.start or not a.arm or not a.name:
+        ap.error("run needs --start, --arm and --name")
+    if os.path.exists(os.path.join(a.out, a.name + ".json")):
+        print("SKIP", a.name, flush=True)
+        return
+    run(a.start, a.arm, a.days if a.days is not None else 16, a.out, a.name)
+
+
+if __name__ == "__main__":
+    main()

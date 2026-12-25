@@ -67,7 +67,7 @@ class FieldRig:
 
         # Buffers ---------------------------------------------------------
         self.params_size = 32
-        self.step_size = 32
+        self.step_size = 48   # spec TR1: 3 int32, key, K lo/hi, ss16, then terr_on, add1, add3, pad, pad
         self.totals_size = 32
         field_size = 4 * self.n_vals
         nbr_size = 16 * S   # (S, 4) uint32 = 16*S bytes
@@ -88,6 +88,8 @@ class FieldRig:
             size=self.step_size,
             usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST,
         )
+        # spec TR1: a zero map buffer, bound as binding 12 in bg_sun only (terr_on stays 0; never written).
+        self.terr_buf = device.create_buffer(size=4 * S, usage=wgpu.BufferUsage.STORAGE)
 
         self.fields = [
             device.create_buffer(
@@ -163,6 +165,7 @@ class FieldRig:
                     e(9, self.totals_buf, self.totals_size),
                     e(10, self.light_buf, 4 * S),
                     e(11, self.mult_buf, 4 * S),
+                    e(12, self.terr_buf, 4 * S),   # spec TR1: the map (never read, terr_on = 0)
                 ]))
             self.bg_diff.append(device.create_bind_group(
                 layout=self.pipe_diff.get_bind_group_layout(0), entries=[
@@ -193,9 +196,9 @@ class FieldRig:
         return np.frombuffer(raw, dtype=np.uint32).reshape(self.p.F, self.p.S).copy()
 
     def _step_bytes(self, sx, sy, sz, key, K):
-        # 32 bytes = 3 int32 then 5 uint32; K can exceed 32 bits in general.
+        # 48 bytes = 3 int32 then 9 uint32; the last words (spec TR1: terr_on, add1, add3, pad, pad) are 0.
         return (np.array([sx, sy, sz], np.int32).tobytes()
-                + np.array([key, K & 0xFFFFFFFF, K >> 32, 0, 0], np.uint32).tobytes())
+                + np.array([key, K & 0xFFFFFFFF, K >> 32, 0, 0, 0, 0, 0, 0], np.uint32).tobytes())
 
     def step(self, t, K):
         sx, sy, sz = gc.sun_vector(self.p, t)

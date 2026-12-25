@@ -43,7 +43,8 @@ class ForestRig:
         kq = device.create_buffer(
             size=4 * S, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST)
         light = device.create_buffer(
-            size=4 * S, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST)
+            size=4 * S, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
+            | wgpu.BufferUsage.COPY_DST)
         nbrb = device.create_buffer(
             size=16 * S, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST)
         self.kq = kq
@@ -70,6 +71,13 @@ class ForestRig:
                          e(6, self.cover[1 - c], size), e(7, self.soil[1 - c], size)]))
         self.S = S
         self.cur = 0
+
+    def set_light(self, light16):
+        """spec TR1 dark hook: rewrite the trees' own sunlight (uint32 (S,))."""
+        a = np.asarray(light16)
+        if a.shape != (self.S,):
+            raise ValueError("light16 must have shape (S,)")
+        self.queue.write_buffer(self.light, 0, a.astype(np.uint32))
 
     def upload(self, cover, soil, kq32):
         cover = np.asarray(cover)

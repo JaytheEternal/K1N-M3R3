@@ -15,6 +15,7 @@ FORMAT = 1            # worlds without brains (unchanged since v0.4)
 FORMAT_BRAINS = 2     # worlds with brains: + the living creatures' brains and memories (spec v0.5 V5D1)
 FORMAT_BRAINS_V2 = 3  # worlds with brain v2 (spec BV2 v2 (4)(a))
 FOREST_KEYS = ("fcover", "fsoil", "fstore", "ftick")   # spec FE-a: forest state (forest worlds only)
+TERRAIN_KEYS = ("tmap", "tlight", "tcarry", "tpool1", "tpool3")   # spec TR1: terrain state (terrain worlds only)
 
 
 def _bv2_header():
@@ -66,6 +67,12 @@ def save(world, path, history=()):
         extra.update(fcover=fcover.astype(np.uint32), fsoil=fsoil.astype(np.uint32),
                      fstore=world.forest.get_store().astype(np.uint32),
                      ftick=np.array(world.forest.tick_no, dtype=np.int64))
+    if getattr(world, "terrain", None) is not None:   # spec TR1: the packed map and the light and the pools
+        extra.update(tmap=np.ascontiguousarray(world.terrain, dtype=np.uint32),
+                     tlight=world.light_mult().astype(np.uint32),
+                     tcarry=np.array(int(world.carry16), dtype=np.uint32),
+                     tpool1=np.array(int(world.pool1), dtype=np.uint64),
+                     tpool3=np.array(int(world.pool3), dtype=np.uint64))
     with open(path, "wb") as fh:
         np.savez_compressed(fh, format=np.array(fmt), settings=np.array(json.dumps(settings)),
                             t=np.array(world.t, dtype=np.int64), parts=parts,
@@ -84,6 +91,7 @@ def load(path, kind="gpu"):
             hist = z["history"]
             fam = z["fam"] if "fam" in z.files else None   # spec LS1 F2: absent in saves made before LS1
             fst = dict((k, z[k]) for k in FOREST_KEYS if k in z.files)   # spec FE-a
+            tkeys = dict((k, z[k]) for k in TERRAIN_KEYS if k in z.files)   # spec TR1: absent = no terrain
             if fmt == FORMAT_BRAINS:
                 bslots, bpack, bmem = z["bslots"], z["bpack"], z["bmem"]
             elif fmt == FORMAT_BRAINS_V2:
@@ -107,6 +115,14 @@ def load(path, kind="gpu"):
             raise ValueError("save file forest state does not match its settings")
     elif fst:
         raise ValueError("save file holds forest state but its settings have forests switched off")
+    if tkeys:   # spec TR1
+        if kind == "cpu":
+            raise ValueError("spec TR1: terrain worlds load on the GPU only")
+        if len(tkeys) != len(TERRAIN_KEYS):
+            raise ValueError("save file terrain state is incomplete")
+        if tkeys["tmap"].shape != (p.S,) or tkeys["tlight"].shape != (p.S,) \
+                or tkeys["tcarry"].shape != () or tkeys["tpool1"].shape != () or tkeys["tpool3"].shape != ():
+            raise ValueError("save file terrain state does not match its settings")
     if p.brains and fmt == FORMAT:
         raise ValueError("this save has brains switched on but holds no brains (made before v0.5 V5D)")
     if fmt == FORMAT_BRAINS:
@@ -138,6 +154,13 @@ def load(path, kind="gpu"):
         raise ValueError("brain v2 worlds load on the GPU only")
     world = make(kind, p)
     world.reset()
+    if tkeys:   # spec TR1: before set_field / set_parts (they recompute the total, which includes the pools)
+        import terrain
+        split, sink, kind_a = terrain.unpack(tkeys["tmap"])
+        world.set_terrain(dict(light=tkeys["tlight"], split=split, sink=sink, kind=kind_a),
+                          int(tkeys["tcarry"]))
+        world.pool1 = int(tkeys["tpool1"])
+        world.pool3 = int(tkeys["tpool3"])
     if fst:   # spec FE-a: before set_field / set_parts (they recompute the energy total, which includes the store)
         world.set_forest_state(fst["fcover"], fst["fsoil"], fst["fstore"], int(fst["ftick"]))
     world.set_field(field.astype(np.uint32))

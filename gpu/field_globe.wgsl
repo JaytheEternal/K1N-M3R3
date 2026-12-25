@@ -24,7 +24,11 @@ struct GStep {
     k_lo: u32,      // low 32 bits of K
     k_hi: u32,      // high 32 bits of K (K = k_lo | k_hi << 32)
     ss16: u32,      // spec BP-1 B0: sun share put on channel 2 /65536
-    pad1: u32,
+    terr_on: u32,   // spec TR1: 1 = the per-square map tm replaces ss16 and adds sinks
+    add1: u32,      // spec TR1: what a sink square adds to channel 1
+    add3: u32,      // spec TR1: what a sink square adds to channel 3
+    pad2: u32,
+    pad3: u32,
 }
 
 struct Totals {
@@ -46,6 +50,7 @@ struct Totals {
 @group(0) @binding(9) var<storage, read_write> T: Totals;
 @group(0) @binding(10) var<storage, read_write> lt: array<u32>;   // spec FP1 S3: this step's sunlight per square (senses read it)
 @group(0) @binding(11) var<storage, read> lm: array<u32>;         // spec FP1 D9: weather hook, light x lm/65536 (65536 = today)
+@group(0) @binding(12) var<storage, read> tm: array<u32>;         // spec TR1: terrain.pack word per square (split bits 0-16, sink bit 17, kind bits 24-31)
 
 const U32_MAX: u64 = 4294967295lu;
 
@@ -84,8 +89,12 @@ fn sun_planet(@builtin(global_invocation_id) gid: vec3<u32>,
         }
         lt[sq] = u32(min(light, U32_MAX));   // spec FP1 S3 (sense only; the field gets the full value)
         var part: u64 = 0lu;
-        if (S.ss16 != 0u) {   // spec BP-1 B0: one sun, its light split between ch0 and ch2
-            part = (light * u64(S.ss16)) >> 16u;
+        var ss = S.ss16;   // spec TR1: with the map on, the split share comes from tm, bit-for-bit the same rule
+        if (S.terr_on != 0u) {
+            ss = tm[sq] & 0x1ffffu;
+        }
+        if (ss != 0u) {   // spec BP-1 B0: one sun, its light split between ch0 and ch2
+            part = (light * u64(ss)) >> 16u;
         }
         let v = u64(src[sq]) + light - part;
         if (v > U32_MAX) {
@@ -99,6 +108,20 @@ fn sun_planet(@builtin(global_invocation_id) gid: vec3<u32>,
                 atomicOr(&T.overflow, 1lu);
             }
             src[k2] = u32(v2 & U32_MAX);
+        }
+        // spec TR1: a square whose map word carries the sink bit adds the waste lands here.
+        // light, wsum, T.sunin and lt count only sunlight, never these adds.
+        if (S.terr_on != 0u && (tm[sq] & 0x20000u) != 0u) {
+            let a1 = u64(src[1u * P.s + sq]) + u64(S.add1);
+            if (a1 > U32_MAX) {
+                atomicOr(&T.overflow, 1lu);
+            }
+            src[1u * P.s + sq] = u32(a1 & U32_MAX);
+            let a3 = u64(src[3u * P.s + sq]) + u64(S.add3);
+            if (a3 > U32_MAX) {
+                atomicOr(&T.overflow, 1lu);
+            }
+            src[3u * P.s + sq] = u32(a3 & U32_MAX);
         }
     }
     wsum[li] = light;

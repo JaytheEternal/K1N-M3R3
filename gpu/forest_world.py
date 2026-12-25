@@ -32,8 +32,10 @@ class ForestWorld:
         self.dq32 = (2 ** 32) // (DQ_DEN * p.day_steps)
         self.smax = int(smax)
         self.n_spin = round(p.forest_spinup * 100)
+        self.light16 = fr.light16(geom["centre"])   # spec TR1: the trees' own light, kept for set_dark
         self.rig = fg.ForestRig(device, np.asarray(geom["nbr"]).astype(np.int64).reshape(S, 4),
-                                fr.light16(geom["centre"]))
+                                self.light16)
+        self.fld = fld   # spec TR1: set_dark / the map buffer live on the field rig
         self.store = device.create_buffer(
             size=4 * S, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
             | wgpu.BufferUsage.COPY_DST)
@@ -61,7 +63,8 @@ class ForestWorld:
                     layout=self.pipe.get_bind_group_layout(0),
                     entries=[e(0, self.params, 32), e(1, fld.fields[c], fsize),
                              e(2, fld.light_buf, size), e(3, self.rig.cover[r], size),
-                             e(4, self.store, size), e(5, self.totals, 40)]))
+                             e(4, self.store, size), e(5, self.totals, 40),
+                             e(6, fld.terr_buf, size)]))
             self.bg.append(grp)
         self.tick_no = 0
 
@@ -77,7 +80,8 @@ class ForestWorld:
     def _prepare(self):
         self.queue.write_buffer(self.params, 0,
                                 np.array([self.S, self.share16, self.dq32, self.smax,
-                                          getattr(self.p, "sun_split16", 0), 0, 0, 0], np.uint32))
+                                          getattr(self.p, "sun_split16", 0),
+                                          int(self.fld.terr_on), 0, 0], np.uint32))
         self.queue.write_buffer(self.totals, 0, np.zeros(5, np.uint64))
 
     def encode(self, cp, c, t):
@@ -126,6 +130,17 @@ class ForestWorld:
     def cover_soil(self):
         return self.rig.read()
 
+    def set_dark(self, mask):
+        """spec TR1 dark hook: mask (bool (S,)) True squares get 0 of the trees' own light,
+        the others keep today's values; None restores all of them."""
+        if mask is None:
+            self.rig.set_light(self.light16)
+            return
+        m = np.asarray(mask, dtype=bool)
+        if m.shape != (self.S,):
+            raise ValueError("mask must have shape (S,)")
+        self.rig.set_light(np.where(m, np.uint32(0), self.light16))
+
     def set_state(self, cover, soil, store, tick_no):
         """Spec FE-a: put a saved forest back (kq comes from the seed; buffer 0 becomes the current one)."""
         if int(tick_no) < 0:
@@ -150,6 +165,8 @@ if __name__ == "__main__" and "--selftest" in sys.argv:
             u = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST
             self.fields = [dev.create_buffer(size=4 * F * S, usage=u) for _ in range(2)]
             self.light_buf = dev.create_buffer(size=4 * S, usage=u)
+            self.terr_buf = dev.create_buffer(size=4 * S, usage=u)
+            self.terr_on = 0
 
     fld = Fl(device)
 

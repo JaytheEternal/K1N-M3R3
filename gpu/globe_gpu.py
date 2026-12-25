@@ -16,6 +16,7 @@ import brain_v2   # spec BV2 v2
 import senses   # spec FP1 S1
 import forest_world as fw   # spec FC
 import chem_world as cw   # spec CH1
+import terrain   # spec TR1 (pack only; terrain never imports globe_gpu)
 
 NO_FAMILY = 0xFFFFFFFF   # spec LS1 F1: family ID of an empty slot
 SCR_SALT = 0x53435200   # spec BV2 v2 V6 donor salt (particles_globe.wgsl has the same constant)
@@ -57,7 +58,7 @@ class FieldRig:
 
         # Buffers ---------------------------------------------------------
         self.params_size = 32
-        self.step_size = 32
+        self.step_size = 48   # spec TR1: 3 int32, key, K lo/hi, ss16, then terr_on, add1, add3, pad, pad
         self.totals_size = 32
         field_size = 4 * self.n_vals
         nbr_size = 16 * S   # (S, 4) uint32 = 16*S bytes
@@ -78,6 +79,15 @@ class FieldRig:
             size=self.step_size,
             usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST,
         )
+
+        # spec TR1: the per-square terrain map (terrain.pack words); terr_on = 0 keeps today's behaviour.
+        self.terr_buf = device.create_buffer(
+            size=4 * S,
+            usage=(wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
+                   | wgpu.BufferUsage.COPY_DST),
+        )
+        self.queue.write_buffer(self.terr_buf, 0, np.zeros(S, np.uint32))
+        self.terr_on = 0
 
         self.fields = [
             device.create_buffer(
@@ -161,6 +171,7 @@ class FieldRig:
                     e(9, self.totals_buf, self.totals_size),
                     e(10, self.light_buf, self.light_size),
                     e(11, self.mult_buf, self.light_size),
+                    e(12, self.terr_buf, 4 * S),   # spec TR1: the map, read only when terr_on != 0
                 ]))
             self.bg_diff.append(device.create_bind_group(
                 layout=self.pipe_diff.get_bind_group_layout(0), entries=[
@@ -191,18 +202,34 @@ class FieldRig:
         raw = self.device.queue.read_buffer(self.fields[self.cur])
         return np.frombuffer(raw, dtype=np.uint32).reshape(self.p.F, self.p.S).copy()
 
-    def _step_bytes(self, sx, sy, sz, key, K):
-        # 32 bytes = 3 int32 then 5 uint32; K can exceed 32 bits in general.
-        # word 6 = sun_split16 (spec BP-1 B0)
+    def set_terrain(self, packed):
+        """spec TR1: put the terrain.pack words (uint32 (S,)) on the map buffer; None turns the map off."""
+        if packed is None:
+            self.terr_on = 0
+            return
+        packed = np.asarray(packed)
+        if self.p.F != 4:
+            raise ValueError("set_terrain needs F = 4")
+        if packed.shape != (self.p.S,):
+            raise ValueError("packed must have shape (S,)")
+        if packed.dtype != np.uint32:
+            raise ValueError("packed must be uint32")
+        self.queue.write_buffer(self.terr_buf, 0, np.ascontiguousarray(packed, np.uint32))
+        self.terr_on = 1
+
+    def _step_bytes(self, sx, sy, sz, key, K, add1=0, add3=0):
+        # 48 bytes = 3 int32 then 9 uint32; K can exceed 32 bits in general.
+        # word 6 = sun_split16 (spec BP-1 B0), word 7 = terr_on, words 8-9 = add1, add3 (spec TR1).
         return (np.array([sx, sy, sz], np.int32).tobytes()
-                + np.array([key, K & 0xFFFFFFFF, K >> 32, getattr(self.p, "sun_split16", 0), 0],
+                + np.array([key, K & 0xFFFFFFFF, K >> 32, getattr(self.p, "sun_split16", 0),
+                            self.terr_on, add1 & 0xFFFFFFFF, add3 & 0xFFFFFFFF, 0, 0],
                            np.uint32).tobytes())
 
-    def step(self, t, K):
+    def step(self, t, K, add1=0, add3=0):
         sx, sy, sz = gc.sun_vector(self.p, t)
         key = fc.step_key(self.p.seed, t)
         self.queue.write_buffer(
-            self.step_buf, 0, self._step_bytes(sx, sy, sz, key, K))
+            self.step_buf, 0, self._step_bytes(sx, sy, sz, key, K, add1, add3))
 
         enc = self.device.create_command_encoder()
         enc.clear_buffer(self.totals_buf)
@@ -313,7 +340,8 @@ class GpuGlobe:
         self.demand_size = 8 * self.n_cells
         self.demand_buf = d.create_buffer(size=self.demand_size, usage=st)
 
-        self.ptot_size = 160   # spec PZ P5 + spec SA M8: + harm, toxused, made, tolcost; spec BV2 v2: + brainup
+        self.ptot_size = 176   # spec PZ P5 + spec SA M8: + harm, toxused, made, tolcost; spec BV2 v2: + brainup;
+                               # spec TR1: + sent1, sent3 (report only: inside written)
         self.ptot_buf = d.create_buffer(size=self.ptot_size, usage=st)
 
         self.scan_size = 8 * cap
@@ -449,6 +477,11 @@ class GpuGlobe:
                 e(25, self.sx_buf, self.sx_buf.size),   # spec BV2 v2 V6: the X scratch of the scrambled read
             ]))
 
+        self.terrain = None   # spec TR1: packed map when set_terrain ran, None = today
+        self.carry16 = 0      # spec TR1: share of ch1/ch3 waste carried, /65536 (0 = off = today)
+        self.n_sink = 0       # spec TR1: number of sink squares (of the current map)
+        self.pool1 = 0        # spec TR1: quanta of ch1 waste in the world pool (Python whole numbers)
+        self.pool3 = 0        # spec TR1: quanta of ch3 waste in the world pool
         self._total = 0
         self.reset()
 
@@ -476,7 +509,7 @@ class GpuGlobe:
 
     def _write_pstep(self, key, t):
         self.queue.write_buffer(self.pstep_buf, 0,
-                                 np.array([key, t, 0, 0], dtype=np.uint32))
+                                 np.array([key, t, self.carry16, 0], dtype=np.uint32))
 
     def _recompute_total(self):
         raw = self.device.queue.read_buffer(self.parts_buf)
@@ -485,7 +518,7 @@ class GpuGlobe:
         store = self.forest.store_total() if self.forest is not None else 0   # spec FC
         return (int(self.fld.get_field().sum(dtype=np.uint64))
                 + int(P[wc.ROW_E][a].sum(dtype=np.uint64))
-                + store)
+                + store + self.pool1 + self.pool3)   # spec TR1: the pools hold energy of this world
 
     # ---------------------------------------------------------------- interface
 
@@ -515,6 +548,8 @@ class GpuGlobe:
         self.overflow_at = None   # spec CF1 G1: step of the FIRST overflow since reset / load (a load calls reset)
         if self.forest is not None:   # spec FC
             self.forest.reset()
+        self.pool1 = 0   # spec TR1: a new world starts with empty pools
+        self.pool3 = 0
         self._total = self._recompute_total()
 
     def set_parts(self, arr):
@@ -564,6 +599,38 @@ class GpuGlobe:
         assert a.shape == (self.p.S,) and a.dtype.kind in "ui", "light multiplier: one whole number per square"
         assert int(a.min()) >= 0 and int(a.max()) <= 16 * 65536, "light multiplier must be 0..16x (0..1048576)"
         self.queue.write_buffer(self.fld.mult_buf, 0, np.ascontiguousarray(a, np.uint32))
+
+    def set_terrain(self, terr, carry16):
+        """Spec TR1: switch a RUNNING world onto the per-square map, like set_bp_dials. terr = a dict of
+        terrain.build / terrain.flat (kind, light, split, sink). It changes no creature and no field value:
+        the pools keep their values."""
+        p = self.p
+        if p.bp_on != 1:
+            raise ValueError("set_terrain needs a bp_on world")
+        if p.sun_split16 <= 0:
+            raise ValueError("set_terrain needs sun_split16 > 0")
+        if p.F != 4:
+            raise ValueError("set_terrain needs F = 4")
+        if not (isinstance(carry16, int) and 0 <= carry16 <= 65536):
+            raise ValueError(f"carry16 must be 0..65536, got {carry16}")
+        for name in ("light", "split", "sink"):
+            arr = np.asarray(terr[name])
+            if arr.shape != (p.S,):
+                raise ValueError(f"set_terrain: {name} must have shape ({p.S},), got {arr.shape}")
+        kind = np.asarray(terr["kind"])
+        if kind.shape != (p.S,):
+            raise ValueError(f"set_terrain: kind must have shape ({p.S},), got {kind.shape}")
+        n_sink = int(np.count_nonzero(np.asarray(terr["sink"]) == 1))
+        if n_sink <= 0:
+            raise ValueError("set_terrain needs at least one sink square")
+        packed = terrain.pack(terr["split"], terr["sink"], kind)
+        self.terrain = np.ascontiguousarray(packed, dtype=np.uint32)
+        self.carry16 = int(carry16)
+        self.n_sink = n_sink
+        self.fld.set_terrain(self.terrain)
+        self.set_light_mult(terr["light"])
+        if self.forest is not None:   # spec TR1 dark hook: the lowland squares get no trees' own light
+            self.forest.set_dark(np.asarray(terr["light"]) == 0)
 
     def family(self):
         """Spec LS1 F1: a copy of every slot's family ID (founder slot it descends from), uint32 (capacity,);
@@ -777,7 +844,15 @@ class GpuGlobe:
 
         # ---- steps 1-3: FIELD (sun, diffuse, decay)
         t = self.t
-        Lf = self.fld.step(t, self.K)
+        add1 = add3 = 0   # spec TR1: the pools feed the sink squares this step (lands there one step later)
+        if self.terrain is not None:
+            add1 = self.pool1 // self.n_sink
+            add3 = self.pool3 // self.n_sink
+            if add1 >= 2 ** 32 or add3 >= 2 ** 32:
+                raise OverflowError("spec TR1: a pool add of this size does not fit one u32")
+            self.pool1 -= add1 * self.n_sink
+            self.pool3 -= add3 * self.n_sink
+        Lf = self.fld.step(t, self.K, add1, add3)
         Fo = self.forest.read_totals() if self.forest is not None else None   # spec FC
         key = fc.step_key(self.p.seed, t)
         self._write_pstep(key, t)
@@ -829,8 +904,11 @@ class GpuGlobe:
 
         pt = np.frombuffer(self.device.queue.read_buffer(self.ptot_buf), dtype=np.uint64)
         absorbed, written, metabolism, detritus, deaths, births, field_sum, parts_sum, \
-            n_alive, ov, _ns, _nf, poisoned, births_a, births_b, harm, toxused, made, tolcost, brainup = \
-            [int(x) for x in pt]   # spec BV2 v2: brainup is the last word
+            n_alive, ov, _ns, _nf, poisoned, births_a, births_b, harm, toxused, made, tolcost, brainup, \
+            sent1, sent3 = [int(x) for x in pt]   # spec BV2 v2: brainup; spec TR1: sent1, sent3 at the end
+        if self.terrain is not None:   # spec TR1: this step's carry lands in the pools
+            self.pool1 += sent1
+            self.pool3 += sent3
 
         if self.blog and births > 0:   # spec BP-RUN: this step's (child, parent) slot pairs
             braw = self.device.queue.read_buffer(self.bbufs[2], 0, 8 * births)
@@ -847,7 +925,8 @@ class GpuGlobe:
                                           self.p.brain_jump16, self.p.brain_jump)
             else:
                 self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size)
-        total_after = field_sum + parts_sum + (Fo["store"] if Fo is not None else 0)   # spec FC
+        total_after = field_sum + parts_sum + (Fo["store"] if Fo is not None else 0) \
+            + self.pool1 + self.pool3   # spec FC; spec TR1: the pools hold energy of this world
         overflow = bool(Lf["overflow"]) or bool(ov != 0) or (Fo is not None and Fo["overflow"])   # spec FC
         if overflow and self.overflow_at is None:   # spec CF1 G1: latch the first one; rewind keeps it
             self.overflow_at = t
@@ -883,6 +962,11 @@ class GpuGlobe:
         }
         if self.p.brain_v2:   # spec BV2 v2 (V11): report-only upkeep total (inside metabolism_out); v0.5 keys unchanged
             out["brainup_out"] = brainup
+        if self.terrain is not None:   # spec TR1: the carry keys, only when the map is on (today's keys unchanged)
+            out["sent1"] = sent1
+            out["sent3"] = sent3
+            out["pool1"] = self.pool1
+            out["pool3"] = self.pool3
         return out
 
     # ---------------------------------------------------------------- extras

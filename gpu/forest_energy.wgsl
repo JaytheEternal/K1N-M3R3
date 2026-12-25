@@ -1,7 +1,9 @@
 // forest_energy.wgsl -- the forest ENERGY pass of the Kinmere sim (job FC-CODE).
 // Integer only (u64 allowed). All maths in u64; results written as the LOW 32 bits.
-// Never touch channels 2 and up. Only square sq's own values are read or written. Exception (spec BP-1 B0): channel 2 when FE.ss16 != 0.
-struct FEParams { S: u32, share16: u32, dq32: u32, smax: u32, ss16: u32, pad0: u32, pad1: u32, pad2: u32 }
+// Never touch channels 2 and up. Only square sq's own values are read or written.
+// Exceptions: channel 2 when the split share ss != 0 (spec BP-1 B0); with the TR1 map on
+// (FE.terr_on) the share ss comes from tm[sq] & 0x1ffff and the split branch also runs at ss = 0.
+struct FEParams { S: u32, share16: u32, dq32: u32, smax: u32, ss16: u32, terr_on: u32, pad1: u32, pad2: u32 }
 struct FETotals { store: atomic<u64>, captured: atomic<u64>, drip: atomic<u64>, dumped: atomic<u64>,
                   overflow: atomic<u64> }
 @group(0) @binding(0) var<uniform> FE: FEParams;
@@ -10,9 +12,14 @@ struct FETotals { store: atomic<u64>, captured: atomic<u64>, drip: atomic<u64>, 
 @group(0) @binding(3) var<storage, read> cover: array<u32>;         // 0 = bare, 255 = forest
 @group(0) @binding(4) var<storage, read_write> store: array<u32>;   // tree store per square
 @group(0) @binding(5) var<storage, read_write> T: FETotals;
+@group(0) @binding(6) var<storage, read> tm: array<u32>;   // spec TR1: terrain.pack word per square; read only when FE.terr_on
 @compute @workgroup_size(64) fn forest_energy(@builtin(global_invocation_id) gid: vec3<u32>) {
     let sq = gid.x;
     if (sq >= FE.S) { return; }
+    var ss = FE.ss16;   // spec TR1: with the map on, the split share comes from the map word
+    if (FE.terr_on != 0u) {
+        ss = tm[sq] & 0x1ffffu;
+    }
     let f0 = u64(field[sq]);
     let f1 = u64(field[FE.S + sq]);
     let L = u64(light[sq]);
@@ -23,7 +30,7 @@ struct FETotals { store: atomic<u64>, captured: atomic<u64>, drip: atomic<u64>, 
     var st3: u64 = 0lu;
     var f0n: u64 = 0lu;
     var f1n: u64 = 0lu;
-    if (cover[sq] == 255u && FE.ss16 != 0u) {
+    if (cover[sq] == 255u && (ss != 0u || FE.terr_on != 0u)) {
         // spec BP-1 B0: trees capture light from ch0 and ch2 in the sun's shares and drip fruit back the same way
         let f2 = u64(field[2u * FE.S + sq]);
         let sm = u64(FE.smax);
@@ -31,7 +38,7 @@ struct FETotals { store: atomic<u64>, captured: atomic<u64>, drip: atomic<u64>, 
         if (st < sm) { room = sm - st; }
         var capt = (L * u64(FE.share16)) >> 16u;
         if (capt > room) { capt = room; }
-        let cap2w = (capt * u64(FE.ss16)) >> 16u;
+        let cap2w = (capt * u64(ss)) >> 16u;
         var cap0 = capt - cap2w;
         var cap2 = cap2w;
         if (cap0 > f0) { cap0 = f0; }
@@ -39,7 +46,7 @@ struct FETotals { store: atomic<u64>, captured: atomic<u64>, drip: atomic<u64>, 
         cap = cap0 + cap2;
         let st2 = st + cap;
         drip = (st2 * u64(FE.dq32)) >> 32u;
-        let d2 = (drip * u64(FE.ss16)) >> 16u;
+        let d2 = (drip * u64(ss)) >> 16u;
         st3 = st2 - drip;
         f0n = f0 - cap0 + drip - d2;
         f1n = f1;
