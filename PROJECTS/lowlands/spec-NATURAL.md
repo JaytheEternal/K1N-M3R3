@@ -55,4 +55,19 @@ Lowest day of 13 to 16 for N1 and N2, mean of those days for N3. `python -B PROJ
 - Two seeds, so not ROBUST.
 - The day 16 saves are `runs/natural/nat-*-world.npz`. The map is in each save, as `tmap` (checked in all four): `terrain.unpack` gives the kind of every square.
 
+Day 16 by side, against the 4,000 creatures bonding needs for a reading per region (from the four `nat-*-days.csv`):
+
+| World | Side | Waste eaters | First sun food | Second sun food | Sun food + own waste | Broad |
+|---|---|---|---|---|---|---|
+| Specialist, seed 1 | lowland | 16,113 | 14,557 | 13,830 | **2,589 (under)** | 37,761 |
+| Specialist, seed 1 | land | 10,831 | 88,862 | 97,600 | 16,600 | 57,520 |
+| Specialist, seed 7 | lowland | 18,985 | 14,455 | 12,337 | 10,644 | 30,819 |
+| Specialist, seed 7 | land | 11,438 | 84,953 | 78,928 | 52,069 | 53,042 |
+| Mixed, seed 1 | lowland | 20,156 | 16,289 | 15,548 | **1,797 (under)** | 31,211 |
+| Mixed, seed 1 | land | 12,948 | 88,922 | 100,648 | 11,671 | 54,307 |
+| Mixed, seed 7 | lowland | 21,762 | 13,854 | 15,101 | 7,076 | 26,407 |
+| Mixed, seed 7 | land | 14,721 | 75,312 | 102,845 | 37,360 | 45,823 |
+
+Only sun food plus own waste in the lowlands falls short, in both seed 1 worlds: no regional reading for that group there.
+
 The predictions: Claude's three passes and "a little lower" held (it said 7 to 11 %; the lowest was 6.8 %). The largest-lowlands part has not been looked at.
