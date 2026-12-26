@@ -27,6 +27,9 @@ RELEASE (12/21): repo PUBLIC (old history archived as K1N-M3R3-private-archive);
    TR1-for-the-team.md). Lowlands give waste eaters a living; the food regions are what cuts broad eaters (about 90 % to
    20-29 %). POSSIBLE LATER WORK, none planned (Owner 12/25: go on to bonding): seeds 8 and 9; 25 % carried; LOW+FOOD to
    day 24. MOUNTAINS AND CLIFFS come LATER on the same terrain map.
+3b. FASTER STEPS + FILMS = DONE 12/26 (Owner OK): a step takes 6.1 ms instead of 19.6 on real worlds, same world byte for
+   byte; every bp_terrain run now makes a film, a daily strip and odd-moment pictures, close-ups on request
+   (PROJECTS/films/spec-FILM.md, TOOLS.md). 16 days with films = 12 minutes.
 4. BONDS B1-B7 -> EATING B8 -> STEALING B9 (section 3) = NOW (Owner 12/25). ADOPTED PLAN = PROJECTS/bonding-design-draft-4.md
    (consult 25). The build spec is BEING PREPARED; nothing is built. It may start from the four LOW+FOOD end worlds
    (runs/tr1/food-*-world.npz, on the PC only): KEEP THEM.

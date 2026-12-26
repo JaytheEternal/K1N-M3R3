@@ -202,74 +202,86 @@ def slot_ways(P, alive):
 
 
 class Films:
-    """spec FILM: whole-world recording and close-ups of one run. Reads only; after any error it stays quiet."""
+    """spec FILM: whole-world recording and close-ups of one run. Reads only. The film and the close-ups fail apart:
+    an error switches off only its own part, never the run."""
 
     def __init__(self, w, terr, out, name, start_day, closeups, days=None):
         self.w, self.out, self.name = w, out, name
         self.ground = (np.asarray(terr["kind"]) == terrain.LOW).astype(np.uint8)
         self.day0 = int(start_day)
-        self.closeups = {}   # step count -> day; a close-up of the last day starts early enough to fit in the run
-        for d in closeups:
-            at = (int(d) - self.day0) * bd.DAY
-            if days is not None:
-                at = min(at, max(0, int(round(days * bd.DAY)) - CLOSE_STEPS + 1))
-            self.closeups[at] = int(d)
         self.t0 = int(w.t) - self.day0 * bd.DAY
         self.rec = self.close = None
-        self.left, self.done, self.errors = 0, [], []
-        self.guard(self._open)
+        self.left, self.done, self.errors, self.off = 0, [], [], set()
+        self.closeups = self._starts(closeups, days)
+        self.guard("film", self._open)
 
-    def guard(self, f, *a):
-        if self.errors:
+    def _starts(self, closeups, days):
+        """dict step count -> day (days count from day 0 of the whole run); one of the last day starts early enough
+        to fit. A day outside the run, or one that would overlap the close-up before it, is left out and named."""
+        starts, free = {}, 0
+        for d in sorted(set(int(x) for x in closeups)):
+            at = (d - self.day0) * bd.DAY
+            if days is not None:
+                steps = int(round(days * bd.DAY))
+                if at <= steps:
+                    at = min(at, max(0, steps - CLOSE_STEPS + 1))
+                else:
+                    at = -1
+            if at < free:
+                print("FILM no close-up of day", d, self.name, flush=True)
+                continue
+            starts[at] = d
+            free = at + CLOSE_STEPS
+        return starts
+
+    def guard(self, part, f, *a):
+        if part in self.off:
             return
         try:
             f(*a)
         except Exception as e:   # a film must never spoil a run
-            self.errors.append(repr(e))
-            print("FILM OFF", self.name, repr(e), flush=True)
+            self.off.add(part)
+            self.errors.append("%s: %r" % (part, e))
+            print("FILM OFF", self.name, self.errors[-1], flush=True)
 
     def _open(self):
         self.rec = film.Recorder(os.path.join(self.out, self.name + "-film.bin"), int(self.w.p.N), FILM_NAMES,
                                  FILM_COLORS, bd.DAY, self.t0, self.ground)
 
     def look(self, t, P, alive, sq):
-        self.guard(lambda: self.rec.add(t, sq, ways(P[gc.ROW_A:gc.ROW_A + 4][:, alive])))
+        self.guard("film", lambda: self.rec.add(t, sq, ways(P[gc.ROW_A:gc.ROW_A + 4][:, alive])))
 
     def step(self, count):
-        """After step number count of this run: go on with an open close-up, or start one at the start of its day."""
-        if self.errors or not (self.close or self.closeups):
-            return
-        self.guard(self._step, count)
+        """After step number count of this run: go on with an open close-up, or start the next one."""
+        if self.close is not None or count in self.closeups:
+            self.guard("close-up", self._step, count)
 
     def _step(self, count):
-        if self.close is None and count in self.closeups:
-            P = self.w.get_parts()
-            day = self.closeups[count]
-            path = os.path.join(self.out, "%s-close-d%02d.bin" % (self.name, day))
+        P = self.w.get_parts()
+        if self.close is None:
+            path = os.path.join(self.out, "%s-close-d%02d.bin" % (self.name, self.closeups[count]))
             win = closeup.pick(P, int(self.w.p.N), self.ground)
             self.close = closeup.CloseRecorder(path, int(self.w.p.N), win, FILM_NAMES, FILM_COLORS, self.t0, bd.DAY,
                                                self.ground)
             self.done.append(path)
             self.left = CLOSE_STEPS
-        if self.close is not None:
-            P = self.w.get_parts()
-            self.close.add(int(self.w.t), P, slot_ways(P, np.flatnonzero(P[gc.ROW_ALIVE] == 1)))
-            self.left -= 1
-            if self.left == 0:
-                self.close.close()
-                self.close = None
+        self.close.add(int(self.w.t), P, slot_ways(P, np.flatnonzero(P[gc.ROW_ALIVE] == 1)))
+        self.left -= 1
+        if self.left == 0:
+            self.close.close()
+            self.close = None
 
     def stop(self):
-        for r in (self.rec, self.close):
+        for part, r in (("closing the film", self.rec), ("closing the close-up", self.close)):
             if r is not None:
-                r.close()
+                self.guard(part, r.close)
 
     def make(self):
         """The pictures, after the world is saved."""
-        for path in self.done:
-            self.guard(closeup.movie, path, path[:-4] + ".mp4")
         if self.rec is not None:
-            self.guard(lambda: print("FILM", self.name, film.make(self.out, self.name), flush=True))
+            self.guard("pictures", lambda: print("FILM", self.name, film.make(self.out, self.name), flush=True))
+        for path in self.done:
+            self.guard("movie " + os.path.basename(path), closeup.movie, path, path[:-4] + ".mp4")
 
 
 def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial, films=None):

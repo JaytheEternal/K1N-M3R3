@@ -40,12 +40,12 @@ def pick(P, N, ground, size=24):
     no loop over creatures. With ground, only windows with a lowland share of 0.4..0.6; when there
     is none, or ground is None, all windows are candidates."""
     N = int(N)
-    alive = (np.asarray(P[gc.ROW_ALIVE]) == 1).astype(np.int64)
-    face = np.asarray(P[gc.ROW_FACE], dtype=np.int64)
-    pu = np.asarray(P[gc.ROW_PU], dtype=np.int64)
-    pv = np.asarray(P[gc.ROW_PV], dtype=np.int64)
+    m = np.asarray(P[gc.ROW_ALIVE]) == 1   # only the living: a dead slot may hold anything
+    face = np.asarray(P[gc.ROW_FACE], dtype=np.int64)[m]
+    pu = np.asarray(P[gc.ROW_PU], dtype=np.int64)[m]
+    pv = np.asarray(P[gc.ROW_PV], dtype=np.int64)[m]
     cnt = np.zeros((FACE_N, N, N), dtype=np.int64)
-    np.add.at(cnt, (face, pu >> 16, pv >> 16), alive)
+    np.add.at(cnt, (face, pu >> 16, pv >> 16), 1)
     cs = _pad_cum(cnt)
     f, u0, v0 = _windows(N, size)
     n = (cs[f, u0 + size, v0 + size] - cs[f, u0, v0 + size]
@@ -216,10 +216,12 @@ def movie(path, out, fps=24, px=30):
                                       codec="libx264", macro_block_size=2)
     gen.send(None)
     n = 0
-    for t, slot, x, y, cls in looks(path):
-        gen.send(np.asarray(picture(t, slot, x, y, cls, hd, px=px)))
-        n += 1
-    gen.close()
+    try:
+        for t, slot, x, y, cls in looks(path):
+            gen.send(np.asarray(picture(t, slot, x, y, cls, hd, px=px)))
+            n += 1
+    finally:
+        gen.close()
     return n
 
 

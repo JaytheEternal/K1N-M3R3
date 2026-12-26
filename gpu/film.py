@@ -215,10 +215,13 @@ def strip(path, out, W=480, cols=4):
     cols = int(cols)
     h1 = max(1, int(round((1024 // 2 + MAP_TOP) * W / 1024.0)))   # the shape of picture(W=1024)
     picks = list()
+    k = None   # the next day to show; a run that goes on starts at its own first day
     for t, counts in looks(path):
-        k = len(picks)
+        if k is None:
+            k = max(0, (t - t0) // day)
         if t >= t0 + k * day:   # spec FILM: this look is the first one of that day
             picks.append((int(t), counts))
+            k += 1
     if not picks:
         return 0
     tiles = list()

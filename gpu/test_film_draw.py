@@ -81,12 +81,34 @@ fl.look(0, None, None, None)
 fl.step(0)
 fl.stop()
 fl.make()
-need(len(fl.errors) == 1, "one error is noted, nothing is raised")
+need(len(fl.errors) == 2 and fl.off == {"film", "close-up"}, "both errors are noted, nothing is raised: %r" % (fl.errors,))
 
 # 7. a close-up of the last day fits in the run: 240 looks, the last one at the last step
 fl = bp_terrain.Films(w, dict(kind=ground), tmp, "z", 0, [0, 1, 2], 2)
 need(sorted(fl.closeups.items()) == [(0, 0), (4300, 1), (8600 - 239, 2)], "close-up starts: %r" % (fl.closeups,))
+need(sorted(bp_terrain.Films(w, dict(kind=ground), tmp, "z2", 16, [1, 16, 17, 24, 30], 8).closeups.items())
+     == [(0, 16), (4300, 17), (8 * 4300 - 239, 24)], "a run that goes on at day 16: days 1 and 30 are left out")
+
+# 8. a failing close-up leaves the film on, and a recording that cannot be closed raises nothing
+fl.step(0)   # this small stand-in world has no creature table
+fl.look(5, np.ones((40, 1), np.uint32), np.array([0]), np.array([3]))
+need(fl.off == {"close-up"} and len(list(film.looks(os.path.join(tmp, "z-film.bin")))) == 0 + 1, "the film goes on")
+fl.rec.close()
+fl.rec.close = lambda: 1 / 0
 fl.stop()
+need(len(fl.errors) == 2, "a failing close is noted, not raised")
+
+# 9. the strip of a run that goes on starts at its own first day; dead slots with odd places do no harm
+r = film.Recorder(os.path.join(tmp, "e-film.bin"), N, NAMES, COLORS, 2400, 0, None)
+for i in range(49):
+    r.add(16 * 2400 + 100 * i, np.zeros(1, int), np.zeros(1, int))
+r.close()
+need(film.strip(os.path.join(tmp, "e-film.bin"), os.path.join(tmp, "e.png")) == 3, "days 16, 17 and 18 give 3 pictures")
+import globe_cpu as gc
+P = np.full((max(gc.ROW_ALIVE, gc.ROW_FACE, gc.ROW_PU, gc.ROW_PV) + 1, 5), 4000000000, np.uint32)
+P[gc.ROW_ALIVE] = 0
+P[[gc.ROW_ALIVE, gc.ROW_FACE, gc.ROW_PU, gc.ROW_PV], 0] = 1, 2, 5 << 16, 5 << 16
+need(closeup.pick(P, 32, None) == (2, 0, 0), "pick looks only at the living")
 
 print("FILM DRAW FAILED (%d)" % len(fails) if fails else "FILM DRAW OK")
 sys.exit(1 if fails else 0)

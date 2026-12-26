@@ -8,7 +8,7 @@ The films only READ the world. A run with films must leave a byte-identical worl
 | `NAME-film.mp4` | the whole world, 24 frames a second, 16 s | a few MB |
 | `NAME-strip.png` | one small picture a day | 1-2 MB |
 | `NAME-odd.json`, `NAME-odd-*.png` | odd moments (a guild or a way of life doubles or halves within a day, or all creatures change by 15 %) and the frame that belongs to each | small |
-| `NAME-close-dDD.bin / .mp4` | 240 steps in a row at one lowland border, only when asked for (`--closeups 1,8,16`; the last day is filmed over the last 240 steps) | about 8 MB each |
+| `NAME-close-dDD.bin / .mp4` | 240 steps in a row at one lowland border, only when asked for (`--closeups 1,8,16`, days of the whole run; the last day is filmed over the last 240 steps; days outside the run or overlapping are left out and named) | about 8 MB each |
 
 - Classes are numbers with names and colours in the file header, so bodies can become new classes later without a new format.
 - Colours keep one fixed scale over the whole film: a square that gets brighter really got fuller.
