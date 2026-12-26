@@ -1,5 +1,7 @@
 # Bonding: creatures that join into bodies (design, draft 4)
 
+**REPLACED (12/26):** the plan is now `PROJECTS/bonding/spec-BONDS.md` (draft 9). This draft is kept as history only.
+
 **STATUS (12/22): ADOPTED PLAN, WAITING.** Nothing gets built until the generalist takeover is fixed (consult 26, `PROJECTS/consults/26-generalist-takeover_answer_claude_science.md`), because that decides which world bonding starts from.
 
 Claude, 12/22/2026. Design only: nothing is built and nothing ran on the PC. Builds on `specs/IDEA-bonds-eating.md` (B1-B7) and the docket's plan for bonds. Draft 4 folds in Claude Science's review (consult 25, 12/22). **Jay adopted all of its corrections, 12/22, 2:57 AM ET.** **[SIZE]** marks what waits for the brain size study.
