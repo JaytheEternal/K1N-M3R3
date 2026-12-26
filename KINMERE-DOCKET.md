@@ -30,6 +30,8 @@ RELEASE (12/21): repo PUBLIC (old history archived as K1N-M3R3-private-archive);
 3b. FASTER STEPS + FILMS = DONE 12/26 (Owner OK): a step takes 6.1 ms instead of 19.6 on real worlds, same world byte for
    byte; every bp_terrain run now makes a film, a daily strip and odd-moment pictures, close-ups on request
    (PROJECTS/films/spec-FILM.md, TOOLS.md). 16 days with films = 12 minutes.
+3c. NATURAL MAP = DONE 12/26 (Owner OK): arm `nat`, irregular lowlands and food regions; four worlds (mixed and spec, seeds 1 and 7)
+   pass N1-N3, not ROBUST (2 seeds). They are the starting worlds for bonding. PROJECTS/lowlands/spec-NATURAL.md, runs/natural.
 4. BONDS B1-B7 -> EATING B8 -> STEALING B9 (section 3) = NOW (Owner 12/25). ADOPTED PLAN = PROJECTS/bonding-design-draft-4.md
    (consult 25). The build spec is BEING PREPARED; nothing is built. It may start from the four LOW+FOOD end worlds
    (runs/tr1/food-*-world.npz, on the PC only): KEEP THEM.

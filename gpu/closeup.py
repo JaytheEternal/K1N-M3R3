@@ -51,7 +51,7 @@ def pick(P, N, ground, size=24):
     n = (cs[f, u0 + size, v0 + size] - cs[f, u0, v0 + size]
          - cs[f, u0 + size, v0] + cs[f, u0, v0])
     if ground is not None:
-        g = np.asarray(ground, dtype=np.int64).reshape(FACE_N, N, N)
+        g = (np.asarray(ground) == 1).astype(np.int64).reshape(FACE_N, N, N)   # 1 is lowland, 2 and up other land
         lc = _pad_cum((g == 1).astype(np.int64))
         low = (lc[f, u0 + size, v0 + size] - lc[f, u0, v0 + size]
                - lc[f, u0 + size, v0] + lc[f, u0, v0])
@@ -68,7 +68,7 @@ class CloseRecorder(object):
     """spec FILM: line 1 is JSON in UTF-8 plus a newline, then one record per add, flushed after
     every record."""
 
-    def __init__(self, path, N, window, names, colors, t0, day, ground=None, size=24):
+    def __init__(self, path, N, window, names, colors, t0, day, ground=None, size=24, land=None):
         self.path = path
         self.N = int(N)
         self.size = int(size)
@@ -88,11 +88,13 @@ class CloseRecorder(object):
         else:
             gwin = (self.ground.reshape(FACE_N, self.N, self.N)[
                 self.face, self.u0:self.u0 + self.size,
-                self.v0:self.v0 + self.size] == 1).astype(np.uint8)
+                self.v0:self.v0 + self.size])
         self.head = dict(kind="kinmere-closeup", v=1, N=self.N, size=self.size,
                         face=self.face, u0=self.u0, v0=self.v0, t0=self.t0, day=self.day,
                         names=self.names, colors=self.colors,
                         ground=None if gwin is None else gwin.tolist())
+        if land is not None:
+            self.head["land"] = land   # dict(names, colors), one per value of ground
         self.fh = open(path, "wb")
         self.fh.write((json.dumps(self.head) + "\n").encode("utf-8"))
         self.fh.flush()
@@ -170,9 +172,13 @@ def picture(t, slot, x, y, cls, hd, px=30):
     draw = ImageDraw.Draw(img)
     g = hd.get("ground")
     g = None if g is None else np.asarray(g, dtype=np.int64)
+    land = hd.get("land") if g is not None else None
+    edge = EDGE if land is None else tuple(int(0.75 * c) for c in land["colors"][1])
     for u in range(size):
         for v in range(size):
             c = LOW if (g is not None and g[u, v] == 1) else LAND
+            if land is not None:
+                c = tuple(int(k) for k in land["colors"][int(g[u, v])])
             x0 = u * px   # u goes right, v goes down, as for the creatures
             y0 = 40 + v * px
             draw.rectangle((x0, y0, x0 + px - 1, y0 + px - 1), fill=c)
@@ -182,10 +188,10 @@ def picture(t, slot, x, y, cls, hd, px=30):
                 a = int(g[u, v])
                 if v + 1 < size and int(g[u, v + 1]) != a:
                     y1 = 40 + (v + 1) * px - 1
-                    draw.line((u * px, y1, (u + 1) * px - 1, y1), fill=EDGE)
+                    draw.line((u * px, y1, (u + 1) * px - 1, y1), fill=edge)
                 if u + 1 < size and int(g[u + 1, v]) != a:
                     x1 = (u + 1) * px - 1
-                    draw.line((x1, 40 + v * px, x1, 40 + (v + 1) * px - 1), fill=EDGE)
+                    draw.line((x1, 40 + v * px, x1, 40 + (v + 1) * px - 1), fill=edge)
     x = np.asarray(x, dtype=np.int64).ravel()
     y = np.asarray(y, dtype=np.int64).ravel()
     cls = np.asarray(cls, dtype=np.int64).ravel()
@@ -195,7 +201,7 @@ def picture(t, slot, x, y, cls, hd, px=30):
         cx = int(x[i] * px // STEP8)
         cy = 40 + int(y[i] * px // STEP8)
         col = tuple(int(v) for v in colors[int(cls[i])])
-        draw.ellipse((cx - 4, cy - 4, cx + 4, cy + 4), fill=col)
+        draw.ellipse((cx - 4, cy - 4, cx + 4, cy + 4), fill=col, outline=None if land is None else (20, 20, 20))
     font = ImageFont.load_default(size=16)
     dayv = (int(t) - int(hd["t0"])) / float(int(hd["day"]))
     draw.text((4, 4), "day %.3f  step %d" % (dayv, int(t)), font=font, fill=BANNER)

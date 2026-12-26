@@ -37,4 +37,22 @@ Also reported, no rule: the family gap, broad eaters, and whether each way of li
 ## Predictions
 
 - **Claude (before launch):** all three pass. Waste eaters end at 7 to 11 %, a little lower than on the square map, because longer coasts let more broad eaters wander in. The largest lowlands hold the highest share. The family gap is about the same or a bit larger, because the food regions are larger.
-- **Jay:** (asked 12/26, before any result)
+- **Jay (12/26, 4:49 PM ET, before the first run started):** "The natural shapes may actually lead to more interesting outcomes, your bottom image for example mimics real life topography far better than the first."
+
+## Result (12/26, four runs, all valid): N1, N2 and N3 pass
+
+Lowest day of 13 to 16 for N1 and N2, mean of those days for N3. `python -B PROJECTS/natural_report.py` prints this from the tables.
+
+| World | Waste eaters, square / natural | One-food sun eaters, square / natural | Waste eaters in lowland : land, natural | Family gap, square / natural |
+|---|---|---|---|---|
+| Specialist, seed 1 | 7.5 / 6.8 % | 36.9 / 57.1 % | 18.5 : 3.7 % | 0.36 / 0.39 |
+| Specialist, seed 7 | 11.6 / 8.3 % | 44.3 / 49.9 % | 25.2 : 4.8 % | 0.33 / 0.36 |
+| Mixed, seed 1 | 9.4 / 9.3 % | 51.4 / 61.3 % | 23.9 : 4.7 % | 0.35 / 0.37 |
+| Mixed, seed 7 | 11.7 / 10.1 % | 48.6 / 55.2 % | 26.9 : 6.2 % | 0.37 / 0.36 |
+
+- Waste eaters are a little rarer than on the square map in all four, and one-food sun eaters more common in all four. Longer coasts and larger food regions are the likely reasons; neither was tested on its own.
+- Every way of life has at least 13,000 creatures on day 16 (fewest: sun food plus own waste, mixed seed 1), above the 4,000 bonding needs.
+- Two seeds, so not ROBUST.
+- The day 16 saves are `runs/natural/nat-*-world.npz`. The lowland map is in each save: `terrain.unpack` gives the kind of every square.
+
+The predictions: Claude's three passes and "a little lower" held (it said 7 to 11 %; the lowest was 6.8 %). The largest-lowlands part has not been looked at.

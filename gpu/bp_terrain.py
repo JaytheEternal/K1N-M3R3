@@ -20,8 +20,12 @@ import terrain
 WAYS = ("waste", "sun0", "sun2", "own", "broad")
 ARMS = dict(low=(False, False), sham=(False, True), food=(True, False), nat=(True, False))
 NATURAL = ("nat",)   # arms on the map with natural shapes (spec NATURAL); the others use square blocks
-FILM_NAMES = ["waste", "first sun food", "second sun food", "own waste", "broad"]   # spec FILM: the ways() classes
-FILM_COLORS = [[230, 85, 60], [245, 205, 70], [70, 160, 235], [200, 120, 220], [170, 175, 170]]
+FILM_NAMES = ["waste eaters", "grass eaters", "plains eaters", "eat own waste", "eat everything"]   # spec FILM: the ways() classes
+FILM_COLORS = [[255, 45, 45], [70, 255, 40], [255, 225, 0], [255, 60, 235], [0, 235, 255]]
+# The earth look (Jay, 12/26): neon creatures on dark, earthy land, and no blue land, which is kept for water. Values of the film's
+# ground map: 0 land with both sun foods, 1 lowland, 2 first sun food only, 3 second sun food only.
+FILM_LAND = dict(names=["land", "lowland (dark, waste)", "grassland (first food)", "dry plains (second food)"],
+                 colors=[[86, 92, 56], [62, 50, 58], [52, 92, 44], [140, 114, 74]])
 CLOSE_STEPS = 240
 FAM_COLS = ["day", "idkind", "side", "rank", "fam", "count", "share"]
 
@@ -202,13 +206,20 @@ def slot_ways(P, alive):
     return cls
 
 
+def film_ground(terr):
+    """uint8 (S,): the kind of land of every square, as FILM_LAND names it."""
+    split = np.asarray(terr.get("split", np.full(np.size(terr["kind"]), 32768)))
+    land = np.where(split == 0, 2, np.where(split == 65536, 3, 0))
+    return np.where(np.asarray(terr["kind"]) == terrain.LOW, terrain.LOW, land).astype(np.uint8)
+
+
 class Films:
     """spec FILM: whole-world recording and close-ups of one run. Reads only. The film and the close-ups fail apart:
     an error switches off only its own part, never the run."""
 
     def __init__(self, w, terr, out, name, start_day, closeups, days=None):
         self.w, self.out, self.name = w, out, name
-        self.ground = (np.asarray(terr["kind"]) == terrain.LOW).astype(np.uint8)
+        self.ground = film_ground(terr)
         self.day0 = int(start_day)
         self.t0 = int(w.t) - self.day0 * bd.DAY
         self.rec = self.close = None
@@ -246,8 +257,10 @@ class Films:
             print("FILM OFF", self.name, self.errors[-1], flush=True)
 
     def _open(self):
+        p = self.w.p
+        sun = dict(day_steps=p.day_steps, year_days=p.year_days, tilt_deg=p.tilt_deg)
         self.rec = film.Recorder(os.path.join(self.out, self.name + "-film.bin"), int(self.w.p.N), FILM_NAMES,
-                                 FILM_COLORS, bd.DAY, self.t0, self.ground)
+                                 FILM_COLORS, bd.DAY, self.t0, self.ground, FILM_LAND, sun)
 
     def look(self, t, P, alive, sq):
         self.guard("film", lambda: self.rec.add(t, sq, ways(P[gc.ROW_A:gc.ROW_A + 4][:, alive])))
@@ -263,7 +276,7 @@ class Films:
             path = os.path.join(self.out, "%s-close-d%02d.bin" % (self.name, self.closeups[count]))
             win = closeup.pick(P, int(self.w.p.N), self.ground)
             self.close = closeup.CloseRecorder(path, int(self.w.p.N), win, FILM_NAMES, FILM_COLORS, self.t0, bd.DAY,
-                                               self.ground)
+                                               self.ground, land=FILM_LAND)
             self.done.append(path)
             self.left = CLOSE_STEPS
         self.close.add(int(self.w.t), P, slot_ways(P, np.flatnonzero(P[gc.ROW_ALIVE] == 1)))

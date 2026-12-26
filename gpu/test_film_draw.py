@@ -75,7 +75,7 @@ need(im.getpixel((3 * 30 + 15, 40 + 20 * 30 + 15)) == (24, 24, 30), "land at u 3
 
 # 6. a film that cannot be written leaves the run alone
 import bp_terrain
-w = types.SimpleNamespace(p=types.SimpleNamespace(N=N), t=0)
+w = types.SimpleNamespace(p=types.SimpleNamespace(N=N, day_steps=4300, year_days=12, tilt_deg=0.0), t=0)
 fl = bp_terrain.Films(w, dict(kind=ground), os.path.join(tmp, "no", "such", "folder"), "y", 0, [0])
 fl.look(0, None, None, None)
 fl.step(0)
@@ -109,6 +109,28 @@ P = np.full((max(gc.ROW_ALIVE, gc.ROW_FACE, gc.ROW_PU, gc.ROW_PV) + 1, 5), 40000
 P[gc.ROW_ALIVE] = 0
 P[[gc.ROW_ALIVE, gc.ROW_FACE, gc.ROW_PU, gc.ROW_PV], 0] = 1, 2, 5 << 16, 5 << 16
 need(closeup.pick(P, 32, None) == (2, 0, 0), "pick looks only at the living")
+
+# 10. the earth look: the land shows in its own colour, bright by day and dim by night, creatures over it
+split = np.where(np.arange(S) < S // 2, 0, 65536)
+eg = bp_terrain.film_ground(dict(kind=ground, split=split))
+need(set(eg[ground == 1]) == {1} and set(eg[(ground == 0) & (split == 0)]) == {2} and set(eg[(ground == 0) & (split > 0)])
+     == {3}, "the film's ground names each kind of land")
+need(set(bp_terrain.film_ground(dict(kind=ground * 0, split=split * 0 + 32768))) == {0}, "land with both foods is 0")
+he = dict(N=N, day=2400, t0=0, names=NAMES, colors=COLORS, ground=eg, land=bp_terrain.FILM_LAND,
+          sun=dict(day_steps=2400, year_days=12, tilt_deg=0.0))
+none = np.zeros((len(NAMES), S), np.uint8)
+pic = lambda t, c: np.asarray(film.picture(t, c, he)).astype(int)[40:]
+noon, night = pic(0, none), pic(1200, none)     # at t 0 the sun stands over the middle of the picture
+gpx = eg[film.pixels(N, 1024)].reshape(512, 1024)
+want = np.array(bp_terrain.FILM_LAND["colors"])[gpx[256, 512]]
+need(abs(noon[256, 512] - want).max() <= 2, "under the sun the land has its full colour")
+need(abs(night[256, 512] - 0.55 * want).max() <= 2, "at midnight the same place is dimmed")
+one_cls = none.copy()
+one_cls[1] = 200
+need((abs(pic(0, one_cls)[256, 512] - (0.15 * want + 0.85 * np.array(COLORS[1]))) <= 2).all(), "a crowd covers most of it")
+im = closeup.picture(0, *one, dict(hc, ground=[[1 if u >= 18 else 2 for v in range(24)] for u in range(24)],
+                                   land=bp_terrain.FILM_LAND))
+need(im.getpixel((3 * 30 + 15, 40 + 20 * 30 + 15)) == tuple(bp_terrain.FILM_LAND["colors"][2]), "a close-up shows grassland as grassland")
 
 print("FILM DRAW FAILED (%d)" % len(fails) if fails else "FILM DRAW OK")
 sys.exit(1 if fails else 0)

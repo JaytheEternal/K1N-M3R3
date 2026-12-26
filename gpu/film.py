@@ -5,11 +5,13 @@ import base64
 import json
 import os
 import struct
+import types
 import zlib
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+import globe_cpu as gc
 import snap_globe as sg
 
 MAP_TOP = 40                       # spec FILM: the map starts at row 40; the top 40 rows are the legend band
@@ -41,7 +43,9 @@ def _unzlib(blob):
 class Recorder(object):
     """spec FILM: writes line 1, then one record per add(t, sq, cls), flushing after each."""
 
-    def __init__(self, path, N, names, colors, day, t0, ground=None):
+    def __init__(self, path, N, names, colors, day, t0, ground=None, land=None, sun=None):
+        """land: dict(names, colors), one per value of ground, for the earth look; sun: dict(day_steps, year_days,
+        tilt_deg) shades the night side. Without land the plain look is drawn."""
         self.path = path
         self.N = int(N)
         self.S = 6 * self.N * self.N
@@ -58,6 +62,10 @@ class Recorder(object):
         self.head = dict(kind="kinmere-film", v=1, N=self.N, day=self.day, t0=self.t0,
                          names=self.names, colors=self.colors,
                          ground=None if self.ground is None else _b64(self.ground.tobytes()))
+        if land is not None:
+            self.head["land"] = land
+        if sun is not None:
+            self.head["sun"] = sun
         self.fh = open(path, "wb")
         self.fh.write((json.dumps(self.head) + "\n").encode("utf-8"))
         self.fh.flush()
@@ -141,6 +149,11 @@ def picture(t, counts, hd, W=1024):
     H = W // 2 + MAP_TOP
     counts = np.asarray(counts, dtype=np.int64)
     n = counts.sum(0)   # spec FILM: the creatures on a square, summed over classes, int64
+    if hd.get("land") is not None and hd.get("ground") is not None:
+        out = Image.new("RGB", (W, H), (0, 0, 0))
+        out.paste(Image.fromarray(_earth(t, counts, n, hd, W)), (0, MAP_TOP))
+        _legend(out, hd, counts, n.sum(), t, W)
+        return out
     total = np.zeros((S, 3), dtype=np.float64)
     for c in range(C):
         total += counts[c][:, None] * np.asarray(hd["colors"][c], dtype=np.float64)
@@ -169,12 +182,43 @@ def picture(t, counts, hd, W=1024):
     return out
 
 
+def _shade(t, hd, W):
+    """(W // 2, W, 1): 1 under the sun down to 0.55 at night; 1 everywhere without a sun in the header."""
+    sun = hd.get("sun")
+    if sun is None:
+        return np.ones((W // 2, W, 1))
+    lon = -np.pi + (np.arange(W) + 0.5) * 2.0 * np.pi / W   # the same directions as pixels()
+    lat = np.pi / 2.0 - (np.arange(W // 2) + 0.5) * np.pi / (W / 2)
+    s = np.array(gc.sun_vector(types.SimpleNamespace(**sun), int(t)), dtype=np.float64) / 32768.0
+    up = np.cos(lat)[:, None] * (np.cos(lon) * s[0] + np.sin(lon) * s[1])[None, :] + np.sin(lat)[:, None] * s[2]
+    return (0.55 + 0.45 * np.sqrt(np.clip(up, 0.0, 1.0)))[:, :, None]
+
+
+def _earth(t, counts, n, hd, W):
+    """The earth look (Jay, 12/26): the land in its own colours, day and night, and the creatures over it, denser where
+    there are more of them. The land always shows through."""
+    sqmap = pixels(int(hd["N"]), W)
+    land = np.asarray(hd["land"]["colors"], dtype=np.float64)[np.asarray(hd["ground"], dtype=np.int64)]
+    mix = (counts.T @ np.asarray(hd["colors"], dtype=np.float64)) / np.maximum(n, 1)[:, None]
+    a = np.minimum(0.85, 0.75 * np.sqrt(n / 12.0))[:, None]
+    under = land[sqmap].reshape(W // 2, W, 3) * _shade(t, hd, W)
+    a, mix = a[sqmap].reshape(W // 2, W, 1), mix[sqmap].reshape(W // 2, W, 3)
+    return np.rint(under * (1.0 - a) + mix * a).astype(np.uint8)
+
+
 def _legend(out, hd, counts, total, t, W):
     """spec FILM: the top 40 rows: day and creature count, then one legend item per class."""
     d = ImageDraw.Draw(out)
     font = ImageFont.load_default(size=16)
     day = (int(t) - int(hd["t0"])) / float(hd["day"])
     d.text((8, 4), "day %.2f  creatures %d" % (day, int(total)), fill=BANNER, font=font)
+    land = hd.get("land")
+    if land is not None and hd.get("ground") is not None:   # the kinds of land that are on this map, right of the day
+        x = 330
+        for v in np.unique(np.asarray(hd["ground"])):
+            d.rectangle([x, 7, x + 11, 18], fill=tuple(int(c) for c in land["colors"][int(v)]))
+            d.text((x + 16, 4), land["names"][int(v)], fill=BANNER, font=font)
+            x += 40 + int(d.textlength(land["names"][int(v)], font=font))
     x = 8
     for c in range(len(hd["names"])):
         share = int(round(100.0 * float(counts[c].sum()) / float(total))) if total else 0
