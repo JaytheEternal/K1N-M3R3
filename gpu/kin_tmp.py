@@ -9,6 +9,8 @@ import atexit
 import gc
 import os
 import shutil
+import stat
+import sys
 import tempfile
 import time
 
@@ -31,11 +33,22 @@ def base_dir():
                 path = fh.readline().strip()
             if not path:
                 raise RuntimeError(local + " is empty: its first line must name a folder")
-            return path
+            return os.path.join(here, path)   # a relative path counts from the file, a full path stays as it is
         parent = os.path.dirname(here)
         if parent == here:
             return None
         here = parent
+
+
+def _remove(path):
+    """Delete a folder of ours. Git marks its object files read-only, which stops a plain rmtree on Windows."""
+    def retry(func, name, _error):
+        try:
+            os.chmod(name, stat.S_IRWXU)
+            func(name)
+        except OSError:
+            pass   # still open somewhere: a later run removes it
+    shutil.rmtree(path, **{"onexc" if sys.version_info >= (3, 12) else "onerror": retry})
 
 
 def _remove_stale(base):
@@ -43,7 +56,7 @@ def _remove_stale(base):
         path = os.path.join(base, name)
         try:
             if name.startswith(PREFIX) and time.time() - os.path.getmtime(path) > STALE_SECONDS:
-                shutil.rmtree(path, ignore_errors=True)
+                _remove(path)
         except OSError:
             pass   # another run removed it first
 
@@ -52,7 +65,7 @@ def _cleanup(folder, owner):
     if os.getpid() != owner or os.environ.get("KINMERE_KEEP_TMP") == "1":
         return
     gc.collect()   # Windows cannot delete a file that a dropped np.load still holds open
-    shutil.rmtree(folder, ignore_errors=True)
+    _remove(folder)
 
 
 def use(in_repo=False):
@@ -60,13 +73,14 @@ def use(in_repo=False):
     in_repo: for small tests that need links or git ownership, which an exFAT drive lacks; uses .kin-tmp/ in the repo."""
     global _folder
     if _folder is None:
-        base = base_dir()
         if in_repo:
             base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".kin-tmp")
-        if base is not None:
-            # No fallback: a missing drive must stop the test, not quietly fill the system drive.
-            os.makedirs(base, exist_ok=True)
-            _remove_stale(base)
+        else:
+            base = base_dir() or tempfile.gettempdir()
+        base = os.path.abspath(base)
+        # No fallback: a missing drive must stop the test, not quietly fill the system drive.
+        os.makedirs(base, exist_ok=True)
+        _remove_stale(base)
         _folder = tempfile.mkdtemp(prefix=PREFIX, dir=base)
         atexit.register(_cleanup, _folder, os.getpid())
         tempfile.tempdir = _folder
