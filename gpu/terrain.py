@@ -3,6 +3,7 @@
 # Every part below follows spec TR1.
 
 import sys
+import zlib
 import dataclasses
 from fractions import Fraction
 
@@ -15,6 +16,7 @@ import bp_detect as bd
 LAND = 0
 LOW = 1
 PAT = (1, 3, 0, 2)          # lowland band j for block row i (spec TR1)
+NAT_LOW, NAT_FOOD = 288, 1017  # the natural map (spec NATURAL); picked on geometry alone
 
 
 def _uv(N):
@@ -32,6 +34,46 @@ def kinds(N):
     kind = np.zeros(6 * N * N, dtype=np.uint8)
     kind[v // b == np.array(PAT, dtype=np.int64)[u // b]] = LOW
     return kind
+
+
+def _hills(seed, centre):
+    """float64 (S,): a smooth random height on the globe, 80 plane waves, 15 to 45 degrees long
+    (spec NATURAL). It is a function of the direction only, so shapes cross face edges and N does not change them."""
+    r = np.random.RandomState(seed)      # RandomState: its stream never changes between numpy versions
+    d = r.standard_normal((80, 3))
+    d /= np.linalg.norm(d, axis=1)[:, None]
+    k = r.uniform(8.0, 24.0, 80)
+    ph = r.uniform(0.0, 2.0 * np.pi, 80)
+    c = np.asarray(centre, dtype=np.float64).reshape(-1, 3)
+    return np.cos(c @ (d * k[:, None]).T + ph) @ (1.0 / k)
+
+
+def natural_kinds(geom):
+    """uint8 (S,) (spec NATURAL): the lowest quarter of the hills is lowland, exactly S // 4 squares."""
+    h = _hills(NAT_LOW, geom["centre"])
+    kind = np.zeros(h.size, dtype=np.uint8)
+    kind[np.argsort(h, kind="stable")[:h.size // 4]] = LOW
+    return kind
+
+
+def natural_second(p, geom, K, kind):
+    """bool (S,) (spec NATURAL): the land that grows the second sun food. Cut where both foods get half the daily
+    light of the land."""
+    day = day_light(p, geom, K)
+    land = np.flatnonzero(kind == LAND)
+    land = land[np.argsort(_hills(NAT_FOOD, geom["centre"])[land], kind="stable")]
+    run = np.cumsum(day[land])
+    second = np.zeros(kind.size, dtype=bool)
+    second[land[2 * run > run[-1]]] = True
+    return second
+
+
+def day_light(p, geom, K):
+    """uint64 (S,): the light of every square summed over t in range(0, p.day_steps, 43)."""
+    tot = np.zeros(6 * p.N * p.N, dtype=np.uint64)
+    for t in range(0, p.day_steps, 43):
+        tot += gc.sun_light(p, geom, K, gc.sun_vector(p, t)).astype(np.uint64)
+    return tot
 
 
 def light_mult(p, geom, K, kind):
@@ -97,17 +139,21 @@ def unpack(m):
         ((m >> 24) & 0xFF).astype(np.uint8)
 
 
-def build(p, geom, K, regions=False, sham=False):
-    """dict of the TR1 map arrays; sham changes ONLY sink and n_sink (spec TR1)."""
+def build(p, geom, K, regions=False, sham=False, natural=False):
+    """dict of the TR1 map arrays; sham changes ONLY sink and n_sink (spec TR1). natural: irregular shapes in place
+    of blocks, the rest by the same rules (spec NATURAL)."""
     N = p.N
     S = 6 * N * N
-    kind = kinds(N)
+    kind = natural_kinds(geom) if natural else kinds(N)
     mult = light_mult(p, geom, K, kind)
     light = np.where(kind == LOW, 0, mult).astype(np.uint32)
     if regions:
-        b = N // 4
-        u, v = _uv(N)
-        odd = ((u // b) + (v // b)) & 1
+        if natural:
+            odd = natural_second(p, geom, K, kind)
+        else:
+            b = N // 4
+            u, v = _uv(N)
+            odd = ((u // b) + (v // b)) & 1
         split = np.where(kind == LOW, 32768, np.where(odd == 0, 0, 65536))
     else:
         split = np.full(S, p.sun_split16)
@@ -266,6 +312,23 @@ def selftest():
     m2 = build(p2, geom2, K2)
     check("i N=32: 1536 lowland squares",
           int((kind2 == LOW).sum()) == 1536 and m2["n_sink"] == 1536)
+
+    # j: the natural map (spec NATURAL): the same quarter of lowland, spread over all faces, one piece of land, no
+    # specks, half the land's light for each sun food, and exactly this map (extend rebuilds it and compares)
+    na = build(p, geom, K, regions=True, natural=True)
+    lo = na["kind"] == LOW
+    per = lo.reshape(6, -1).sum(1)
+    check("j natural: 24576 lowland squares, 3500 to 4500 per face",
+          int(lo.sum()) == 24576 and na["n_sink"] == 24576 and per.min() >= 3500 and per.max() <= 4500)
+    check("j natural: lowlands of 74 squares or more, land in one piece",
+          min(_patches(lo, geom["nbr"])) >= 74 and len(_patches(~lo, geom["nbr"])) == 1)
+    day = day_light(p, geom, K).astype(np.float64)
+    second = float(day[na["split"] == 65536].sum() / day[~lo].sum())
+    check("j natural: half the light for each food", abs(second - 0.5) < 0.001)
+    check("j natural: scaled daily light within 0.5% of light",
+          abs(day[~lo].sum() * int(na["light"].max()) / 65536.0 / day.sum() - 1.0) < 0.005)
+    check("j natural: the map is the registered one",
+          zlib.crc32(pack(na["split"], na["sink"], na["kind"]).astype("<u4").tobytes()) == 3637241368)
 
     print("TERRAIN SELFTEST OK" if all(res) else "TERRAIN SELFTEST FAIL")
 

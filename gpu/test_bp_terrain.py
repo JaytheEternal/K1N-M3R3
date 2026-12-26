@@ -66,7 +66,7 @@ w = None
 gc_mod.collect()
 
 outs = {}
-for arm in ("low", "sham", "food"):
+for arm in ("low", "sham", "food", "nat"):
     out = os.path.join(root, arm)
     outs[arm] = out
     bp_terrain.run(start_path, arm, 2, out, arm)
@@ -107,6 +107,10 @@ assert int(xrows[0]["t"]) == start_t + 3 * 358, xrows
 with open(os.path.join(out_low, "low-x.csv"), newline="") as fh:
     xrows = list(csv.DictReader(fh))
 assert int(xrows[-1]["t"]) == start_t + 3 * 358, xrows[-1]
+bp_terrain.extend(outs["nat"], "nat", 1)   # raises unless the saved map equals the rebuilt natural one
+assert os.path.exists(os.path.join(outs["nat"], "nat-x-world.npz"))
+assert not np.array_equal(bp_terrain.terrain.natural_kinds(globe_gpu.gg.build_geom(32)),
+                          bp_terrain.terrain.kinds(32)), "nat is not the block map"
 
 out3 = os.path.join(root, "three")
 bp_terrain.run(start_path, "low", 3, out3, "low")

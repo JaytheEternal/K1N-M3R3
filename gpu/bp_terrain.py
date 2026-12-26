@@ -18,7 +18,8 @@ import savegame
 import terrain
 
 WAYS = ("waste", "sun0", "sun2", "own", "broad")
-ARMS = dict(low=(False, False), sham=(False, True), food=(True, False))
+ARMS = dict(low=(False, False), sham=(False, True), food=(True, False), nat=(True, False))
+NATURAL = ("nat",)   # arms on the map with natural shapes (spec NATURAL); the others use square blocks
 FILM_NAMES = ["waste", "first sun food", "second sun food", "own waste", "broad"]   # spec FILM: the ways() classes
 FILM_COLORS = [[230, 85, 60], [245, 205, 70], [70, 160, 235], [200, 120, 220], [170, 175, 170]]
 CLOSE_STEPS = 240
@@ -344,7 +345,8 @@ def run(start, arm, days, out, name, films=True, closeups=()):
     w.set_bp_dials(bp_hz16=0, mut_sigma=bp_ladder.MUT)
     w.set_brain_size(0, 0)
     regions, sham = ARMS[arm]
-    terr = terrain.build(w.p, w.geom, w.K, regions=regions, sham=sham)
+    terr = terrain.build(w.p, w.geom, w.K, regions=regions, sham=sham,
+                         natural=arm in NATURAL)
     w.set_terrain(terr, 32768)
     P = w.get_parts()
     alive = np.flatnonzero(P[gc.ROW_ALIVE] == 1)
@@ -383,7 +385,8 @@ def extend(out, name, days_more, films=True, closeups=()):
     w = bd.load(world_path)
     with np.load(os.path.join(out, name + "-fam.npz")) as z:
         old_of_new = np.array(z["old_of_new"])
-    terr = terrain.build(w.p, w.geom, w.K, regions=regions, sham=sham)
+    terr = terrain.build(w.p, w.geom, w.K, regions=regions, sham=sham,
+                         natural=arm in NATURAL)
     saved = getattr(w, "terrain", None)
     ok = saved is not None
     if ok:
