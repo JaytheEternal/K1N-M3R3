@@ -361,6 +361,8 @@ class GpuGlobe:
         # gets 16-byte stand-ins that the (never dispatched) kernels are the only reader of.
         self.scr_ok = bool(p.brains and p.brain_v2)   # what a running world could switch on (set_brain_scramble)
         self.scr = bool(self.scr_ok and p.brain_scramble)
+        self.think_living = self.scr_ok   # v2 brains: only the living think (False = every slot, as before; same world)
+        self._living = None               # creatures alive when the next step starts; None = count them
         if self.scr_ok:
             self.slist_buf = d.create_buffer(size=4 * cap, usage=st)   # the living slots, ascending
             self.slistn_buf = d.create_buffer(size=16, usage=st)       # [0] = n_alive
@@ -506,12 +508,17 @@ class GpuGlobe:
         arr = np.concatenate([arr, self.sense_rows.ravel()])
         assert arr.nbytes == self.pparams_size
         self.queue.write_buffer(self.pparams_buf, 0, arr)
+        if self.brains is not None:   # b_senses writes only the inputs that have a table row: the others are 0 from here
+            enc = self.device.create_command_encoder()
+            enc.clear_buffer(self.brains.X)
+            self.queue.submit([enc.finish()])
 
     def _write_pstep(self, key, t):
         self.queue.write_buffer(self.pstep_buf, 0,
                                  np.array([key, t, self.carry16, 0], dtype=np.uint32))
 
     def _recompute_total(self):
+        self._living = None   # somebody wrote creatures: count again before the next think
         raw = self.device.queue.read_buffer(self.parts_buf)
         P = np.frombuffer(raw, dtype=np.uint32).reshape(self.p.NROWS, self.p.capacity)
         a = P[wc.ROW_ALIVE] == 1
@@ -857,7 +864,12 @@ class GpuGlobe:
         key = fc.step_key(self.p.seed, t)
         self._write_pstep(key, t)
         if self.brains is not None:
-            self.brains.prepare_think_all()
+            if self.think_living:
+                if self._living is None:
+                    self._living = self.n_alive()
+                self.brains.prepare_think_all(self._living)
+            else:
+                self.brains.prepare_think_all()
 
         enc = self.device.create_command_encoder()
         enc.clear_buffer(self.ptot_buf)
@@ -886,6 +898,12 @@ class GpuGlobe:
                 cp.end()
                 self._scr_pass(enc, bg)   # sl_local, sl_blocks, sl_scatter, b_scr_fill, then sx over X
                 cp = enc.begin_compute_pass()
+            elif self.think_living:   # the list of the living, for the think (the scramble pass above makes it too)
+                pg("sl_local")
+                cp.set_pipeline(self.pipe["sl_blocks"])
+                cp.set_bind_group(0, bg)
+                cp.dispatch_workgroups(1, 1, 1)
+                pg("sl_scatter")
             self.brains.think_all_pass(cp)
         pg("p_move_death")
         pg("s_local")
@@ -932,6 +950,7 @@ class GpuGlobe:
             self.overflow_at = t
         self.t = t + 1
         self._total = total_after
+        self._living = n_alive
 
         out = {
             "t": t,

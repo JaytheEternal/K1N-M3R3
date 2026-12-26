@@ -60,7 +60,7 @@ struct Params {
     rate16: u32,    // copy_mutate: chance per number, out of 65536
     size: u32,      // copy_mutate: largest change
     seed: u32,      // world seed
-    mode: u32,      // 0 = listed slots (LIST pairs), 1 = every slot (slot k = row k)
+    mode: u32,      // 0 = listed slots (LIST pairs), 1 = every slot (slot k = row k), 2 = listed slots, row = slot
     fair: u32,      // randomize: size-fair factor 1..256, 256 = unchanged
     rnd: u32,       // 0 = act floors, 1 = act rounds to nearest
     leak: u32,      // 0 = no leak, else m2 = m + (a - m) shifted right by leak (rnd 1 rounds)
@@ -215,8 +215,9 @@ fn think(@builtin(workgroup_id) wid: vec3<u32>, @builtin(num_workgroups) nwg: ve
         return;
     }
     let s = select(LIST[2u * k], k, P.mode == 1u);
+    let row = select(k, s, P.mode == 2u);                    // mode 2: the k-th LIVING slot; X and OUT stay per slot
     if (j < I) {
-        xi[j] = bitcast<i32>(X[k * I + j]);
+        xi[j] = bitcast<i32>(X[row * I + j]);
     }
     if (j < HMAX) {
         hi[j] = bitcast<i32>(HS[s * HMAX + j]);
@@ -267,7 +268,7 @@ fn think(@builtin(workgroup_id) wid: vec3<u32>, @builtin(num_workgroups) nwg: ve
                                                xi[4u * q + 2u], xi[4u * q + 3u]);
             }
         }
-        OUT[k * O + j] = bitcast<u32>(clamp((acc + r) >> SHIFT, -127, 127));
+        OUT[row * O + j] = bitcast<u32>(clamp((acc + r) >> SHIFT, -127, 127));
     }
 }
 

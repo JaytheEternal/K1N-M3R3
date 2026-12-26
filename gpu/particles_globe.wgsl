@@ -769,15 +769,13 @@ fn p_crowd(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 }
 
-// spec FP1 S1: senses from the TABLE (PP.rows). Every slot < cap: all 64 inputs 0, then noise and constant rows;
+// spec FP1 S1: senses from the TABLE (PP.rows). Every slot < cap: noise and constant rows, other inputs 0;
 // the sensing rows only for living creatures. Default rows (gpu/senses.py default_text) = spec v0.6 C1 + LS1, bit for bit.
 @compute @workgroup_size(256)
 fn b_senses(@builtin(global_invocation_id) gid: vec3<u32>) {
     let i = slot_id(gid);
     if (i < PP.cap) {
-        for (var c = 0u; c < 64u; c++) {
-            bx[i * 64u + c] = 0u;
-        }
+        // inputs without a table row stay 0: the host clears bx when the table is written (zeroing here was 10 ms a step)
         let alive = is_alive(i);
         var sq = 0u;
         if (alive) {
@@ -904,7 +902,9 @@ fn sl_scatter(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     let sc = scan[i].x;
     if ((sc & FLAG) != 0u) {
-        slist[(sc & LOW31) + blocks[i >> 8u].x] = i;
+        let k = (sc & LOW31) + blocks[i >> 8u].x;
+        slist[k] = i;
+        blist[2u * k] = i;   // the brains' LIST: who thinks this step (the births overwrite it later in the step)
     }
 }
 

@@ -261,16 +261,19 @@ class GpuBrainsV2:
             enc.clear_buffer(b)
         self.device.queue.submit([enc.finish()])
 
-    def prepare_think_all(self):
-        """World use (spec BV2): the next think_all_pass makes EVERY slot think (slot k = row k of X and OUT)."""
-        self.device.queue.write_buffer(self.P, 0, self._params(self.capacity, 0, 1))
+    def prepare_think_all(self, living=None):
+        """World use (spec BV2): the next think_all_pass makes EVERY slot think (slot k = row k of X and OUT), or,
+        with living = n, only the n slots the world wrote into LIST[2k] (mode 2: X and OUT stay one row per slot)."""
+        self.n_think = self.capacity if living is None else int(living)
+        self.device.queue.write_buffer(self.P, 0, self._params(self.n_think, 0, 1 if living is None else 2))
 
     def think_all_pass(self, cp):
-        """World use: record 'every slot thinks' into the world's open compute pass."""
-        gx = min(self.capacity, 32768)
+        """World use: record the prepared think (every slot, or the living ones) into the world's open pass."""
+        n = self.n_think
+        gx = max(1, min(n, 32768))
         cp.set_pipeline(self.pipes["think"])
         cp.set_bind_group(0, self.bg)
-        cp.dispatch_workgroups(gx, (self.capacity + gx - 1) // gx, 1)
+        cp.dispatch_workgroups(gx, (n + gx - 1) // gx, 1)
 
     def get_state(self):
         """The whole table: (capacity, BW) uint32 rows and (capacity, HMAX) int32 memories."""
