@@ -1,0 +1,1 @@
+TASKS OK (Claude check 12/26 against PROJECTS/films/spec-FILM.md, bp_ladder.track (24 rows a day) and snap_globe.render (same map projection). Qwen4 writes both modules, Muse the test without seeing the code.)

@@ -1,0 +1,26 @@
+# batch 12/26 films: the independent test, written by Muse from the rules only.
+model muse-256k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB kinmere-film-proof-muse
+brief briefs/brief-FILM-PROOF.txt
+task briefs/task-FILM-PROOF.txt
+review reviews/task-FILM-review.txt
+workdir proofwork/film
+test python -B test_film.py
+turns 50
+minutes 60
+note FILM-PROOF: test_film.py
+
+JOB kinmere-film-proof2-muse
+brief briefs/brief-FILM-PROOF2.txt
+task briefs/task-FILM-PROOF2.txt
+review reviews/task-FILM-review.txt
+workdir proofwork/film
+test python -B test_closeup.py
+turns 50
+minutes 60
+note FILM-PROOF2: test_closeup.py

@@ -1,0 +1,32 @@
+# batch 12/26 films (PROJECTS/films/spec-FILM.md): two CPU-only modules by Qwen4. The test (Muse, blind) is batch-1226-film-proof.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+COPY proofwork/film | skills/kinmere-code-rules/SKILL.md
+
+JOB kinmere-film-world-qwen4
+brief briefs/brief-FILM-WORLD.txt
+task briefs/task-FILM-WORLD.txt
+review reviews/task-FILM-review.txt
+workdir proofwork/film
+test python -B film.py --selftest
+turns 50
+minutes 60
+note FILM-WORLD: film.py
+
+GATE FILM SELFTEST OK | proofwork/film | python -B film.py --selftest
+
+JOB kinmere-film-close-qwen4
+brief briefs/brief-FILM-CLOSE.txt
+task briefs/task-FILM-CLOSE.txt
+review reviews/task-FILM-review.txt
+workdir proofwork/film
+test python -B closeup.py --selftest
+turns 50
+minutes 60
+note FILM-CLOSE: closeup.py
+
+GATE CLOSEUP SELFTEST OK | proofwork/film | python -B closeup.py --selftest

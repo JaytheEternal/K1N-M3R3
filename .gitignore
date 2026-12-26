@@ -10,6 +10,12 @@ reviews/*.log
 
 # bulk run data (regenerable: rerun the script that made it; reports and logs stay tracked)
 runs/**/*.npz
+# films, strips and recordings of runs (gpu/film.py, gpu/closeup.py)
+runs/**/*.mp4
+runs/**/*-film.bin
+runs/**/*-close-*.bin
+runs/**/*-strip.png
+runs/**/*-odd-*.png
 
 # PROJECTS: reports, consults, reviews and helper scripts are tracked; raw run output is not
 PROJECTS/*.log

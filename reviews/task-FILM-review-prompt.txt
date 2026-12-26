@@ -1,0 +1,2 @@
+Task check of briefs/task-FILM-WORLD.txt, task-FILM-CLOSE.txt, task-FILM-PROOF.txt and task-FILM-PROOF2.txt (Claude, 12/26; no local
+review call). The one outside review of the change is Gemini's, on the code (PROJECTS/films/spec-FILM.md).

@@ -1,0 +1,29 @@
+SIM proof job FILM-PROOF. Write ONE new file, test_film.py, in this folder. Do not edit any other file.
+If the code disagrees with the SPEC, the SPEC wins: keep the check, report the mismatch. Never weaken a check.
+Do not open ANY code file: everything you need is in this brief. Plan and write ONE part at a time, starting with part 1 right away.
+
+Read SKILL.md first; its rules apply to this job.
+GOAL: write ONE new file, test_film.py: an independent test of film.py. Read RULES.md: it has the exact rules the code was told. You do not see the code.
+Import film, kin_tmp (call kin_tmp.use() before tempfile), numpy, PIL, json, zlib, struct, csv. Do not open film.py. Compute every expected value yourself, with your own simple code, from the rules. If a rule and the code disagree, the
+test must FAIL: do not bend the test. Print one line per check, FAIL lines for failures, and last FILM TEST OK only if all pass.
+Lines under 120 characters. The test should take under 60 seconds.
+
+WHAT TO CHECK
+1. Parse the .bin files yourself (line 1 JSON, then struct '<II' + zlib) instead of trusting looks(), then compare looks() with it.
+2. film: counts per class and square for 3 random looks, one empty look, one square with 256 and one with 255 creatures.
+3. film.pixels(16, 64): compare all pixels with your own loop over single pixels that uses snap_globe.dir_to_square.
+4. film.picture: a class-1-only square with 4 creatures has colour 1 times 0.25 + 0.75 * 0.5, rounded, within 1; two classes with 8
+   creatures each give the mean colour; empty land is (24, 24, 30).
+5. film.odd: (i) a group that doubles over exactly 24 rows is a hit, one that grows by 1.9 is not; (ii) a group below 2 % of the living
+   is never a hit; (iii) a fall from 300 to 100 gives up False; (iv) a growth that lasts 3 days gives one entry, not three;
+   (v) n_alive growing by 1.15 is a hit, by 1.14 is not; (vi) all numbers 0 gives no entry and no error.
+6. film.make with a csv: name-odd.json holds the same list as film.odd, and there is one picture per entry.
+7. film.make with a broken film file (only line 1) does not raise.
+8. Recording does not change its inputs: the arrays given to add() are the same afterwards.
+
+HOW TO WORK: write the file in parts: NEVER more than 150 lines in one command. First part cat > test_film.py <<'EOF' , next parts cat >> test_film.py <<'EOF' . Never write { and " together. No backslashes in the file.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_film.py
+Done = it prints FILM TEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints FILM TEST OK: one line.

@@ -1,0 +1,14 @@
+Read SKILL.md first; its rules apply to this job.
+GOAL: write ONE new file, test_closeup.py: an independent test of closeup.py. Read RULES.md: it has the exact rules the code was told. You do not see the code.
+Import closeup, kin_tmp (call kin_tmp.use() before tempfile), numpy, PIL, json, zlib, struct, csv. Do not open closeup.py. Compute every expected value yourself, with your own simple code, from the rules. If a rule and the code disagree, the
+test must FAIL: do not bend the test. Print one line per check, FAIL lines for failures, and last CLOSEUP TEST OK only if all pass.
+Lines under 120 characters. The test should take under 60 seconds.
+
+WHAT TO CHECK
+1. a world where the fullest window has no lowland must give a window with a lowland share from 0.4 to 0.6.
+2. x and y of a creature at pu = (u0 + 3) * 65536 + 32768, pv = v0 * 65536 are 896 and 0; the records are in slot order.
+3. Recording does not change its inputs: P and cls are the same after add().
+4. Parse the .bin file yourself (line 1 JSON, then struct '<II' + zlib, then the four arrays) and compare looks() with it.
+5. Dead creatures inside the window, and living ones on another face at the same u and v, are never recorded.
+6. ground in the header is the right size x size piece of the ground map (row = u, column = v).
+7. closeup.movie: as many frames as records, each 720 x 760 for size 24 and px 30; a record with no creature in it works.

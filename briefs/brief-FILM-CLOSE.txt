@@ -1,0 +1,53 @@
+SIM code job FILM-CLOSE. Edit ONLY these files in this folder: closeup.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+Read SKILL.md first; its rules apply to this job.
+GOAL: write ONE new file, closeup.py, in this folder: record single creatures in a small window step by step, and make a slow film.
+CPU only: numpy, PIL, imageio_ffmpeg. No GPU code, no world is run. Lines under 120 characters. Comments name "spec FILM".
+
+WHAT EXISTS (import it, do not read whole files):
+- import globe_cpu as gc. A creature table P is a uint32 array (rows, slots). P[gc.ROW_ALIVE] == 1 = living. P[gc.ROW_FACE] = cube
+  face 0..5. P[gc.ROW_PU], P[gc.ROW_PV] = place on the face; 65536 = one square, so the square is u = pu >> 16, v = pv >> 16.
+- Square number sq = (face * N + u) * N + v. ground = uint8 (6*N*N,), 1 = lowland, or None for a world without lowlands.
+- imageio_ffmpeg.write_frames(path, (w, h), fps=fps, codec='libx264', macro_block_size=2) gives a generator: call g.send(None)
+  once, then g.send(frame_bytes) per RGB frame, then g.close(). w and h must be even.
+- PIL: ImageFont.load_default(size=16) gives a font that scales.
+
+FUNCTIONS
+1. pick(P, N, ground, size=24) -> (face, u0, v0). Candidates: every face, u0 and v0 in range(0, N - size + 1, 4), in the order face,
+   u0, v0. With ground, only windows whose lowland share is from 0.4 to 0.6; when there is none, or ground is None, all windows. Take
+   the window with the most living creatures; ties: the first one. Use cumulative sums, not a loop over creatures.
+2. class CloseRecorder(path, N, window, names, colors, t0, day, ground=None, size=24). File: line 1 = JSON in UTF-8 + newline: kind
+   "kinmere-closeup", v 1, N, size, face, u0, v0, t0, day, names, colors, ground (null, or the size x size window of the ground map as
+   a list of size lists of 0/1, row = u, column = v). Then one record per add: struct '<II' = (t, number of bytes) + zlib level 6 of
+   four arrays back to back, n creatures each: slot '<u4', x '<u2', y '<u2', cls 'u1'.
+   add(t, P, cls): cls = int array (slots,), the class of every slot. Takes the living creatures inside the window in slot order,
+   lowest first. x = (pu - u0 * 65536) >> 8, y = (pv - v0 * 65536) >> 8, so 256 = one square. A cls outside 0..C-1 of a creature in
+   the window raises ValueError and writes nothing. Flush after every record. close() can be called twice.
+3. head(path) -> the dict of line 1. looks(path) -> generator of (t, slot, x, y, cls) as numpy arrays. A last record that is cut
+   short is left out without an error.
+4. picture(t, slot, x, y, cls, hd, px=30) -> PIL RGB image, size * px wide and size * px + 40 high. The window starts at row 40:
+   picture column = x * px / 256 (u goes right), picture row = 40 + y * px / 256 (v goes down). Ground land (24, 24, 30), lowland
+   (10, 14, 40), one thin line (60, 66, 90) where land meets lowland. Each creature = a filled circle of radius 4 in its class colour,
+   drawn in slot order. Top 40 rows black: "day D.DDD  step T" (D = (t - t0) / day, T = t)
+   and the names of the classes, each behind a 12 x 12 square in its colour.
+5. movie(path, out, fps=24, px=30) -> number of frames, one per record, sent one by one: never keep all pictures in memory.
+6. main: python -B closeup.py make FILE.bin writes FILE.mp4 beside it. python -B closeup.py --selftest runs the selftest.
+
+SELFTEST prints one line per check and at the end CLOSEUP SELFTEST OK only if all pass. Use import kin_tmp; kin_tmp.use() before
+tempfile. N = 32, 6000 slots, random creatures from np.random.default_rng(1), about 5000 living, 5 classes, 12 steps where creatures
+move a little. The table needs max(ROW_ALIVE, ROW_FACE, ROW_PU, ROW_PV) + 1 rows.
+ a. pick equals a plain slow search written in the test (loops), with a ground map of 8 x 8 blocks and with ground None.
+ b. looks gives back exactly slot, x, y, cls of the creatures in the window; dead creatures in the window are not there.
+ c. a creature exactly on the lower edge u0 is inside, one exactly on u0 + size is outside. The same for v.
+ d. cutting the last 5 bytes off a copy leaves 11 records, no error.
+ e. a bad cls inside the window raises ValueError; a bad cls outside the window does not.
+ f. movie has 12 frames of 720 x 760. In the picture of one creature in the middle of the window its centre pixel has its colour.
+The whole selftest should take under 40 seconds.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B closeup.py --selftest
+Done = it prints CLOSEUP SELFTEST OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints CLOSEUP SELFTEST OK: one line.
