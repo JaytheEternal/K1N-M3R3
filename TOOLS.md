@@ -56,6 +56,8 @@ ORDER OF OPERATIONS: the shared runbook section 1A (THE ONE PLACE, Owner 12/14);
 | headless proof of a change | gpu/test_*.py | e.g. test_fp1s.py (half_step helper = state at the senses pass) |
 | long sim runs | gpu/baseline_run.py | `python -B gpu/baseline_run.py --N .. --brains .. --name <run>` (+ --brain-table, --energy-cap; --resume <save>) |
 | pictures | gpu/snap_globe.py, timelapse.py | snapshots go to snapshots/NN_date_name/ + PROGRESS.md row |
+| film of a run | gpu/film.py, gpu/closeup.py | bp_terrain.py makes them by itself (`--no-film`, `--closeups 1,8,16`); again from the recording: `python -B gpu/film.py make <folder> <name>`; spec PROJECTS/films/spec-FILM.md |
+| where a step's time goes | proofwork/step_profile.py, think_living_cmp.py | each pass alone on a saved world; old against new code (run from gpu/ paths, one at a time) |
 | brief index | briefs/make_index.py | `python -B briefs/make_index.py` after adding or archiving briefs |
 | forest prototype | proofwork/fp1_forest_proto.py | `--days 120`; SETTINGS comment = what each setting taught |
 

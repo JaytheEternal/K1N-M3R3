@@ -47,13 +47,14 @@ def birth_pairs(w, births):
     return np.frombuffer(raw, np.uint32).reshape(n, 2).astype(np.int64)
 
 
-def track(w, name, days, outdir, stop=None):
+def track(w, name, days, outdir, stop=None, look=None):
     """Run days * bd.DAY steps on w, tracking web-majority / web-minority tiles and births into them.
     CSV row at step 0, every bd.EVERY steps and at the end (same rhythm as bd.run). lab/tile/MAJ/MIN/EM/EN
     are computed ONLY at rows (get_parts is slow) and held until the next row; between rows a newborn
     takes its parent's label and tile. Returns the run dict (see module docstring in main). days may be a
     float (steps = int(round(days * bd.DAY))); stop, when given, is called with each non-step-0 row right
-    after it is appended, and a True ends the run there (the CSV and run dict are as at a normal end)."""
+    after it is appended, and a True ends the run there (the CSV and run dict are as at a normal end).
+    look (spec FILM), when given, is called as look(t, P, alive, sq) with the table every row reads anyway."""
     cap = w.p.capacity
     TPE = w.p.N // 8            # tiles per face edge (p.L = p.N * 65536, so pu >> 19 < TPE)
     NT = 6 * TPE * TPE
@@ -119,6 +120,8 @@ def track(w, name, days, outdir, stop=None):
               + (P[gc.ROW_VV][alive].astype(np.int32) / 65536.0) ** 2)
         sq = ((P[gc.ROW_FACE][alive].astype(np.int64) * w.p.N + (P[gc.ROW_PU][alive] >> 16)) * w.p.N
               + (P[gc.ROW_PV][alive] >> 16))
+        if look is not None:
+            look(int(w.t), P, alive, sq)
         for g in range(5):
             m = lab[alive] == g
             if m.any():

@@ -1,5 +1,7 @@
-"""Where a step's time goes: each pass alone, 20 times, on a real world (the world is spoiled afterwards)."""
-import sys, time
+"""Where a step's time goes: each pass alone, 20 times, on a real world (the world is spoiled afterwards).
+Run: python -B proofwork/step_profile.py <world.npz>"""
+import os, sys, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gpu"))
 import numpy as np
 import bp_detect as bd, globe_cpu as gc
 w = bd.load(sys.argv[1])

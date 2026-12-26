@@ -10,6 +10,8 @@ import numpy as np
 
 import bp_detect as bd
 import bp_ladder
+import closeup
+import film
 import globe_cpu as gc
 import globe_gpu as gg
 import savegame
@@ -17,6 +19,9 @@ import terrain
 
 WAYS = ("waste", "sun0", "sun2", "own", "broad")
 ARMS = dict(low=(False, False), sham=(False, True), food=(True, False))
+FILM_NAMES = ["waste", "first sun food", "second sun food", "own waste", "broad"]   # spec FILM: the ways() classes
+FILM_COLORS = [[230, 85, 60], [245, 205, 70], [70, 160, 235], [200, 120, 220], [170, 175, 170]]
+CLOSE_STEPS = 240
 FAM_COLS = ["day", "idkind", "side", "rank", "fam", "count", "share"]
 
 
@@ -189,7 +194,85 @@ def day_row(w, terr, old_of_new, day):
     return row, famrows
 
 
-def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial):
+def slot_ways(P, alive):
+    """spec FILM: the way of life of every slot (dead slots: broad, never drawn)."""
+    cls = np.full(P.shape[1], 4, dtype=np.int64)
+    cls[alive] = ways(P[gc.ROW_A:gc.ROW_A + 4][:, alive])
+    return cls
+
+
+class Films:
+    """spec FILM: whole-world recording and close-ups of one run. Reads only; after any error it stays quiet."""
+
+    def __init__(self, w, terr, out, name, start_day, closeups, days=None):
+        self.w, self.out, self.name = w, out, name
+        self.ground = (np.asarray(terr["kind"]) == terrain.LOW).astype(np.uint8)
+        self.day0 = int(start_day)
+        self.closeups = {}   # step count -> day; a close-up of the last day starts early enough to fit in the run
+        for d in closeups:
+            at = (int(d) - self.day0) * bd.DAY
+            if days is not None:
+                at = min(at, max(0, int(round(days * bd.DAY)) - CLOSE_STEPS + 1))
+            self.closeups[at] = int(d)
+        self.t0 = int(w.t) - self.day0 * bd.DAY
+        self.rec = self.close = None
+        self.left, self.done, self.errors = 0, [], []
+        self.guard(self._open)
+
+    def guard(self, f, *a):
+        if self.errors:
+            return
+        try:
+            f(*a)
+        except Exception as e:   # a film must never spoil a run
+            self.errors.append(repr(e))
+            print("FILM OFF", self.name, repr(e), flush=True)
+
+    def _open(self):
+        self.rec = film.Recorder(os.path.join(self.out, self.name + "-film.bin"), int(self.w.p.N), FILM_NAMES,
+                                 FILM_COLORS, bd.DAY, self.t0, self.ground)
+
+    def look(self, t, P, alive, sq):
+        self.guard(lambda: self.rec.add(t, sq, ways(P[gc.ROW_A:gc.ROW_A + 4][:, alive])))
+
+    def step(self, count):
+        """After step number count of this run: go on with an open close-up, or start one at the start of its day."""
+        if self.errors or not (self.close or self.closeups):
+            return
+        self.guard(self._step, count)
+
+    def _step(self, count):
+        if self.close is None and count in self.closeups:
+            P = self.w.get_parts()
+            day = self.closeups[count]
+            path = os.path.join(self.out, "%s-close-d%02d.bin" % (self.name, day))
+            win = closeup.pick(P, int(self.w.p.N), self.ground)
+            self.close = closeup.CloseRecorder(path, int(self.w.p.N), win, FILM_NAMES, FILM_COLORS, self.t0, bd.DAY,
+                                               self.ground)
+            self.done.append(path)
+            self.left = CLOSE_STEPS
+        if self.close is not None:
+            P = self.w.get_parts()
+            self.close.add(int(self.w.t), P, slot_ways(P, np.flatnonzero(P[gc.ROW_ALIVE] == 1)))
+            self.left -= 1
+            if self.left == 0:
+                self.close.close()
+                self.close = None
+
+    def stop(self):
+        for r in (self.rec, self.close):
+            if r is not None:
+                r.close()
+
+    def make(self):
+        """The pictures, after the world is saved."""
+        for path in self.done:
+            self.guard(closeup.movie, path, path[:-4] + ".mp4")
+        if self.rec is not None:
+            self.guard(lambda: print("FILM", self.name, film.make(self.out, self.name), flush=True))
+
+
+def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial, films=None):
     os.makedirs(out, exist_ok=True)
     fh = open(os.path.join(out, track_name + "-days.csv"), "w", newline="")
     ffh = open(os.path.join(out, track_name + "-fams.csv"), "w", newline="")
@@ -221,12 +304,18 @@ def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial)
             fh.flush()
             ffh.flush()
             next_day[0] += 1
+        if films is not None:
+            films.step(count[0])
         return r
 
+    if films is not None:
+        films.step(0)
     w.step = wrapped_step
     try:
-        result = bp_ladder.track(w, track_name, days, out)
+        result = bp_ladder.track(w, track_name, days, out, look=films.look if films is not None else None)
     finally:
+        if films is not None:
+            films.stop()
         try:
             del w.step
         finally:
@@ -235,7 +324,7 @@ def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial)
     return result
 
 
-def run(start, arm, days, out, name):
+def run(start, arm, days, out, name, films=True, closeups=()):
     if arm not in ARMS:
         raise ValueError("unknown arm %r" % (arm,))
     os.makedirs(out, exist_ok=True)
@@ -254,7 +343,8 @@ def run(start, arm, days, out, name):
     new_fam[alive] = alive.astype(np.uint32)
     w.set_family(new_fam)
     np.savez_compressed(os.path.join(out, name + "-fam.npz"), old_of_new=old_of_new)
-    result = _drive(w, terr, old_of_new, days, out, name, 0, True)
+    fl = Films(w, terr, out, name, 0, closeups, days) if films else None
+    result = _drive(w, terr, old_of_new, days, out, name, 0, True, fl)
     savegame.save(w, os.path.join(out, name + "-world.npz"))
     doc = dict(name=name, arm=arm, start=os.path.basename(str(start)),
                days=days, invalid=int(bool(result["invalid"])),
@@ -263,10 +353,13 @@ def run(start, arm, days, out, name):
         json.dump(doc, fh, indent=1)
     del w
     garbage.collect()
+    if fl is not None:
+        fl.w = None
+        fl.make()
     return doc
 
 
-def extend(out, name, days_more):
+def extend(out, name, days_more, films=True, closeups=()):
     os.makedirs(out, exist_ok=True)
     world_path = os.path.join(out, name + "-world.npz")
     with open(os.path.join(out, name + ".json")) as fh:
@@ -300,8 +393,9 @@ def extend(out, name, days_more):
         if rows:
             start_day = int(rows[-1]["day"])
     track_name = name + "-x"
+    fl = Films(w, terr, out, track_name, start_day, closeups, days_more) if films else None
     result = _drive(w, terr, old_of_new, days_more, out, track_name,
-                    start_day, False)
+                    start_day, False, fl)
     savegame.save(w, os.path.join(out, track_name + "-world.npz"))
     doc = dict(name=track_name, arm=arm, start=os.path.basename(world_path),
                days=days_more, invalid=int(bool(result["invalid"])),
@@ -310,6 +404,9 @@ def extend(out, name, days_more):
         json.dump(doc, fh, indent=1)
     del w
     garbage.collect()
+    if fl is not None:
+        fl.w = None
+        fl.make()
     return doc
 
 
@@ -321,21 +418,24 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--name", default=None)
     ap.add_argument("--extend", default=None)
+    ap.add_argument("--no-film", action="store_true")
+    ap.add_argument("--closeups", default="", help="days with a close-up film, such as 1,8,16 (0 = the start)")
     a = ap.parse_args()
+    kw = dict(films=not a.no_film, closeups=[int(x) for x in a.closeups.split(",") if x.strip()])
     if os.name == "nt":
         ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(0x80000001))
     if a.extend is not None:
         if os.path.exists(os.path.join(a.out, a.extend + "-x.json")):
             print("SKIP", a.extend, flush=True)
             return
-        extend(a.out, a.extend, a.days if a.days is not None else 8)
+        extend(a.out, a.extend, a.days if a.days is not None else 8, **kw)
         return
     if not a.start or not a.arm or not a.name:
         ap.error("run needs --start, --arm and --name")
     if os.path.exists(os.path.join(a.out, a.name + ".json")):
         print("SKIP", a.name, flush=True)
         return
-    run(a.start, a.arm, a.days if a.days is not None else 16, a.out, a.name)
+    run(a.start, a.arm, a.days if a.days is not None else 16, a.out, a.name, **kw)
 
 
 if __name__ == "__main__":
