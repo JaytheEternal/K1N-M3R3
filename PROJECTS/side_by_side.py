@@ -1,5 +1,7 @@
 # side_by_side.py -- are two worlds at once faster than one after the other, and is each the same world as alone?
 # Runs mixed seeds 1 and 7 on the natural map: each alone, then both together. Usage: side_by_side.py [days]
+# One world takes 7.2 GB of graphics memory while it loads and 5.2 GB after (measured 12/26), so the second one loads only
+# when the first is running, and nothing starts when the card has less than 13 GB free (16 GB card).
 import os
 import subprocess
 import sys
@@ -17,6 +19,16 @@ WATCH = ("$o = Get-CimInstance Win32_OperatingSystem; $g = (Get-Counter '\\GPU A
          " ($o.FreeVirtualMemory/1MB), ($g.Maximum/1GB)")
 
 
+def used():
+    """(free memory GB, free with page file GB, graphics memory in use GB), or None when it cannot be read."""
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", WATCH], capture_output=True, text=True)
+        v = [float(x) for x in r.stdout.split()]
+    except (OSError, ValueError):
+        return None
+    return v if len(v) == 3 else None
+
+
 def start(folder, seed):
     out = os.path.join(OUT, folder)
     os.makedirs(out, exist_ok=True)
@@ -31,17 +43,17 @@ def timed(folder, seeds):
 
     def watch():
         while not stop.is_set():
-            r = subprocess.run(["powershell", "-NoProfile", "-Command", WATCH], capture_output=True, text=True)
-            try:
-                low.append([float(x) for x in r.stdout.split()])
-            except ValueError:
-                pass
+            low.append(used())
             stop.wait(5)
     th = threading.Thread(target=watch)
     th.start()
     t0 = time.time()
     failed = []
-    procs, ends = [start(folder, s) for s in seeds], {}
+    procs, ends = [], {}
+    for s in seeds:   # the next world loads when the one before has loaded
+        procs.append(start(folder, s))
+        while procs[-1].poll() is None and not os.path.exists(os.path.join(OUT, folder, "s%d-fam.npz" % s)):
+            time.sleep(0.5)
     while len(ends) < len(procs):
         for s, p in zip(seeds, procs):
             if s not in ends and p.poll() is not None:
@@ -53,7 +65,7 @@ def timed(folder, seeds):
     th.join()
     if failed:
         sys.exit("%s: seeds %s failed, see the logs in %s" % (folder, failed, OUT))
-    a = np.array([x for x in low if len(x) == 3] or [[np.nan] * 3])
+    a = np.array([x for x in low if x] or [[np.nan] * 3])
     for s in seeds:   # the simulated days only: from the first look to the last row of the table
         o = os.path.join(OUT, folder, "s%d" % s)
         loop = os.path.getmtime(o + ".csv") - os.path.getmtime(o + "-fam.npz")
@@ -78,6 +90,9 @@ def same(seed):
 if __name__ == "__main__":
     if os.path.exists(OUT):
         sys.exit("remove %s first: finished runs would be skipped" % OUT)
+    now = used()
+    if now is None or now[2] > 3.0:
+        sys.exit("not started: graphics memory in use before the test is %s GB, at most 3 is allowed" % (now and round(now[2], 1)))
     for s in (1, 7):   # both start files are in the disk cache before the clock starts
         with open(os.path.join(RUNS, "size-s%d" % s, "fixed-world.npz"), "rb") as fh:
             while fh.read(1 << 24):
