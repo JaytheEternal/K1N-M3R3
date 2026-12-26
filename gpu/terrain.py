@@ -51,6 +51,8 @@ def _hills(seed, centre):
 def natural_kinds(geom):
     """uint8 (S,) (spec NATURAL): the lowest quarter of the hills is lowland, exactly S // 4 squares."""
     h = _hills(NAT_LOW, geom["centre"])
+    if h.size % 4 != 0:
+        raise ValueError("the squares must divide by 4")
     kind = np.zeros(h.size, dtype=np.uint8)
     kind[np.argsort(h, kind="stable")[:h.size // 4]] = LOW
     return kind
