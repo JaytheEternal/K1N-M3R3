@@ -258,7 +258,7 @@ class Films:
 
     def _open(self):
         p = self.w.p
-        sun = dict(day_steps=p.day_steps, year_days=p.year_days, tilt_deg=p.tilt_deg)
+        sun = dict(day_steps=int(p.day_steps), year_days=int(p.year_days), tilt_deg=float(p.tilt_deg))
         self.rec = film.Recorder(os.path.join(self.out, self.name + "-film.bin"), int(self.w.p.N), FILM_NAMES,
                                  FILM_COLORS, bd.DAY, self.t0, self.ground, FILM_LAND, sun)
 

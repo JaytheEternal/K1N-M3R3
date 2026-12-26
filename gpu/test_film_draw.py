@@ -132,5 +132,16 @@ im = closeup.picture(0, *one, dict(hc, ground=[[1 if u >= 18 else 2 for v in ran
                                    land=bp_terrain.FILM_LAND))
 need(im.getpixel((3 * 30 + 15, 40 + 20 * 30 + 15)) == tuple(bp_terrain.FILM_LAND["colors"][2]), "a close-up shows grassland as grassland")
 
+path = os.path.join(tmp, "earth-film.bin")
+r = film.Recorder(path, N, NAMES, COLORS, 2400, 0, eg, bp_terrain.FILM_LAND, he["sun"])
+r.add(1200, np.arange(S), np.zeros(S, int))
+r.close()
+need(np.array_equal(np.asarray(film.picture(*next(film.looks(path)), film.head(path))),
+                    np.asarray(film.picture(1200, np.stack([np.ones(S, np.uint8)] + [none[0]] * (len(NAMES) - 1)), he))),
+     "the earth look survives the file")
+plain = [[1 if u >= 18 else 2 if u >= 9 else 3 for v in range(24)] for u in range(24)]
+need(np.array_equal(np.asarray(closeup.picture(0, *one, dict(hc, ground=plain))), np.asarray(closeup.picture(0, *one, hc))),
+     "without land colours a close-up is drawn the old way")
+
 print("FILM DRAW FAILED (%d)" % len(fails) if fails else "FILM DRAW OK")
 sys.exit(1 if fails else 0)

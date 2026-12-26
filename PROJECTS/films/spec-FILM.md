@@ -11,7 +11,7 @@ The films only READ the world. A run with films must leave a byte-identical worl
 | `NAME-close-dDD.bin / .mp4` | 240 steps in a row at one lowland border, only when asked for (`--closeups 1,8,16`, days of the whole run; the last day is filmed over the last 240 steps; days outside the run or overlapping are left out and named) | about 8 MB each |
 
 - Classes are numbers with names and colours in the file header, so bodies can become new classes later without a new format.
-- The look (Jay picked it 12/26, change it only with Jay's OK): neon creatures on dark, earthy land, bright by day and dim by night; no blue land, blue is kept for water. The header also carries `land` (names and colours of the kinds of ground: 0 land, 1 lowland, 2 first-food land, 3 second-food land) and `sun`. A recording without `land` is drawn the old, plain way.
+- The look (Jay picked it 12/26, change it only with Jay's OK): neon creatures on dark, earthy land, bright by day and dim by night; no blue land, blue is kept for water. The header also carries `land` (names and colours of the kinds of ground: 0 land, 1 lowland, 2 first-food land, 3 second-food land) and `sun`. A recording without `land` is drawn the old, plain way. Close-ups have no night: they last 240 steps, and the point is to see each creature.
 - Colours keep one fixed scale over the whole film: a square that gets brighter really got fuller.
 - The recording is written look by look, so a crash loses at most the last look.
 - Films, strips and recordings are not tracked in git.

@@ -36,21 +36,24 @@ def timed(folder, seeds):
                 low.append([float(x) for x in r.stdout.split()])
             except ValueError:
                 pass
-            stop.wait(3)
+            stop.wait(5)
     th = threading.Thread(target=watch)
     th.start()
     t0 = time.time()
+    failed = []
     procs, ends = [start(folder, s) for s in seeds], {}
     while len(ends) < len(procs):
         for s, p in zip(seeds, procs):
             if s not in ends and p.poll() is not None:
                 ends[s] = time.time() - t0
                 if p.returncode:
-                    print("seed", s, "FAILED, exit", p.returncode, flush=True)
+                    failed.append(s)
         time.sleep(0.5)
     stop.set()
     th.join()
-    a = np.array([x for x in low if len(x) == 3])
+    if failed:
+        sys.exit("%s: seeds %s failed, see the logs in %s" % (folder, failed, OUT))
+    a = np.array([x for x in low if len(x) == 3] or [[np.nan] * 3])
     for s in seeds:   # the simulated days only: from the first look to the last row of the table
         o = os.path.join(OUT, folder, "s%d" % s)
         loop = os.path.getmtime(o + ".csv") - os.path.getmtime(o + "-fam.npz")
@@ -63,19 +66,23 @@ def timed(folder, seeds):
 def same(seed):
     a, b = (os.path.join(OUT, f, "s%d" % seed) for f in ("alone", "both"))
     with np.load(a + "-world.npz", allow_pickle=True) as x, np.load(b + "-world.npz", allow_pickle=True) as y:
-        bad = sorted(set(x.files) ^ set(y.files)) + [k for k in x.files if k in y.files and x[k].tobytes() != y[k].tobytes()]
+        bad = sorted(set(x.files) ^ set(y.files)) + [k for k in x.files if k in y.files and (x[k].dtype != y[k].dtype or not np.array_equal(x[k], y[k]))]
         n = len(x.files)
     for end in (".csv", "-days.csv", "-fams.csv", "-film.bin"):
         with open(a + end, "rb") as f, open(b + end, "rb") as g:
             bad += [] if f.read() == g.read() else [end]
     print("seed %d: %d arrays, tables and film %s" % (seed, n, "IDENTICAL" if not bad else "DIFFERENT: %s" % bad))
+    return not bad
 
 
 if __name__ == "__main__":
     if os.path.exists(OUT):
         sys.exit("remove %s first: finished runs would be skipped" % OUT)
+    for s in (1, 7):   # both start files are in the disk cache before the clock starts
+        with open(os.path.join(RUNS, "size-s%d" % s, "fixed-world.npz"), "rb") as fh:
+            while fh.read(1 << 24):
+                pass
     one = timed("alone", [1]) + timed("alone", [7])
     two = timed("both", [1, 7])
     print("one after the other %.0f s, together %.0f s: %.2f times as many worlds per hour" % (one, two, one / two))
-    same(1)
-    same(7)
+    sys.exit(0 if same(1) & same(7) else 1)

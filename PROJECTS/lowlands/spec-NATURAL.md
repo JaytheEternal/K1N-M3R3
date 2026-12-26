@@ -53,6 +53,6 @@ Lowest day of 13 to 16 for N1 and N2, mean of those days for N3. `python -B PROJ
 - Waste eaters are a little rarer than on the square map in all four, and one-food sun eaters more common in all four. Longer coasts and larger food regions are the likely reasons; neither was tested on its own.
 - Every way of life has at least 13,000 creatures on day 16 (fewest: sun food plus own waste, mixed seed 1), above the 4,000 bonding needs.
 - Two seeds, so not ROBUST.
-- The day 16 saves are `runs/natural/nat-*-world.npz`. The lowland map is in each save: `terrain.unpack` gives the kind of every square.
+- The day 16 saves are `runs/natural/nat-*-world.npz`. The map is in each save, as `tmap` (checked in all four): `terrain.unpack` gives the kind of every square.
 
 The predictions: Claude's three passes and "a little lower" held (it said 7 to 11 %; the lowest was 6.8 %). The largest-lowlands part has not been looked at.

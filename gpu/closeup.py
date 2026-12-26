@@ -173,6 +173,8 @@ def picture(t, slot, x, y, cls, hd, px=30):
     g = hd.get("ground")
     g = None if g is None else np.asarray(g, dtype=np.int64)
     land = hd.get("land") if g is not None else None
+    if g is not None and land is None:
+        g = (g == 1).astype(np.int64)   # the plain look knows lowland and land only
     edge = EDGE if land is None else tuple(int(0.75 * c) for c in land["colors"][1])
     for u in range(size):
         for v in range(size):
