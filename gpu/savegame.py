@@ -187,6 +187,7 @@ def load(path, kind="gpu"):
 def _selftest():
     import os
     import tempfile
+    import kin_tmp; kin_tmp.use()
     p = gc.GlobeParams(N=16, F=4, n0=2000, capacity=8000, seed=3, sun_total=6000.0)
     path = os.path.join(tempfile.gettempdir(), "kin_selftest.kin")
     for kind in ("cpu", "gpu"):

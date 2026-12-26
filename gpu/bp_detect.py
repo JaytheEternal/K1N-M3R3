@@ -363,6 +363,7 @@ def main():
     versions = ["A", "B"] if a.version == "both" else [a.version]
     if a.selftest:
         DAY = 4 * EVERY   # each day holds 5 rows
+        import kin_tmp; kin_tmp.use()
         out = tempfile.mkdtemp(prefix="bpdetect_")
         d3, invalid = main_run(["A", "B"], out, True, a.capacity)
         need = [os.path.join(out, "detect.json")] + [os.path.join(out, n[0], n + ".csv") for n in RUNS]

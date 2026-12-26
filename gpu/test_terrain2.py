@@ -1,6 +1,7 @@
 import os
 import sys
 import tempfile
+import kin_tmp; kin_tmp.use()
 import json
 import numpy as np
 import globe_cpu as gc

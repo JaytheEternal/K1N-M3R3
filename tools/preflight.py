@@ -247,6 +247,8 @@ def default_root():
 
 def selftest():
     # F9: build a real git fixture in a temp folder and verify the checks.
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gpu"))
+    import kin_tmp; kin_tmp.use(in_repo=True)
     tmp = tempfile.mkdtemp(prefix='pf-selftest-')
     if run_git(['init'], tmp)[0] != 0:
         print('PREFLIGHT SELFTEST FAIL: git init failed')

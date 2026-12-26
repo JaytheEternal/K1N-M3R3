@@ -401,6 +401,7 @@ def selftest():
           % (p.tox_hz16, p.mut_sigma, q.chem_k, q.chem_scramble, q.tox_hz16))
 
     # R7: one tiny GPU arm
+    import kin_tmp; kin_tmp.use()
     tmp = tempfile.mkdtemp()
     summary = arm_run('OFF', 'SLOW', 1, 2048, 65536, 16384, 0.1, tmp, every=43,
                       spinup=1.0, N=32, n0=400, capacity=30000, sun=375.0)

@@ -141,6 +141,7 @@ def _run_mode(a):
 
 def _selftest():
     import tempfile
+    import kin_tmp; kin_tmp.use()
     import glob as globmod
     tmp = tempfile.mkdtemp(prefix='tl_')
     dir_a = os.path.join(tmp, 'a')

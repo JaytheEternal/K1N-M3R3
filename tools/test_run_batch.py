@@ -1,4 +1,6 @@
 import os, sys, subprocess, tempfile, shutil
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gpu"))
+import kin_tmp; kin_tmp.use()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(HERE, 'run_batch.py')

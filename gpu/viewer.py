@@ -1505,6 +1505,7 @@ def run_headless(v, frames):
         return 1
     # save / load check (spec v0.4 V4B): through the worker thread, exact state back, bad file refused
     import tempfile
+    import kin_tmp; kin_tmp.use()
     spath = os.path.join(tempfile.gettempdir(), "kin_viewer_selftest.kin")
 
     def through_worker(attr, path):

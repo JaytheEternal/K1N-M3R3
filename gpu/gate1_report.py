@@ -251,6 +251,7 @@ def _selftest():
         ok = ok and bool(cond)
         print('%s: %s' % (name, 'PASS' if cond else 'FAIL'))
 
+    import kin_tmp; kin_tmp.use()
     d = tempfile.mkdtemp(prefix='g1_report_')
     _build(d)
     buf = io.StringIO()

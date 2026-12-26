@@ -141,6 +141,7 @@ def selftest():
     """Exact continue: 300 steps straight == 150 steps, save, load, 150 more (same CSV rows)."""
     import shutil
     import tempfile
+    import kin_tmp; kin_tmp.use()
     d = tempfile.mkdtemp(prefix="kin_baseline_")
     try:
         p = gc.GlobeParams(N=32, F=4, n0=5000, capacity=20000, seed=1, sun_total=4000.0)

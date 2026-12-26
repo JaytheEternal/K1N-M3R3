@@ -12,6 +12,10 @@ CB = <CODER-BENCH>. KIN = this repo. Times: ALWAYS `python CB/prompts/stamp.py`.
                separate proof job that sees the spec only (HANDOFF-DEEP #models). Load errors: runbook sec 3.
 4. Records:    LOCAL-TEAM-SCORECARD.md (one row per job) + an NK-NOTES line; runs.csv ONLY via the wrapper.
 
+5. Temp files: tests call `kin_tmp.use()` (gpu/kin_tmp.py) before the first tempfile call; it uses KINMERE_TMP or the
+               untracked kin-tmp.local.txt and deletes the files at exit (KINMERE_KEEP_TMP=1 keeps them). New tests do the
+               same, and a workdir that copies tests or self-tests from gpu/ also needs gpu/kin_tmp.py.
+
 ## 1. One local job, step by step
 In local-team mode the TEAM writes all code, tests included (Owner 12/13): Claude = spec + task text + brief + reading.
 | step | tool | command / note |

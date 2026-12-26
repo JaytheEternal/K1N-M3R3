@@ -21,6 +21,7 @@ def build_checks(dirpath, no_fixed):
     for name in discovered_names(dirpath):
         checks.append((name, [sys.executable, '-B', name + '.py']))
     if not no_fixed:
+        import kin_tmp; kin_tmp.use()
         tmp = tempfile.gettempdir()
         base = [sys.executable, '-B']
         checks.append(('brain_selftest', base + ['brain.py', '--selftest']))

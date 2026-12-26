@@ -8,6 +8,7 @@ import os
 import shutil
 import sys
 import tempfile
+import kin_tmp; kin_tmp.use()
 from contextlib import redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))

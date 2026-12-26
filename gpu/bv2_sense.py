@@ -662,6 +662,7 @@ def _test_from_save(d2):
 
 
 def selftest():
+    import kin_tmp; kin_tmp.use()
     d = tempfile.mkdtemp(prefix='bv2_sense_')
     d2 = tempfile.mkdtemp(prefix='bv2_sense2_')
     p = gc.GlobeParams(N=16, F=4, n0=200, capacity=800, seed=3, forests=1, forest_spinup=1.0,

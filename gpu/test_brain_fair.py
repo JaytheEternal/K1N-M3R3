@@ -1,6 +1,7 @@
 """Proof for spec v0.6 F1 (size-fair wiring). Written from proofwork/spec-FAIR.txt only.
 Run:  cd gpu && KIN_NO_GPU=1 python -B test_brain_fair.py"""
 import os, sys, zlib, dataclasses, tempfile
+import kin_tmp; kin_tmp.use()
 import numpy as np
 import brain
 import globe_cpu as gc

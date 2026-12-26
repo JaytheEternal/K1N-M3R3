@@ -33,3 +33,7 @@ PROJECTS/zenodo-data-draft.json
 
 # lessons proposed by local models: unchecked, never published
 PROJECTS/team-lessons/proposed/
+
+# where this PC keeps test temp files (gpu/kin_tmp.py)
+kin-tmp.local.txt
+.kin-tmp/

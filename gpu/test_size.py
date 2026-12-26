@@ -5,6 +5,7 @@ import gc as gc_mod
 import os
 import sys
 import tempfile
+import kin_tmp; kin_tmp.use()
 
 import numpy as np
 

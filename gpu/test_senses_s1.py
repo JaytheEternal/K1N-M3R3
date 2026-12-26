@@ -198,6 +198,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import kin_tmp; kin_tmp.use()
 
 def eq(a, b):
     if isinstance(a, dict) or isinstance(b, dict):

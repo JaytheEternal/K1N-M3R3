@@ -229,6 +229,7 @@ def _selftest():
     del world
 
     # C4 run_arm + grid on the tiny world
+    import kin_tmp; kin_tmp.use()
     tmp = tempfile.mkdtemp(prefix='g1cap_')
     folders = []
     for i, (k, scr) in enumerate([(0, 0), (1024, 0), (4096, 0), (4096, 1)]):

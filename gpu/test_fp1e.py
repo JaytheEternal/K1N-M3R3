@@ -4,6 +4,7 @@
 import os
 import sys
 import tempfile
+import kin_tmp; kin_tmp.use()
 
 import numpy as np
 import globe_cpu as gc

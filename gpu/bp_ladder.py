@@ -524,6 +524,7 @@ def arms(out, capacity, start, branch, shares, s1, spin_days, s, days=4,
 
 def selftest(capacity, start="seeded"):
     bd.DAY = 2 * bd.EVERY   # short days; bd.DAY is read through the module everywhere
+    import kin_tmp; kin_tmp.use()
     out = tempfile.mkdtemp(prefix="bpd4_")
     main(out, capacity, start)
     need = [os.path.join(out, "spinup.csv"), os.path.join(out, "branch.npz"), os.path.join(out, "d4.json")]

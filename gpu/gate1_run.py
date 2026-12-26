@@ -274,6 +274,7 @@ def selftest():
         ok = ok and bool(cond)
         print('%s: %s' % (name, 'PASS' if cond else 'FAIL'), flush=True)
 
+    import kin_tmp; kin_tmp.use()
     tmp = tempfile.mkdtemp(prefix='g1_selftest_')
     tiny = dict(N=32, n0=400, capacity=30000, sun=375.0)
 

@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+import kin_tmp; kin_tmp.use()
 import time
 import traceback
 

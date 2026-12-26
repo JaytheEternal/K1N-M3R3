@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gpu"))
+import kin_tmp; kin_tmp.use(in_repo=True)
 import threading
 import urllib.error
 import urllib.request

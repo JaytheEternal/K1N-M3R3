@@ -106,6 +106,8 @@ def main():
     if have.get('README.md', '').split(':')[-1] != md5(README):
         put_file(bucket, 'README.md', README)
     print('OK README.md')
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gpu"))
+    import kin_tmp; kin_tmp.use()
     tmp = tempfile.mkdtemp(prefix='kinmere-data-')
     try:
         for d in FOLDERS:

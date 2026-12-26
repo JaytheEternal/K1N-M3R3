@@ -3,6 +3,7 @@ import sys
 import csv
 import shutil
 import tempfile
+import kin_tmp; kin_tmp.use()
 import globe_cpu as gc
 import savegame
 import baseline_run as br

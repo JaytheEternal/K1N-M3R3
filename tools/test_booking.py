@@ -1,6 +1,8 @@
 """test_booking.py - one booking per batch, shared foreign-line rule, run-review wait/book/release.
 Never touches the real booking file: GPU_BOOKING_FILE points at a temp file before anything is imported."""
 import os, subprocess, sys, tempfile
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gpu"))
+import kin_tmp; kin_tmp.use()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 T = tempfile.mkdtemp()

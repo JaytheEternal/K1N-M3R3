@@ -536,6 +536,8 @@ def selftest():
         print("CHECK " + name + (" ok" if ok else " FAILED"))
 
     import tempfile
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gpu"))
+    import kin_tmp; kin_tmp.use()
     tmp = tempfile.mkdtemp(prefix="studio_selftest_")
 
     def put(name, data):
