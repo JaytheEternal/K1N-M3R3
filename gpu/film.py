@@ -238,7 +238,17 @@ def _num(row, name):
     return float(row[name])
 
 
-def odd(rows, t0, day):
+def way_rows(path):
+    """spec FILM: the csv-like rows of the film's own classes, one per look (columns t, n_alive, n_<class name>)."""
+    names = head(path)["names"]
+    rows = list()
+    for t, counts in looks(path):
+        n = counts.sum(axis=1, dtype=np.int64)
+        rows.append(dict([("t", t), ("n_alive", int(n.sum()))] + [("n_" + k, int(v)) for k, v in zip(names, n)]))
+    return rows
+
+
+def odd(rows, t0, day, groups=GROUPS):
     """spec FILM: the odd moments: a group that jumps by need in a day, one entry per (group, up)."""
     t0 = float(t0)
     day = float(day)
@@ -248,7 +258,7 @@ def odd(rows, t0, day):
         t = _num(rows[i], "t")
         now = (t - t0) / day
         al = _num(rows[i], "n_alive")
-        for group in GROUPS:
+        for group in groups:
             a = _num(rows[i - 24], "n_" + group)
             b = _num(rows[i], "n_" + group)
             top = max(a, b)
@@ -291,6 +301,8 @@ def make(folder, name, fps=24):
         with open(csv_path, encoding="utf-8-sig", newline="") as fh:
             rows = list(csv.DictReader(fh))
         entries = odd(rows, hd["t0"], hd["day"])
+        entries += odd(way_rows(bin_path), hd["t0"], hd["day"], hd["names"])   # the ways of life the film shows
+        entries.sort(key=lambda e: e["t"])
         with open(os.path.join(folder, name + "-odd.json"), "w", encoding="utf-8") as fh:
             json.dump(entries, fh, indent=1)
         shots = dict()

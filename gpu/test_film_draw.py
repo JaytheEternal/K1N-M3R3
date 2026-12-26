@@ -53,7 +53,9 @@ with open(os.path.join(tmp, "x.csv"), "w") as fh:
     for i in range(26):   # row 24 stands at t 250 = between the looks at 200 and 300
         fh.write("%d,1000,%d,0,0,0,500\n" % (250 - (24 - i) if i <= 24 else 260, 100 if i < 24 else 400))
 res = film.make(tmp, "x")
-need(res["errors"] == [] and res["odd"] == 1, "one odd moment, no errors: %r" % (res,))
+with open(os.path.join(tmp, "x-odd.json")) as fh:   # g0 jumps in the csv, class a (1 to 16 a square) in the film itself
+    groups = [(e["group"], e["t"], e["up"]) for e in json.load(fh)]
+need(res["errors"] == [] and groups == [("g0", 250, True), ("a", 2400, True)], "both odd moments, no errors: %r" % (groups,))
 hx = film.head(os.path.join(tmp, "x-film.bin"))
 want = [c for t, c in film.looks(os.path.join(tmp, "x-film.bin")) if t == 200][0]
 got = np.asarray(Image.open(os.path.join(tmp, "x-odd-1.png")))
