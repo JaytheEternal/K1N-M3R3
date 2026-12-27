@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AGY inbox watcher: wait for a new *.md brief in PROJECTS/agy/inbox that has stopped growing.
+"""AGY inbox watcher: wait for a new *.md brief in mail/inbox that has stopped growing.
 
 CPU-only (Python standard library only, no GPU, no network/Google service calls).
 
@@ -18,7 +18,6 @@ Exit codes: 0 found, 2 timeout, 64 usage or missing inbox directory.
 """
 import argparse
 import os
-import subprocess
 import sys
 import time
 
@@ -29,23 +28,8 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 
 
 def default_inbox():
-    """Resolve PROJECTS/agy/inbox in the main Kinmere checkout."""
-    main = None
-    try:
-        out = subprocess.run(
-            ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-            cwd=REPO,
-            capture_output=True,
-            text=True,
-            timeout=20,
-        ).stdout.strip()
-        if out.endswith('.git'):
-            main = os.path.dirname(out)
-    except (OSError, subprocess.TimeoutExpired):
-        main = None
-    if not main:
-        main = os.path.join(os.path.dirname(REPO), 'Kinmere')
-    return os.path.join(main, 'PROJECTS', 'agy', 'inbox')
+    """The mailbox lives in AGY's own worktree: mail/inbox (gitignored, rules in PROJECTS/agy/README.md)."""
+    return os.path.join(REPO, 'mail', 'inbox')
 
 
 def stat_of(path):
@@ -131,14 +115,14 @@ def main(argv=None):
         a = parse(argv)
     except SystemExit as e:
         return EXIT_USAGE if e.code else 0
-    if not os.path.isdir(a.inbox):
-        print('ERROR inbox directory does not exist: %s' % a.inbox, file=sys.stderr)
-        return EXIT_USAGE
     if a.print_plan:
         print('WATCH %s' % a.inbox)
         print('SETTINGS stable=%g interval=%g timeout=%g new_only=%s min_bytes=%d'
               % (a.stable, a.interval, a.timeout, a.new_only, a.min_bytes))
         return 0
+    if not os.path.isdir(a.inbox):
+        print('ERROR inbox directory does not exist: %s' % a.inbox, file=sys.stderr)
+        return EXIT_USAGE
     hit = watch(a.inbox, a.stable, a.interval, a.timeout, a.new_only, a.min_bytes)
     if hit is None:
         print('TIMEOUT %g' % a.timeout, flush=True)

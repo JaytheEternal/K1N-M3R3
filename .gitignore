@@ -43,3 +43,7 @@ PROJECTS/team-lessons/proposed/
 # where this PC keeps test temp files (gpu/kin_tmp.py)
 kin-tmp.local.txt
 .kin-tmp/
+
+# AGY mailbox and local rules with real paths (Kinmere-agy only, see PROJECTS/agy/README.md)
+/mail/
+/AGENTS.md

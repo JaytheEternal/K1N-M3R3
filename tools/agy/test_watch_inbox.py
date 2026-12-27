@@ -40,9 +40,9 @@ def write(path, text, mode='w'):
         f.write(text)
 
 
-# 1. Default plan resolves PROJECTS/agy/inbox with >= 30s interval and >= 10s stable
+# 1. Default plan resolves mail/inbox with >= 30s interval and >= 10s stable
 code, out, _ = run(['--print-plan'])
-expected_suffix = os.path.join('PROJECTS', 'agy', 'inbox')
+expected_suffix = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'mail', 'inbox')
 check(
     '1 default plan',
     code == 0 and expected_suffix in out and 'stable=10 ' in out and 'interval=30 ' in out,
@@ -60,6 +60,10 @@ with tempfile.TemporaryDirectory() as d:
     # 3. Missing inbox fails cleanly with exit 64
     code, out, _ = run(['--inbox', os.path.join(d, 'missing')] + FAST)
     check('3 missing inbox exit 64', code == 64, out)
+
+    # 3b. Missing inbox with --print-plan exits 0 and prints WATCH plan
+    code, out, _ = run(['--inbox', os.path.join(d, 'missing'), '--print-plan'])
+    check('3b missing inbox --print-plan exit 0', code == 0 and 'WATCH ' in out, out)
 
     # 4. Ignores non-.md files, empty .md files, and files inside done/
     write(os.path.join(d, 'notes.txt'), 'not a brief\n')

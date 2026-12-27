@@ -4,10 +4,17 @@
 #    usage reading (rules: PROJECTS/public-scrub.py + its local file).
 # 2. (Owner 12/21) a commit new to the remote is unsigned or its signature is bad.
 # 3. (Owner 12/21) a version tag of 1.0 or higher: versions stay below 1.0 until the viewer is ready for users.
+# 4. (12/26) a branch or tag that contains the old, pre-public history (a first commit that origin/main does not have).
 # Install: cp git-hooks/pre-push .git/hooks/pre-push   (bypass in an emergency: git push --no-verify)
 refs=$(cat)   # git lists the pushed refs on stdin; read them before anything else can
 top=$(git rev-parse --show-toplevel) || exit 1
 cd "$top" && python -B PROJECTS/public-scrub.py --check </dev/null || exit 1
+
+# The old private history has its own first commit. Pushes to the private archive are fine; a shallow clone cannot tell.
+roots=
+case "$2" in *-private-archive*) ;; *)
+  [ "$(git rev-parse --is-shallow-repository)" = true ] || roots=$(git rev-list --max-parents=0 refs/remotes/origin/main 2>/dev/null) ;;
+esac
 
 bad=0
 while read -r local_ref local_sha remote_ref remote_sha; do
@@ -22,6 +29,15 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       bad=1
     fi ;;
   esac
+
+  if [ -n "$roots" ]; then
+    for r in $(git rev-list --max-parents=0 "$local_sha"); do
+      case "$roots" in *"$r"*) ;; *)
+        echo "PUSH BLOCKED: ${local_ref} contains the old private history (first commit $(echo "$r" | cut -c1-7))." >&2
+        bad=1 ;;
+      esac
+    done
+  fi
 
   # Only commits the remote does not have yet: what is already public cannot be fixed by blocking here.
   known=
