@@ -29,7 +29,7 @@ def main():
     before = savegame.pack(w)
     lp = look.LookPainter(w, refresh=1)
     sun = np.array([1.0, 0.0, 0.0])
-    cases = [("net", 8, None), ("net", 20, None), ("map", 20, None), ("sphere", 8, None), ("sphere", 8, (200, 200, 400, 400)), ("net", 8, (100, 260, 300, 410))]
+    cases = [("net", 8, None), ("net", 20, None), ("net", 4, None), ("map", 4, None), ("map", 20, None), ("sphere", 4, None), ("sphere", 8, None), ("sphere", 8, (200, 200, 400, 400)), ("net", 8, (100, 260, 300, 410))]
     old = None
     if len(sys.argv) > 1:
         spec = importlib.util.spec_from_file_location("old_look", os.path.join(sys.argv[1], "look.py"))
@@ -49,6 +49,15 @@ def main():
             if old:
                 want(tag + ": Performance as before", np.array_equal(plain, old.paint(view, px, sun, **kw)))
     want("watching changes nothing", savegame.differences(before, savegame.pack(w)) == [])
+
+    seen = lp.paint("net", 20, sun, quality=True)
+    want("the empty corners of the net stay black", not seen[:640, :640].any() and not seen[1280:, 1280:].any())
+    want("without bonds none are drawn", lp.paint("net", 20, sun, quality=True, bonds=False) is not None and lp.bonds_drawn == 0)
+    w0 = recipe.new("plain", recipe.lowlands_params(32, seed=3), "gpu")
+    w0.device.queue.write_buffer(w0.parts_buf, 4 * 5 * w0.p.capacity, np.zeros(w0.p.capacity, np.uint32))
+    q0 = look.LookPainter(w0, refresh=1)
+    for px in (4, 20):
+        want("a world where all have died, %d px" % px, q0.paint("net", px, sun, quality=True).any() and q0.bonds_drawn == 0)
 
     # one creature on a world without others: its own colour at its own place, also at night; the ground is darker at night
     p = recipe.lowlands_params(32, seed=3)

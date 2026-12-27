@@ -223,10 +223,10 @@ fn hills(p: vec3<f32>) -> f32 {
 fn planet(d: vec3<f32>, rim: f32) -> vec3<f32> {
   let sq = PI / 2.0 / f32(uq.NN);                // one square, as an angle
   let p = d / sq;
-  let wob = (vec3<f32>(noise(p * 1.3 + 5.0), noise(p * 1.3 + 71.0), noise(p * 1.3 + 133.0)) - 0.5) * 0.5;
+  let wob = (vec3<f32>(noise(p * 1.3 + 5.0), noise(p * 1.3 + 71.0), noise(p * 1.3 + 133.0)) - 0.5) * 0.32;
   var col = vec3<f32>(0.0);
   for (var k = 0u; k < 4u; k = k + 1u) {
-    let s = vec3<f32>(select(-0.18, 0.18, (k & 1u) == 1u), select(-0.18, 0.18, (k & 2u) == 2u), select(0.18, -0.18, k == 1u || k == 2u));
+    let s = vec3<f32>(select(-0.1, 0.1, (k & 1u) == 1u), select(-0.1, 0.1, (k & 2u) == 2u), select(0.1, -0.1, k == 1u || k == 2u));
     let c = colour[dir_to_square(normalize(p + wob + s))];
     col = col + vec3<f32>(f32(c & 255u), f32((c >> 8u) & 255u), f32((c >> 16u) & 255u)) / 4.0;
   }
@@ -486,7 +486,7 @@ fn shine(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups)
     for (var ix = box.x; ix <= box.z; ix = ix + 1) {
       let q = distance(vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5), p) / reach;
       if (q >= 1.0) { continue; }
-      let light = vec3<u32>(256.0 * power * (1.0 - q * q) * (1.0 - q * q) * col);
+      let light = vec3<u32>(4096.0 * power * (1.0 - q * q) * (1.0 - q * q) * col);
       let at = 4u * (u32(iy) * lp.W + u32(ix));
       atomicAdd(&glow[at], light.x);
       atomicAdd(&glow[at + 1u], light.y);
@@ -502,9 +502,9 @@ fn finish(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
   if (i >= lp.W * lp.H) { return; }
   let was = image[i];
   var col = vec3<f32>(f32(was & 255u), f32((was >> 8u) & 255u), f32((was >> 16u) & 255u));
-  let light = vec3<f32>(f32(atomicLoad(&glow[4u * i])), f32(atomicLoad(&glow[4u * i + 1u])), f32(atomicLoad(&glow[4u * i + 2u]))) / 256.0;
+  let light = vec3<f32>(f32(atomicLoad(&glow[4u * i])), f32(atomicLoad(&glow[4u * i + 1u])), f32(atomicLoad(&glow[4u * i + 2u]))) / 4096.0;
   let top = max(light.x, max(light.y, light.z));
-  if (top > 0.0) {
+  if (top > 0.0 && !(lp.view == 0u && was == 0xFF000000u)) {   // no light on the empty corners of the net
     let a = 1.0 - exp(-1.6 * top);
     col = mix(col, light / top * 255.0, 0.85 * a);
   }

@@ -43,7 +43,7 @@ KEYS = [
     ("Sim", "n", "new world", ("n",)),
     ("View", "v", "net / map / sphere", ("v",)),
     ("View", "w", "look: the world / the data (film colours or measuring colours)", ("w",)),
-    ("View", "l", "world look: Quality on / off (lit planet, glow, round creatures; hills, soft edges and the blue rim are only decoration)", ("l",)),
+    ("View", "l", "world look: Quality on / off (lit planet, glow, round creatures; hills, soft edges, the blue rim and the light on a creature are only decoration)", ("l",)),
     ("View", "x", "world look: colour by way of life / by body size", ("x",)),
     ("View", "c", "data look: creature symbols on / off", ("c",)),
     ("View", "g", "graphs on / off", ("g",)),
@@ -393,6 +393,7 @@ class Viewer:
         if built is None:
             return False
         self.world, self.painter, self.look_painter, self.snaps = built
+        self.paint_ms = {}
         self.params = self.first_params
         self.after_swap(self.first_params)
         self.rebuild_error = None
@@ -415,6 +416,7 @@ class Viewer:
                     self.rebuild_error = err   # not even that: say why the world asked for failed
             return False
         self.world, self.painter, self.look_painter, self.snaps = built
+        self.paint_ms = {}
         self.params = p
         pygc.collect()                     # spec OPEN O5b: the old world's memory comes back at once
         self.after_swap(p)
@@ -601,7 +603,8 @@ class Viewer:
         self.draw_now = True
 
     def toggle_quality(self):
-        self.quality = not self.quality
+        if self.look_painter:                       # like the world look: only on GPU worlds
+            self.quality = not self.quality
         self.draw_now = True
 
     def cost_text(self):
@@ -1848,7 +1851,7 @@ def run_gui(v):
                     time.sleep(0.05)
             v.paint_ms.clear()
             click("View", "Quality look"); drawn(True); want("quality look", v.quality and mvars["quality"].get() and True in v.paint_ms)
-            do_key("l"); drawn(False); sync_menu(); want("key l", not v.quality)
+            v.paint_ms.pop(False, None); do_key("l"); drawn(False); sync_menu(); want("key l", not v.quality)
             want("the cost beside the switch", "on " in view_menu.entrycget("Quality look", "accelerator") and "off " in view_menu.entrycget("Quality look", "accelerator"))
         else:
             do_key("w"); want("no world look without a GPU world", v.look == "data")
@@ -1963,7 +1966,7 @@ def run_gui(v):
                     controls[0] is not None and controls[0].winfo_exists())
         for g, shown, what, codes in KEYS:
             for code in codes:
-                if code == "w" and v.painter_name != "gpu":   # there is only one look without a GPU world
+                if code in ("w", "l") and v.painter_name != "gpu":   # there is only one look without a GPU world
                     continue
                 if code in ("p", "q", "Escape"):
                     continue
