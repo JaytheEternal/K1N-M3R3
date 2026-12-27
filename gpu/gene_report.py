@@ -22,6 +22,9 @@ def _path(folder, name, day):
 def load_day(folder, name, day):
     """spec GENES: the arrays of one day of one world; a missing file names itself."""
     path = _path(folder, name, day)
+    longer = _path(folder, name + "-x", day)   # spec GENES: bp_terrain --extend writes its days under NAME-x
+    if not os.path.exists(path) and os.path.exists(longer):
+        path = longer
     if not os.path.exists(path):
         raise FileNotFoundError("no gene file %s" % path)
     with np.load(path, allow_pickle=False) as z:
@@ -175,13 +178,15 @@ def main():
     ap.add_argument("--last", type=int, default=16, help="the last day read")
     ap.add_argument("--csv", default=None, help="write the rows of verdict to this file")
     a = ap.parse_args()
+    idle = _idle_list(a.idle)
+    if len(idle) < 2 or not all(0 <= g < 10 for g in idle + [a.gene]):
+        ap.error("genes are 0..9 and at least two must be idle")
+    if a.gene in idle:
+        ap.error("--gene %d stands in the idle list %s" % (a.gene, a.idle))
     worlds = []
     for p in a.worlds:
         folder, name = os.path.split(p)
         worlds.append(world_read(folder or ".", name, a.first, a.last))
-    idle = _idle_list(a.idle)
-    if a.gene in idle:
-        ap.error("--gene %d stands in the idle list %s" % (a.gene, a.idle))
     rows = verdict(worlds, a.gene, idle)
     eff = [[float(np.asarray(w["effect"][wi][a.gene], dtype=np.float64)) for w in worlds] for wi in range(5)]
     print("GENE REPORT %d worlds, days %d..%d, gene %d, idle %s" % (

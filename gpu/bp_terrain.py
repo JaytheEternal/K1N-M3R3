@@ -484,6 +484,8 @@ def main():
     a = ap.parse_args()
     kw = dict(films=not a.no_film, closeups=[int(x) for x in a.closeups.split(",") if x.strip()])
     if a.genes is not None:   # spec GENES: the test gene belongs to a world with genes
+        if not 0 <= a.genes < 2 ** 32:
+            ap.error("--genes must be 0..2**32-1")
         if not 0.0 <= a.test_gene <= 100.0:
             ap.error("--test-gene must be 0..100")
         kw["genes"] = a.genes

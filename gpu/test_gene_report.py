@@ -121,6 +121,12 @@ out = subprocess.run([sys.executable, "-B", "gene_report.py", os.path.join(ROOT,
                       "--last", str(DAYS), "--csv", os.path.join(ROOT, "t.csv")], capture_output=True, text=True)
 check(out.returncode == 0 and "sign for" in out.stdout and os.path.exists(os.path.join(ROOT, "t.csv")), "4 command line " + out.stderr[-300:])
 
+for bad in (["--idle", "1"], ["--gene", "10"], ["--idle", "0-9"]):
+    out = subprocess.run([sys.executable, "-B", "gene_report.py", os.path.join(ROOT, "up0")] + bad, capture_output=True, text=True)
+    check(out.returncode == 2, "4 refused: " + " ".join(bad))
+out = subprocess.run([sys.executable, "-B", "bp_terrain.py", "--start", "x.npz", "--arm", "nat", "--days", "1", "--genes", "-1", "--out", ROOT, "--name", "x"], capture_output=True, text=True)
+check(out.returncode == 2 and "--genes must be" in out.stderr, "4 refused: a gene seed below 0")
+
 # 5. a real run writes the files: labels lead to the day before, and the world is the one without genes
 import bp_detect as bd
 import bp_terrain
@@ -140,7 +146,7 @@ bp_terrain.run(start, "nat", 2, ROOT, "plain", films=False)
 check(not [f for f in os.listdir(ROOT) if f.startswith("plain-genes")], "5 no gene files without genes")
 bp_terrain.run(start, "nat", 2, ROOT, "g", films=False, genes=5)
 bp_terrain.extend(ROOT, "g", 1, films=False)
-D = [gr.load_day(ROOT, "g", d) for d in range(3)] + [gr.load_day(ROOT, "g-x", 3)]
+D = [gr.load_day(ROOT, "g", d) for d in range(3)] + [gr.load_day(ROOT, "g", 3)]
 check([int(x["day"]) for x in D] == [0, 1, 2, 3] and np.array_equal(D[0]["line"], D[0]["slot"]), "5 one file a day, also after going on")
 check(all(np.isin(b["line"], a["slot"]).all() and not np.array_equal(b["line"], b["slot"]) for a, b in zip(D, D[1:])),
       "5 every label is a creature of the evening before")

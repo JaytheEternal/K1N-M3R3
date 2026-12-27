@@ -1070,7 +1070,7 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
             c64 = 0li;
         }
         var cost = u64(c64);
-        if (BG.test16 != 0u) {   // spec GENES (G5): the test gene d = gene0 * test16 / 65536 cuts this step's cost
+        if (BG.on != 0u && BG.test16 != 0u) {   // spec GENES (G5): the test gene d = gene0 * test16 / 65536 cuts this step's cost
             let d = (u64(bgene[i * 10u]) * u64(BG.test16)) >> 16u;
             cost = cost - ((cost * d) >> 16u);
         }
