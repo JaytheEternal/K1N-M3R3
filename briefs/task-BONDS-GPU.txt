@@ -1,0 +1,38 @@
+Read SKILL.md and lessons.md first; their rules apply to this job. Write a new lesson to NEW-LESSONS.md, one line starting with a dash.
+GOAL: creatures can be tied to each other by bonds: a pull like a damped spring, energy flowing through valves, bonds that end by death or snap, and new bonds at birth.
+The exact rules are in spec-BOND-PHYSICS.md (P1 to P7 and "Order of one step"). Off = the world of today, byte for byte. Comments name "spec BOND" and the rule.
+Lines under 130 characters. Keep line endings (CRLF).
+
+A. particles_globe.wgsl
+1. BGParams: pad0 becomes bonds (1 = on), pad1 becomes shut (1 = valves shut). New bindings after 28, all var<storage, read_write>:
+   29 bond: array<u32>   place k of slot i at i * 6u + k; NONE = 4294967295u        30 bpull: array<i32>   (x, y) of slot i at i * 2u
+   31 bflow: array<u32>  (energy before, energy after) of slot i at i * 2u
+   PTot gets four fields at the end: bmade, bdied, bsnap, bfull (atomic<u64>). They are added like the other totals: atomicAdd per workgroup after reduce_add.
+2. fn bond_look(i, j) -> struct (ok: bool, dx, dy, wx, wy: i64): rule P2, from ROW_FACE, ROW_PX, ROW_PY, ROW_VX, ROW_VY. em holds the edge map: read it as cross_side does
+   (em[(f * 4u + d) * 7u + n], n = 0 nf, 1 d', 2 rev, 3 R00, 4 R01, 5 R10, 6 R11). Speeds are read with vget. Use the transpose of R for the speed.
+3. fn tdiv(x: i64, n: i64) -> i64: cut toward zero (n > 0). WGSL's / on i64 already cuts toward zero; keep the function so the rule has one place.
+4. New entry points, one thread per slot, like p_move_death (workgroup 256, slot_id, dead or empty slots do nothing unless said here):
+   b_flow:  P3. Reads the energies of the living only, writes both numbers of bflow for every living slot (before = after when nothing flows). Sum gains and losses in i64.
+   b_flow2: a living slot takes its energy from bflow[i * 2u + 1u]. A separate pass, so everybody reads the same snapshot.
+   b_pull:  P4. Writes bpull for every living slot (0, 0 without bonds). isqrt64 is the exact square root.
+   b_clear: P5. For EVERY slot i < cap, also dead ones: each place that is not NONE is looked at with the new positions; an ended bond's place becomes NONE.
+            Each slot writes only its own six places. Count a bond only where i < j. A dead slot's six places all become NONE.
+5. p_move_death: when BG.bonds != 0u add bpull to vx and vy right where they are first computed, before the VLIM clip.
+6. s_birth: when BG.bonds != 0u, after the child's genes are written: all six places of the child become NONE, then rule P6 with h3(i, 6020u) and the child's gene 0.
+   Both counters (made, full) come from here.
+
+B. globe_gpu.py
+1. PIPE_NAMES gets the four entry points. The layout gets bindings 29 to 31 (storage). ptot_size grows by 32 bytes and step() unpacks four more numbers.
+   16-byte stand-in buffers bond_buf, bpull_buf, bflow_buf before reset(), as the genes have them; real sizes 24, 8 and 8 bytes a slot, made by the first set_bonds, then _make_bg().
+   Attributes: bond_on = False, bond_shut = False.
+2. step(), only when self.bond_on: b_flow and b_flow2 right after p_write; b_pull right before p_move_death; b_clear right after p_move_death, before s_local.
+3. def set_bonds(self, shut=False, table=None): ValueError when the body genes are off or bgene_test16 != 0. table None = nobody bonded; else uint32 (capacity, 6), ValueError if a
+   bond is not listed by both partners, leads to a dead or empty slot, to itself or past the last slot, or stands twice in a row. Check with numpy, without a loop over creatures.
+   It changes no creature, no gene and no field value. A second call may change shut or the table.
+   def bonds(self) -> copy, uint32 (capacity, 6). def bond_debug(self) -> (pull int32 (capacity, 2), energy before uint32 (capacity,), energy after uint32 (capacity,)) of the last step.
+   Both ValueError when bonds are off.
+4. set_test_gene(test16 != 0) with bonds on: ValueError. set_bgenes and _write_bgdials must keep the bonds dials as they are. reset() switches bonds off.
+5. The result dict of step() gets bonds_made, bonds_died, bonds_snapped, bonds_full, only when bonds are on.
+
+TEST: test_bonds.py is frozen; do not edit it. It prints one line per part and takes about a minute. If it fails, read the FAIL line, fix the code, never the test.
+Print nothing extra inside loops: long output fills your memory and ends the job.

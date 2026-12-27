@@ -1,0 +1,1 @@
+Task check for briefs/task-BONDS-GPU.txt (Claude, against PROJECTS/bonding/spec-BOND-PHYSICS.md).

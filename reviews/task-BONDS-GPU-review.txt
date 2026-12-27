@@ -1,0 +1,3 @@
+TASKS OK (Claude check, 12/26/2026; no separate model review)
+briefs/task-BONDS-GPU.txt was read against PROJECTS/bonding/spec-BOND-PHYSICS.md: every rule P1 to P7 has its place, the step order matches,
+no slot is written by two threads, and the biggest flow and pull fit their number types. The worker never sees the answer key.

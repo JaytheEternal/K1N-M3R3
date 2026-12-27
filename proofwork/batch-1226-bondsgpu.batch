@@ -1,0 +1,23 @@
+# batch 12/26 bonding part 3 and 4, bonds and valves on the graphics card (PROJECTS/bonding/spec-BOND-PHYSICS.md).
+# The last gate compares with Muse's answer key, which the worker never sees.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB kinmere-bonds-gpu-qwen4
+brief briefs/brief-BONDS-GPU.txt
+task briefs/task-BONDS-GPU.txt
+review reviews/task-BONDS-GPU-review.txt
+workdir proofwork/bondsgpu
+test python -B test_bonds.py
+turns 90
+minutes 90
+note BONDS-GPU: springs, flow, letting go, births
+
+GATE BONDS OK | proofwork/bondsgpu | python -B test_bonds.py
+
+GATE GENES OK | proofwork/bondsgpu | python -B test_genes.py
+
+GATE BONDS KEY OK | proofwork/bonds | python -B test_bonds_key.py ../bondsgpu
