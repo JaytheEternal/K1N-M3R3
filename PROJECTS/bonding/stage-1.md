@@ -91,7 +91,7 @@ With sharing off the valve does nothing, and it shows nothing (largest: 1.6 erro
 
 **What it says**
 - **Waste eaters: staying tied is favoured.** Passed with sharing off. With sharing on the effect is almost as large, but the idle genes scatter more and it misses the bar. Both worlds agree in both cases. This is no evidence that sharing spoils it.
-- **Sun eaters: staying tied is selected against when energy is shared,** in both worlds and both foods. With sharing off it points the same way in both worlds but misses the bar. This pattern (off: not shown, on: against) has no row in the table above; the nearest reading is that sharing makes being tied cost more.
+- **Sun eaters: staying tied is selected against when energy is shared,** in both worlds and both foods. With sharing off it points the same way in both worlds but misses the bar; that does not mean it costs nothing there. This pattern (off: not shown, on: against) has no row in the table above. That sharing makes being tied cost *more* is supported for plains eaters only, not for grass eaters (corrected after consult 30).
 - **Sharing less is favoured in plains eaters,** and points that way in three other ways of life.
 - These are signs from two worlds, not verdicts. Ten tests of *stay* and five of *valve* were read.
 - The averages did not move steadily: *stay* in plains eaters fell from 0.50 to 0.22-0.35 by day 4 and then partly came back in three of the four runs. The brains and the crowd changed over the same days, so the size of the effect may depend on the day.

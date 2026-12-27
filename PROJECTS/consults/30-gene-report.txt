@@ -1,0 +1,56 @@
+=== sharing free (free = on, shut = off), gene 0
+GENE REPORT 2 worlds, days 2..16, gene 0, idle 2,3,4,5,6,7,8,9
+way      creatures  effect against idle       bar   standard errors  plain gap  word
+waste        15628               0.6021     0.7188           2.9320     0.1675  not shown
+          effect in every world: 0.5735  0.5417
+sun0         75780              -1.2989     0.9066          -5.0144    -0.1510  sign against
+          effect in every world: -1.0814  -1.6913
+sun2        102920              -1.4583     0.6631          -7.6969    -0.2080  sign against
+          effect in every world: -1.4911  -1.5881
+own          43046              -0.0747     1.2194          -0.2144    -0.0545  not shown
+          effect in every world: -0.0630  -0.0018
+broad        96016              -0.0630     0.5900          -0.3740     0.0495  not shown
+          effect in every world: 0.2313  -0.5614
+Extra descendants a day for a gene of 1 against 0.
+=== sharing free (free = on, shut = off), gene 1
+GENE REPORT 2 worlds, days 2..16, gene 1, idle 2,3,4,5,6,7,8,9
+way      creatures  effect against idle       bar   standard errors  plain gap  word
+waste        15628              -0.5610     0.7188          -2.7318    -0.2955  not shown
+          effect in every world: -0.4943  -0.7169
+sun0         75780              -0.5792     0.9066          -2.2361    -0.2354  not shown
+          effect in every world: -0.5493  -0.7841
+sun2        102920              -0.9343     0.6631          -4.9311    -0.1743  sign against
+          effect in every world: -1.1824  -0.8488
+own          43046              -0.2196     1.2194          -0.6303    -0.0927  not shown
+          effect in every world: 0.4042  -0.7587
+broad        96016               0.0481     0.5900           0.2851    -0.1477  not shown
+          effect in every world: -0.2689  0.1610
+Extra descendants a day for a gene of 1 against 0.
+=== sharing shut (free = on, shut = off), gene 0
+GENE REPORT 2 worlds, days 2..16, gene 0, idle 2,3,4,5,6,7,8,9
+way      creatures  effect against idle       bar   standard errors  plain gap  word
+waste        22189               0.6551     0.5606           4.0901     0.2035  sign for
+          effect in every world: 0.8458  0.5612
+sun0         60436              -1.0792     1.2992          -2.9075    -0.1149  not shown
+          effect in every world: -1.1265  -0.9407
+sun2        100502              -0.4518     0.6367          -2.4839    -0.1133  not shown
+          effect in every world: -0.2588  -0.5938
+own          55111              -0.2619     0.6152          -1.4902     0.0219  not shown
+          effect in every world: -0.0198  -0.3197
+broad        81518               0.1443     0.4676           1.0800     0.0715  not shown
+          effect in every world: 0.1094  0.0425
+Extra descendants a day for a gene of 1 against 0.
+=== sharing shut (free = on, shut = off), gene 1
+GENE REPORT 2 worlds, days 2..16, gene 1, idle 2,3,4,5,6,7,8,9
+way      creatures  effect against idle       bar   standard errors  plain gap  word
+waste        22189               0.0395     0.5606           0.2467     0.0672  not shown
+          effect in every world: 0.2199  -0.0440
+sun0         60436              -0.2452     1.2992          -0.6607    -0.0190  not shown
+          effect in every world: -0.0326  -0.3665
+sun2        100502               0.2865     0.6367           1.5749    -0.0382  not shown
+          effect in every world: 0.5539  0.0701
+own          55111              -0.2536     0.6152          -1.4429    -0.0498  not shown
+          effect in every world: -0.0442  -0.2787
+broad        81518              -0.0531     0.4676          -0.3975     0.0016  not shown
+          effect in every world: -0.0582  -0.1847
+Extra descendants a day for a gene of 1 against 0.
