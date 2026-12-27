@@ -1264,6 +1264,7 @@ def run_gui(v):
                            fg="red" if err else "black")
 
         def create(*_):
+            rescale()                               # Return pressed while still in the N box
             q, err = params_from_text(v, *[ent.get() for ent in ents], kind=kind.get())
             if err:
                 update_info()
@@ -1272,7 +1273,10 @@ def run_gui(v):
             top.destroy()
             return "break"
 
+        filled = [p.N]
+
         def fill(q):
+            filled[0] = q.N
             for ent, text in zip(ents, (q.N, q.n0, q.capacity, f"{q.sun_total:g}", ents[4].get())):
                 ent.delete(0, "end")
                 ent.insert(0, str(text))
@@ -1287,12 +1291,13 @@ def run_gui(v):
             (sbox.grid if kind.get() == "plain" else sbox.grid_remove)()
 
         def rescale(*_):
-            """A lowlands planet of another size: the same sunlight, founders and room per square."""
+            """A lowlands planet of another size: the same sunlight, founders and room per square. Only when N itself was
+            changed, so that numbers typed into the other boxes stay."""
             try:
                 n = int(ents[0].get().replace(",", ""))
             except ValueError:
                 return
-            if kind.get() == "lowlands" and 16 <= n <= 512 and n % 4 == 0:
+            if kind.get() == "lowlands" and 16 <= n <= 512 and n % 4 == 0 and n != filled[0]:
                 fill(recipe.lowlands_params(n))
         ents[0].bind("<FocusOut>", rescale)
         for name, text in (("lowlands", "Lowlands with bonds"), ("plain", "Plain world")):
@@ -1821,6 +1826,12 @@ def run_gui(v):
             boxes[0].delete(0, "end")
             boxes[0].insert(0, "32")
             v.rescale()
+            boxes[3].delete(0, "end")
+            boxes[3].insert(0, "500")
+            v.rescale()
+            want("a sun typed by hand stays", boxes[3].get() == "500")
+            boxes[3].delete(0, "end")
+            boxes[3].insert(0, "375")
             want("a planet of 32 takes its share", [e.get() for e in boxes[:4]] == ["32", "62", "62500", "375"])
             q, err = params_from_text(v, *[e.get() for e in boxes[:5]], "0", kind="lowlands")
             want("lowlands settings from the boxes", err is None and q == recipe.lowlands_params(32, seed=q.seed) and str(q.seed) == boxes[4].get())
