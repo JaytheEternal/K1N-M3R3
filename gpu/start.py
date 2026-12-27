@@ -21,7 +21,8 @@ def read_card(p):
     if ad is None:
         return None
     name, kind = str(ad.info.get("device", "")), str(ad.info.get("adapter_type", ""))
-    own = [r[1] for r in memory_need.cards() if r[0] == name]
+    same = " ".join(name.lower().split())                             # the two lists may differ in capitals and spaces
+    own = [r[1] for r in memory_need.cards() if " ".join(r[0].lower().split()) == same]
     return dict(name=name, kind=kind, int64="shader-int64" in ad.features, atomic64="shader-int64-atomic-all-ops" in ad.features,
                 tables=int(ad.limits["max-storage-buffers-per-shader-stage"]),
                 binding=min(int(ad.limits["max-storage-buffer-binding-size"]), int(ad.limits["max-buffer-size"])),
