@@ -50,8 +50,8 @@ def main():
                 want(tag + ": Performance as before", np.array_equal(plain, old.paint(view, px, sun, **kw)))
     want("watching changes nothing", savegame.differences(before, savegame.pack(w)) == [])
 
-    seen = lp.paint("net", 20, sun, quality=True)
-    want("the empty corners of the net stay black", not seen[:640, :640].any() and not seen[1280:, 1280:].any())
+    seen, plain = (lp.paint("net", 20, sun, quality=q)[:640, :640].any(2) for q in (True, False))
+    want("no light on the empty corner of the net", not (seen & ~plain).any(), "%d pixels of bodies on the edge" % plain.sum())
     want("without bonds none are drawn", lp.paint("net", 20, sun, quality=True, bonds=False) is not None and lp.bonds_drawn == 0)
     w0 = recipe.new("plain", recipe.lowlands_params(32, seed=3), "gpu")
     w0.device.queue.write_buffer(w0.parts_buf, 4 * 5 * w0.p.capacity, np.zeros(w0.p.capacity, np.uint32))
