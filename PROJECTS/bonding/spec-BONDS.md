@@ -129,6 +129,10 @@ What still holds:
 ## Predictions, written before any real run
 **Jay (12/22, 2:46 AM ET, own words):** "my bet is on the g1 and g3 staying loners, g0 and g2 bonding and dominating. I think whoever bonds likely wins, but preliminary evidence suggests the contrary."
 
+**Jay, second prediction (12/26, 10:01 PM ET, after the stage 0a films and before any bonds had run; the first bet stands beside it):** "I predict both the moving sets of creatures and the static everything and waste eaters, all creatures will likely end up choosing boding over time, similar to neural kimchi. It will definitely apply when non-familial bonding is added, unless thats included with the current spec."
+
+How it is read (Claude): the first half says bonding ends up "chosen" in every way of life, which goes against the first bet for waste eaters. It is read with the same words and bars as the table below. The second half is about bonds between non-relatives, which is step 1b and not part of this study, so stages 1 and 2 cannot score it.
+
 **Claude (12/22, before the slow-loner result):** the sun eaters (g0, g2) evolve bonding, and the waste eaters (g1, g3) mostly stay single. Valves stay nearly shut until brains can control them.
 
 **Claude Science (12/22):** sun eaters "chosen" in both guilds, 30%. At least one waste eater guild "rejected", 50%. If bodies win anywhere, movement explains at least half of it, 65%. *Valve* ends below its twin in 3 or more guilds, 55%.
