@@ -8,18 +8,17 @@ import numpy as np
 
 import globe_cpu as gc
 import globe_gpu
+import sense_numbers
 import senses
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = next((d for d in (os.path.dirname(HERE), os.path.dirname(os.path.dirname(HERE))) if os.path.isdir(os.path.join(d, "bv2size"))), os.path.dirname(HERE))
-CALIB = os.path.normpath(os.path.join(ROOT, "runs", "bv2-v2", "sense-v9", "calib.npz"))
 REF = os.path.join(ROOT, "runs", "bv2-scr", "ref_scr0.npz")
 
 
 def world_a():
     """World A's params; test_bv2_scramble.py builds the same world (brain_scramble 0 default)."""
-    cal = np.load(CALIB)
-    text = senses.bv2_table({k: int(cal[k]) for k in cal.files}, 19)
+    text = senses.bv2_table(sense_numbers.load("sense-v9"), 19)
     return gc.GlobeParams(N=32, F=4, n0=5000, capacity=60000, seed=5, sun_total=4000.0,
                           brains=1, brain_v2=1, forests=1, brain_table=text,
                           brain_h0=16, brain_round=1, brain_rate16=655, brain_size=4,

@@ -14,9 +14,9 @@ import bv2_sense
 import globe_cpu as gc
 import globe_gpu
 import savegame
+import sense_numbers
 import senses
 
-CALIB = os.path.normpath(os.path.join(ROOT, "runs", "bv2-v2", "sense-v9", "calib.npz"))
 SAVE = os.path.normpath(os.path.join(ROOT, "runs", "bp-d4-v14", "branch.npz"))
 
 
@@ -41,8 +41,7 @@ WANT = ("0 noise size=127; 1 rel_u food scale=77 floor=20451; 2 rel_v food scale
         "15 rel_u ch3 scale=117 floor=66568; 16 rel_v ch3 scale=117 floor=66568; "
         "17 clevel ch1 med=59236 div=28556; 18 clevel ch2 med=18532 div=15356; 19 clevel ch3 med=66568 div=31367")
 
-z = np.load(CALIB)
-cal = dict((k, int(z[k])) for k in z.files)
+cal = sense_numbers.load("sense-v9")
 for k, v in NUMS.items():
     if int(cal[k]) != v:
         fail("a calib.npz " + k + " = " + str(int(cal[k])) + " want " + str(v))

@@ -26,7 +26,7 @@ ROOT = next((d for d in (os.path.dirname(HERE), os.path.dirname(os.path.dirname(
     os.path.join(d, "bv2size"))), os.path.dirname(HERE))
 # spec BV2 v2 V8 (6): the sense rows recalibrated once from the smoke's brain-era world (runs/bv2-smoke/branch.npz),
 # with row 4's centre saved in the file (V10); sense-v9 (pre-brain, centre 19 by hand) is superseded.
-CALIB = os.path.normpath(os.path.join(ROOT, "runs", "bv2-v2", "sense-brain", "calib.npz"))
+CALIB = "sense-brain"   # its numbers are in sense_numbers.json (from runs/bv2-v2/sense-brain/calib.npz)
 # web of a label (labels 0, 1 = web A = 0; 2, 3 = web B = 1; 4 generalist = no web)
 WEB = [0, 0, 1, 1, -1]
 
@@ -302,12 +302,12 @@ def brain_params(p, brain_h0=16):
     file (spec V10: round(bank mean of row 4), saved by bv2_sense at every recalibration). senses is imported
     HERE: a pre-brain run must not need it."""
     import brain_v2
+    import sense_numbers
     import senses
     assert brain_v2.I == 64, "brain_v2.I is %d, want 64 (spec BV2 v2)" % int(brain_v2.I)
     assert p.taxis_gain == 0, "the bp world's taxis_gain is %s, want 0" % bd.fmt(p.taxis_gain)
     assert p.chem_k == 0, "the bp world's chem_k is %d, want 0" % int(p.chem_k)
-    cal = np.load(CALIB)
-    cal = dict((k, int(cal[k])) for k in cal.files)
+    cal = sense_numbers.load(CALIB)
     assert "cover_centre" in cal, "%s has no cover_centre (spec V10): recalibrate with bv2_sense" % CALIB
     return dataclasses.replace(p, brains=1, brain_v2=1, brain_h0=int(brain_h0), brain_round=1,
                                brain_push=0.25, brain_rate16=655, brain_size=4, brain_jump16=655,

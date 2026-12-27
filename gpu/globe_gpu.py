@@ -2,6 +2,7 @@
 # Assembled by Claude 12/9 from two proven pieces (FieldRig from test_field_globe.py, GpuWorld from world_gpu.py);
 # adapted to the globe by the local team (Qwen4).
 import dataclasses
+import gc as pygc
 import os
 
 import numpy as np
@@ -283,6 +284,7 @@ class GpuGlobe:
     """GPU globe: FieldRig (field_globe.wgsl) for the field, particles_globe.wgsl for the creatures."""
 
     def __init__(self, p, geom=None):
+        pygc.collect()   # a dropped world hangs in a ring of references: give its graphics memory back before taking more
         self.p = p
         self.t = 0
         # cross() handles at most one cube edge per axis per round: keep moves and births under one face side
@@ -839,6 +841,54 @@ class GpuGlobe:
         if self.forest is not None:   # spec TR1 dark hook: the lowland squares get no trees' own light
             self.forest.set_dark(np.asarray(terr["light"]) == 0)
 
+    def clear_terrain(self):
+        """spec REWIND R1/R3: the opposite of set_terrain -- a world WITHOUT a map goes back to no map at
+        all: the map off, the carry share off, the sinks gone, the sunlight back to all 65536, the trees no
+        longer darkened by the lowlands."""
+        self.terrain = None
+        self.carry16 = 0
+        self.n_sink = 0
+        self.fld.set_terrain(None)
+        self.set_light_mult(np.full(self.p.S, 65536, np.uint32))
+        if self.forest is not None:   # spec TR1 dark hook: restore the trees' own light
+            self.forest.set_dark(None)
+
+    def put_settings(self, p):
+        """spec REWIND R3: give a RUNNING world the settings object of an EARLIER moment of the SAME world.
+        Nothing when p already is self.p. Only the switch fields listed below may differ; any other
+        difference (a dataclass field with init) is an error."""
+        if p is self.p:
+            return
+        allowed = {"bp_link", "bp_hz16", "bp_noimm", "mut_sigma", "brain_scramble", "brain_pull",
+                   "brain_nogate", "brain_grow16", "brain_bc16", "brain_walk", "brain_walk_q"}
+        for f in dataclasses.fields(self.p):
+            if f.init and getattr(self.p, f.name) != getattr(p, f.name) and f.name not in allowed:
+                raise ValueError("put_settings: " + f.name + " differs; it is not a switch (spec REWIND R3)")
+        self.p = p
+        self.scr = bool(self.scr_ok and p.brain_scramble)   # spec BV2 v2 V6: as set_brain_scramble does
+        if self.brains is not None and self.p.brain_v2:   # spec BV2 V11: the kernel reads the object's field
+            self.brains.grow16 = p.brain_grow16
+        self._write_ch()
+        self._write_pparams()
+
+    def slot_words(self):
+        """spec REWIND R2: the guild labels then the blind-walk headings of every slot as uint32
+        (2 * capacity,), or None when this world has no labels (glab_size 16 = the stand-in buffer)."""
+        if self.glab_size == 16:
+            return None
+        raw = self.device.queue.read_buffer(self.glab_buf, 0, self.glab_size)
+        return np.frombuffer(raw, np.uint32).copy()
+
+    def put_slot_words(self, arr, glog):
+        """spec REWIND R2: put guild labels and blind-walk headings back, and the per-guild totals on or
+        off (glog), exactly as set_guild_labels / set_brain_walk leave them."""
+        a = np.ascontiguousarray(np.asarray(arr), np.uint32)
+        if a.shape != (2 * self.p.capacity,):
+            raise ValueError("put_slot_words: need one word per slot for each of the two halves")
+        self.queue.write_buffer(self.glab_buf, 0, a)
+        self.glog = int(glog)
+        self._write_ch()
+
     def family(self):
         """Spec LS1 F1: a copy of every slot's family ID (founder slot it descends from), uint32 (capacity,);
         NO_FAMILY for slots that never held a creature since the reset."""
@@ -1145,7 +1195,10 @@ class GpuGlobe:
         if self.brains is not None and births > 0:   # spec v0.5 D6: children get their parent's brain, mutated
             if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite
                 slots = self.brains.listed_children(births)
-                self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
+                if hasattr(self.undo, "want"):   # spec REWIND R5: only the slots this log has not seen yet
+                    slots = self.undo.want(slots)
+                if slots.size > 0:   # spec REWIND R5: a plain list keeps today's behaviour; an empty log holds nothing
+                    self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
             if self.p.brain_v2:   # spec BV2 v2: the V11 mutation (fixed pool draws + big jumps)
                 self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size,
                                           self.p.brain_jump16, self.p.brain_jump)

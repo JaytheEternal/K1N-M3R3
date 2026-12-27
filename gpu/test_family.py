@@ -319,26 +319,19 @@ def test_f3_rewind():
         s.take(g)
         f50 = g.family().copy()
         p50 = g.get_parts()
-        item = s.items[-1]
-        need(len(item) == 6, f"brains={brains} snapshot tuple has {len(item)} items, want 6")
-        need(item[0] == 50, "snapshot t != 50")
-        need(item[5] is not None and np.array_equal(item[5], f50), "snapshot item 6 != family() at take")
+        item = s.items[-1]   # spec REWIND: a rewind.Snap
+        need(item.t == 50, "snapshot t != 50")
+        need(np.array_equal(item.get("family"), f50), "snapshot family != family() at take")
         for _ in range(40):
             g.step()
         f90 = g.family().copy()
         p90 = g.get_parts()
-        need(item[5] is not None and np.array_equal(item[5], f50), "snapshot family changed after stepping (a view?)")
+        need(np.array_equal(item.get("family"), f50), "snapshot family changed after stepping (a view?)")
         need(not np.array_equal(f50, f90), "fixture: family() at 50 == at 90")
-        # nbytes includes the family array
-        exp = 0
-        for t_, parts, field, mem, undo, fam in s.items:
-            exp += parts.nbytes + field.nbytes + fam.nbytes
-            if mem is not None:
-                exp += mem.nbytes
-            if undo is not None:
-                for ut, slots, W in undo:
-                    exp += slots.nbytes + W.nbytes
-        need(s.nbytes() == exp, f"brains={brains} nbytes {s.nbytes()} want {exp} (with fam.nbytes {f50.nbytes})")
+        held = sum(a.nbytes for axis, cut in item.arrays.values() for a in cut)   # one snapshot: nothing is shared
+        old = 0 if item.undo is None else item.undo.nbytes
+        need(f50.nbytes == sum(a.nbytes for a in item.arrays["family"][1]), "snapshot family bytes")
+        need(s.nbytes() == held + old, f"brains={brains} nbytes {s.nbytes()} want {held + old}")
         got = s.rewind(g)
         need(got == 50 and g.t == 50, f"rewind returned {got}, world t {g.t}")
         need(np.array_equal(g.family(), f50), f"brains={brains} family() after rewind != family() at 50")
@@ -347,11 +340,11 @@ def test_f3_rewind():
             g.step()
         need(np.array_equal(g.family(), f90), f"brains={brains} family() at 90 the second time != first run")
         need(np.array_equal(g.get_parts(), p90), "parts at 90 the second time != first run")
-    # a world without family(): item 6 is None
+    # a world without family(): the snapshot has none
     cw = gc.CpuGlobe(gc.GlobeParams(N=8, F=4, n0=20, capacity=200, seed=2, sun_total=300.0))
     s = rewind.Snaps()
     s.take(cw)
-    need(len(s.items[0]) == 6 and s.items[0][5] is None, "CPU world snapshot item 6 is not None")
+    need(s.items[0].get("family") is None, "CPU world snapshot has a family")
     need(s.nbytes() > 0, "nbytes of a CPU snapshot")
 
 

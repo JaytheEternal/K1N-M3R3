@@ -17,6 +17,9 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - Study runs on terrain now film themselves: the whole world, one picture a day, odd moments and close-ups. Creatures glow in the colour of their way of life on earth-coloured land. (12/26)
 - With bonds on, a second film shows bodies by size. (12/26)
 
+**Viewer**
+- Going back in time now brings back everything in a study world: terrain, forests, body genes, bonds, brains, and every switch as it was. A world that went back and ran on is exactly the world that never went back. (12/27)
+
 **Saves**
 - Terrain, body genes and bonds are saved and loaded with the world. (12/25 and 12/26)
 

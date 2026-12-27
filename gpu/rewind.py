@@ -1,92 +1,221 @@
-# rewind.py -- Kinmere exact rewind snapshots (spec v0.5 V5D2c3).
+# rewind.py -- Kinmere exact rewind snapshots (spec v0.5 V5D2c3, everything since: proofwork/viewer1/spec-REWIND.md).
 #
-# A snapshot is the tuple (t, parts, field, mem, undo, fam):
-#   t     the world step number when the snapshot was taken
-#   parts the creatures table (a copy, never a view)
-#   field the ground fields (a copy, never a view)
-#   mem   every slot's memories as int8, or None when brains are off
-#   undo  the world's undo log from this point on, or None when brains are off: entries
-#         (t, slots, W) with the OLD brain rows of the child slots, taken just before they
-#         were overwritten. world.undo IS this same list object, so every later birth on
-#         the world appends to it (spec v0.5 V5D2).
-#   fam   every slot's family ID (spec LS1 F3), or None for worlds without family IDs (CPU)
-#
-# rewind() replays the undo logs newest-first until the weights sit exactly as they were at
-# the snapshot's t, then restores parts / field / memories through the world's own reset path.
+# A snapshot (class Snap) holds every part of a world's state except the brain weights, as copies, never views. The weights are
+# too big to copy (4 GB in a full study world), so the world hands over the OLD brain of a slot just before a newborn overwrites
+# it: world.undo is the log (class Undo) of the newest snapshot. Going back puts the old brains back and then restores the rest
+# through the world's own calls, in the order savegame.load uses.
 
 import numpy as np
 
 BUDGET = 1_000_000_000   # Owner decision D12: 1 GB of snapshot memory
+ROWS = 4096              # an array is kept in pieces of this many rows; equal pieces are shared between snapshots
+
+
+class Undo(list):
+    """spec REWIND R5: the old brains of ONE interval between two snapshots; entries are (step, slots, columns, kept, width)."""
+
+    def __init__(self, capacity):
+        super().__init__()
+        self.seen = np.zeros(capacity, bool)
+
+    def want(self, slots):
+        """The slots whose old brain this log does not have yet; remembers them."""
+        slots = np.asarray(slots)
+        new = slots[~self.seen[slots]]
+        self.seen[new] = True
+        return new
+
+    def append(self, entry):
+        """entry = (step, slots, W). Columns that are 0 in every row are not kept."""
+        t, slots, W = entry
+        cols = np.flatnonzero(W.any(axis=0)).astype(np.uint32)
+        super().append((t, np.array(slots), cols, W[:, cols].copy(), W.shape[1]))
+
+    @staticmethod
+    def full(entry):
+        """The old brains W of one entry, exactly as they were handed over."""
+        t, slots, cols, kept, width = entry
+        W = np.zeros((kept.shape[0], width), kept.dtype)
+        W[:, cols] = kept
+        return W
+
+    @property
+    def nbytes(self):
+        return self.seen.nbytes + sum(e[1].nbytes + e[2].nbytes + e[3].nbytes for e in self)
+
+
+def _cut(a, axis, before):
+    """a as a list of copied pieces of ROWS rows; a piece equal to the same piece of `before` IS that piece (spec REWIND R6)."""
+    out = []
+    for i, start in enumerate(range(0, a.shape[axis], ROWS)):
+        piece = a[start:start + ROWS] if axis == 0 else a[:, start:start + ROWS]
+        old = before[i] if before is not None and i < len(before) else None
+        out.append(old if old is not None and np.array_equal(old, piece) else piece.copy())
+    return out
+
+
+class Snap:
+    """spec REWIND R2: one moment of a world. arrays: name -> pieces; plain: name -> number; p: its settings object."""
+
+    def __init__(self, world, before=None):
+        self.t, self.p, self.undo = world.t, world.p, None   # p is never changed in place: every switch makes a new one
+        self.arrays, self.plain = {}, {}
+        self.before = before.arrays if before is not None else {}
+        self._put("parts", world.get_parts(), 1)
+        self._put("field", world.get_field(), 1)
+        if world.brains is not None:
+            self._put("memories", world.brains.get_memories())
+        if hasattr(world, "family"):   # the worlds on the graphics card have more than parts, field and brains
+            self._put("family", world.family())
+            self._put("light_mult", world.light_mult())
+            self._put("slot_words", world.slot_words())
+            if world.forest is not None:
+                cover, soil = world.forest.cover_soil()
+                self._put("cover", cover)
+                self._put("soil", soil)
+                self._put("store", world.forest.get_store())
+                self.plain["tick"] = world.forest.tick_no
+            self._put("terrain", world.terrain)
+            if world.chem_on:
+                self._put("genome", world.genome())
+            if world.bgene_seed is not None:
+                self._put("bgenes", world.bgenes())
+                self._put("line", world.line())
+            if world.bond_on:
+                self._put("bonds", world.bonds())
+            for name in ("carry16", "pool1", "pool3", "bgene_seed", "bgene_ms16", "bgene_test16", "bond_shut", "glog",
+                         "follow", "overflow_at"):
+                self.plain[name] = getattr(world, name)
+        self.before = None   # only needed while cutting: an old snapshot must be free to go
+
+    def _put(self, name, a, axis=0):
+        if a is not None:
+            self.arrays[name] = (axis, _cut(np.asarray(a), axis, self.before.get(name, (0, None))[1]))
+
+    def get(self, name):
+        """The whole array, or None when the world did not have it."""
+        if name not in self.arrays:
+            return None
+        axis, pieces = self.arrays[name]
+        return np.concatenate(pieces, axis=axis)
+
+    def put_back(self, world):
+        """Everything but the brain weights (those are in place already, see Snaps.rewind)."""
+        gpu, brains = hasattr(world, "family"), world.brains is not None
+        if gpu:
+            world.put_settings(self.p)   # spec REWIND R3
+        if brains:
+            world.reset(keep_brains=True)   # genes and bonds are off after this, forest and pools empty
+        else:
+            world.reset()
+        if gpu:
+            packed = self.get("terrain")
+            if packed is not None:
+                import terrain
+                split, sink, kind = terrain.unpack(packed)
+                world.set_terrain(dict(light=self.get("light_mult"), split=split, sink=sink, kind=kind), self.plain["carry16"])
+            elif world.terrain is not None:
+                world.clear_terrain()
+            world.set_light_mult(self.get("light_mult"))
+            world.pool1, world.pool3 = self.plain["pool1"], self.plain["pool3"]
+            if "tick" in self.plain:
+                world.set_forest_state(self.get("cover"), self.get("soil"), self.get("store"), self.plain["tick"])
+        world.set_field(self.get("field"))
+        world.set_parts(self.get("parts"))
+        if brains:
+            world.brains.set_memories(self.get("memories"))
+        world.t = self.t
+        if not gpu:
+            return
+        world.set_family(self.get("family"))
+        if "slot_words" in self.arrays:
+            world.put_slot_words(self.get("slot_words"), self.plain["glog"])
+        if "genome" in self.arrays:
+            world.set_genome(self.get("genome"))
+        if "bgenes" in self.arrays:
+            world.set_bgenes(self.plain["bgene_seed"], self.get("bgenes"), self.get("line"), self.plain["bgene_ms16"],
+                             self.plain["bgene_test16"])
+        if "bonds" in self.arrays:
+            world.set_bonds(shut=bool(self.plain["bond_shut"]), table=self.get("bonds"))
+        if world.follow != self.plain["follow"]:
+            world.set_follow(self.plain["follow"])
+        world.overflow_at = self.plain["overflow_at"]
 
 
 class Snaps:
-    """A bounded ring of rewind snapshots (spec v0.5 V5D2c3)."""
+    """A bounded ring of rewind snapshots, oldest first in `items` (spec REWIND R6 to R8)."""
 
     def __init__(self, keep=20, budget=BUDGET):
         self.keep = keep
         self.budget = budget
         self.items = []
+        self.on = True
 
     def take(self, world):
         """Append a snapshot of the world as it is now, then drop the oldest while over the limits."""
+        if not self.on:
+            return
+        snap = Snap(world, self.items[-1] if self.items else None)
         if world.brains is not None:
-            mem = world.brains.get_memories()
-            undo = []
-            world.undo = undo   # the SAME list object: every later birth appends to it
-        else:
-            mem = None
-            undo = None         # brains off: world.undo stays untouched
-        fam = world.family() if hasattr(world, "family") else None   # spec LS1 F3
-        self.items.append((world.t, world.get_parts(), world.get_field(), mem, undo, fam))
-        while len(self.items) > self.keep:
-            self.items.pop(0)
-        while len(self.items) > 1 and self.nbytes() > self.budget:
+            snap.undo = world.undo = Undo(world.p.capacity)   # the SAME object: every later birth goes into it
+        self.items.append(snap)
+        while len(self.items) > self.keep or (len(self.items) > 1 and self.nbytes() > self.budget):
             self.items.pop(0)
 
     def nbytes(self):
-        """Total bytes of every snapshot: parts + field + memories + every undo row."""
-        total = 0
-        for t, parts, field, mem, undo, fam in self.items:
-            total += parts.nbytes + field.nbytes
-            if fam is not None:
-                total += fam.nbytes
-            if mem is not None:
-                total += mem.nbytes
-            if undo is not None:
-                for ut, slots, W in undo:
-                    total += slots.nbytes + W.nbytes
-        return total
+        """What the snapshots really hold: every piece once, however many snapshots share it, and the old brains."""
+        pieces = {id(a): a.nbytes for s in self.items for axis, cut in s.arrays.values() for a in cut}
+        return sum(pieces.values()) + sum(s.undo.nbytes for s in self.items if s.undo is not None)
+
+    def reach(self, world):
+        """spec REWIND R7: how many steps back the oldest snapshot is."""
+        return world.t - self.items[0].t if self.items else 0
 
     def rewind(self, world):
         """Go back to the newest snapshot older than now; None when there is none, then nothing changed."""
-        k = None
-        for i in range(len(self.items) - 1, -1, -1):
-            if self.items[i][0] < world.t:
-                k = i
-                break
+        k = max((i for i, s in enumerate(self.items) if s.t < world.t), default=None)
         if k is None:
             return None
-        t, parts, field, mem, undo, fam = self.items[k]
+        snap = self.items[k]
         if world.brains is not None:
-            # weights: undo every birth after t -- snapshots newest first, undo entries newest first
-            for i in range(len(self.items) - 1, k - 1, -1):
-                for ut, slots, W in reversed(self.items[i][4]):
-                    world.brains.put_rows(slots, W, world.brains.get_rows_fast(slots)[1])
-            world.reset(keep_brains=True)
-            world.set_field(field)
-            world.set_parts(parts)
-            world.brains.set_memories(mem)
-            undo.clear()   # the target's log starts empty again; world.undo stays the SAME list
-            world.undo = undo
-        else:
-            world.reset()
-            world.set_field(field)
-            world.set_parts(parts)
-        if fam is not None:   # spec LS1 F3: reset() put founder IDs back; restore the snapshot's
-            world.set_family(fam)
+            self._old_brains(world, k)
+        snap.put_back(world)
         del self.items[k + 1:]
-        world.t = t
-        return t
+        if world.brains is not None:
+            snap.undo = world.undo = Undo(world.p.capacity)   # its log starts empty again
+        return snap.t
+
+    def _old_brains(self, world, k):
+        """From snapshot k on, the FIRST old brain handed over for a slot is the brain it had at that snapshot."""
+        done = np.zeros(world.p.capacity, bool)
+        slots, rows, n = [], [], 0
+
+        def write():
+            S = np.concatenate(slots)
+            world.brains.put_rows(S, np.concatenate(rows), np.zeros((S.size, width), np.int32))   # put_back sets the memories
+
+        width = self.items[k].arrays["memories"][1][0].shape[1]
+        for snap in self.items[k:]:
+            for entry in snap.undo:
+                new = np.flatnonzero(~done[entry[1]])
+                if new.size == 0:
+                    continue
+                done[entry[1][new]] = True
+                slots.append(entry[1][new])
+                rows.append(Undo.full(entry)[new])
+                n += new.size
+                if n >= ROWS:   # in portions: a long way back can be gigabytes of brains
+                    write()
+                    slots, rows, n = [], [], 0
+        if n:
+            write()
+
+    def switch(self, world, on):
+        """spec REWIND R8: rewind history on or off; never changes the world."""
+        self.on = bool(on)
+        self.clear()
+        world.undo = None
+        self.take(world)
 
     def clear(self):
         self.items = []

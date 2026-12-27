@@ -297,6 +297,22 @@ class GpuBrainsV2:
                 q.write_buffer(self.blocks[b], 0, W[b * self.per:b * self.per + n])
         q.write_buffer(self.HSb, 0, np.ascontiguousarray(HS, np.int32))
 
+    def get_memories(self):
+        """Every slot's memories as int8, shape (capacity, HMAX): ONE read of the memory buffer, never the
+        weight table. A memory that does not fit one signed byte raises ValueError. (spec REWIND R2.)"""
+        raw = np.frombuffer(self.device.queue.read_buffer(self.HSb, 0, self.capacity * HMAX * 4), np.int32)
+        if np.any((raw < -127) | (raw > 127)):
+            raise ValueError("a memory value does not fit one byte")
+        return raw.reshape(self.capacity, HMAX).astype(np.int8)
+
+    def set_memories(self, M):
+        """Every slot's memories become M (any integer dtype, shape (capacity, HMAX)) with ONE contiguous
+        write; the weights are NOT touched. (spec REWIND R2.)"""
+        M = np.asarray(M)
+        if M.shape != (self.capacity, HMAX):
+            raise ValueError("memories have the wrong shape")
+        self.device.queue.write_buffer(self.HSb, 0, np.ascontiguousarray(M, np.int32))
+
     def _pieces(self):
         """(block, first row in block, rows, first slot) pieces of at most ROWS_CHUNK rows covering every slot."""
         for b in range(4):
