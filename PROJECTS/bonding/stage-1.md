@@ -68,3 +68,68 @@ From existing recordings. "Dark" = well past sunset. "Without bonds" = stage 0a'
 - **Not answerable from these recordings:** whether tied creatures live longer into the night than single ones. No recording follows the same creature through a night. That needs a short extra run from a saved world.
 
 Scripts: `proofwork/night_groups.py`, `proofwork/night_state.py`.
+
+## The numbers, opened 12/27/2026, 3:15 AM ET, after Jay's words on both worlds
+
+*Stay* (gene 0): extra descendants a day for a gene of 1 against 0, measured against the eight idle genes, two worlds together. "Errors" = standard errors of the idle genes; the bar is 3.5. "Plain gap" = average *stay* minus average idle gene on day 16.
+
+| Way of life | Sharing off: effect (errors), plain gap | Word | Sharing on: effect (errors), plain gap | Word |
+|---|---|---|---|---|
+| Waste | +0.66 (4.1), +0.20 | **sign for** | +0.60 (2.9), +0.17 | not shown |
+| Grass (sun food 1) | -1.08 (2.9), -0.11 | not shown | -1.30 (5.0), -0.15 | **sign against** |
+| Plains (sun food 2) | -0.45 (2.5), -0.11 | not shown | -1.46 (7.7), -0.21 | **sign against** |
+| Own waste | -0.26 (1.5), +0.02 | not shown | -0.07 (0.2), -0.05 | not shown |
+| Everything | +0.14 (1.1), +0.07 | not shown | -0.06 (0.4), +0.05 | not shown |
+
+*Valve* (gene 1, higher = shares more), sharing on: against in all but one, and only plains eaters pass the bar.
+
+| Waste | Grass | Plains | Own waste | Everything |
+|---|---|---|---|---|
+| -0.56 (2.7), -0.30 | -0.58 (2.2), -0.24 | **-0.93 (4.9), -0.17: sign against** | -0.22 (0.6), -0.09 | +0.05 (0.3), -0.15 |
+
+With sharing off the valve does nothing, and it shows nothing (largest: 1.6 errors). That is the check that the reading doesn't invent signs.
+
+**What it says**
+- **Waste eaters: staying tied is favoured.** Passed with sharing off. With sharing on the effect is almost as large, but the idle genes scatter more and it misses the bar. Both worlds agree in both cases. This is no evidence that sharing spoils it.
+- **Sun eaters: staying tied is selected against when energy is shared,** in both worlds and both foods. With sharing off it points the same way in both worlds but misses the bar. This pattern (off: not shown, on: against) has no row in the table above; the nearest reading is that sharing makes being tied cost more.
+- **Sharing less is favoured in plains eaters,** and points that way in three other ways of life.
+- These are signs from two worlds, not verdicts. Ten tests of *stay* and five of *valve* were read.
+- The averages did not move steadily: *stay* in plains eaters fell from 0.50 to 0.22-0.35 by day 4 and then partly came back in three of the four runs. The brains and the crowd changed over the same days, so the size of the effect may depend on the day.
+
+**The bets**
+
+| Who | Bet | Stage 1 |
+|---|---|---|
+| Jay, first | Sun eaters bond, waste eaters stay loners | Points the other way for both |
+| Jay, second | All ways of life end up choosing bonding | Not supported: against in two, for in one, two show nothing |
+| Claude | Sun eaters bond, waste eaters mostly single, valves nearly shut | First two point the other way. Valves: lower than idle genes in all five on the plain gap, not nearly shut (0.20 to 0.41 on day 16) |
+| Claude Science | Sun eaters "chosen" in both, 30 %; a waste eater group "rejected", 50 %; valve below its twin in 3 or more, 55 % | First two point the other way. Valve: below the idle genes in all five (plain gap); the twin gene is no longer in the design |
+
+Verdicts on bets wait for four worlds; a bet is not lost on a sign.
+
+## Jay's four sightings, checked in the films and tables of both worlds
+Script: `proofwork/sightings.py`. "No bonds" = stage 0a's runs from the same starts; their creatures had a small step-cost gene, so speed is not a fair comparison there.
+
+| Sighting | World 1: on / off / no bonds | World 2: on / off / no bonds | Reading |
+|---|---|---|---|
+| Yellow groups at the same places: likeness of the plains eaters' night map to the next night's (1 = same) | 0.71 / 0.73 / 0.76 | 0.63 / 0.64 / 0.75 | **Yes, they return,** but without bonds too: the place matters |
+| The same, 4 nights later | 0.29 / 0.30 / 0.42 | 0.30 / 0.28 / 0.47 | The places shift within days, faster with bonds |
+| Others take the spot over with sharing off: plains eaters among all creatures in the patches of days 2-3, %: days 2-3, 5-8, 9-16 | 37, 34, 17 / 44, 30, 14 | 22, 20, 7 / 24, 7, 11 | **Yes on days 5-8 in world 2.** Not clearly in world 1. Later the patches fade either way |
+| More movement with sharing on: mean speed, days 2-16 | 0.3021 / 0.3005 | 0.3047 / 0.3008 | **Right direction in both, tiny:** 0.5 and 1.3 % |
+| Alone, % of all creatures, days 2-16 | 42.2 / 38.6 | 46.3 / 39.6 | With sharing on, bodies are smaller, which may be the reason |
+| Better spacing: unevenness on the lit side (0 = random) | 0.210 / 0.221 / 0.176 | 0.200 / 0.212 / 0.176 | **Right direction in both, about 5 %.** No steady difference on the dark side |
+
+One number per world and no measure of luck between worlds, so small differences here are observations, not findings.
+
+## The dark-side check, second world
+- **Patchiness repeats:** plains eaters in the dark 8 to 20 with bonds, 2.3 to 5.0 without, all days.
+- **More of them in the dark does not clearly repeat:** day 6: 1.4 % with sharing on, 0.8 % off, 1.1 % without bonds.
+- **More often tied in the dark repeats:** plains 63 against 43 % in the light (sharing on), 67 against 53 % (off).
+
+A reading that fits, not tested: creatures that are tied keep up with the sun less well and are left behind in clumps. That would also be a cost of bonding for sun eaters. The night-following run (Jay's go: 12/27, 3:11 AM ET) tests the other half, whether tied ones last longer once they are in the dark.
+
+## For Claude Science
+1. Is "sign against" in both sun eaters with sharing on, and "sign for" in waste eaters with sharing off, sound under this reading? Can the way of counting descendants (by day-old ancestor, within one way of life) favour or punish *stay* without real selection, for example because a tied child sits next to its parent?
+2. Does the difference between sharing on and off hold up for plains eaters (-1.46 against -0.45), or does it need four worlds?
+3. *Stay* dropped fast and came partly back. Is one number over days 2 to 16 still the right summary?
+4. Does anything here change what stage 2 should be?
