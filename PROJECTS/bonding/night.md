@@ -1,5 +1,7 @@
 # Do tied sun eaters last longer in the dark?
 
+> **Where this ended (12/27, after three rounds with Claude-Null): no, not shown.** Of the sun eaters that crossed into the dark, tied ones were *not* less likely to die there: in the first quarter day slightly more of them did (2 to 5 % more, all eight cases), because fewer got back into the light. Among those still in the dark at a given moment, tied ones died less often (0.82 to 0.94), but that leaves out the ones that got away, and single ones get away more. The parts below are kept in the order they happened; the first count was flawed.
+
 Written 12/27/2026, before the run. Jay's go: 12/27, 3:11 AM ET ("Yes thats fine as well my friend").
 
 **The run.** One day more from the end of each of stage 1's four worlds, one after another, under ten minutes of card time in all. Nothing in the worlds changes. Every sun eater is looked at 215 times a day: in the light or dark, tied or single, body size, *stay* gene, energy, whether it dies, has a child, or gets back into the light.
@@ -40,7 +42,7 @@ Still alive in the dark, grouped by what they were **at sunset**, % (single / ti
 | Grass | 9/15, 9/14, 8/11, 8/10 | 2/7, 3/7, 3/6, 2/5 | 0/2, 0/1, 0/2, 0/1 |
 | Plains | 10/14, 11/14, 9/12, 12/24 | 3/7, 4/7, 3/6, 5/16 | 0/2, 0/2, 0/1, 1/7 |
 
-**By the rule above: after sunset, tied sun eaters were less likely to die, in both foods; the cause is not shown** (all eight ratios below 0.95; smaller when groups are fixed at sunset, see the last part). They also die less in the light, but the difference there is clearly smaller.
+**First count, flawed:** all eight dark ratios are below 0.95, so the rule above was met. The later checks take this back; see the end. (Withdrawn: a comparison with the light. Those numbers carry the same counting fault.)
 
 - **It is a small group that lasts, not everyone.** Half of both kinds are dead within 2 or 3 looks (40 to 60 steps) of sunset. The difference is in the few that go on: after a tenth of a day two to three times as many tied ones are left. Hardly anyone sees the sunrise.
 - **Sharing is not the reason.** It is there with sharing off just as much.
@@ -49,7 +51,7 @@ Still alive in the dark, grouped by what they were **at sunset**, % (single / ti
 
 **Limits.** Matched, but not an experiment. The ratios use what a creature is at each look, and when the others in a group die, the last one counts as single just before it dies too, which makes single ones look worse; the table by sunset doesn't have that problem and shows a smaller, later difference. A tied creature also becomes tied by being born or giving birth. How they last longer (less movement, better spots, older creatures) was not measured. The four worlds are two starts.
 
-**Bets:** Jay's idea holds in part: tied ones were less likely to die after sunset, but almost none survive the night, sharing isn't the reason, and it is not shown that the bond is. Claude's two both failed.
+**Bets:** Jay's idea (bonded groups outpace starvation at night) is not supported in the end. Claude's first bet (tied ones do not last longer once matched) holds after all; the second (they fall out of the light more often) points the other way, but by a count that carries the same fault.
 
 ## Claude-Null's counting worry (note 35, blind to the bets), checked on the saved data
 
@@ -68,7 +70,7 @@ Null's reading: tied ones are less likely to die in the dark in all four worlds,
 | 11 to 20 | 0.65 / 0.65 / 0.64 / 0.67 | 0.70 / 0.64 / 0.67 / 0.54 |
 | **1 to 50** | **0.84 / 0.89 / 0.92 / 0.94** | **0.91 / 0.93 / 0.93 / 0.82** |
 
-- **The worry was right in part.** Over the whole night the ratio moves from 0.67-0.79 to 0.82-0.94, so more than half of the difference goes away. What is left is below 1 in all eight cases.
+- **The worry was right in part.** Over the whole night the ratio moves from 0.67-0.79 to 0.82-0.94, so it moved more than halfway to 1 when groups were fixed at sunset. That is not the same as "more than half came from the counting": fixing the group also hides part of a real difference. What is left is below 1 in all eight cases. This is a follow-up check, not the rule set before the run being passed.
 - **What is left is late.** Hardly any difference in the first three looks, when most die; about a third fewer deaths among the few left after ten looks.
 - Two things pull the other way: a creature tied at sunset may be single an hour later, which hides part of a real difference; and after ten looks only the toughest of each group are left, so the late rows are not a fair race between the starting groups.
 - This check was run before Null's exact note arrived. Resampling creatures moves the whole-night ratios by 0.02 or less, but creatures in one body are not independent; the spread between worlds is the honest one.
@@ -84,6 +86,26 @@ Both sizes are below 1, and larger bodies are lower in all eight cases. By the r
 
 **Check 3: counts.** The smallest group is 2,360 deaths (bodies of 9 or more, grass, world 2, sharing off), so every cell is read. Sunsets followed: 15,521 to 35,608 single ones and 9,525 to 30,880 tied ones per food and world. All counts: `proofwork/night_sizes.py`.
 
-**What may be said:** Null's allowed sentence with the ratios of check 1 (0.82 to 0.94) beside its own (0.67 to 0.79). Not: "bonds help them survive the night".
 
 **For later, not started** (Null's idea): cut a random half of all bonds at sunset and follow everyone. That would show the cause.
+
+## Null's last check (note 36): do early returns to the light make the gap? Yes
+
+Null's reading, written before: tied still lower in all eight = early returns don't make the gap; gap gone or reversed = weaken the sentence again.
+Same sunset groups and matching; a creature that got back into the light counts as not having died in the dark (`proofwork/night_share.py`). World 1 on / off / world 2 on / off:
+
+| Share that died in the dark, tied against single | Grass eaters | Plains eaters |
+|---|---|---|
+| within 10 looks | 0.99 / 1.01 / 1.01 / 1.03 | 1.00 / 1.01 / 1.01 / 0.97 |
+| within 20 looks | 1.02 / 1.03 / 1.02 / 1.03 | 1.02 / 1.02 / 1.02 / 0.98 |
+| within 50 looks | 1.05 / 1.05 / 1.04 / 1.05 | 1.04 / 1.04 / 1.04 / 1.02 |
+| Got back into the light within 50 looks | 0.67 / 0.73 / 0.71 / 0.72 | 0.74 / 0.75 / 0.75 / 0.76 |
+
+- Unmatched, within 50 looks: 80 to 84 % of single and 82 to 90 % of tied ones died in the dark; 16 to 20 % of single and 9 to 13 % of tied ones got back.
+- **The gap is gone, and slightly reversed.** Being tied at sunset goes with a smaller chance of getting out, not with a better chance of living.
+- Creatures still in the dark when the run stopped are not marked in the file. Leaving out the rows that can be such cases changes no conclusion (within 50 looks: 1.04 to 1.06).
+- Null's caution: this count favours single ones, since they return more. What happens to a creature after it returns was not followed.
+
+**What may be said in public:** "In four bonded worlds grown from two independent starts, sun eaters with a parent-child bond at sunset were about as likely to die in the following dark as unbonded ones with similar energy and *stay* gene, or slightly more likely, and were less often seen getting back into the light. There was no consistent difference with energy sharing on or off. This is an observation; it does not show that the bond is the cause." Body size, and movement in and out of the light by status at every look, stay out of public text until recounted by sunset group.
+
+**The night run is closed.**
