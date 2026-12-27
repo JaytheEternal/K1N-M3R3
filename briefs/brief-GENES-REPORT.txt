@@ -1,0 +1,50 @@
+SIM code job GENES-REPORT. Edit ONLY these files in this folder: bp_terrain.py, gene_report.py, NEW-LESSONS.md. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+Read SKILL.md first; its rules apply to this job. Then read lessons.md. If you learn something a later job should know, write it to NEW-LESSONS.md (you may create that file), one line per
+lesson, starting with a dash. Only things you saw happen in this job.
+GOAL: (1) runs with genes write a small file a day, (2) a new script gene_report.py reads those files and says whether a gene helped. Lines under 120 characters. Comments name "spec GENES".
+
+PART 1, bp_terrain.py (CRLF line endings: keep them)
+1. New function gene_day(w, terr, out, name, day): P = w.get_parts(); alive = living slots, ascending; writes out/NAME-genes-dDD.npz (day with two digits) with np.savez_compressed:
+   slot int32 (n,), line uint32 (n,) = w.line()[alive], genes uint32 (n, 10) = w.bgenes()[alive], way uint8 (n,) = ways(P[gc.ROW_A:gc.ROW_A + 4][:, alive]),
+   low uint8 (n,) = 1 where the creature's square is terrain.LOW (square number as in day_row), day int, t int = w.t. AFTER writing it calls w.reset_line().
+2. _drive: genes are on when w.bgene_seed is not None. Then call gene_day with the name track_name: at the start if write_initial (day start_day), and at every day end right after the day row
+   is written, with the same day number as the row. Genes off: nothing new happens and no new file appears.
+3. run(...) gets two new keywords at the end: genes=None, test16=0. When genes is not None: w.set_bgenes(genes, test16=test16) right after w.set_family(new_fam). The json doc then also gets
+   gene_seed and test16; without genes the doc has the keys of today.
+4. main: --genes SEED (int, default None) and --test-gene PERCENT (float, default 0): test16 = round(PERCENT / 100 * 65536). --test-gene without --genes, or outside 0..100: ap.error.
+   --extend takes the genes from the save, so there both options are refused with ap.error.
+
+PART 2, gene_report.py (new; numpy, csv, argparse, os, sys only: it must not import wgpu or any world module)
+WAYS = ("waste", "sun0", "sun2", "own", "broad"). MIN_N = 4000. Z = 3.5.
+1. load_day(folder, name, day) -> dict of the arrays of NAME-genes-dDD.npz.
+2. day_sums(A, B) -> num, den, each float64 (5, 10). A = file of day d-1, B = file of day d.
+   desc[i] = number of creatures of B whose line equals A slot[i] (np.bincount of B line; slots with none get 0).
+   Group = creatures of A with the same (line, way) of A. In each group take the group's mean off the genes (genes / 65536 as float64) and off desc. x = gene minus its group mean,
+   y = desc minus its group mean. num[way, g] = sum of x * y, den[way, g] = sum of x * x, over the creatures of that way.
+   Use np.unique(..., return_inverse=True) and np.bincount with weights; no Python loop over creatures or groups.
+3. world_read(folder, name, first=2, last=16) -> dict: effect (5, 10) = summed num / summed den over days first..last (nan where den is 0), plain (5, 10) = mean gene (0 to 1) of each way on day
+   last, n (5,) = creatures of each way on day last, daily = array (days, 5, 10) of each day's num / den.
+   A missing file raises FileNotFoundError that names the file.
+4. verdict(worlds, gene, idle, z=Z, min_n=MIN_N) -> list of 5 dicts, one per way. worlds = list of world_read results, k = their number, idle = list of gene numbers.
+   gap = mean over worlds of (effect of gene - mean effect of the idle genes). var = mean over worlds of the variance (ddof 1) of the idle effects. sd = sqrt(var).
+   bar = z * sd * sqrt((1 + 1 / len(idle)) / k). plain = mean over worlds of (plain of gene - mean plain of the idle genes).
+   n = smallest n over the worlds. word: "no test" if n < min_n; else if abs(gap) >= bar and bar > 0: "not settled" if gap * plain <= 0, otherwise up or down; else "not shown".
+   up = "chosen" and down = "rejected" with four or more worlds; "sign for" and "sign against" with fewer. Keys: way, n, gap, sd, bar, se (= gap / (bar / z)), plain, word.
+   A gap or bar that is nan gives "not shown".
+5. main: gene_report.py NAME-PATH [NAME-PATH ...] --gene 0 --idle 2-9 [--first 2] [--last 16] [--csv FILE]. NAME-PATH = folder/name. --idle accepts "2-9" and "1,3,5". The gene itself in the
+   idle list is an error (ap.error). Prints one line saying how many worlds, days, the gene and the idle genes, then a table: way, creatures, effect against idle, the bar, standard errors,
+   plain gap, word. Under each way one line with the effect in every single world. Last line exactly: Extra descendants a day for a gene of 1 against 0.
+   With --csv it also writes the rows of verdict.
+6. --selftest: hand-made files in a temp folder (import kin_tmp; kin_tmp.use() first) with 6 creatures in 2 groups where you can write num and den by hand; prints GENE REPORT SELFTEST OK.
+
+TEST: test_gene_report.py is frozen; do not edit it. It must print GENE REPORT OK in under a minute. If it fails, fix the code, never the test.
+
+These test files are FROZEN (do not edit them): proofwork/genes/test_gene_report.py
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_gene_report.py
+Done = it prints GENE REPORT OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints GENE REPORT OK: one line.

@@ -1,0 +1,30 @@
+# batch 12/26 bonding part 1, genes (PROJECTS/bonding/spec-GENES.md). Both tests are written by Claude from the rules and frozen.
+model qwen4-128k
+review-tokens 60000
+review-effort medium
+window KINMERE
+unload yes
+
+JOB kinmere-genes-world-qwen4
+brief briefs/brief-GENES-WORLD.txt
+task briefs/task-GENES-WORLD.txt
+review reviews/task-GENES-review.txt
+workdir proofwork/genes
+test python -B test_genes.py
+turns 80
+minutes 90
+note GENES-WORLD: ten genes, second label, test gene, saves
+
+GATE GENES OK | proofwork/genes | python -B test_genes.py
+
+JOB kinmere-genes-report-qwen4
+brief briefs/brief-GENES-REPORT.txt
+task briefs/task-GENES-REPORT.txt
+review reviews/task-GENES-review.txt
+workdir proofwork/genes
+test python -B test_gene_report.py
+turns 80
+minutes 90
+note GENES-REPORT: daily gene files and gene_report.py
+
+GATE GENE REPORT OK | proofwork/genes | python -B test_gene_report.py

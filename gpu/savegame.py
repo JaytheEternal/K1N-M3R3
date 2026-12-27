@@ -73,6 +73,12 @@ def save(world, path, history=()):
                      tcarry=np.array(int(world.carry16), dtype=np.uint32),
                      tpool1=np.array(int(world.pool1), dtype=np.uint64),
                      tpool3=np.array(int(world.pool3), dtype=np.uint64))
+    if getattr(world, "bgene_seed", None) is not None:   # spec GENES: ten body genes + labels of the living, slots ascending
+        slots = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
+        extra.update(bgen=world.bgenes()[slots].astype(np.uint32),
+                     bline=world.line()[slots].astype(np.uint32),
+                     bseed=np.array(world.bgene_seed, dtype=np.int64),
+                     bdial=np.array([world.bgene_ms16, world.bgene_test16], dtype=np.uint32))
     with open(path, "wb") as fh:
         np.savez_compressed(fh, format=np.array(fmt), settings=np.array(json.dumps(settings)),
                             t=np.array(world.t, dtype=np.int64), parts=parts,
@@ -92,6 +98,7 @@ def load(path, kind="gpu"):
             fam = z["fam"] if "fam" in z.files else None   # spec LS1 F2: absent in saves made before LS1
             fst = dict((k, z[k]) for k in FOREST_KEYS if k in z.files)   # spec FE-a
             tkeys = dict((k, z[k]) for k in TERRAIN_KEYS if k in z.files)   # spec TR1: absent = no terrain
+            gkeys = dict((k, z[k]) for k in ("bgen", "bline", "bseed", "bdial") if k in z.files)   # spec GENES
             if fmt == FORMAT_BRAINS:
                 bslots, bpack, bmem = z["bslots"], z["bpack"], z["bmem"]
             elif fmt == FORMAT_BRAINS_V2:
@@ -123,6 +130,19 @@ def load(path, kind="gpu"):
         if tkeys["tmap"].shape != (p.S,) or tkeys["tlight"].shape != (p.S,) \
                 or tkeys["tcarry"].shape != () or tkeys["tpool1"].shape != () or tkeys["tpool3"].shape != ():
             raise ValueError("save file terrain state does not match its settings")
+    if gkeys:   # spec GENES: body genes and the second ancestor label load on the GPU only
+        if kind == "cpu":
+            raise ValueError("spec GENES: gene worlds load on the GPU only")
+        import globe_gpu
+        n_alive = int((parts[gc.ROW_ALIVE] == 1).sum())
+        if len(gkeys) != 4:
+            raise ValueError("save file gene state is incomplete")
+        if (gkeys["bgen"].shape != (n_alive, globe_gpu.BGENES) or gkeys["bline"].shape != (n_alive,)
+                or gkeys["bseed"].shape != () or gkeys["bdial"].shape != (2,)):
+            raise ValueError("save file gene state does not match its settings")
+        if int(gkeys["bgen"].max(initial=0)) > 65536 or int(gkeys["bdial"][0]) > 65536 \
+                or int(gkeys["bdial"][1]) > 65536:
+            raise ValueError("save file gene values must be 0..65536")
     if p.brains and fmt == FORMAT:
         raise ValueError("this save has brains switched on but holds no brains (made before v0.5 V5D)")
     if fmt == FORMAT_BRAINS:
@@ -181,6 +201,14 @@ def load(path, kind="gpu"):
         else:   # old save: each living creature starts its own family at the load
             arr[alive] = alive.astype(np.uint32)
         world.set_family(arr)
+    if gkeys:   # spec GENES: full arrays, 0 in the dead slots, the living rows filled in; then the world takes them on
+        import globe_gpu
+        alive = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
+        genes = np.zeros((p.capacity, globe_gpu.BGENES), dtype=np.uint32)
+        line = np.zeros(p.capacity, dtype=np.uint32)
+        genes[alive] = gkeys["bgen"].astype(np.uint32)
+        line[alive] = gkeys["bline"].astype(np.uint32)
+        world.set_bgenes(int(gkeys["bseed"]), genes, line, int(gkeys["bdial"][0]), int(gkeys["bdial"][1]))
     return world, [tuple(row) for row in hist.tolist()]
 
 

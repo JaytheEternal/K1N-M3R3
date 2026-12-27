@@ -298,6 +298,28 @@ class Films:
             self.guard("movie " + os.path.basename(path), closeup.movie, path, path[:-4] + ".mp4")
 
 
+def gene_day(w, terr, out, name, day):
+    """spec GENES: one small file a day, the living slots with the labels they carried at the day end."""
+    P = w.get_parts()
+    alive = np.flatnonzero(P[gc.ROW_ALIVE] == 1)
+    N = int(w.p.N)
+    if alive.size:
+        sq = ((P[gc.ROW_FACE][alive].astype(np.int64) * N
+               + (P[gc.ROW_PU][alive].astype(np.int64) >> 16)) * N
+              + (P[gc.ROW_PV][alive].astype(np.int64) >> 16))
+        low = (np.asarray(terr["kind"]) == terrain.LOW)[sq].astype(np.uint8)
+    else:
+        sq = np.zeros(0, dtype=np.int64)
+        low = np.zeros(0, dtype=np.uint8)
+    np.savez_compressed(os.path.join(out, "%s-genes-d%02d.npz" % (name, int(day))),
+                        slot=alive.astype(np.int32),
+                        line=w.line()[alive].astype(np.uint32),
+                        genes=w.bgenes()[alive].astype(np.uint32),
+                        way=ways(P[gc.ROW_A:gc.ROW_A + 4][:, alive]).astype(np.uint8),
+                        low=low, day=np.array(int(day), np.int64), t=np.array(int(w.t), np.int64))
+    w.reset_line()
+
+
 def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial, films=None):
     os.makedirs(out, exist_ok=True)
     fh = open(os.path.join(out, track_name + "-days.csv"), "w", newline="")
@@ -317,6 +339,8 @@ def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial,
             fwr.writerow(fr)
         fh.flush()
         ffh.flush()
+        if w.bgene_seed is not None:   # spec GENES: the labels of the start, before any step runs
+            gene_day(w, terr, out, track_name, int(start_day))
     orig_step = w.step
 
     def wrapped_step():
@@ -329,6 +353,8 @@ def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial,
                 fwr.writerow(fr)
             fh.flush()
             ffh.flush()
+            if w.bgene_seed is not None:   # spec GENES: the same day number as the row it follows
+                gene_day(w, terr, out, track_name, next_day[0])
             next_day[0] += 1
         if films is not None:
             films.step(count[0])
@@ -350,7 +376,7 @@ def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial,
     return result
 
 
-def run(start, arm, days, out, name, films=True, closeups=()):
+def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16=0):
     if arm not in ARMS:
         raise ValueError("unknown arm %r" % (arm,))
     os.makedirs(out, exist_ok=True)
@@ -369,6 +395,8 @@ def run(start, arm, days, out, name, films=True, closeups=()):
     new_fam = np.full(w.p.capacity, gg.NO_FAMILY, dtype=np.uint32)
     new_fam[alive] = alive.astype(np.uint32)
     w.set_family(new_fam)
+    if genes is not None:   # spec GENES: the body genes are switched on here, nothing else changes
+        w.set_bgenes(genes, test16=test16)
     np.savez_compressed(os.path.join(out, name + "-fam.npz"), old_of_new=old_of_new)
     fl = Films(w, terr, out, name, 0, closeups, days) if films else None
     result = _drive(w, terr, old_of_new, days, out, name, 0, True, fl)
@@ -376,6 +404,9 @@ def run(start, arm, days, out, name, films=True, closeups=()):
     doc = dict(name=name, arm=arm, start=os.path.basename(str(start)),
                days=days, invalid=int(bool(result["invalid"])),
                n_max=int(result["n_max"]))
+    if genes is not None:   # spec GENES: which genes the world ran with, and the test gene
+        doc["gene_seed"] = int(genes)
+        doc["test16"] = int(test16)
     with open(os.path.join(out, name + ".json"), "w") as fh:
         json.dump(doc, fh, indent=1)
     del w
@@ -448,11 +479,22 @@ def main():
     ap.add_argument("--extend", default=None)
     ap.add_argument("--no-film", action="store_true")
     ap.add_argument("--closeups", default="", help="days with a close-up film, such as 1,8,16 (0 = the start)")
+    ap.add_argument("--genes", type=int, default=None, help="spec GENES: the seed of the body genes (absent = off)")
+    ap.add_argument("--test-gene", type=float, default=0.0, help="spec GENES: gene 0 makes a step up to this many percent cheaper (stage 0a: 10)")
     a = ap.parse_args()
     kw = dict(films=not a.no_film, closeups=[int(x) for x in a.closeups.split(",") if x.strip()])
+    if a.genes is not None:   # spec GENES: the test gene belongs to a world with genes
+        if not 0.0 <= a.test_gene <= 100.0:
+            ap.error("--test-gene must be 0..100")
+        kw["genes"] = a.genes
+        kw["test16"] = int(round(a.test_gene / 100.0 * 65536))
+    elif a.test_gene != 0.0:
+        ap.error("--test-gene needs --genes")
     if os.name == "nt":
         ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(0x80000001))
     if a.extend is not None:
+        if a.genes is not None or a.test_gene != 0.0:   # spec GENES: an extending world takes its genes from the save
+            ap.error("--extend takes the genes from the save: no --genes and no --test-gene")
         if os.path.exists(os.path.join(a.out, a.extend + "-x.json")):
             print("SKIP", a.extend, flush=True)
             return

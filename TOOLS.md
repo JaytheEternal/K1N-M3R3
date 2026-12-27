@@ -57,6 +57,8 @@ ORDER OF OPERATIONS: the shared runbook section 1A (THE ONE PLACE, Owner 12/14);
 | long sim runs | gpu/baseline_run.py | `python -B gpu/baseline_run.py --N .. --brains .. --name <run>` (+ --brain-table, --energy-cap; --resume <save>) |
 | pictures | gpu/snap_globe.py, timelapse.py | snapshots go to snapshots/NN_date_name/ + PROGRESS.md row |
 | film of a run | gpu/film.py, gpu/closeup.py | bp_terrain.py makes them by itself (`--no-film`, `--closeups 1,8,16`); again from the recording: `python -B gpu/film.py make <folder> <name>`; spec PROJECTS/films/spec-FILM.md |
+| body genes and their reading | gpu/bp_terrain.py `--genes SEED [--test-gene PERCENT]`, gpu/gene_report.py | ten inherited numbers per creature, a file a day `NAME-genes-dDD.npz`; `python -B gpu/gene_report.py <folder/name> [more] --gene 0 --idle 1-9`; rules PROJECTS/bonding/spec-GENES.md |
+| a heavy test on a busy PC | proofwork/guard_run.py | `python -B proofwork/guard_run.py [--floor 2.5] -- <command>` stops it when free memory gets low. One GPU test at a time: on 12/26 two tests started together just before the PC froze |
 | two worlds at once | PROJECTS/side_by_side.py | 12/26, 3-day runs: together 219 s, one after the other 304 s = 1.39 times as many worlds per hour, both identical to their solo runs. The second world must load only after the first has (its -fam.npz exists); loading both at once ran out of graphics memory. Not three. |
 | where a step's time goes | proofwork/step_profile.py, think_living_cmp.py | each pass alone on a saved world; old against new code (run from gpu/ paths, one at a time) |
 | brief index | briefs/make_index.py | `python -B briefs/make_index.py` after adding or archiving briefs |

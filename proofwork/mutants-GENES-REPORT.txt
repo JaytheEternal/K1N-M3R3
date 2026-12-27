@@ -1,0 +1,15 @@
+=== MUTANT groups without way of life (gene_report.py) ===
+OLD:
+    key = line * 8 + way 
+NEW:
+    key = line * 8 
+=== MUTANT genes not centred in the group (gene_report.py) ===
+OLD:
+    x = genes - gsum[grp] / cnt[grp][:, None]
+NEW:
+    x = genes - genes.mean(axis=0)
+=== MUTANT label reset skipped (bp_terrain.py) ===
+OLD:
+    w.reset_line()
+NEW:
+    pass

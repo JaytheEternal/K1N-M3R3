@@ -1,0 +1,43 @@
+Read SKILL.md first; its rules apply to this job.
+GOAL: every creature gets ten extra numbers ("body genes") and a second ancestor label. They ride along: copied and mutated at birth, saved, loaded. One switch, the test gene, makes a
+creature's step cheaper. Off = the world of today, byte for byte. Comments name "spec GENES" and the rule (G1 to G7).
+The chemistry already owns the names gene, genes(), genome(): the new names all start with bgene or line. Lines under 130 characters. Keep line endings (CRLF).
+
+A. particles_globe.wgsl
+1. After binding 25 add:
+   struct BGParams (8 u32: on, ms16, test16, pad0, pad1, pad2, pad3, pad4)
+   binding 26 var<storage, read_write> bgene: array<u32>;   gene g of slot i at i * 10u + g, 0..65536, 65536 = 1.0
+   binding 27 var<storage, read_write> lin: array<u32>;     second ancestor label per slot
+   binding 28 var<uniform> BG: BGParams;
+2. p_move_death: right after  let cost = u64(c64);  the name cost becomes a var, and:
+   if (BG.test16 != 0u) — d = (u64(bgene[i * 10u]) * u64(BG.test16)) >> 16u; cost = cost - ((cost * d) >> 16u);   Nothing else in this function changes: pay = min(cost, e) and the
+   metabolism sum follow by themselves, so the ledger stays exact.
+3. s_birth: right after  fam[j] = fam[i];  add, only if (BG.on != 0u):  lin[j] = lin[i];  and for g = 0..9:
+   y = u2i(bgene[i * 10u + g]) + ((gauss(i, 6000u + 2u * g) * u2i(BG.ms16)) >> 16u), cut to 0..65536 with plain ifs on i64, bgene[j * 10u + g] = u32(y).
+   gauss takes the PARENT slot i. Do not write the parent's genes.
+
+B. globe_gpu.py
+1. In GpuGlobe.__init__: need becomes 28 storage-or-uniform bindings 0..28 in the layout loop (range must cover 0 to 28; 0, 1, 16 and 28 are uniform, all others as today); the limit check
+   counts storage buffers only and may stay at the old number plus 2. The list self.bg is built by a new method self._make_bg(), so it can be built again; keep bgl as self.bgl.
+   Before it is built, make stand-ins: self.bgene_buf and self.line_buf of 16 bytes (usage st), self.bgp_buf uniform of 32 bytes, all zero (UNIFORM | COPY_DST). New attributes:
+   self.bgene_seed = None (None = genes off), self.bgene_ms16 = 0, self.bgene_test16 = 0. All of these must exist before self.reset() runs at the end of __init__.
+2. Module constants: BGENES = 10, BGENE_MS16 = 3277.
+3. def set_bgenes(self, seed, genes=None, line=None, ms16=BGENE_MS16, test16=0): switches genes on in a running world. It changes no creature and no field value.
+   seed: a whole number 0..2**32-1, else ValueError. ms16 and test16: 0..65536, else ValueError.
+   If the buffers are still stand-ins, create the real ones (bgene 40 * capacity bytes, line 4 * capacity) and call _make_bg().
+   genes None: start values for ALL slots from the seed: key = fc.step_key(seed, 0); gene g of slot i = pcg(i ^ pcg(key ^ (6100 + g))) & 65535, with fc.pcg on uint32 arrays (look at how
+   field_cpu and world_cpu call it; world_cpu.hash3(slot, key, stream) is this same hash). Otherwise genes must be uint32 (capacity, 10) with values up to 65536, else ValueError.
+   line None: every slot's label = its own slot number. Otherwise uint32 (capacity,), else ValueError.
+   Then write the three buffers (BGParams: on 1, ms16, test16, zeros) and the attributes.
+4. def set_test_gene(self, test16): ValueError when genes are off or test16 is not in 0..65536; writes the uniform and the attribute.
+5. def bgenes(self) -> copy, uint32 (capacity, 10); def line(self) -> copy, uint32 (capacity,). ValueError when genes are off.
+   def reset_line(self): every label = its own slot number again. ValueError when genes are off.
+6. reset(): switches the genes off: bgene_seed None, bgene_ms16 0, bgene_test16 0, the uniform all zero. The buffers may stay.
+
+C. savegame.py
+1. save: when getattr(world, "bgene_seed", None) is not None, add to extra, for the living creatures in slot order: bgen = world.bgenes()[living] (uint32, (n, 10)), bline = world.line()[living]
+   (uint32, (n,)), bseed = np.array(world.bgene_seed, dtype=np.int64), bdial = np.array([ms16, test16], dtype=np.uint32). With genes off the file has exactly the keys of today.
+2. load: read those four keys if present (pattern: TERRAIN_KEYS). Some but not all present, a wrong shape, a gene above 65536, or kind "cpu" with genes: ValueError with a plain message.
+   After the world is built and its creatures are set: full arrays with 0 in dead slots, the living rows filled in, then world.set_bgenes(seed, genes, line, ms16, test16). No keys: genes stay off.
+
+TEST: test_genes.py is frozen; do not edit it or ref_genes.json. It takes under a minute. If it fails, read the FAIL line, fix the code, never the test.

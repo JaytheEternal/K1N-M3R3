@@ -1,0 +1,1 @@
+Task check of briefs/task-GENES-WORLD.txt and briefs/task-GENES-REPORT.txt (Claude, 12/26; no local review call). The one outside review of the change is Gemini's, on the code.

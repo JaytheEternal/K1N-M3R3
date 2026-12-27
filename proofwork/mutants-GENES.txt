@@ -1,0 +1,25 @@
+=== MUTANT mutation drawn from the child's slot (particles_globe.wgsl) ===
+OLD:
+((gauss(i, 6000u + 2u * g) * u2i(BG.ms16)) >> 16u)
+NEW:
+((gauss(j, 6000u + 2u * g) * u2i(BG.ms16)) >> 16u)
+=== MUTANT one stream for all genes (particles_globe.wgsl) ===
+OLD:
+gauss(i, 6000u + 2u * g)
+NEW:
+gauss(i, 6000u)
+=== MUTANT label not copied (particles_globe.wgsl) ===
+OLD:
+                    lin[j] = lin[i];
+NEW:
+                    lin[j] = j;
+=== MUTANT cut added instead of taken off (particles_globe.wgsl) ===
+OLD:
+cost = cost - ((cost * d) >> 16u);
+NEW:
+cost = cost + ((cost * d) >> 16u);
+=== MUTANT genes of the wrong slots saved (savegame.py) ===
+OLD:
+bgen=world.bgenes()[slots]
+NEW:
+bgen=world.bgenes()[:slots.size]

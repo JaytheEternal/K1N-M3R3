@@ -1,0 +1,4 @@
+TASKS OK (Claude check 12/26 against PROJECTS/bonding/spec-GENES.md and today's code: bindings 0-25 are taken and 26-28 free; the PParams and CHParams uniforms are full, so the genes get
+their own; random streams 6000-6019 and the start hash 6100-6109 are used nowhere else (the walk has 5001-5004); reset() runs at the end of __init__ and in every load, so the new attributes must
+exist before it; the step's cost never moves a creature, so one step with the test gene on and off differs only in energy. ref_genes.json was made by the code before the change. Both tests were
+written by Claude from the rules before the code exists; Qwen4 writes the code.)

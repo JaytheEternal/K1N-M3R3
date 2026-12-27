@@ -20,6 +20,8 @@ import terrain   # spec TR1 (pack only; terrain never imports globe_gpu)
 
 NO_FAMILY = 0xFFFFFFFF   # spec LS1 F1: family ID of an empty slot
 SCR_SALT = 0x53435200   # spec BV2 v2 V6 donor salt (particles_globe.wgsl has the same constant)
+BGENES = 10        # spec GENES: body genes per creature; gene g of slot i sits at i * 10 in bgene
+BGENE_MS16 = 3277  # spec GENES: default mutation size of the body genes, 3277 / 65536 of a full step
 
 PIPE_NAMES = ["p_demand", "p_grant", "p_apply", "p_write", "p_move_death", "s_local", "s_blocks",
               "s_scatter", "s_birth", "sum_parts", "sum_field", "math_check", "b_senses", "p_crowd",
@@ -415,6 +417,15 @@ class GpuGlobe:
         self._write_ch()
         self.gene_size = 4 * self.gwords * cap if self.chem_on else 16
         self.gene_buf = d.create_buffer(size=self.gene_size, usage=st)
+        # spec GENES (G1, G6): 10 body genes per slot + the second ancestor label + the dials uniform;
+        # 16-byte stand-ins (zero) until set_bgenes builds the real ones. Must exist before reset().
+        self.bgene_seed = None   # None = genes off in this world
+        self.bgene_ms16 = 0
+        self.bgene_test16 = 0
+        self._bg_real = False    # True once the bgene / line buffers are the real ones
+        self.bgene_buf = d.create_buffer(size=16, usage=st)
+        self.line_buf = d.create_buffer(size=16, usage=st)
+        self.bgp_buf = d.create_buffer(size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
         self._write_pparams()
 
         # Pipelines + explicit layout -------------------------------------
@@ -423,34 +434,55 @@ class GpuGlobe:
             module = d.create_shader_module(code=f.read())
 
         entries = []
-        need = 26   # spec CH1: storage bindings 2-8, 9-15, 17; F3-lite: + 18, 19; spec BV2 v2: + 20 (h per slot),
+        need = 28   # spec CH1: storage bindings 2-8, 9-15, 17; F3-lite: + 18, 19; spec BV2 v2: + 20 (h per slot),
                     # + 21 (crowd per square) and 22 (forest cover per square) for the v2 sense table;
-                    # + 23 (the living-slot donor list), 24 (its count) and 25 (the X scratch) for V6
+                    # + 23 (the living-slot donor list), 24 (its count) and 25 (the X scratch) for V6;
+                    # spec GENES: + 26 (body genes per slot) and 27 (second ancestor label per slot), 28 (dials)
+        n_st = sum(1 for b in range(need + 1) if b not in (0, 1, 16, 28))   # spec GENES: count storage buffers only
         lim = self.device.limits["max-storage-buffers-per-shader-stage"]
-        assert lim >= need, "this GPU allows only " + str(lim) + " storage buffers per stage; this sim needs " + str(need)
-        for b in range(need):   # spec LS1 F1: + binding 14 (family IDs); spec FP1 S3: + 15 (sunlight per square)
-            if b < 2 or b == 16:
-                bt = wgpu.BufferBindingType.uniform
+        assert lim >= n_st, "this GPU allows only " + str(lim) + " storage buffers per stage; this sim needs " + str(n_st)
+        for b in range(need + 1):   # spec LS1 F1: + binding 14 (family IDs); spec FP1 S3: + 15 (sunlight per square)
+            if b < 2 or b == 16 or b == 28:
+                bt = wgpu.BufferBindingType.uniform   # 0, 1, 16 (CH) and 28 (spec GENES: BG dials)
             elif b in (9, 10, 15, 20, 22):
                 bt = wgpu.BufferBindingType.read_only_storage   # nbr, em, bhv, trees: var<storage, read> in the shader
             else:
                 bt = wgpu.BufferBindingType.storage
             entries.append({"binding": b, "visibility": wgpu.ShaderStage.COMPUTE,
                             "buffer": {"type": bt}})
-        bgl = d.create_bind_group_layout(entries=entries)
-        pl = d.create_pipeline_layout(bind_group_layouts=[bgl])
+        self.bgl = d.create_bind_group_layout(entries=entries)
+        pl = d.create_pipeline_layout(bind_group_layouts=[self.bgl])
 
         self.pipe = {}
         for name in PIPE_NAMES:
             self.pipe[name] = d.create_compute_pipeline(
                 layout=pl, compute={"module": module, "entry_point": name})
 
+        self._make_bg()   # spec GENES: the bind groups are built by _make_bg so they can be rebuilt
+
+        self.terrain = None   # spec TR1: packed map when set_terrain ran, None = today
+        self.carry16 = 0      # spec TR1: share of ch1/ch3 waste carried, /65536 (0 = off = today)
+        self.n_sink = 0       # spec TR1: number of sink squares (of the current map)
+        self.pool1 = 0        # spec TR1: quanta of ch1 waste in the world pool (Python whole numbers)
+        self.pool3 = 0        # spec TR1: quanta of ch3 waste in the world pool
+        self._total = 0
+        self.reset()
+
+    # ---------------------------------------------------------------- helpers
+
+    def _make_bg(self):
+        """Build the two bind groups (double-buffered field) and store them in self.bg. spec GENES: bindings
+        26-28 (body genes, second ancestor label, dials) are in there, so a world whose buffers were
+        stand-ins can be rebuilt after set_bgenes made the real ones."""
+        d = self.device
+        p = self.p
+
         def e(b, buf, size):
             return {"binding": b, "resource": {"buffer": buf, "offset": 0, "size": size}}
 
-        self.bg = []
+        groups = []
         for c in range(2):
-            self.bg.append(d.create_bind_group(layout=bgl, entries=[
+            groups.append(d.create_bind_group(layout=self.bgl, entries=[
                 e(0, self.pparams_buf, self.pparams_size),
                 e(1, self.pstep_buf, self.pstep_size),
                 e(2, self.fld.fields[c], 4 * self.n_cells),
@@ -477,17 +509,88 @@ class GpuGlobe:
                 e(23, self.slist_buf, self.slist_buf.size),   # spec BV2 v2 V6: the living-slot donor list
                 e(24, self.slistn_buf, self.slistn_buf.size),   # spec BV2 v2 V6: its count n_alive
                 e(25, self.sx_buf, self.sx_buf.size),   # spec BV2 v2 V6: the X scratch of the scrambled read
+                e(26, self.bgene_buf, self.bgene_buf.size),   # spec GENES: ten body genes per slot
+                e(27, self.line_buf, self.line_buf.size),   # spec GENES: second ancestor label per slot
+                e(28, self.bgp_buf, 32),   # spec GENES: [on, ms16, test16, five pads]
             ]))
+        self.bg = groups
 
-        self.terrain = None   # spec TR1: packed map when set_terrain ran, None = today
-        self.carry16 = 0      # spec TR1: share of ch1/ch3 waste carried, /65536 (0 = off = today)
-        self.n_sink = 0       # spec TR1: number of sink squares (of the current map)
-        self.pool1 = 0        # spec TR1: quanta of ch1 waste in the world pool (Python whole numbers)
-        self.pool3 = 0        # spec TR1: quanta of ch3 waste in the world pool
-        self._total = 0
-        self.reset()
+    def _write_bgdials(self):
+        """spec GENES: write the gene dials uniform (32 bytes, eight u32) from the current attributes."""
+        self.queue.write_buffer(self.bgp_buf, 0, np.array(
+            [1, self.bgene_ms16, self.bgene_test16, 0, 0, 0, 0, 0], dtype=np.uint32))
 
-    # ---------------------------------------------------------------- helpers
+    def set_bgenes(self, seed, genes=None, line=None, ms16=BGENE_MS16, test16=0):
+        """spec GENES (G1): switch the body genes on in a running world; changes no creature and no field value.
+        seed: a whole number 0..2**32-1. ms16 / test16: 0..65536. genes None: start values for ALL slots from the
+        seed alone (fc.pcg, the hash world_cpu uses); else uint32 (capacity, 10) up to 65536. line None: every
+        slot's label = its own slot number; else uint32 (capacity,)."""
+        if not isinstance(seed, int) or not 0 <= seed < 2 ** 32:
+            raise ValueError(f"set_bgenes: seed must be 0..2**32-1, got {seed!r}")
+        for name, v in (("ms16", ms16), ("test16", test16)):
+            if not isinstance(v, int) or not 0 <= v <= 65536:
+                raise ValueError(f"set_bgenes: {name} must be 0..65536, got {v!r}")
+        cap = self.p.capacity
+        if not self._bg_real:   # spec GENES: the buffers are still the 16-byte stand-ins -- make the real ones
+            st = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST | wgpu.BufferUsage.COPY_SRC
+            self.bgene_buf = self.device.create_buffer(size=40 * cap, usage=st)
+            self.line_buf = self.device.create_buffer(size=4 * cap, usage=st)
+            self._bg_real = True
+        if genes is None:   # spec GENES (G2): start values from the seed alone, pcg on uint32 arrays
+            key = fc.step_key(seed, 0)
+            slots = np.arange(cap, dtype=np.uint32)
+            genes = np.empty((cap, BGENES), dtype=np.uint32)
+            for g in range(BGENES):
+                sub = fc.pcg(np.array([(key ^ (6100 + g)) & fc.M], dtype=np.uint32))[0]
+                genes[:, g] = (fc.pcg(slots ^ sub) & 65535).astype(np.uint32)
+        else:
+            a = np.asarray(genes)
+            if a.dtype != np.uint32 or a.shape != (cap, BGENES) or int(a.max(initial=0)) > 65536:
+                raise ValueError(f"set_bgenes: genes must be uint32 ({cap}, {BGENES}) with values up to 65536")
+            genes = np.ascontiguousarray(a)
+        if line is None:   # spec GENES (G1): every slot starts its own label
+            line = np.arange(cap, dtype=np.uint32)
+        else:
+            a = np.asarray(line)
+            if a.dtype != np.uint32 or a.shape != (cap,):
+                raise ValueError(f"set_bgenes: line must be uint32 ({cap},)")
+            line = np.ascontiguousarray(a)
+        self.bgene_seed = seed
+        self.bgene_ms16 = ms16
+        self.bgene_test16 = test16
+        self.queue.write_buffer(self.bgene_buf, 0, genes)
+        self.queue.write_buffer(self.line_buf, 0, line)
+        self._write_bgdials()
+        self._make_bg()
+
+    def set_test_gene(self, test16):
+        """spec GENES (G5): switch the test gene on or off in a running world; the world itself is untouched."""
+        if self.bgene_seed is None:
+            raise ValueError("set_test_gene: the body genes are off in this world")
+        if not isinstance(test16, int) or not 0 <= test16 <= 65536:
+            raise ValueError(f"set_test_gene: test16 must be 0..65536, got {test16!r}")
+        self.bgene_test16 = test16
+        self._write_bgdials()
+
+    def bgenes(self):
+        """spec GENES: a copy of every slot's ten body genes, uint32 (capacity, 10); ValueError when genes are off."""
+        if self.bgene_seed is None:
+            raise ValueError("the body genes are off in this world")
+        raw = self.device.queue.read_buffer(self.bgene_buf)
+        return np.frombuffer(raw, dtype=np.uint32).reshape(self.p.capacity, BGENES).copy()
+
+    def line(self):
+        """spec GENES: a copy of the second ancestor label of every slot, uint32 (capacity,); ValueError when off."""
+        if self.bgene_seed is None:
+            raise ValueError("the body genes are off in this world")
+        raw = self.device.queue.read_buffer(self.line_buf)
+        return np.frombuffer(raw, dtype=np.uint32).copy()
+
+    def reset_line(self):
+        """spec GENES (G4): every second ancestor label back to its own slot number; ValueError when genes are off."""
+        if self.bgene_seed is None:
+            raise ValueError("the body genes are off in this world")
+        self.queue.write_buffer(self.line_buf, 0, np.arange(self.p.capacity, dtype=np.uint32))
 
     def _write_pparams(self):
         p = self.p
@@ -557,6 +660,10 @@ class GpuGlobe:
             self.forest.reset()
         self.pool1 = 0   # spec TR1: a new world starts with empty pools
         self.pool3 = 0
+        self.bgene_seed = None   # spec GENES (G6): a new world / a load starts without genes (the buffers may stay)
+        self.bgene_ms16 = 0
+        self.bgene_test16 = 0
+        self.queue.write_buffer(self.bgp_buf, 0, np.zeros(8, dtype=np.uint32))
         self._total = self._recompute_total()
 
     def set_parts(self, arr):

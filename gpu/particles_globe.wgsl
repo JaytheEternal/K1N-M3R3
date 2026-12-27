@@ -130,6 +130,15 @@ struct CHParams {
 @group(0) @binding(24) var<storage, read_write> slistn: array<u32>; // spec BV2 v2 V6: [0] = n_alive of that list
 @group(0) @binding(25) var<storage, read_write> sx: array<u32>;     // spec BV2 v2 V6: the X scratch (cap, 64) of the scrambled read
 
+// spec GENES (G1, G2): ten body genes per slot and a second ancestor label, copied and mutated at birth
+struct BGParams {   // 8 u32: [on, ms16, test16, pad0, pad1, pad2, pad3, pad4]; a name ending in 16 is x / 65536
+    on: u32, ms16: u32, test16: u32,
+    pad0: u32, pad1: u32, pad2: u32, pad3: u32, pad4: u32,
+};
+@group(0) @binding(26) var<storage, read_write> bgene: array<u32>;   // spec GENES: gene g of slot i at i * 10u + g, 0..65536 = 1.0
+@group(0) @binding(27) var<storage, read_write> lin: array<u32>;     // spec GENES: second ancestor label per slot
+@group(0) @binding(28) var<uniform> BG: BGParams;                    // spec GENES: on, ms16, test16, then five pads
+
 const M64: u64 = 4294967295lu;      // u32 max as u64
 const VLIM: i64 = 1073741824li;     // 2^30 velocity clip
 const FLAG: u32 = 2147483648u;      // bit 31
@@ -1060,7 +1069,11 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
         if (c64 < 0li) {
             c64 = 0li;
         }
-        let cost = u64(c64);
+        var cost = u64(c64);
+        if (BG.test16 != 0u) {   // spec GENES (G5): the test gene d = gene0 * test16 / 65536 cuts this step's cost
+            let d = (u64(bgene[i * 10u]) * u64(BG.test16)) >> 16u;
+            cost = cost - ((cost * d) >> 16u);
+        }
         var e = u64(parts[ix(ROW_E, i)]);
         var pay = cost;
         if (e < pay) {
@@ -1200,6 +1213,19 @@ fn s_birth(@builtin(global_invocation_id) gid: vec3<u32>,
                 parts[ix(ROW_E, j)] = ce;
                 parts[ix(ROW_ALIVE, j)] = 1u;
                 fam[j] = fam[i];   // spec LS1 F1: the child joins its parent's family (always)
+                if (BG.on != 0u) {   // spec GENES (G3, G4): the child copies the parent's genes with mutation + its label
+                    lin[j] = lin[i];
+                    for (var g = 0u; g < 10u; g++) {   // the parent's genes, never written; gauss draws from the parent
+                        var y = u2i(bgene[i * 10u + g]) + ((gauss(i, 6000u + 2u * g) * u2i(BG.ms16)) >> 16u);
+                        if (y < 0li) {
+                            y = 0li;
+                        }
+                        if (y > 65536li) {
+                            y = 65536li;
+                        }
+                        bgene[j * 10u + g] = u32(y);
+                    }
+                }
                 if (CH.glog != 0u) {   // F3-lite (spec BP-1 v1.7): the child takes its parent's guild label
                     glab[j] = glab[i];
                 }
