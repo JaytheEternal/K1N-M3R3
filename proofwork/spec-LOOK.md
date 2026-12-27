@@ -10,9 +10,9 @@ stays byte for byte as it is and is called the **data look** (food, waste and ch
 **L4 Forests.** Cover c is 0 to 1 (cover / 255). Land colour = mix(land, FOREST = (22, 70, 38), c x forest), before L3. forest is 0 to 1; 0 hides them. No forests in the world: nothing.
 **L5 Colour of a creature.** colour "way": its way of life, exactly the class of `bp_terrain.ways` (ties too), in FILM_COLORS. colour "size": the number of creatures in its body
    (`body_stats.bodies`), in the four classes and colours of `bond_run` (alone, pair, 3 to 8, 9 or more). Sizes belong to the very step that is drawn, never to an older one.
-**L6 Far.** When a ground square is less than 4 pixels wide on the screen, creatures are drawn as in the films: the square's colour becomes mix(ground, mean colour of its creatures, a), a =
+**L6 Far.** When a ground square is less than 8 pixels wide on the screen, creatures are drawn as in the films: the square's colour becomes mix(ground, mean colour of its creatures, a), a =
    min(0.85, 0.75 x sqrt(n / 12)), n = living creatures on it. No bonds are drawn in this case.
-**L7 Near.** From 4 pixels a square on: ground, then bonds, then one filled disc a creature at its place. Radius = clamp(0.16 x square width x (0.6 + 0.4 x e), 1, 20) pixels, e = 0 to 1 from
+**L7 Near.** From 8 pixels a square on: ground, then bonds, then one filled disc a creature at its place. Radius = clamp(0.16 x square width x (0.6 + 0.4 x e), 1, 20) pixels, e = 0 to 1 from
    log(1 + energy) between the 5th and 99th percentile of the living. The disc has a darker rim from radius 4 on. Where discs overlap, the higher slot wins, so the picture never flickers.
 **L8 Bonds.** Every bond of the table is drawn exactly once, as a line from the one creature to the other, also when they sit on two faces of the cube. Colour (235, 235, 225). Width =
    clamp(square width x (0.03 + 0.09 x v), 1, 8) pixels; v = the smaller valve gene of the two / 65535, and v = 0 while sharing is off (`world.bond_shut`).
@@ -24,5 +24,5 @@ stays byte for byte as it is and is called the **data look** (food, waste and ch
 **L10 Speed.** No read-back of the whole world for colour "way". Colour "size" may read the bond table once a picture.
 **L11 The viewer.** `v.look` is "world" or "data"; "world" at the start on GPU worlds; CPU worlds have only "data". Key `w` switches it. `v.colour` is "way" or "size", key `x`. `v.forest` 0 to 1, a slider
    "Forests" at the right end of the legend, shown only when the world has forests and the world look is on; the View menu has all three. The status line names the look. The legend under the picture shows
-   the names and colours that are on the picture now, and "bond: wide = more sharing" when bonds are on. The graphs do not change. Self-checks of the data look run with v.look = "data".
+   the names and colours that are on the picture now, and "bond: wide = more sharing" when bonds are on. Each look keeps its own ground brightness (world 1, data 0.5 at the start). The graphs do not change. Self-checks of the data look run with v.look = "data".
 **L12 The sphere turns while zoomed.** Dragging the sphere always turns it, 0.3 degrees a pixel divided by the zoom; it never pans. Net and map pan as before.

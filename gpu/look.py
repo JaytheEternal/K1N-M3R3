@@ -20,6 +20,7 @@ import bond_run
 import body_stats
 import terrain
 
+NEAR = 8.0                                          # spec LOOK L6: from this width of a square on, creatures are discs
 FOREST, BOND = (22, 70, 38), (235, 235, 225)        # spec LOOK L4, L8; the same numbers stand in look.wgsl
 
 
@@ -38,6 +39,7 @@ class LookPainter:
         self.refresh = max(1, int(refresh))
         self.bonds_drawn = 0
         self._calls = 0
+        self._sized = None                          # (alive row, bond table) the body sizes on the card were made from
         self._elo = self._ehi = None                # not read yet
         d = world.device
         p = world.p
@@ -190,9 +192,15 @@ class LookPainter:
         uploaded as one u32 per slot. Without bonds everybody is alone."""
         world = self.world
         row = np.frombuffer(world.device.queue.read_buffer(world.parts_buf, 4 * gc.ROW_ALIVE * self.cap, 4 * self.cap), np.uint32)
+        bond = world.bonds() if world.bond_on else None
+        same = self._sized is not None and np.array_equal(row, self._sized[0]) and (
+            bond is self._sized[1] if bond is None or self._sized[1] is None else np.array_equal(bond, self._sized[1]))
+        if same:                                    # a paused world: the classes on the card still hold
+            return
+        self._sized = (row, bond)
         alive = row == 1
-        if world.bond_on:
-            _, size = body_stats.bodies(world.bonds(), row)
+        if bond is not None:
+            _, size = body_stats.bodies(bond, row)
         else:
             size = np.where(alive, 1, 0)
         cls = np.searchsorted(np.array(bond_run.SIZES), size, side="right") - 1
@@ -221,7 +229,7 @@ class LookPainter:
             sq_px = (W / 2.0 - 2.0) * (math.pi / 2.0) / N * W / (x1 - x0)
         else:  # net / map
             sq_px = px * W / (x1 - x0)
-        far = sq_px < 4.0
+        far = sq_px < NEAR
 
         self._ensure_image(px)
         self._ensure_key(px, far)

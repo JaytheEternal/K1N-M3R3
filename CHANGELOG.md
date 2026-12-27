@@ -23,6 +23,9 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - Opening a broken file, or a world that can't be built, says what went wrong and keeps the world that was open. When two worlds don't fit on the graphics card together, the viewer asks before it closes the old one. (12/27)
 - An error while running pauses the world and shows a message; before, the picture just froze. (12/27)
 - The picture has its own speed now, so it no longer holds the world back: on the test PC a full world runs about three times as fast with a picture, and about six times as fast with the picture hidden (key K). The View menu sets the pictures per second. (12/27)
+- The viewer shows the real world now, in the colours of the study films: land, day and night, forests (with a slider for how strongly they show) and every creature in the colour of its way of life. Zoom in and every bond is drawn, wider where more energy can be shared. Key X colours creatures by the size of their body instead, key W goes back to the older measuring colours, and a guide under the picture names the colours. (12/27)
+- The new look costs less than the old one: on the test PC a full world runs about one and a half times as fast while you watch. (12/27)
+- The globe can be turned while you are zoomed in. (12/27)
 - The New world window shows the real graphics memory a world needs, and rewind history can be switched off in the Sim menu. (12/27)
 
 **Setting up**

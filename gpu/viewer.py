@@ -163,7 +163,7 @@ class Viewer:
         self.yaw = sg.SPHERE_YAW        # sphere camera azimuth (degrees)
         self.pitch = sg.SPHERE_PITCH    # sphere camera elevation (degrees)
         self.auto_rotate = True         # slow sphere spin until a click
-        self.dim = 0.5                   # ground brightness multiplier
+        self.dims = {"world": 1.0, "data": 0.5}   # ground brightness of each look (spec LOOK L11)
         self.cx = 0.5            # view centre, fraction of the frame width
         self.cy = 0.5            # view centre, fraction of the frame height
         self.shapes = True       # creature symbols when zoomed in (key c)
@@ -485,6 +485,15 @@ class Viewer:
     def toggle_view(self):
         order = ["net", "map", "sphere"]
         self.view = order[(order.index(self.view) + 1) % len(order)]
+
+    @property
+    def dim(self):
+        """Ground brightness of the look that is on."""
+        return self.dims[self.look]
+
+    @dim.setter
+    def dim(self, x):
+        self.dims[self.look] = x
 
     def toggle_look(self):
         """Key w (spec LOOK L11): the world in film colours, or the older data look. CPU worlds have only the data look."""
@@ -1045,13 +1054,14 @@ def run_gui(v):
     apply_layout(ww, hh)
 
     def on_configure(e):
-        now = time.monotonic()
-        if now - on_configure.last[0] < 0.3:
-            return
-        on_configure.last[0] = now
-        apply_layout(e.width or 1, e.height or 1)
+        """The window changed size (the widgets inside it report here too, and are left out): lay it out once it rests."""
+        if e.widget is root and (e.width, e.height) != on_configure.size:
+            on_configure.size = (e.width, e.height)
+            if on_configure.job is not None:
+                root.after_cancel(on_configure.job)
+            on_configure.job = root.after(150, lambda: apply_layout(*on_configure.size))
 
-    on_configure.last = [0.0]
+    on_configure.size, on_configure.job = None, None
     root.bind("<Configure>", on_configure)
 
     panel = [None]
@@ -1589,6 +1599,10 @@ def run_gui(v):
         click("View", "Map"); want("view map", v.view == "map")
         click("View", "Sphere"); want("view sphere", v.view == "sphere")
         click("View", "Net"); want("view net", v.view == "net")
+        g_w = gcanvas.cget("width"), gcanvas.cget("height")
+        names.event_generate("<Configure>", width=40, height=20)
+        time.sleep(0.2); root.update()
+        want("the graphs keep their size when a small widget changes", (gcanvas.cget("width"), gcanvas.cget("height")) == g_w)
         s0 = v.shapes
         click("View", "Creature symbols"); want("symbols", v.shapes != s0 and mvars["shapes"].get() == v.shapes)
         g0 = v.show_graphs
