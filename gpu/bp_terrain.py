@@ -292,10 +292,15 @@ class Films:
             if r is not None:
                 self.guard(part, r.close)
 
+    def _pictures(self):
+        res = film.make(self.out, self.name)
+        self.errors += ["pictures: " + e for e in res["errors"]]   # make never raises: its errors would stay unseen
+        print("FILM", self.name, res, flush=True)
+
     def make(self):
         """The pictures, after the world is saved."""
         if self.rec is not None:
-            self.guard("pictures", lambda: print("FILM", self.name, film.make(self.out, self.name), flush=True))
+            self.guard("pictures", self._pictures)
         for path in self.done:
             self.guard("movie " + os.path.basename(path), closeup.movie, path, path[:-4] + ".mp4")
 
@@ -329,7 +334,7 @@ def _watch(w, terr, out, name, start_day, films):
     return bond_run.Watch(w, terr, out, name, ways, films, film_ground(terr), FILM_LAND, int(w.t) - int(start_day) * bd.DAY)
 
 
-def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial, films=None, watch=None):
+def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial, films=None, watch=None, clock=None):
     os.makedirs(out, exist_ok=True)
     fh = open(os.path.join(out, track_name + "-days.csv"), "w", newline="")
     ffh = open(os.path.join(out, track_name + "-fams.csv"), "w", newline="")
@@ -356,7 +361,12 @@ def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial,
     def wrapped_step():
         if watch is not None:   # spec BONDS: who is alive just before a step that ends in a table row
             watch.before(count[0] + 1, last=count[0] + 1 == steps)
-        r = orig_step()
+        if clock is None:
+            r = orig_step()
+        else:   # the speed log: two clock readings around the step, nothing in the world
+            clock.start()
+            r = orig_step()
+            clock.stop()
         count[0] += 1
         if watch is not None:
             watch.after(r)
@@ -367,6 +377,8 @@ def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial,
                 fwr.writerow(fr)
             fh.flush()
             ffh.flush()
+            if clock is not None:
+                clock.day()
             if w.bgene_seed is not None:   # spec GENES: the same day number as the row it follows
                 gene_day(w, terr, out, track_name, next_day[0])
             next_day[0] += 1
@@ -398,7 +410,18 @@ def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial,
     return result
 
 
-def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16=0, bonds=None):
+def _note(w, doc, clock, extra, info):
+    """What the run's .json says besides the world: the study page it belongs to (extra) and its speed (clock)."""
+    if extra:
+        doc.update(extra)
+    if clock is not None:
+        doc["speed"] = clock.done(bd.DAY)
+    if info is not None:   # for the speed log, read before the world is dropped
+        info.update(card=str(getattr(w, "device_name", "")), squares=int(w.p.N), genes=int(w.bgene_seed is not None),
+                    brains="v2" if w.p.brains and w.p.brain_v2 else "v1" if w.p.brains else "off")
+
+
+def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16=0, bonds=None, clock=None, extra=None, info=None):
     if arm not in ARMS:
         raise ValueError("unknown arm %r" % (arm,))
     os.makedirs(out, exist_ok=True)
@@ -426,7 +449,7 @@ def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16
     np.savez_compressed(os.path.join(out, name + "-fam.npz"), old_of_new=old_of_new)
     fl = Films(w, terr, out, name, 0, closeups, days) if films else None
     wt = _watch(w, terr, out, name, 0, films)
-    result = _drive(w, terr, old_of_new, days, out, name, 0, True, fl, wt)
+    result = _drive(w, terr, old_of_new, days, out, name, 0, True, fl, wt, clock)
     savegame.save(w, os.path.join(out, name + "-world.npz"))
     doc = dict(name=name, arm=arm, start=os.path.basename(str(start)),
                days=days, invalid=int(bool(result["invalid"])),
@@ -436,6 +459,7 @@ def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16
         doc["test16"] = int(test16)
     if bonds is not None:
         doc["bonds"] = bonds
+    _note(w, doc, clock, extra, info)
     with open(os.path.join(out, name + ".json"), "w") as fh:
         json.dump(doc, fh, indent=1)
     del w
@@ -443,13 +467,16 @@ def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16
     if fl is not None:
         fl.w = None
         fl.make()
+        if info is not None:
+            info["errors"] = list(fl.errors)
+            info["closeups"] = [int(p[-6:-4]) for p in fl.done]
     if wt is not None:
         wt.w = None
         wt.make()
     return doc
 
 
-def extend(out, name, days_more, films=True, closeups=()):
+def extend(out, name, days_more, films=True, closeups=(), clock=None, extra=None, info=None):
     os.makedirs(out, exist_ok=True)
     world_path = os.path.join(out, name + "-world.npz")
     with open(os.path.join(out, name + ".json")) as fh:
@@ -487,13 +514,14 @@ def extend(out, name, days_more, films=True, closeups=()):
     fl = Films(w, terr, out, track_name, start_day, closeups, days_more) if films else None
     wt = _watch(w, terr, out, track_name, start_day, films)
     result = _drive(w, terr, old_of_new, days_more, out, track_name,
-                    start_day, False, fl, wt)
+                    start_day, False, fl, wt, clock)
     savegame.save(w, os.path.join(out, track_name + "-world.npz"))
     doc = dict(name=track_name, arm=arm, start=os.path.basename(world_path),
                days=days_more, invalid=int(bool(result["invalid"])),
                n_max=int(result["n_max"]))
     if w.bond_on:   # spec BONDS: taken from the save
         doc["bonds"] = "shut" if w.bond_shut else "free"
+    _note(w, doc, clock, extra, info)
     with open(os.path.join(out, track_name + ".json"), "w") as fh:
         json.dump(doc, fh, indent=1)
     del w
@@ -501,6 +529,9 @@ def extend(out, name, days_more, films=True, closeups=()):
     if fl is not None:
         fl.w = None
         fl.make()
+        if info is not None:
+            info["errors"] = list(fl.errors)
+            info["closeups"] = [int(p[-6:-4]) for p in fl.done]
     if wt is not None:
         wt.w = None
         wt.make()
@@ -520,6 +551,9 @@ def main():
     ap.add_argument("--genes", type=int, default=None, help="spec GENES: the seed of the body genes (absent = off)")
     ap.add_argument("--test-gene", type=float, default=0.0, help="spec GENES: gene 0 makes a step up to this many percent cheaper (stage 0a: 10)")
     ap.add_argument("--bonds", default=None, choices=["free", "shut"], help="spec BONDS: bonds on, with free or shut valves (needs --genes)")
+    ap.add_argument("--study", default=None, help="the study page (.md) with both bets, written before the run")
+    ap.add_argument("--no-bets", default=None, metavar="WHY", help="instead of --study: why this run needs no bets")
+    ap.add_argument("--start-anyway", default=None, metavar="WHY", help="start although the launch check says no")
     a = ap.parse_args()
     kw = dict(films=not a.no_film, closeups=[int(x) for x in a.closeups.split(",") if x.strip()])
     if a.genes is not None:   # spec GENES: the test gene belongs to a world with genes
@@ -545,14 +579,62 @@ def main():
         if os.path.exists(os.path.join(a.out, a.extend + "-x.json")):
             print("SKIP", a.extend, flush=True)
             return
-        extend(a.out, a.extend, a.days if a.days is not None else 8, **kw)
+        _checked(a, a.extend + "-x", kw, lambda kw: extend(a.out, a.extend, a.days if a.days is not None else 8, **kw))
         return
     if not a.start or not a.arm or not a.name:
         ap.error("run needs --start, --arm and --name")
     if os.path.exists(os.path.join(a.out, a.name + ".json")):
         print("SKIP", a.name, flush=True)
         return
-    run(a.start, a.arm, a.days if a.days is not None else 16, a.out, a.name, **kw)
+    _checked(a, a.name, kw, lambda kw: run(a.start, a.arm, a.days if a.days is not None else 16, a.out, a.name, **kw))
+
+
+def _checked(a, name, kw, go):
+    """A run from the command line: the launch check, the run, the speed log, the after-run check. None of them touches
+    the world, and only the launch check can stop a run (before the world loads)."""
+    import kin_tmp
+    import launch_check
+    import run_check
+    import speed_log
+    import study_page
+    root = study_page.REPO
+    kin_tmp.use()   # temp files go where this PC wants them
+    bonds, arm = a.bonds or "off", a.arm
+    if a.extend is not None:   # both stand in the first run's .json
+        try:
+            with open(os.path.join(a.out, a.extend + ".json"), encoding="utf-8") as fh:
+                base = json.load(fh)
+        except OSError:
+            raise SystemExit("--extend %s: no %s.json in %s" % (a.extend, a.extend, a.out))
+        bonds, arm = base.get("bonds", "off"), base.get("arm")
+        if a.study is None and a.no_bets is None:   # a longer run belongs to the same study
+            a.study, a.no_bets = base.get("study"), base.get("no_bets")
+            a.study = a.study and os.path.join(root, a.study)
+    study = os.path.abspath(a.study) if a.study else None
+    live = launch_check.Live(launch_check.live_dir(root), name, bonds)   # before the check: two starts at once see each other
+    launch_check.gate(a.out, name, study, a.no_bets, bonds, root, force=a.start_anyway)
+    extra = dict(films=bool(kw["films"]))
+    if study:
+        extra.update(study=os.path.relpath(study, root).replace(os.sep, "/"), study_sha=study_page.sha(study),
+                     bets=study_page.bets_of(study))
+    if a.no_bets:
+        extra["no_bets"] = a.no_bets
+    if a.start_anyway:
+        extra["start_anyway"] = a.start_anyway
+    version = speed_log.code_version(root)   # before the run: the code may change while it goes
+    clock, info = speed_log.Clock(live.poll), dict(errors=[], closeups=[])
+    try:
+        go(dict(kw, clock=clock, extra=extra, info=info))
+    except Exception as e:
+        info["errors"].append("the run stopped: %s: %s" % (type(e).__name__, e))
+        raise
+    finally:
+        live.close()
+        if "card" in info:   # the days are finished, even if a picture failed after them
+            speed_log.finish(os.path.join(root, "runs", "speed-log.csv"), dict(
+                info, **clock.done(bd.DAY), date=speed_log.now(), version=version, run=name, arm=arm, bonds=bonds,
+                films=int(kw["films"]), together=live.max_others, days=clock.days))
+        run_check.report(a.out, name, films=kw["films"], closeups=info["closeups"], run_errors=info["errors"])
 
 
 if __name__ == "__main__":

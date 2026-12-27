@@ -34,7 +34,8 @@ def start(folder, seed):
     os.makedirs(out, exist_ok=True)
     log = open(os.path.join(out, "s%d.log" % seed), "w")
     return subprocess.Popen([sys.executable, "-B", "bp_terrain.py", "--start", "../runs/size-s%d/fixed-world.npz" % seed,
-                             "--arm", "nat", "--days", DAYS, "--out", os.path.abspath(out), "--name", "s%d" % seed],
+                             "--arm", "nat", "--days", DAYS, "--out", os.path.abspath(out), "--name", "s%d" % seed,
+                             "--no-bets", "speed test"],
                             cwd=GPU, stdout=log, stderr=log)
 
 

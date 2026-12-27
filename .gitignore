@@ -16,6 +16,8 @@ runs/**/*-film.bin
 runs/**/*-close-*.bin
 runs/**/*-strip.png
 runs/**/*-odd-*.png
+# marks of runs that are going right now (gpu/launch_check.py)
+runs/.live/
 
 # PROJECTS: reports, consults, reviews and helper scripts are tracked; raw run output is not
 PROJECTS/*.log

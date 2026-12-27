@@ -66,6 +66,19 @@ ORDER OF OPERATIONS: the shared runbook section 1A (THE ONE PLACE, Owner 12/14);
 | brief index | briefs/make_index.py | `python -B briefs/make_index.py` after adding or archiving briefs |
 | forest prototype | proofwork/fp1_forest_proto.py | `--days 120`; SETTINGS comment = what each setting taught |
 
+## 2b. Habits that run by themselves (12/27)
+Rule: one right answer every time = a script; needs judgment = a habit. Nothing here has to be remembered, except the last row.
+| habit | runs when | what it does |
+|---|---|---|
+| before-launch check, gpu/launch_check.py | every bp_terrain.py run, before the world loads | no start without both bets, enough memory and disk, no local model, one bond run at a time, nothing on the system drive. Needs `--study PAGE` (a page with both bets; "no bet" from Jay counts) or `--no-bets "why"`; `--start-anyway "why"` skips it |
+| speed log, gpu/speed_log.py | every bp_terrain.py run | a row in runs/speed-log.csv (version, switches, ms a step) and one line: as usual, SLOWER, or what a new switch costs |
+| after-run check, gpu/run_check.py | end of every bp_terrain.py run | valid, all days, files and films there, inside runs/; says what the study page still needs. Again by hand: `python -B gpu/run_check.py FOLDER/NAME`; `--unfiled` lists studies without a result |
+| bets first, gpu/study_page.py | gene_report.py | the numbers of a run with a study page stay closed until both bets and "What Jay saw" are written, and when a bet changed after the start; `--open-anyway "why"` is kept with the run |
+| release due, change list, tidy-up, tools/push_notes.py | every push of main (git-hooks/pre-push) | notes only, never a block or a delete. By hand: `--release`, `--tidy` |
+| **pointer** | a new study | start its page with `python -B gpu/study_page.py --template` |
+| **pointer** | a new script that reads a run's numbers | first line: `study_page.require_open(["FOLDER/NAME"])`. The csv files themselves are not locked |
+Hooks: `git config core.hooksPath git-hooks` once per checkout; then the hooks are always the repo's own, no copying.
+
 ## 3. Lints (0 findings = good; run before every checkpoint)
 - `python -B CB/tools/mem_lint.py --root . --memory <HOME>/.claude/projects/<PROJECT-MEMORY>/memory --also <WORKSPACE> --also CB`
 - `python -B CB/tools/code_lint.py --root .`  (code_lint_keep.txt = kept on purpose, each with a reason)

@@ -58,4 +58,6 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 done <<REFS
 $refs
 REFS
+# Notes only, never a block: change list, release due, things to tidy (12/27). Quiet unless main is pushed.
+echo "$refs" | python -B tools/push_notes.py >&2
 exit $bad

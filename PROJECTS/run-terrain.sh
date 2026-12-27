@@ -14,7 +14,7 @@ one() {   # arm start seed
   if [ -n "$DRY" ]; then echo "$n $f"; return 0; fi
   stop "$n"
   echo "START $n $(date)" >> $LOG
-  python -B bp_terrain.py --start "$f" --arm "$1" --days 16 --out $OUT --name "$n" >> $OUT/run.log 2>&1
+  python -B bp_terrain.py --start "$f" --arm "$1" --days 16 --out $OUT --name "$n" --no-bets "bars set beforehand in spec-TR1.md" >> $OUT/run.log 2>&1
   echo "END $n exit $? $(date)" >> $LOG
 }
 runs() {
@@ -33,7 +33,7 @@ for n in $(python -B ../PROJECTS/terrain_report.py --out $OUT --rising | tr -d '
   [ -e "$OUT/$n-x.json" ] && continue
   stop "$n-x"
   echo "START $n-x $(date)" >> $LOG
-  python -B bp_terrain.py --extend "$n" --out $OUT --days 8 >> $OUT/run.log 2>&1
+  python -B bp_terrain.py --extend "$n" --out $OUT --days 8 --no-bets "bars set beforehand in spec-TR1.md" >> $OUT/run.log 2>&1
   echo "END $n-x exit $? $(date)" >> $LOG
 done
 echo "QUEUE DONE $(date)" >> $LOG

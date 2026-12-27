@@ -12,7 +12,7 @@ for r in "mixed 1" "mixed 7" "spec 1" "spec 7"; do
   [ -e ../PROJECTS/natural-stop ] && { echo "STOPPED before $n $(date)" >> $LOG; exit 0; }
   [ -e "$OUT/$n.json" ] && continue
   echo "START $n $(date)" >> $LOG
-  python -B bp_terrain.py --start "$f" --arm nat --days 16 --out $OUT --name "$n" --closeups 1,8,16 >> $OUT/run.log 2>&1
+  python -B bp_terrain.py --start "$f" --arm nat --days 16 --out $OUT --name "$n" --closeups 1,8,16 --no-bets "start worlds, spec-NATURAL.md" >> $OUT/run.log 2>&1
   echo "END $n exit $? $(date)" >> $LOG
 done
 echo "QUEUE DONE $(date)" >> $LOG

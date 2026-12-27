@@ -20,6 +20,7 @@ Read 1A steps 0-8 there; this list only names the Kinmere tool for each step:
 7-8 records: LOCAL-TEAM-SCORECARD.md row, NK-NOTES line, TRACKS.md row, commit command (both trailers).
 
 ## C. Before any GPU launch
+- Study runs (bp_terrain.py): bets, memory, local model, other runs, drives are checked at the start. (tool, TOOLS 2b)
 - GPU-BOOKING.md free (preflight P2); book your line; ONE Qwen4 slot; suite only with the model UNLOADED.
 - Never edit gpu/ or a workdir while a batch or planted-bug run uses it.
 

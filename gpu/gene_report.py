@@ -8,6 +8,8 @@ import sys
 
 import numpy as np
 
+import study_page
+
 WAYS = ("waste", "sun0", "sun2", "own", "broad")   # spec GENES: the ways() classes, in the order of the table
 MIN_N = 4000    # spec GENES: a way with fewer creatures says nothing
 Z = 3.5         # spec GENES: the bar is z standard errors of the idle genes
@@ -170,6 +172,7 @@ def _selftest():
 
 
 def main():
+    why = study_page.pop_open_anyway(sys.argv)
     ap = argparse.ArgumentParser(description="spec GENES: the reading of a gene against the idle genes")
     ap.add_argument("worlds", nargs="+", help="NAME-PATH: a folder and the name of a world")
     ap.add_argument("--gene", type=int, default=0, help="the gene under test")
@@ -183,6 +186,11 @@ def main():
         ap.error("genes are 0..9 and at least two must be idle")
     if a.gene in idle:
         ap.error("--gene %d stands in the idle list %s" % (a.gene, a.idle))
+    runs = [p + end for p in a.worlds for end in ("", "-x")]
+    if why is None:   # the numbers wait for the bets and for what Jay saw in the films
+        study_page.require_open(runs)
+    else:
+        study_page.note_opened(a.worlds, why)
     worlds = []
     for p in a.worlds:
         folder, name = os.path.split(p)
