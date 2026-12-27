@@ -101,6 +101,7 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
 ## 5. Other mechanics
 - DONE: nutrient recycling (dead creatures leave detritus in channel 1).
 - IDEA: heritable mutation rate; limited lifespan.
+- Herding check (Jay 12/27): do untied creatures move together more than their food and waste explain? Measure before predation, as the starting level. Notes: PROJECTS/bonding/stage-0.md.
 - Predation = B8 above.
 
 ## 6. Metrics (HANDOFF: build early)

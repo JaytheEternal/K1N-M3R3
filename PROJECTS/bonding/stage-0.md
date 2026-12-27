@@ -35,3 +35,8 @@ Not blind in one point: Claude had seen the shares of body sizes printed on one 
 Largest body at the end 380 creatures. Creatures in mixed bodies: 5.4 % of those in bodies.
 
 Scripts: `proofwork/film_compare.py`, `proofwork/move_together.py`, `proofwork/slow_sun.py`.
+
+## Later remark from Jay, after the numbers were opened
+12/27/2026, 12:11 AM ET, pinned on `t1-odd-1.png` at a stream of everything eaters crossing the plains between two lowlands: "Here in the movies you can see them shifting around with the waste as groups. we should consider observing for herding of sorts. It makes sense while predation still isnt a thing no?"
+
+**Idea for a herding check (not built, not approved):** ask whether creatures that are *not* tied to each other head the same way more than their food and waste explain. Three things look alike in a film and must be told apart: tied bodies, everybody following the same waste, and real herding. Measuring it before predation exists gives the starting level to compare with later.
