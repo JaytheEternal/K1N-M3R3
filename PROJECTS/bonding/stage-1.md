@@ -32,3 +32,8 @@ Then, for free and for shut: `python -B gpu/gene_report.py <folder>/s1-mixed-<x>
 What was already known when this was written: in stage 0, after one day, average *stay* had risen in waste eaters and fallen in the other four. That is one day of one world with sharing on.
 
 **Order of reading:** Jay watches the films and says what stands out, and that is written down here. Then the numbers. Then Claude Science checks them.
+
+## What Jay saw, before any gene number was opened
+**First world (mixed start), both films, 12/27/2026, 2:58 AM ET, own words:** "Wow Heron, these latest videos are fucking AMAZING!! Im seeing the sun eaters break off from their normal waves and settle into little groups in s1-mixed-film-both !! Sharing on also seems to have a decent sized impact, visually its hard to tell right now what that is though. I hope this visual breakdown is a bit more useful than my normal ones."
+
+Seen by both of us at that time: the shares of body sizes printed at the top of the bodies film.
