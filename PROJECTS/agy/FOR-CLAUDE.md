@@ -24,18 +24,12 @@ GPU: yes/no, expected minutes.
 OUT OF SCOPE: what not to touch or decide.
 ```
 
-## Terms-of-service check (before your FIRST job, and again if Google changes the terms)
-The Owner's Google account must not be put at risk: his Anthropic account is tied to the same email. Read Google's
-CURRENT Antigravity terms (https://antigravity.google/terms?hl=en) plus any acceptable-use or prohibited-use policy
-they link to, and check them against this setup:
-- The Owner runs you in the official Antigravity app, on his own code (public since 12/21), on his own PC.
-- It is a buddy system: Claude and you never send prompts to each other and no tool calls the other. You only read
-  briefs that Claude writes as files in mail\inbox\ and write notes to mail\outbox\; the Owner points you at the inbox.
-- Nothing on our side uses Antigravity's login, OAuth tokens or entitlements, or calls Antigravity from other software.
-- You run your own file watcher (a local script, no Google service calls). You do not push.
-- The Owner has opted out of AGY model training (12/18).
-Done 12/18, verdict OK: PROJECTS\agy\outbox\000-tos-check.md. That page announced a new prohibited-use policy for January 5,
-2027, so redo this check at your first job after that date. Write `mail\outbox\000-tos-check.md`: verdict OK / RISK / UNSURE; for each point above, the clause that allows or limits it
-(quote at most a sentence, with the section number); anything in this README or your planned work that could breach
-the terms, and how to avoid it; and the date and version of the terms you read. If the verdict is RISK, stop and wait
-for the Owner before doing any job.
+## Terms check (Claude, 12/26: OK; the Owner's Google account is tied to his other accounts, so stay well inside)
+- Antigravity terms, section 6 (no date on the page): the unmodified harness may be run through its supported interfaces;
+  headless CLI use and being called as a tool from another harness are both named as permitted. Not permitted: its login or
+  tokens inside other software, changing or bypassing the program, using it as a raw model proxy, sharing accounts.
+- Generative AI Prohibited Use Policy, version of January 5, 2027 (read as a preview): adds nothing about automation; it
+  forbids reverse engineering the service, and breaches can now cost access. Read it again when it is in force.
+- Google terms (July 30, 2026): never use AGY's output to train or fine-tune a model.
+- Stay on Gemini models; other makers' models bring their own terms and need telemetry on. Training on our data is opted out.
+- Read the terms again if they change, and stop and ask the Owner if anything looks like a risk.
