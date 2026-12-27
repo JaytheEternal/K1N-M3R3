@@ -40,9 +40,9 @@ def write(path, text, mode='w'):
         f.write(text)
 
 
-# 1. Default plan resolves PROJECTS/agy/inbox with >= 30s interval and >= 10s stable
+# 1. Default plan resolves mail/inbox with >= 30s interval and >= 10s stable
 code, out, _ = run(['--print-plan'])
-expected_suffix = os.path.join('PROJECTS', 'agy', 'inbox')
+expected_suffix = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'mail', 'inbox')
 check(
     '1 default plan',
     code == 0 and expected_suffix in out and 'stable=10 ' in out and 'interval=30 ' in out,
