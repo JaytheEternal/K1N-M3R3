@@ -61,6 +61,10 @@ with tempfile.TemporaryDirectory() as d:
     code, out, _ = run(['--inbox', os.path.join(d, 'missing')] + FAST)
     check('3 missing inbox exit 64', code == 64, out)
 
+    # 3b. Missing inbox with --print-plan exits 0 and prints WATCH plan
+    code, out, _ = run(['--inbox', os.path.join(d, 'missing'), '--print-plan'])
+    check('3b missing inbox --print-plan exit 0', code == 0 and 'WATCH ' in out, out)
+
     # 4. Ignores non-.md files, empty .md files, and files inside done/
     write(os.path.join(d, 'notes.txt'), 'not a brief\n')
     write(os.path.join(d, '001-empty.md'), '')
