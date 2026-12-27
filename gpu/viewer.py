@@ -549,6 +549,8 @@ class Viewer:
         picture, or None when none was drawn."""
         now = time.perf_counter()
         stepped, paused = False, self.paused
+        if self.rate_cap is not None:               # a new, faster speed counts at once, not after the old waiting time
+            self.next_step_t = min(self.next_step_t, now + 1.0 / self.rate_cap)
         if paused:
             self.rate_t0 = None                     # do not count paused time
             self.next_step_t = now

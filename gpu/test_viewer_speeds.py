@@ -233,6 +233,18 @@ def part5():
     stop(v, th)
     drop(v)
 
+    v = make()
+    v.rate_cap = 1
+    th = start(v)
+    time.sleep(0.3)
+    t0 = v.world.t
+    v.rate_cap = 100
+    time.sleep(0.4)
+    steps = v.world.t - t0
+    stop(v, th)
+    check(steps >= 25, "a faster speed counts at once: " + str(steps) + " steps in 0.4 s")
+    drop(v)
+
 # part 6: S7 a command is taken within one step and one picture
 def part6():
     path = "speeds_save_test.bin"

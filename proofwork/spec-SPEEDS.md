@@ -15,8 +15,8 @@ S4 A picture is due when 1 / pic_rate seconds have passed since the last one beg
    after a picture that took d seconds, the next one begins at least d seconds after it ended. (Not with pic_rate None.)
 S5 Hidden. v.hidden True, or v.minimized True (the window sets it): no picture is drawn at all, tick() returns None, the sim runs on at its speed. When both are False
    again, the next tick() draws at once. A picture is also due at once after: a rewind, a new or loaded world, one single step, pausing.
-S6 The average sim speed is exact: with rate_cap 20, 3 seconds give 60 steps, give or take 2, whatever the picture does. After falling behind the clock starts again;
-   steps are never made up in a burst.
+S6 The average sim speed is exact: with rate_cap 20, 3 seconds give 60 steps, give or take 2, whatever the picture does. A lag of up to half a second (a slow picture) is made up,
+   after a longer one the clock starts again. A new sim speed counts at once.
 S7 A command from the window (save, load, rewind, pause) waits for at most one step and one picture.
 S8 v.last_sps is the real number of steps per second, v.last_pps the real number of pictures per second, both over windows of at least 0.5 s. The status line shows both, or
    "picture hidden".
