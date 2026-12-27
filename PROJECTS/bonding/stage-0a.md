@@ -26,3 +26,22 @@ Then: `python -B gpu/gene_report.py <folder>/0a-mixed-s1 <folder>/0a-spec-s7 --g
 |---|---|---|
 | Jay | 60 % | "I just expect a potential bump along the way" |
 | Claude | 75 % | |
+
+## Result, 12/26/2026: SPOTTED
+
+Both worlds ran all 16 days and are valid (0 invalid steps). The reading says "sign for" in all five ways of life and "sign against" in none.
+
+| Way of life | Creatures at the start | Extra descendants a day (gene of 1 against 0) | Bar | Standard errors | First world, second world | Smallest effect we would find 80 % of the time | The same as "a step this much cheaper" |
+|---|---|---|---|---|---|---|---|
+| Waste eaters | 28,286 | 2.32 | 0.29 | 27.9 | 2.30, 2.35 | 0.36 | 1.6 % |
+| Sun 0 eaters | 91,568 | 3.30 | 0.58 | 19.8 | 3.14, 3.47 | 0.72 | 2.2 % |
+| Sun 2 eaters | 116,010 | 3.25 | 0.50 | 22.8 | 3.13, 3.43 | 0.62 | 1.9 % |
+| Own-waste eaters | 19,813 | 1.47 | 1.00 | 5.1 | 1.32, 1.84 | 1.24 | 8.4 % |
+| Broad eaters | 96,400 | 1.96 | 0.48 | 14.4 | 2.07, 1.99 | 0.59 | 3.0 % |
+
+- **Luck stays quiet.** Each idle gene was read as if it were the test gene, against the other eight: 0 of 45 readings called a sign.
+- **The gene spread.** Its average rose from 0.50 to 0.87 in both worlds; the idle genes ended between 0.45 and 0.59.
+- **The weak spot is the own-waste eaters.** There a gene must be worth about 8 % of the step's cost before we would see it. "No sign" for bonding in that way of life will say little.
+- **Limits.** The last column assumes the effect grows in proportion to the saving; only 10 % was tested. A gene that helps in some places and hurts in others can also stay hidden.
+
+Both bets (Jay 60 %, Claude 75 %) were on "spotted".
