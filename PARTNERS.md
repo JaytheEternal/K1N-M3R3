@@ -54,7 +54,7 @@ HANDOFF-DEEP (#science THIRD PARTNER, CS consult 15) and reviews/inbox/README.md
 
 ## 4. AGY = Google Antigravity (Gemini) coding partner (Owner 12/18, set up by the Projects AGY thread)
 - CODE, not advice: takes briefs we write, like the local team; candidate to take over coding jobs from it.
-- RULES + FORMATS: PROJECTS/agy/README.md. MAILBOX (12/26): ../Kinmere-agy/mail/{inbox,outbox}, untracked; write briefs there.
+- RULES: PROJECTS/agy/README.md (AGY reads it), FOR-CLAUDE.md (brief format, saving its usage, terms check). MAILBOX (12/26): ../Kinmere-agy/mail/{inbox,outbox}, untracked; write briefs there.
 - WHERE: its own worktree ../Kinmere-agy, branches agy/*; never our checkout, never main. It commits but never
   pushes (public repo); its commits show up in the shared .git, we review, merge and push.
 - GPU: one job at a time; it books GPU-BOOKING.md and runs PROJECTS/agy/gpu-free.ps1 (FREE/BUSY) first.
