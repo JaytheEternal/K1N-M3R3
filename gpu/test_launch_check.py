@@ -40,6 +40,15 @@ assert r["steps"] == 7 and abs(r["ms_step"] - 4.0) < 1e-6, r
 assert abs(r["ms_all"] - (0.712 + 0.006) * 1000 / 7) < 1e-3, r
 assert abs(c.done(100)["ms_step"] - 4.0) < 1e-6   # shorter than a day: median of steps
 
+def broken():
+    raise OverflowError
+
+
+c = sl.Clock(broken)   # a side job that fails must not stop a world
+c.day()
+c.day()
+assert c.days == 2
+
 # --- code_version ---
 repo = os.path.join(T, "repo")
 os.makedirs(os.path.join(repo, "gpu"))

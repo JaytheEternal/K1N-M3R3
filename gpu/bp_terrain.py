@@ -469,7 +469,7 @@ def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16
         fl.make()
         if info is not None:
             info["errors"] = list(fl.errors)
-            info["closeups"] = [int(p[-6:-4]) for p in fl.done]
+            info["closeups"] = [int(p[:-4].rsplit("-d", 1)[1]) for p in fl.done]
     if wt is not None:
         wt.w = None
         wt.make()
@@ -531,7 +531,7 @@ def extend(out, name, days_more, films=True, closeups=(), clock=None, extra=None
         fl.make()
         if info is not None:
             info["errors"] = list(fl.errors)
-            info["closeups"] = [int(p[-6:-4]) for p in fl.done]
+            info["closeups"] = [int(p[:-4].rsplit("-d", 1)[1]) for p in fl.done]
     if wt is not None:
         wt.w = None
         wt.make()
@@ -606,6 +606,8 @@ def _checked(a, name, kw, go):
                 base = json.load(fh)
         except OSError:
             raise SystemExit("--extend %s: no %s.json in %s" % (a.extend, a.extend, a.out))
+        except ValueError:
+            raise SystemExit("--extend %s: %s.json can't be read" % (a.extend, a.extend))
         bonds, arm = base.get("bonds", "off"), base.get("arm")
         if a.study is None and a.no_bets is None:   # a longer run belongs to the same study
             a.study, a.no_bets = base.get("study"), base.get("no_bets")
@@ -615,7 +617,11 @@ def _checked(a, name, kw, go):
     launch_check.gate(a.out, name, study, a.no_bets, bonds, root, force=a.start_anyway)
     extra = dict(films=bool(kw["films"]))
     if study:
-        extra.update(study=os.path.relpath(study, root).replace(os.sep, "/"), study_sha=study_page.sha(study),
+        try:
+            page = os.path.relpath(study, root)
+        except ValueError:   # a page on another drive, started anyway
+            page = study
+        extra.update(study=page.replace(os.sep, "/"), study_sha=study_page.sha(study),
                      bets=study_page.bets_of(study))
     if a.no_bets:
         extra["no_bets"] = a.no_bets

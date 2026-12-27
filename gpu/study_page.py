@@ -52,7 +52,7 @@ def bets(text):
     out = dict(jay=None, claude=None)
     inside = False
     for line, level in _lines(text):
-        if level or line.startswith("**"):
+        if level or re.match(r"\*\*[^*]+\*\*:?\s*$", line) or (line.startswith("**") and re.search(r"\bbets?\b", line, re.I)):
             inside = re.search(r"\bbets?\b", line, re.I) is not None
         elif inside and line.lstrip().startswith("|"):
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -154,7 +154,7 @@ def numbers_open(run_paths):
         for key, who in (("jay", "Jay"), ("claude", "Claude")):
             if found[key] is None:
                 reasons.append("%s: write %s's bet in %s" % (name, who, study))
-            elif key in at_start and at_start[key] != found[key]:
+            elif at_start.get(key) is not None and at_start[key] != found[key]:   # None: started anyway, without it
                 reasons.append("%s: %s's bet in %s changed since the run began" % (name, who, study))
         if doc.get("films") is not False and film_notes(text) is None:
             reasons.append('%s: Jay watches the films first, then write it under "What Jay saw" in %s' % (name, study))

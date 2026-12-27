@@ -111,6 +111,11 @@ assert code == 6 and "--open-anyway" in out and "p.md" in out
 write(pg, page())
 assert quiet(study_page.require_open, [run]) == (None, "")
 
+write(run + ".json", json.dumps(dict(study="PROJECTS/p.md", bets=dict(jay="yes", claude="yes"))))   # a bet changed after the start
+assert len(study_page.numbers_open([run])) == 1 and "Claude's bet" in study_page.numbers_open([run])[0]
+write(run + ".json", json.dumps(dict(study="PROJECTS/p.md", bets=dict(jay=None, claude="no"))))   # started anyway, written later
+assert study_page.numbers_open([run]) == []
+
 argv = ["x", "--open-anyway", "a broken film", "y"]
 assert study_page.pop_open_anyway(argv) == "a broken film" and argv == ["x", "y"]
 assert study_page.pop_open_anyway(argv) is None and argv == ["x", "y"]
@@ -235,6 +240,11 @@ os.remove(os.path.join(folder, "w-x-genes-d03.npz"))
 assert run_check.check(folder, "w-x") == ["missing: w-x-genes-d03.npz"]
 table(os.path.join(folder, "w-x-days.csv"), ["day"], [[4], [5]])
 assert "w-x-days.csv: days missing or out of order" in run_check.check(folder, "w-x")
+
+# a bold note between the heading and the table does not hide the bets; a bold heading of another part ends them
+table_text = "| Jay | yes | |\n| Claude | no | |\n"
+assert study_page.bets("## Bets\n**Setup:** 16 days.\n" + table_text) == dict(jay="yes", claude="no")
+assert study_page.bets("## Bets\n**The runs**\n" + table_text) == dict(jay=None, claude=None)
 
 folder, _ = make("good")
 outside = tempfile.mkdtemp()

@@ -35,7 +35,10 @@ class Clock:
     def day(self):
         self.days += 1
         if self.each_day is not None:
-            self.each_day()
+            try:
+                self.each_day()
+            except Exception:   # a side job must never stop a running world
+                self.each_day = None
 
     def done(self, day_steps):
         """dict(steps, ms_step, ms_all); the times are None when no step was timed."""

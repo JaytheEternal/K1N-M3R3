@@ -38,6 +38,10 @@ def _temp():
         return None
 
 
+def _same(path):
+    return os.path.normcase(os.path.realpath(path))
+
+
 def homes(repo_root):
     """Where runs may live: runs/, and for this checkout also the big-data folder, the one that holds the temp folder."""
     found = [os.path.join(repo_root, "runs")]
@@ -101,7 +105,10 @@ def _check(out, name, films, closeups, problems):
     genes, bonds = "gene_seed" in doc, bool(doc.get("bonds"))
     if extended:   # an extension's json names no gene seed: the run it goes on from does
         try:
-            genes = genes or "gene_seed" in _doc(os.path.join(out, base + ".json"))
+            first = base   # the genes are named in the very first run only
+            while first.endswith("-x") and "gene_seed" not in _doc(os.path.join(out, first + ".json")):
+                first = first[:-2]
+            genes = genes or "gene_seed" in _doc(os.path.join(out, first + ".json"))
         except Exception:
             problems.append("can't be read: %s.json, the run this one goes on from" % base)
 
@@ -200,7 +207,7 @@ def unfiled(repo_root, skip=None):
     waiting, temp = {}, _temp()
     try:
         for folder, dirs, files in (step for home in homes(repo_root) for step in os.walk(home)):
-            dirs[:] = sorted(d for d in dirs if os.path.join(folder, d) != temp)
+            dirs[:] = sorted(d for d in dirs if not temp or _same(os.path.join(folder, d)) != _same(temp))
             for fname in sorted(files):
                 if not fname.endswith(".json"):
                     continue

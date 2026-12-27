@@ -24,6 +24,7 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - Lowlands: waste eaters lived on in the lowland worlds, and every bar set beforehand was passed on two seeds. (12/25)
 - Test gene: the reading method found a gene known to help, in all five ways of life. (12/26)
 - Herding: creatures follow food and waste, not each other. Bonds make them bunch up. (12/27)
+- Bonding, first look (two worlds, signs only): evolution leaned towards staying tied in waste eaters and away from it in sun eaters. Tied sun eaters were less likely to die after sunset; the cause is not shown. (12/27)
 
 **Study runs look after themselves**
 - A study run checks the computer and the written predictions before it starts, keeps a log of its own speed, and checks its files when it ends. The numbers stay closed until the films were watched. (12/27)
