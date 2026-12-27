@@ -131,11 +131,14 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   alone leave broad eaters at about 90 %; with food regions 20-29 %. Follow-ups (seeds 8, 9; 25 % carried; LOW+FOOD to day 24)
   = possible later work, none planned. KEEP the four LOW+FOOD end worlds runs/tr1/food-*-world.npz on the PC (bonding may
   start from them).
-- NEXT (Owner 12/25; order = KINMERE-DOCKET section 0): (1) BONDING, draft 4: its spec is being prepared, nothing built; which
-  world it runs in is open; (2) final BOB SPRITES (look picked 12/25: soft joins + glass skin, PROJECTS/bob-trial/NOTES.md);
+- NOW 12/26: BONDING BUILD. Plan = PROJECTS/bonding/spec-BONDS.md (draft 9), exact rules spec-GENES.md and spec-BOND-PHYSICS.md. Part 1 GENES
+  DONE (gpu/gene_report.py, bp_terrain --genes --test-gene). Muse's answer key for bonds: proofwork/bonds/bond_key.py. Stage 0a started 12/26
+  9:25 PM (rules + bets: PROJECTS/bonding/stage-0a.md). Every later stage needs the Owner's go. PC froze 12/26 while two GPU tests
+  ran at once: heavy tests one at a time through proofwork/guard_run.py.
+- NEXT (Owner 12/25; order = KINMERE-DOCKET section 0): (1) BONDING (line above); (2) final BOB SPRITES (look picked 12/25: soft joins + glass skin, PROJECTS/bob-trial/NOTES.md);
   (3) VIEWER (rewind empties the terrain pools: fix there). Mountains and cliffs come later on the lowlands' terrain map.
   The big design thinking goes before Jan 3.
-- OLDER FAILING CHECKS (same before TR1): test_bp, test_cross_globe (binding 640 vs 656), test_fp1s. For the local team.
+- OLDER FAILING CHECKS (same before TR1, and same output before the genes 12/26): test_bp, test_cross_globe (binding 640 vs 656), test_fp1s. For the local team.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - OPEN: track proofwork specs in git? (proofwork/ is ignored today)
