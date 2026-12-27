@@ -44,6 +44,10 @@ How it is read (Claude): "in between the sun" is the dark side. Question to chec
 
 **First world, 3:02 AM ET, on the same dark-side patches, own words:** "Yes I cant show without multiple captures, but we will get those later, the yellow specs in the dark appear to be moving. I suspect what you said, leftover food, or perhaps bonded groups can survive the night by outpacing how much starvation they experience? I have no clue, we need numbers for that."
 
+**Second world (specialist start), 12/27/2026, 3:09 AM ET, with four captures** (day 2.25 and day 8.41 of the way-of-life film, day 5.54 of the bodies film, and the last-day close-up), **own words:** "First screencap film 1, yellow groups consistent over multiple days. Sharing off, that same spot, taken over by other creatures. Third screencap, Sharing on appears to have more creature movement across the world in general, Fourth screencap, sharing on appears to have better spacing for some reason."
+
+Known to Jay by then: the first world's dark-side check, further down.
+
 ## The runs
 All four finished on 12/27/2026, between 1:52 and 3:03 AM. None is broken: 0 invalid, bond book and body checks held at every table row, 370,000 to 376,000 creatures at the end, largest body ever 1,335.
 
