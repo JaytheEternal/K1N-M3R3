@@ -363,8 +363,9 @@ def test_g3_banner():
     v = viewer.Viewer(viewer_args("gpu"))
     need(v.overflow_banner() == "", "banner before any overflow")
     v.paused = False
-    v.speed, v.rate_cap = 10, None                          # 10 steps per tick: the guard must stop after the first
-    v.tick()
+    v.rate_cap = None                                       # full speed: one step per tick (spec SPEEDS S3)
+    for _ in range(10):
+        v.tick()
     need(v.step == 10 and not v.paused, f"normal tick: step {v.step}, paused {v.paused}")
     need(v.headroom_text().startswith("headroom x"), f"GPU info line headroom: {v.headroom_text()!r}")
     plant_overflow(v.world)

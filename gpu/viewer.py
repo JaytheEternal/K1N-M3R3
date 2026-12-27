@@ -19,9 +19,10 @@ import snap_globe as sg
 import painter
 
 # (steps per tick, max real steps per second or None). The first 5 are SLOW levels (Owner 12/9: x1 too fast to watch).
-LEVELS = [(1, 1), (1, 2), (1, 5), (1, 10), (1, 20),
-          (1, None), (2, None), (4, None), (8, None), (16, None), (32, None), (64, None)]
-DEFAULT_LEVEL = 5                                   # x1, as before
+LEVELS = [1, 2, 5, 10, 20, 50, 100, None]           # sim speed in steps per second, None = full speed (spec SPEEDS S1)
+DEFAULT_LEVEL = 5                                   # 50/s
+PICTURES = [60, 30, 15, 5, 1, None]                 # pictures per second, None = after every step (spec SPEEDS S2)
+BEHIND = 0.5                                        # seconds the sim may lag before its clock starts again (S6)
 SNAP_EVERY = 100                                    # rewind snapshot every 100 steps (spec v0.4 D3)
 SNAP_KEEP = 20                                      # keep the last 20 (= 2,000 steps back)
 
@@ -40,6 +41,7 @@ KEYS = [
     ("View", "h", "hue: relative / absolute / family", ("h",)),
     ("View", "d", "ground brightness", ("d",)),
     ("View", "r", "auto-rotate the sphere", ("r",)),
+    ("View", "k", "hide / show the picture (the world runs on)", ("k",)),
     ("Move", "mouse wheel", "zoom at the mouse", ()),
     ("Move", "[  ]", "zoom out / in (also Page Down / Page Up)",
      ("[", "]", "PageUp", "PageDown", "Prior", "Next")),
@@ -105,10 +107,16 @@ class Viewer:
         self.step = 0
         self.paused = True       # Owner 12/9: start paused (SPACE starts the sim)
         self.speed_idx = DEFAULT_LEVEL
-        self.speed, self.rate_cap = LEVELS[DEFAULT_LEVEL]
-        self.last_step_t = 0.0                      # perf_counter time of the last stepping
-        self.rate_t0 = time.perf_counter()          # real-rate window start
-        self.rate_n = 0                             # steps done in the window
+        self.rate_cap = LEVELS[DEFAULT_LEVEL]
+        self.next_step_t = 0.0                      # perf_counter time the next step is due
+        self.rate_t0 = None                         # real-rate window: time of its first step, None = starts with the next one
+        self.rate_n = 0                             # steps since then
+        self.pic_rate = 30                          # spec SPEEDS S2: one of PICTURES
+        self.hidden = self.minimized = False        # spec SPEEDS S5: no picture is drawn while one of them is True
+        self.draw_now = True                        # a picture is due at once, whatever pic_rate says
+        self.was_paused = True
+        self.pic_t, self.pic_d = 0.0, 0.0           # when the last picture began, and how long it took
+        self.pic_t0, self.pic_n, self.last_pps = None, 0, 0.0   # the same window for pictures
         self.view = "net"
         self.hue = "relative"
         self.overflow_cpu = None   # spec CF1 G3 (CPU worlds have no overflow_at)
@@ -187,19 +195,20 @@ class Viewer:
 
     def single_step(self):
         self.append_ledger(self.world.step())
+        self.draw_now = True
 
     def faster(self):
         if self.speed_idx < len(LEVELS) - 1:
             self.speed_idx += 1
-            self.speed, self.rate_cap = LEVELS[self.speed_idx]
+            self.rate_cap = LEVELS[self.speed_idx]
 
     def slower(self):
         if self.speed_idx > 0:
             self.speed_idx -= 1
-            self.speed, self.rate_cap = LEVELS[self.speed_idx]
+            self.rate_cap = LEVELS[self.speed_idx]
 
     def speed_label(self):
-        return f"{self.rate_cap}/s" if self.rate_cap is not None else f"x{self.speed}"
+        return f"{self.rate_cap}/s" if self.rate_cap is not None else "full speed"
 
     def validate(self, p):
         """Error message for nonsense values, or None (spec v0.3E D3)."""
@@ -311,9 +320,8 @@ class Viewer:
         self.HISTORY.clear()
         self.SAMPLES.clear()
         self.last_sps = 0.0
-        self.rate_n = 0
-        self.rate_t0 = time.perf_counter()
-        self.last_step_t = 0.0
+        self.rate_t0 = None
+        self.draw_now = True
         self.paused = True                 # a new world starts paused at step 0
         self.step_once = False
         self.reset_view()
@@ -454,6 +462,7 @@ class Viewer:
             self.status_msg = "nothing older to rewind to"
             return False
         self.step = t
+        self.draw_now = True
         while self.HISTORY and self.HISTORY[-1][0] >= t:
             self.HISTORY.pop()
         self.next_snap = t + SNAP_EVERY
@@ -536,30 +545,80 @@ class Viewer:
         return frame
 
     def tick(self):
+        """One round of the worker (spec SPEEDS S3): one step if one is due, then a picture if one is due. Returns the
+        picture, or None when none was drawn."""
         now = time.perf_counter()
-        if not self.paused:
-            if self.rate_cap is None or now - self.last_step_t >= 1.0 / self.rate_cap:
-                if self.rate_cap is None or now - self.last_step_t > 2.0 / self.rate_cap:
-                    self.last_step_t = now                  # first step, or fell behind: restart the clock
-                else:
-                    self.last_step_t += 1.0 / self.rate_cap  # exact average rate (no drift)
-                for _ in range(self.speed):
-                    self.append_ledger(self.world.step())
-                    if self.paused:   # spec CF1 G3: an overflow paused the world mid-batch
-                        break
-                self.rate_n += self.speed
-            dt = now - self.rate_t0                 # REAL rate: steps / wall time (stepping + drawing)
-            if dt >= (0.5 if self.rate_cap is None else max(0.5, 5.0 / self.rate_cap)):
-                self.last_sps = self.rate_n / dt
-                self.SAMPLES.append((time.time(), self.last_sps))
-                self.rate_t0 = now
-                self.rate_n = 0
-        else:
-            self.rate_t0 = now                      # do not count paused time
-            self.rate_n = 0
+        stepped, paused = False, self.paused
+        if paused:
+            self.rate_t0 = None                     # do not count paused time
+            self.next_step_t = now
+            if not self.was_paused:
+                self.draw_now = True
+        elif self.rate_cap is None or now >= self.next_step_t:
+            if self.rate_cap is not None:
+                late = now - self.next_step_t > max(BEHIND, 2.0 / self.rate_cap)
+                self.next_step_t = (now if late else self.next_step_t) + 1.0 / self.rate_cap   # exact average, no burst (S6)
+            self.append_ledger(self.world.step())
+            stepped = True
+            self.count_step(time.perf_counter())
+        self.was_paused = paused                    # as it was before the step: an overflow pauses the world in it
+        if self.hidden or self.minimized:
+            self.draw_now, self.pic_t0, self.last_pps = True, None, 0.0
+            return None
+        now = time.perf_counter()
+        if not (self.draw_now or now >= self.picture_due() or (self.pic_rate is None and (stepped or self.paused))):
+            return None
+        self.draw_now = False                       # before drawing: a wish that comes in while drawing stays
+        self.pic_t = now
         frame = self.render_frame()
+        self.pic_d = time.perf_counter() - now
+        self.count_picture(now)
         self.current_frame = frame
         return frame
+
+    def picture_due(self):
+        """When the next picture may begin (spec SPEEDS S4); never by the clock with 'every step'."""
+        if self.pic_rate is None:
+            return float("inf")
+        return self.pic_t + max(1.0 / self.pic_rate, 0.0 if self.paused else 2.0 * self.pic_d)
+
+    def count_step(self, now):
+        """spec SPEEDS S8: the real steps per second, from step to step."""
+        if self.rate_t0 is None:
+            self.rate_t0, self.rate_n = now, 0
+            return
+        self.rate_n += 1
+        dt = now - self.rate_t0
+        if dt >= (0.5 if self.rate_cap is None else max(0.5, 5.0 / self.rate_cap)):
+            self.last_sps = self.rate_n / dt
+            self.SAMPLES.append((time.time(), self.last_sps))
+            self.rate_t0, self.rate_n = now, 0
+
+    def count_picture(self, now):
+        """spec SPEEDS S8: the real pictures per second, from picture to picture."""
+        if self.pic_t0 is None:
+            self.pic_t0, self.pic_n = now, 0
+            return
+        self.pic_n += 1
+        if now - self.pic_t0 >= max(0.5, 5.0 / (self.pic_rate or 60)):
+            self.last_pps = self.pic_n / (now - self.pic_t0)
+            self.pic_t0, self.pic_n = now, 0
+
+    def rest(self):
+        """How long the worker may sleep: until the next step or picture, at most 0.05 s so that commands never wait."""
+        wait = [0.05]
+        if not self.paused:
+            wait.append(0.0 if self.rate_cap is None else self.next_step_t - time.perf_counter())
+        if not (self.hidden or self.minimized):
+            if self.draw_now:
+                return 0.0
+            wait.append(0.01 if self.pic_rate is None and self.paused else self.picture_due() - time.perf_counter())
+        return max(0.0, min(wait))
+
+    def pictures_text(self):
+        if self.hidden or self.minimized:
+            return "picture hidden"
+        return f"pictures/s {self.last_pps:.0f}"
 
     def stopped(self, e):
         """spec OPEN O3: pause the world and say why. The same error again and again is said once."""
@@ -620,17 +679,17 @@ class Viewer:
                 if self.step_once:
                     self.step_once = False
                     self.single_step()
-                    frame = self.render_frame()
-                else:
-                    frame = self.tick()
-                self.last_error = ""
-                with self.lock:
-                    self.latest = frame
+                frame = self.tick()
+                if frame is not None or not self.paused:
+                    self.last_error = ""
+                if frame is not None:
+                    with self.lock:
+                        self.latest = frame
             except Exception as e:            # spec OPEN O3: the picture never dies silently
                 self.stopped(e)
-            if self.paused:
-                # paused: idle slowly, but keep a turning sphere smooth (Owner 12/9: auto-rotate laggy)
-                time.sleep(0.01 if (self.view == "sphere" and self.auto_rotate) else 0.05)
+            pause = self.rest()
+            if pause > 0.0:
+                time.sleep(pause)
 
     # ------------------------------------------------------------ zoom / pan
 
@@ -1083,11 +1142,16 @@ def run_gui(v):
         loop.t_prev[0] = now_r
         with v.lock:
             frame = v.latest
-        if frame is not None:
-            v.current_frame = frame
+        v.minimized = root.state() == "iconic"
+        lw = max(pic.winfo_width(), 1)
+        lh = max(pic.winfo_height(), 1)
+        look = (v.hidden, lw, lh, v.zoom, v.cx, v.cy)
+        if v.hidden:
+            if look != loop.look:
+                pic.configure(image="", text="Picture hidden. The world runs on.", fg=DIM)
+        elif frame is not None and (frame is not loop.frame or look != loop.look):   # spec SPEEDS S10: only when new
+            loop.frame = frame
             shown = v.view_of(frame)
-            lw = max(pic.winfo_width(), 1)
-            lh = max(pic.winfo_height(), 1)
             fw, fh = shown.size
             sc = min(lw / fw, lh / fh)
             shown = shown.resize((max(1, int(fw * sc)), max(1, int(fh * sc))),
@@ -1098,7 +1162,8 @@ def run_gui(v):
                 v.photo = ImageTk.PhotoImage(shown)
             else:
                 v.photo.paste(shown)
-            pic.configure(image=v.photo)
+            pic.configure(image=v.photo, text="")
+        loop.look = look
         L = v.ledger or {"n_alive": 0, "births": 0, "deaths": 0, "error": 0.0}
         pause = " | PAUSED" if v.paused else ""
         extra = f" | ground x{v.dim:g}" if v.dim != 1.0 else ""
@@ -1106,7 +1171,7 @@ def run_gui(v):
             extra += " | rotating"
         p_now = getattr(v.world, "p", v.params)   # no world for a moment while another one opens
         stats.configure(text=(f"step {v.step} = {gc.sim_clock(v.step, p_now)} | alive {int(L['n_alive'])} | "
-                              f"steps/s {v.last_sps:.1f} | births {int(L['births'])} "
+                              f"steps/s {v.last_sps:.1f} | {v.pictures_text()} | births {int(L['births'])} "
                               f"deaths {int(L['deaths'])} | energy error {L['error']:g} | "
                               f"speed {v.speed_label()}{pause} | zoom x{v.zoom:.1f}{extra} | "
                               f"painter {v.painter_name} | hue {v.hue} | world N{v.params.N} "
@@ -1134,6 +1199,7 @@ def run_gui(v):
         root.after(33, loop)
 
     loop.t_prev = [time.monotonic()]
+    loop.look = loop.frame = None
 
     def on_key(e):
         if e.widget.winfo_toplevel() is not root:
@@ -1188,6 +1254,8 @@ def run_gui(v):
             v.dim = {1.0: 0.5, 0.5: 0.25, 0.25: 1.0}[v.dim]
         elif k == "c":
             v.shapes = not v.shapes
+        elif k == "k":
+            v.hidden = not v.hidden
         elif k == "n":
             open_new_world()
         elif k == "b":
@@ -1231,12 +1299,15 @@ def run_gui(v):
     mvars = {"paused": tk.BooleanVar(), "speed": tk.IntVar(), "view": tk.StringVar(),
              "shapes": tk.BooleanVar(), "graphs": tk.BooleanVar(), "rotate": tk.BooleanVar(),
              "hue": tk.StringVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True),
+             "hidden": tk.BooleanVar(), "pictures": tk.IntVar(),
              "rewind": tk.BooleanVar()}   # spec OPEN O7: the Keep rewind history check mark
 
     def sync_menu():
         mvars["paused"].set(v.paused)
         mvars["rewind"].set(v.rewind_on)   # spec OPEN O7
         mvars["speed"].set(v.speed_idx)
+        mvars["pictures"].set(PICTURES.index(v.pic_rate))
+        mvars["hidden"].set(v.hidden)
         mvars["view"].set(v.view)
         mvars["shapes"].set(v.shapes)
         mvars["graphs"].set(v.show_graphs)
@@ -1253,7 +1324,10 @@ def run_gui(v):
 
     def set_speed():
         v.speed_idx = mvars["speed"].get()
-        v.speed, v.rate_cap = LEVELS[v.speed_idx]
+        v.rate_cap = LEVELS[v.speed_idx]
+
+    def set_pictures():
+        v.pic_rate = PICTURES[mvars["pictures"].get()]
 
     def set_view():
         v.view = mvars["view"].get()
@@ -1337,8 +1411,8 @@ def run_gui(v):
     m.add_command(label="Rewind 100 steps", accelerator="B", command=lambda: act("b"))
     m.add_checkbutton(label="Keep rewind history", variable=mvars["rewind"], command=set_history)
     m.add_separator()
-    for i, (n_, cap_) in enumerate(LEVELS):
-        m.add_radiobutton(label=f"Speed {cap_}/s" if cap_ else f"Speed x{n_}",
+    for i, cap_ in enumerate(LEVELS):
+        m.add_radiobutton(label=f"Speed {cap_}/s" if cap_ else "Full speed",
                           variable=mvars["speed"], value=i, command=set_speed)
     menubar.add_cascade(label="Sim", menu=m)
     m = tk.Menu(menubar, tearoff=0)
@@ -1361,6 +1435,11 @@ def run_gui(v):
                           variable=mvars["dim"], value=d_, command=set_dim)
     m.add_command(label="Reset zoom", accelerator="0", command=lambda: act("0"))
     m.add_separator()
+    pics = tk.Menu(m, tearoff=0)
+    for i, n_ in enumerate(PICTURES):
+        pics.add_radiobutton(label=str(n_) if n_ else "Every step", variable=mvars["pictures"], value=i, command=set_pictures)
+    m.add_cascade(label="Pictures per second", menu=pics)
+    m.add_checkbutton(label="Hide picture", accelerator="K", variable=mvars["hidden"], command=lambda: act("k"))
     m.add_checkbutton(label="Show bottom bars", variable=mvars["bars"], command=set_bars)
     menubar.add_cascade(label="View", menu=m)
     view_menu = m
@@ -1392,6 +1471,10 @@ def run_gui(v):
         s0 = v.shapes
         click("View", "Creature symbols"); want("symbols", v.shapes != s0 and mvars["shapes"].get() == v.shapes)
         g0 = v.show_graphs
+        click("View", "Hide picture"); want("hidden", v.hidden and mvars["hidden"].get())
+        click("View", "Hide picture"); want("shown again", not v.hidden)
+        pics.invoke(3); want("pictures 5/s", v.pic_rate == 5); pics.invoke(1); want("pictures 30/s", v.pic_rate == 30)
+        click("Sim", "Full speed"); want("full speed", v.rate_cap is None and v.speed_label() == "full speed")
         click("View", "Graphs"); want("graphs", v.show_graphs != g0)
         r0 = v.auto_rotate
         click("View", "Auto-rotate (sphere)"); want("rotate", v.auto_rotate != r0)
@@ -1465,7 +1548,7 @@ def run_gui(v):
             panel[0].destroy()
         # spec v0.4.1 proof 1: every key in KEYS changes something (quit and picture-save are skipped)
         def state():
-            return (v.paused, v.speed_idx, v.step_once, v.step, v.view, v.hue, v.show_graphs, v.dim,
+            return (v.paused, v.speed_idx, v.hidden, v.step_once, v.step, v.view, v.hue, v.show_graphs, v.dim,
                     v.auto_rotate, v.shapes, v.zoom, v.cx, v.cy, v.yaw, v.pending_rewind, v.status_msg,
                     panel[0] is not None and panel[0].winfo_exists(),
                     controls[0] is not None and controls[0].winfo_exists())
@@ -1475,6 +1558,7 @@ def run_gui(v):
                     continue
                 v.paused = True
                 v.zoom, v.cx, v.cy = 4.0, 0.5, 0.5
+                v.speed_idx = DEFAULT_LEVEL           # room to go faster and slower
                 time.sleep(0.15)                      # let the worker settle
                 s0 = state()
                 do_key(code)
@@ -1543,6 +1627,7 @@ def run_headless(v, frames):
             print(f"HEADLESS FAIL clock {t}: {gc.sim_clock(t, q)!r} != {want!r}")
             return 1
     v.paused = False   # the self-test runs the sim
+    v.rate_cap = v.pic_rate = None   # a step and a picture on every tick
     v.shapes = False   # old picture comparisons are for plain dots
     last = None
     ms = []
@@ -1640,8 +1725,8 @@ def run_headless(v, frames):
     # slow-speed check: level 2 = 5 steps/s -> 1.2 s of ticks must make 5..7 steps
     v.paused = False
     v.speed_idx = 2
-    v.speed, v.rate_cap = LEVELS[2]
-    v.last_step_t = 0.0
+    v.rate_cap, v.hidden = LEVELS[2], True   # the sim clock alone (a CPU world with brains is too slow for it)
+    v.next_step_t = 0.0
     s0 = v.step
     t_end = time.perf_counter() + 1.2
     while time.perf_counter() < t_end:
@@ -1651,7 +1736,7 @@ def run_headless(v, frames):
         print(f"HEADLESS FAIL slow speed: {n_slow} steps in 1.2 s at {v.speed_label()} (want 5..7 at 5/s)")
         return 1
     v.speed_idx = DEFAULT_LEVEL
-    v.speed, v.rate_cap = LEVELS[DEFAULT_LEVEL]
+    v.rate_cap, v.pic_rate, v.hidden = LEVELS[DEFAULT_LEVEL], 30, False
     # background-thread check
     n_before = len(v.HISTORY)
     v.running = True

@@ -187,10 +187,6 @@ def part1():
             v.rate_cap = None   # no limit: every tick steps
         except Exception:
             pass
-        try:
-            v.speed = 1
-        except Exception:
-            pass
         t0 = v.world.t
         for i in range(40):
             v.tick()

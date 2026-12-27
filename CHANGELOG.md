@@ -22,6 +22,7 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - Study worlds open in the viewer, with their terrain, genes, bonds and brains, from .kin and .npz files. (12/27)
 - Opening a broken file, or a world that can't be built, says what went wrong and keeps the world that was open. When two worlds don't fit on the graphics card together, the viewer asks before it closes the old one. (12/27)
 - An error while running pauses the world and shows a message; before, the picture just froze. (12/27)
+- The picture has its own speed now, so it no longer holds the world back: on the test PC a full world runs about three times as fast with a picture, and about six times as fast with the picture hidden (key K). The View menu sets the pictures per second. (12/27)
 - The New world window shows the real graphics memory a world needs, and rewind history can be switched off in the Sim menu. (12/27)
 
 **Setting up**
