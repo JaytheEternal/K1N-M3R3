@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image, ImageTk
 
 import globe_cpu as gc
+import memory_need
 import rewind as rw
 import snap_globe as sg
 import painter
@@ -88,6 +89,7 @@ class Viewer:
                                      brain_table=getattr(args, "brain_table", ""),   # spec FP1 S1
                                      energy_cap=getattr(args, "energy_cap", 0.0))   # spec FP1 E1
         self.world = make_world(args.world, self.params)
+        self.first_params = self.params   # spec OPEN O5: the settings the viewer starts with, for a small world
         # Painter selection: explicit --painter, else gpu for a gpu world,
         # cpu otherwise. The gpu painter requires a gpu world.
         self.painter_name = args.painter if args.painter else (
@@ -130,6 +132,12 @@ class Viewer:
         self.status_msg = ""         # last save / load result, shown in the status line
         self.snaps = rw.Snaps(keep=SNAP_KEEP)   # (t, parts, field, mem, undo) rewind snapshots
         self.pending_rewind = False  # set by key b; the worker rewinds
+        self.pending_history = None  # spec OPEN O7: True / False the worker switches rewind history to (None: none)
+        self.rewind_on = True        # spec OPEN O7: the Sim menu check mark, True at the start
+        self.question = None         # spec OPEN O4: dict(text=..., yes=<request>) of a yes / no box
+        self.close_first = False     # spec OPEN O5: the open world may be dropped before the new one is built
+        self.last_error = ""         # spec OPEN O3: the last error of a step or a picture, and when it came
+        self.error_t = 0.0
         self.next_snap = 0
         self.take_snap()
         self.latest = None
@@ -209,26 +217,80 @@ class Viewer:
         """Ask the worker thread to replace the world with one built from p (safe from the GUI)."""
         self.pending = p
 
-    def rebuild(self, p, world=None):
-        """Worker thread only. Build a new world from p. On any error keep the old world,
-        store the message in self.rebuild_error and return False."""
+    def device_name(self):
+        """spec OPEN O4: the adapter this world draws on, so the room is read from the right card."""
+        return getattr(self.world, "device_name", None) if self.world is not None else None
+
+    def open_bytes(self):
+        """spec OPEN O4: graphics memory the open world already holds; 0 when no world is open."""
+        if self.world is None:
+            return 0
+        return memory_need.world_bytes(self.world.p, self.world.bgene_seed is not None, self.world.bond_on)
+
+    def check_room(self, p, genes, bonds, close_first):
+        """spec OPEN O4: (verdict, need, room) for a world of p with these genes and bonds: 'fits',
+        'after closing' or 'too big'; an unknown room is 'fits'. CPU worlds always fit, and with
+        close_first the open world is already gone, so it fits too."""
+        if self.args.world != "gpu":
+            return "fits", 0, None
+        need = memory_need.world_bytes(p, genes, bonds)
+        room, _name = memory_need.card_room(self.device_name())
+        if close_first:
+            return "fits", need, room
+        return memory_need.verdict(need, room, self.open_bytes()), need, room
+
+    def too_big_text(self, need, room):
+        """spec OPEN O4: one plain line saying how much it needs and how much there would be with the open world closed."""
+        room = max(0, room + self.open_bytes() - memory_need.SPARE)
+        return ("LOAD FAILED: this world needs %s of graphics memory, and this card has room for %s"
+                % (need_text(need), need_text(room)))
+
+    def ask(self, text, request):
+        """spec OPEN O4: the window shows the text as a yes / no box; `request` is the same work for a yes."""
+        self.question = dict(text=text, yes=request)
+
+    def answer(self, yes):
+        """spec OPEN O4: a yes sets question to None and close_first True beside the same request; a No
+        changes nothing."""
+        q = self.question
+        self.question = None
+        if not q or not yes:
+            return
+        kind, what = q["yes"]
+        self.close_first = True
+        if kind == "load":
+            self.pending_load = what
+        else:
+            self.pending = what
+
+    def drop_world(self):
+        """spec OPEN O5: the open world, its picture and its snapshots are dropped and gc frees the memory."""
         import gc as pygc
-        err = self.validate(p)
-        if err is None:
-            try:
-                if world is None:
-                    world = make_world(self.args.world, p)
-                pnt = (painter.GpuPainter(world, refresh=self.painter.refresh)
-                       if self.painter_name == "gpu" else None)
-            except Exception as e:
-                err = f"{type(e).__name__}: {e}"
-        if err is not None:
-            self.rebuild_error = err
-            return False
-        self.world = None                  # drop the old world and painter ...
-        self.painter = None
-        pygc.collect()                     # ... and free their GPU memory now (reference cycles)
-        self.world, self.painter, self.params = world, pnt, p
+        self.world, self.painter, self.snaps = None, None, None
+        pygc.collect()
+
+    def build(self, p, world=None):
+        """spec OPEN O2: everything that can fail, before the old world is dropped: the world, its picture
+        and a NEW Snap ring with its first snapshot. On error the text goes to self.rebuild_error."""
+        self.rebuild_error = None
+        try:
+            if world is None:
+                err = self.validate(p)
+                if err is not None:
+                    raise ValueError(err)
+                world = make_world(self.args.world, p)
+            pnt = (painter.GpuPainter(world, refresh=self.painter.refresh if self.painter else 1)
+                   if self.painter_name == "gpu" else None)
+            snaps = rw.Snaps(keep=SNAP_KEEP)
+            snaps.on = self.rewind_on      # spec OPEN O7: the switch stays as it was set
+            snaps.take(world)
+        except Exception as e:
+            self.rebuild_error = plain_error(e)
+            return None
+        return world, pnt, snaps
+
+    def after_swap(self, p):
+        """spec OPEN B2: the fields of a freshly swapped world, set once the new one is in place."""
         if not self.args.px:
             w, h = self.screen_wh
             self.px = max(1, min((w - 560) // (4 * p.N), (h - 200) // (3 * p.N)))
@@ -249,9 +311,38 @@ class Viewer:
         self.reset_view()
         self.rebuild_error = None
         self.rebuilds += 1
-        self.snaps.clear()
-        self.take_snap()
         self.refresh_headroom(force=True)
+
+    def open_small(self, err):
+        """spec OPEN O5: the world asked for could not be built; the settings the viewer starts with open
+        instead, and the message says so."""
+        built = self.build(self.first_params)
+        if built is None:
+            return False
+        self.world, self.painter, self.snaps = built
+        self.params = self.first_params
+        self.after_swap(self.first_params)
+        self.rebuild_error = None
+        self.status_msg = f"LOAD FAILED: {err}. A small new world is open instead"
+        return True
+
+    def rebuild(self, p, world=None, close_first=False):
+        """Worker thread only. Build a new world from p, then swap world, painter and snapshots at once.
+        spec OPEN O2: on any error the open world stays the same object, unchanged, and the message goes to
+        self.rebuild_error."""
+        import gc as pygc
+        if close_first:
+            self.drop_world()              # spec OPEN O5: closed first, so its memory comes back
+        built = self.build(p, world)
+        if built is None:
+            pygc.collect()                 # spec OPEN O5b: nothing half built stays referenced
+            if close_first:
+                self.open_small(self.rebuild_error)   # spec OPEN O5: the old world is gone, so a small one opens
+            return False
+        self.world, self.painter, self.snaps = built
+        self.params = p
+        pygc.collect()                     # spec OPEN O5b: the old world's memory comes back at once
+        self.after_swap(p)
         return True
 
     def save_world(self, path):
@@ -265,17 +356,48 @@ class Viewer:
             self.status_msg = f"SAVE FAILED: {type(e).__name__}: {e}"
             return False
 
-    def load_world(self, path):
-        """Worker thread only. Load a saved world through rebuild(); on error keep the old world."""
+    def load_failed(self, err, close_first=False):
+        """spec OPEN O2: one plain line for a load that failed. With close_first the open world is gone
+        already, so the small world of spec OPEN O5 opens instead and the message says so."""
+        import gc as pygc
+        self.rebuild_error = err
+        pygc.collect()                     # spec OPEN O5b: nothing half built stays referenced
+        if close_first and self.open_small(err):
+            return
+        self.status_msg = f"LOAD FAILED: {err}"
+        self.rebuild_error = None
+
+    def load_world(self, path, close_first=False):
+        """Worker thread only. Load a saved world: check the file, check the room, close the old world,
+        load it, rebuild. spec OPEN O2: a file that cannot be read never costs the open world."""
+        import gc as pygc
         import savegame
+        try:
+            info = savegame.peek(path)     # spec OPEN O5: settings and format, never the big tables
+        except Exception as e:
+            self.status_msg = f"LOAD FAILED: {os.path.basename(path)} is not a saved Kinmere world"
+            return False
+        verdict, need, room = self.check_room(info["p"], info["genes"], info["bonds"], close_first)
+        if verdict == "after closing":     # spec OPEN O4: the window shows it as a yes / no box
+            self.ask("Both worlds do not fit together on this card: this world needs %s. Close the open "
+                     "world first? Everything since its last save is lost." % need_text(need), ("load", path))
+            return False
+        if verdict == "too big":           # spec OPEN O4: nothing starts, the line says how much of each
+            self.status_msg = self.too_big_text(need, room)
+            return False
+        if close_first:
+            self.drop_world()              # spec OPEN O5: the old world is gone before anything else starts
         try:
             world, hist = savegame.load(path, self.args.world)
         except Exception as e:
-            self.status_msg = f"LOAD FAILED: {e}"
+            self.load_failed(plain_error(e), close_first)
             return False
-        if not self.rebuild(world.p, world):
-            self.status_msg = f"LOAD FAILED: {self.rebuild_error}"
-            self.rebuild_error = None
+        if not self.rebuild(world.p, world, close_first):
+            del world                      # spec OPEN O5b: the last reference to what was half built
+            pygc.collect()
+            if self.rebuild_error:         # spec OPEN O5: a small world already said so in its own line
+                self.status_msg = f"LOAD FAILED: {self.rebuild_error}"
+                self.rebuild_error = None
             return False
         self.step = world.t
         self.HISTORY.extend(hist)
@@ -284,12 +406,38 @@ class Viewer:
         return True
 
     def take_snap(self):
-        """Keep a rewind snapshot of the world as it is now."""
+        """Keep a rewind snapshot of the world as it is now.
+        spec OPEN O7: with the rewind history off no snapshot is taken and no old brains are read."""
+        if not self.rewind_on:
+            return
         self.snaps.take(self.world)
         self.next_snap = self.world.t + SNAP_EVERY
 
+    def toggle_rewind(self):
+        """spec OPEN O7: the switch itself runs in the worker thread, like the other commands."""
+        self.rewind_on = not self.rewind_on
+        self.pending_history = self.rewind_on
+
+    def apply_history(self, on):
+        """Worker thread only. spec OPEN O7: off drops the history, on starts a new one; the world stays."""
+        self.rewind_on = bool(on)
+        self.snaps.switch(self.world, self.rewind_on)
+        self.status_msg = "rewind history on" if self.rewind_on else "rewind history off"
+        if self.rewind_on:
+            self.next_snap = self.world.t + SNAP_EVERY
+
+    def rewind_text(self):
+        """spec OPEN O7: the status line, 'rewind 300 steps' or 'rewind off'."""
+        if not self.rewind_on:
+            return "rewind off"
+        w, snaps = self.world, self.snaps   # the worker may be between two worlds
+        return "rewind %d steps" % (snaps.reach(w) if w is not None and snaps is not None else 0)
+
     def rewind(self):
         """Worker thread only. Go back to the newest snapshot older than now (spec v0.4 D4-D6)."""
+        if not self.rewind_on:   # spec OPEN O7
+            self.status_msg = "rewind is off (Sim menu)"
+            return False
         t = self.snaps.rewind(self.world)
         if t is None:
             self.status_msg = "nothing older to rewind to"
@@ -402,29 +550,73 @@ class Viewer:
         self.current_frame = frame
         return frame
 
+    def stopped(self, e):
+        """spec OPEN O3: pause the world and say why. The same error again and again is said once."""
+        text = "STOPPED: " + plain_error(e)
+        if text != self.last_error:
+            self.last_error = text
+            self.status_msg = text
+        self.error_t = time.monotonic()
+        self.paused = True
+
+    def run_pending(self):
+        """Worker thread only: the window's commands, each in its own try (spec OPEN O3), in the order they
+        are set."""
+        if self.pending is not None:
+            p, self.pending = self.pending, None
+            verdict, need, room = self.check_room(p, False, False, self.close_first)
+            if verdict == "after closing":     # spec OPEN O4: a new world may close the old one first
+                self.ask("Both worlds do not fit together on this card: the new world needs %s. Close the "
+                         "open world first? Everything since its last save is lost." % need_text(need),
+                         ("new", p))
+                return
+            if verdict == "too big":
+                self.status_msg = self.too_big_text(need, room)
+                return
+            close = self.close_first
+            self.close_first = False
+            self.guard(lambda: self.rebuild(p, close_first=close))
+        if self.pending_save is not None:
+            path, self.pending_save = self.pending_save, None
+            self.guard(self.save_world, path)
+        if self.pending_load is not None:
+            path, self.pending_load = self.pending_load, None
+            close = self.close_first           # spec OPEN B4: the worker takes and clears it
+            self.close_first = False
+            self.guard(self.load_world, path, close)
+        if self.pending_rewind:
+            self.pending_rewind = False
+            self.guard(self.rewind)
+        if self.pending_history is not None:   # spec OPEN O7: the switch runs here, like the other commands
+            on, self.pending_history = self.pending_history, None
+            self.guard(self.apply_history, on)
+
+    def guard(self, fn, *a):
+        """Worker thread only: one command under a try, so an error never ends the thread (spec OPEN O3)."""
+        try:
+            fn(*a)
+        except Exception as e:
+            self.stopped(e)
+
     def worker(self):
         """Background render loop: the GUI thread never calls world methods."""
         while self.running:
-            if self.pending is not None:
-                p, self.pending = self.pending, None
-                self.rebuild(p)
-            if self.pending_save is not None:
-                path, self.pending_save = self.pending_save, None
-                self.save_world(path)
-            if self.pending_load is not None:
-                path, self.pending_load = self.pending_load, None
-                self.load_world(path)
-            if self.pending_rewind:
-                self.pending_rewind = False
-                self.rewind()
-            if self.step_once:
-                self.step_once = False
-                self.single_step()
-                frame = self.render_frame()
-            else:
-                frame = self.tick()
-            with self.lock:
-                self.latest = frame
+            self.guard(self.run_pending)
+            if self.paused and self.last_error and time.monotonic() - self.error_t < 1.0:
+                time.sleep(0.05)              # spec OPEN O3: after an error a paused world is drawn once a second at most
+                continue
+            try:
+                if self.step_once:
+                    self.step_once = False
+                    self.single_step()
+                    frame = self.render_frame()
+                else:
+                    frame = self.tick()
+                self.last_error = ""
+                with self.lock:
+                    self.latest = frame
+            except Exception as e:            # spec OPEN O3: the picture never dies silently
+                self.stopped(e)
             if self.paused:
                 # paused: idle slowly, but keep a turning sphere smooth (Owner 12/9: auto-rotate laggy)
                 time.sleep(0.01 if (self.view == "sphere" and self.auto_rotate) else 0.05)
@@ -547,10 +739,25 @@ def params_from_text(v, N, start, cap, sun, seed, smell=None):
     return p, None
 
 
-def memory_text(N, cap, F=4):
-    """Rough memory need: 72 bytes per creature place + the ground fields (spec v0.3E D3)."""
-    mb = (cap * 72 + 6 * N * N * F * 4 * 2) / 1e6
-    return f"memory about {mb:,.0f} MB"
+def need_text(n):
+    """spec OPEN O4: the size of a world in plain words, always in GB so both numbers read alike."""
+    return "about %.*f GB" % (1 if n >= 1e9 else 2, n / 1e9)
+
+
+def plain_error(e):
+    """An error as one line. The sim's own ValueErrors are plain sentences already; others get their kind in front."""
+    return str(e) if type(e) is ValueError else f"{type(e).__name__}: {e}"
+
+
+def need_line(q, v):
+    """spec OPEN O8: the New world window says the real need from world_bytes, and the free room when it is
+    known."""
+    need = memory_need.world_bytes(q)
+    free, _name = memory_need.card_room(v.device_name())
+    line = "graphics memory " + need_text(need)
+    if free is not None:
+        line += " of %s free" % need_text(free)
+    return line
 
 
 # ---------------------------------------------------------------- graphs
@@ -624,6 +831,7 @@ def run_gui(v):
     except Exception:
         pass
     import tkinter as tk
+    from tkinter import messagebox   # spec OPEN O4: the question of a tight card as a yes / no box
     if v.root is None:
         v.root = tk.Tk()
         if not v.args.px:
@@ -781,7 +989,7 @@ def run_gui(v):
 
         def update_info(*_):
             q, err = params_from_text(v, *[ent.get() for ent in ents])
-            info.configure(text=err if err else memory_text(q.N, q.capacity, q.F) + "\n" + smell_text(q.taxis_gain, q.brains),
+            info.configure(text=err if err else need_line(q, v) + "\n" + smell_text(q.taxis_gain, q.brains),
                            fg="red" if err else "black")
 
         def create(*_):
@@ -885,18 +1093,24 @@ def run_gui(v):
         extra = f" | ground x{v.dim:g}" if v.dim != 1.0 else ""
         if v.view == "sphere" and v.auto_rotate:
             extra += " | rotating"
-        stats.configure(text=(f"step {v.step} = {gc.sim_clock(v.step, v.world.p)} | alive {int(L['n_alive'])} | "
+        p_now = getattr(v.world, "p", v.params)   # no world for a moment while another one opens
+        stats.configure(text=(f"step {v.step} = {gc.sim_clock(v.step, p_now)} | alive {int(L['n_alive'])} | "
                               f"steps/s {v.last_sps:.1f} | births {int(L['births'])} "
                               f"deaths {int(L['deaths'])} | energy error {L['error']:g} | "
                               f"speed {v.speed_label()}{pause} | zoom x{v.zoom:.1f}{extra} | "
                               f"painter {v.painter_name} | hue {v.hue} | world N{v.params.N} "
                               f"sun {v.params.sun_total:g} cap {v.params.capacity:,}"
                               + (f" | {v.headroom_text()}" if v.headroom_text() else "")
+                              + f" | {v.rewind_text()}"          # spec OPEN O7: how far back it goes
                               + (f" | NEW WORLD FAILED: {v.rebuild_error}" if v.rebuild_error else "")
                               + (f" | {v.status_msg}" if v.status_msg else "")))
         if v.show_graphs and time.monotonic() - v.last_draw >= 0.5:
             v.last_draw = time.monotonic()
             refresh_graphs()
+        q = v.question                         # spec OPEN O4: a yes / no box, asked once per question
+        if q:
+            yes = messagebox.askyesno("Kinmere", q.get("text", ""), parent=root)
+            v.answer(yes)
         btxt = v.overflow_banner()          # spec CF1 G3: red banner while the world has overflowed
         if btxt:
             if banner.cget("text") != btxt:
@@ -991,9 +1205,9 @@ def run_gui(v):
 
     def open_dialog():
         from tkinter import filedialog
-        path = filedialog.askopenfilename(
+        path = filedialog.askopenfilename(   # spec OPEN O6: .kin and .npz together
             parent=root, initialdir=saves_dir(),
-            filetypes=[("Kinmere world", "*.kin"), ("All files", "*.*")])
+            filetypes=[("Kinmere worlds", "*.kin *.npz"), ("All files", "*.*")])
         if path:
             v.status_msg = "loading..."
             v.pending_load = path
@@ -1005,10 +1219,12 @@ def run_gui(v):
     menubar = tk.Menu(root)
     mvars = {"paused": tk.BooleanVar(), "speed": tk.IntVar(), "view": tk.StringVar(),
              "shapes": tk.BooleanVar(), "graphs": tk.BooleanVar(), "rotate": tk.BooleanVar(),
-             "hue": tk.StringVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True)}
+             "hue": tk.StringVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True),
+             "rewind": tk.BooleanVar()}   # spec OPEN O7: the Keep rewind history check mark
 
     def sync_menu():
         mvars["paused"].set(v.paused)
+        mvars["rewind"].set(v.rewind_on)   # spec OPEN O7
         mvars["speed"].set(v.speed_idx)
         mvars["view"].set(v.view)
         mvars["shapes"].set(v.shapes)
@@ -1049,6 +1265,11 @@ def run_gui(v):
         else:
             keybar.pack_forget()
             legend_lbl.pack_forget()
+
+    def set_history():
+        """Sim -> Keep rewind history (spec OPEN O7): the switch itself runs in the worker thread."""
+        v.toggle_rewind()
+        sync_menu()
 
     controls = [None]      # the Controls window (spec v0.4.1 D1), one at a time
 
@@ -1103,6 +1324,7 @@ def run_gui(v):
     m.add_command(label="Slower", accelerator="-", command=lambda: act("-"))
     m.add_command(label="One step (when paused)", accelerator="S", command=lambda: act("s"))
     m.add_command(label="Rewind 100 steps", accelerator="B", command=lambda: act("b"))
+    m.add_checkbutton(label="Keep rewind history", variable=mvars["rewind"], command=set_history)
     m.add_separator()
     for i, (n_, cap_) in enumerate(LEVELS):
         m.add_radiobutton(label=f"Speed {cap_}/s" if cap_ else f"Speed x{n_}",
@@ -1500,7 +1722,7 @@ def run_headless(v, frames):
     if "OFF" not in smell_text(0.0) or "default" not in smell_text(0.5) or "no effect" not in smell_text(0.5, 1):
         print("HEADLESS FAIL smell text")
         return 1
-    if "MB" not in memory_text(128, 450000):
+    if "GB" not in need_line(p0, v):
         print("HEADLESS FAIL memory text")
         return 1
     # save / load check (spec v0.4 V4B): through the worker thread, exact state back, bad file refused

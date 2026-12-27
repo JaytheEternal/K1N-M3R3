@@ -33,11 +33,12 @@ senses). `COMPACT-SUMMARY.md` section 1 (NOW) always says where the work stands.
 
 ## Requirements
 
-- Python with `numpy` and `wgpu` (developed on Python 3.13, numpy 2.5, wgpu-py 0.33). The GPU must support the WebGPU feature
-  `shader-int64` (recent AMD and NVIDIA drivers do).
+- Python with `numpy`, `wgpu` and `pillow` (pictures); `imageio-ffmpeg` too if you want study runs to write films.
+- A graphics card and driver with the features `shader-int64` and `shader-int64-atomic-all-ops` (64-bit whole numbers, also in
+  shared sums). The viewer stops at the start when one is missing.
 
 ```
-pip install numpy wgpu
+pip install numpy wgpu pillow imageio-ffmpeg
 ```
 
 ## Running it

@@ -88,6 +88,25 @@ def save(world, path, history=()):
                             field=world.get_field(), history=hist, **extra)
 
 
+def peek(path):
+    """Read only the format, the settings, the step and the list of names in the file, never the big tables.
+    -> dict(p=settings, t=step, genes, bonds, terrain). A file that is not a save raises ValueError."""
+    try:
+        with np.load(path, allow_pickle=False) as z:
+            names = list(z.files)
+            fmt, settings, t = int(z["format"]), json.loads(str(z["settings"])), int(z["t"])
+    except Exception as e:
+        raise ValueError(f"not a Kinmere save file ({type(e).__name__}: {e})")
+    if fmt not in (FORMAT, FORMAT_BRAINS, FORMAT_BRAINS_V2):
+        raise ValueError(f"not a Kinmere save file (format {fmt}, this viewer reads formats "
+                         f"{FORMAT}, {FORMAT_BRAINS}, and {FORMAT_BRAINS_V2})")
+    try:
+        p = gc.GlobeParams(**settings)
+    except Exception as e:
+        raise ValueError(f"not a Kinmere save file (settings: {type(e).__name__}: {e})")
+    return dict(p=p, t=t, genes=("bgen" in names), bonds=("bond" in names), terrain=("tmap" in names))
+
+
 def load(path, kind="gpu"):
     """Read path -> (world, history rows). A bad file raises ValueError with a plain message."""
     try:

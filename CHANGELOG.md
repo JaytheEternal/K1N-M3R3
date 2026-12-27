@@ -19,6 +19,13 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 
 **Viewer**
 - Going back in time now brings back everything in a study world: terrain, forests, body genes, bonds, brains, and every switch as it was. A world that went back and ran on is exactly the world that never went back. (12/27)
+- Study worlds open in the viewer, with their terrain, genes, bonds and brains, from .kin and .npz files. (12/27)
+- Opening a broken file, or a world that can't be built, says what went wrong and keeps the world that was open. When two worlds don't fit on the graphics card together, the viewer asks before it closes the old one. (12/27)
+- An error while running pauses the world and shows a message; before, the picture just froze. (12/27)
+- The New world window shows the real graphics memory a world needs, and rewind history can be switched off in the Sim menu. (12/27)
+
+**Setting up**
+- The README lists everything the viewer needs, and the brain-sense numbers for lowlands study worlds are part of the download. (12/27)
 
 **Saves**
 - Terrain, body genes and bonds are saved and loaded with the world. (12/25 and 12/26)
@@ -33,12 +40,6 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - A study run checks the computer and the written predictions before it starts, keeps a log of its own speed, and checks its files when it ends. The numbers stay closed until the films were watched. (12/27)
 
 **Known problems, to be fixed before release**
-- The viewer can't open worlds with the newer brains, which includes all recent study worlds.
-- Rewind loses bonds, body genes, tree stores, soil and waste pools.
-- The README doesn't list Pillow, which the viewer needs.
-- A small file of brain-sense numbers is missing from the public repo, so two tests stop on a fresh download and lowlands study worlds can't be made.
-- Rewinding to before a settings change keeps the changed setting.
-- The New world window shows far too low a memory need for large worlds.
 
 ## 0.3.5 (12/21/2026)
 
