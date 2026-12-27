@@ -30,7 +30,7 @@ git -C $agy switch -q -c "agy/$name" --no-track $base
 if ($LASTEXITCODE -ne 0) { Stop-Run "could not make the branch agy/$name from $base" }
 
 # No keys or passwords for the child process
-Get-ChildItem env: | Where-Object { $_.Name -match 'KEY|TOKEN|SECRET|PASS|CREDENTIAL|AUTH|COOKIE|_PAT$' } | ForEach-Object { Remove-Item "env:$($_.Name)" }
+Get-ChildItem env: | Where-Object { $_.Name -match 'KEY|TOKEN|SECRET|PASS|CREDENTIAL|AUTH|COOKIE|_PAT$' } | ForEach-Object { Remove-Item "env:$($_.Name)" -ErrorAction SilentlyContinue }
 $log = Join-Path $agy 'mail\log'
 New-Item -ItemType Directory -Force $log | Out-Null
 $env:KINMERE_TMP = Join-Path $agy 'mail\tmp'   # test temp files stay inside the sandbox
