@@ -90,6 +90,8 @@ class Watch:
         w = self.w
         alive, way, low, sq = self._state(P)
         bond = w.bonds()
+        if ((bond != NONE) & (bond >= alive.size)).any():   # before bodies(), which would fail on it without a clear message
+            raise RuntimeError("BONDS BROKEN at step %d: a bond past the last slot" % t)
         body, size = body_stats.bodies(bond, alive.astype(np.uint32))
         bad = check(bond, alive, body)
         n = int(np.count_nonzero(bond != NONE)) // 2

@@ -420,6 +420,8 @@ def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16
     if genes is not None:   # spec GENES: the body genes are switched on here, nothing else changes
         w.set_bgenes(genes, test16=test16)
     if bonds is not None:   # spec BONDS: "free" or "shut" valves; everybody starts single
+        if bonds not in ("free", "shut"):
+            raise ValueError("bonds must be 'free' or 'shut', not %r" % (bonds,))
         w.set_bonds(shut=bonds == "shut")
     np.savez_compressed(os.path.join(out, name + "-fam.npz"), old_of_new=old_of_new)
     fl = Films(w, terr, out, name, 0, closeups, days) if films else None
@@ -490,6 +492,8 @@ def extend(out, name, days_more, films=True, closeups=()):
     doc = dict(name=track_name, arm=arm, start=os.path.basename(world_path),
                days=days_more, invalid=int(bool(result["invalid"])),
                n_max=int(result["n_max"]))
+    if w.bond_on:   # spec BONDS: taken from the save
+        doc["bonds"] = "shut" if w.bond_shut else "free"
     with open(os.path.join(out, track_name + ".json"), "w") as fh:
         json.dump(doc, fh, indent=1)
     del w
@@ -527,6 +531,8 @@ def main():
         kw["test16"] = int(round(a.test_gene / 100.0 * 65536))
     elif a.test_gene != 0.0:
         ap.error("--test-gene needs --genes")
+    if a.extend is not None and a.bonds is not None:
+        ap.error("--extend takes the bonds from the save: no --bonds")
     if a.bonds is not None:
         if a.genes is None or a.test_gene != 0.0:
             ap.error("--bonds needs --genes, and no --test-gene")

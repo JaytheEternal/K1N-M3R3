@@ -29,7 +29,8 @@ good[0, 0], good[1, 0], good[1, 1], good[2, 0] = 1, 0, 2, 1
 
 
 def said(b, al=alive):
-    return bond_run.check(b, al, body_stats.bodies(good, al.astype(U))[0])
+    inside = np.where((b != NONE) & (b >= al.size), NONE, b).astype(U)   # bodies() cannot read past the last slot
+    return bond_run.check(b, al, body_stats.bodies(inside, al.astype(U))[0])
 
 
 def broken(*sets):
@@ -111,6 +112,17 @@ with tempfile.TemporaryDirectory() as d:
             total["deaths"] += r["deaths"]
             wt.look(int(w.t), w.get_parts())
             need(r["error"] == 0, "3 energy book at row %d" % (c // 10))
+    real = w.bonds
+    bad = real().copy()
+    bad[5, 0] = bad.shape[0]
+    w.bonds = lambda: bad
+    try:
+        wt.look(int(w.t), w.get_parts())
+        text = ""
+    except RuntimeError as e:
+        text = str(e)
+    w.bonds = real
+    need("past the last slot" in text, "3 a broken table on the card stops the run with a clear message")
     wt.close()
     t = body_stats.read(os.path.join(d, "x-bodies.csv"))
     last = t["t"] == t["t"].max()
@@ -134,5 +146,19 @@ with tempfile.TemporaryDirectory() as d:
         need(False, "3 a wrong bond book stops the run")
     except RuntimeError as e:
         need("in the book" in str(e), "3 a wrong bond book stops the run")
+# 4. shut valves: bodies form, no energy flows
+w2 = ref.world()
+w2.set_bgenes(5)
+w2.set_bonds(shut=True)
+with tempfile.TemporaryDirectory() as d:
+    wt = bond_run.Watch(w2, terr, d, "s", lambda A: np.argmax(A, axis=0), False, None, None, int(w2.t))
+    for c in range(1, 11):
+        wt.before(c, last=c == 10)
+        wt.after(w2.step())
+    wt.look(int(w2.t), w2.get_parts())
+    wt.close()
+    t = body_stats.read(os.path.join(d, "s-bodies.csv"))
+    need(t["n_body"].sum() > 0 and t["gave"].sum() == 0 and t["got"].sum() == 0, "4 shut valves: bodies, but no flow")
+
 print("BOND RUN OK" if not BAD else "BOND RUN FAILED %d" % len(BAD))
 sys.exit(1 if BAD else 0)

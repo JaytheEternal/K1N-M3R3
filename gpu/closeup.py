@@ -151,10 +151,10 @@ def head(path):
 
 
 def looks(path):
-    """spec FILM: a generator of (t, slot, x, y, cls) as numpy arrays; a last record that is cut
-    short is left out without an error."""
+    """spec FILM: a generator of (t, slot, x, y, cls) as numpy arrays, and a sixth value in files recorded
+    with bonds: the bonds as pairs of places in this record (spec BONDS). A last record that is cut short is left out without an error."""
     with open(path, "rb") as fh:
-        tied = "bonds" in json.loads(fh.readline().decode("utf-8"))
+        tied = bool(json.loads(fh.readline().decode("utf-8")).get("bonds"))
         while True:
             raw = fh.read(8)
             if len(raw) < 8:
