@@ -615,7 +615,8 @@ class GpuGlobe:
 
     def set_bonds(self, shut=False, table=None):
         """spec BOND: switch bonding on in a running world with genes; changes no creature, no gene and no
-        field value. shut: 1 = the valves are shut, no energy flows. table None: nobody bonded; else uint32
+        field value. shut: 1 = the valves are shut, no energy flows. table None: nobody bonded, or, when bonds are
+        already on, the bonds stay as they are; else uint32
         (capacity, 6), a partner slot per place with 0xFFFFFFFF for an empty one. A second call may change
         shut or the table."""
         if self.bgene_seed is None:
@@ -623,7 +624,9 @@ class GpuGlobe:
         if self.bgene_test16 != 0:   # spec BOND: gene 0 can't be *stay* and the test gene at once
             raise ValueError("set_bonds: the test gene is on; bonds refuse the test gene")
         cap = self.p.capacity
-        if table is None:
+        if table is None and self.bond_on:   # only the valves change
+            data = None
+        elif table is None:
             data = np.full((cap, 6), 0xFFFFFFFF, dtype=np.uint32)
         else:
             a = np.asarray(table)
@@ -657,7 +660,8 @@ class GpuGlobe:
             self.bflow_buf = self.device.create_buffer(size=8 * cap, usage=st)
             self._bond_real = True
             self._make_bg()
-        self.queue.write_buffer(self.bond_buf, 0, data)
+        if data is not None:
+            self.queue.write_buffer(self.bond_buf, 0, data)
         self.bond_on = True
         self.bond_shut = bool(shut)
         self._write_bgdials()
@@ -670,7 +674,7 @@ class GpuGlobe:
         return np.frombuffer(raw, dtype=np.uint32).reshape(self.p.capacity, 6).copy()
 
     def bond_debug(self):
-        """spec BOND (the last step): (pull int32 (capacity, 2), energy before uint32 (capacity,),
+        """spec BOND (the last step; only the rows of creatures alive then mean anything): (pull int32 (capacity, 2), energy before uint32 (capacity,),
         energy after uint32 (capacity,)); ValueError when bonds are off."""
         if not self.bond_on:
             raise ValueError("bonds are off in this world")

@@ -1,0 +1,15 @@
+# batch 12/26: body measurements (spec BONDS), by Flint in the sandbox.
+model unsloth/flint-v1.1-GGUF
+window KINMERE
+unload yes
+
+STUDIO body-stats
+brief briefs/brief-BODY-STATS.txt
+task briefs/task-BODY-STATS.txt
+review reviews/task-BODY-STATS-review.txt
+workdir proofwork/bodystats
+files skills/kinmere-code-rules/SKILL.md|proofwork/bodystats/test_body_stats.py
+outputs body_stats.py
+minutes 45
+
+GATE BODY STATS OK | proofwork/bodystats | python -B test_body_stats.py

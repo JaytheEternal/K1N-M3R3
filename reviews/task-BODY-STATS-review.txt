@@ -1,0 +1,2 @@
+TASKS OK (Claude check, 12/26/2026; no separate model review)
+briefs/task-BODY-STATS.txt was read against PROJECTS/bonding/spec-BONDS.md (what every run records) and the frozen test counts each number a second, slow way.

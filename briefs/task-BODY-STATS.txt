@@ -1,0 +1,38 @@
+TASK (job BODY-STATS): write body_stats.py, the measurements of bodies in a world where creatures can be tied together.
+Only numpy and the standard library. Whole numbers only (int64), never a float. No loop over creatures; loops over the 6 places, the
+5 ways of life, or joining rounds are fine: 1,000,000 creatures in less than 10 seconds. No function changes its inputs.
+
+A slot holds one creature (alive 1) or nothing. bond is uint32 (cap, 6): the slots of a creature's partners, NONE = 0xFFFFFFFF for an
+empty place. Every bond is listed by both partners. A body = all creatures tied together, directly or through others. A single
+creature is a body of one. "In a body" below always means: the body has 2 or more creatures.
+
+  bodies(bond, alive) -> (body, size)   both int64 (cap,). body = the lowest slot number in the creature's body, -1 for a dead slot.
+      size = creatures in its body, 0 for a dead slot. Long chains (100,000 creatures in one line) must work and stay fast.
+
+  measure(t, bond, alive, way, low, square, stay, valve, before, after, births, deaths) -> list of 10 dicts, one per way 0..4 and
+      ground (low 0 first, then low 1), way first: (0,0), (0,1), (1,0) ... All inputs have one entry per slot, except:
+      births: int64 (n, 2) = (child slot, parent slot) of the last step; deaths: int64 (m, 3) = (way, low, 1 if it was in a body else 0).
+      Entries of dead slots mean nothing and must be ignored. before and after are uint32 and can be as large as 2^32 - 1.
+      Every dict has exactly the keys of FIELDS, in that order, all Python ints:
+      t, way, low
+      n            living creatures of this way on this ground
+      n_body       those in a body
+      s1 s2 s3 s5 s9 s17 s33    creatures by the size of their body: 1, 2, 3-4, 5-8, 9-16, 17-32, 33 and more
+      largest      the largest body any of them is in, 0 if there are none
+      sum_stay, sum_valve       sums over the n creatures
+      sum_stay_body, sum_valve_body   the same over those in a body
+      gave, got    energy: gave = sum of (before - after) where before is larger, got = sum of (after - before) where after is larger
+      crowd_body, crowd_single  sum of "other living creatures on my square" over those in a body, and over the single ones
+      mixed        those in a body whose members do not all have the same way
+      span         those in a body that has members on both grounds
+      born_body, born_single    births counted at the CHILD's way and ground; born_body if the child is in a body now
+      died_body, died_single    from deaths
+
+  FIELDS = the tuple of key names above, in that order.
+  append(path, rows): adds the dicts to a CSV file; writes the header line first if the file does not exist or is empty.
+  read(path) -> dict name -> int64 array.
+  run with --selftest: a few cases of your own, prints BODY STATS SELFTEST OK.
+
+The rules above are complete; keep each function short. Run python test_body_stats.py (never edit it) until it prints BODY STATS OK.
+Then try things of your own that it does not test, and fix what you find.
+Final message: the last line the test printed, what you tried yourself, and any rule you found unclear.

@@ -1,6 +1,8 @@
 # test_bonds.py -- bonds on the graphics card: hand-worked cases (PROJECTS/bonding/spec-BOND-PHYSICS.md). Written from the rules.
 # Prints BONDS OK only if every part passes.
+import os
 import sys
+import tempfile
 import kin_tmp; kin_tmp.use()
 
 import numpy as np
@@ -10,6 +12,7 @@ import globe_cpu as gc
 import globe_geom
 import globe_gpu
 import make_ref_genes as ref
+import savegame
 import tr1_world
 import world_cpu as wc
 
@@ -186,5 +189,33 @@ for t in range(60):
         tree &= i.size == 2 * n and bool(alive[i].all() and alive[j].all()) and bool((b[j] == i[:, None]).any(1).all())
 check(good, "6 the energy books are exact for 60 steps")
 check(tree and n > 1000, "6 the bond book: %d bonds, each listed by both living partners" % n)
+
+# 7. saves, and shutting the valves later
+with tempfile.TemporaryDirectory() as d:
+    f = os.path.join(d, "w.npz")
+    w.set_bonds(shut=True)
+    check((w.bonds() != NONE).sum() == 2 * n, "7 shutting the valves keeps the bonds")
+    savegame.save(w, f)
+    v, _ = savegame.load(f)
+    check(np.array_equal(v.bonds(), w.bonds()) and v.bond_shut is True, "7 saved and loaded: the same bonds, valves still shut")
+    for _ in range(12):
+        rw, rv = w.step(), v.step()
+    sw, sv = tr1_world.snapshot(w), tr1_world.snapshot(v)
+    check(rw["error"] == rv["error"] == 0 and rw["bonds_made"] == rv["bonds_made"] and np.array_equal(v.bonds(), w.bonds())
+          and all(np.array_equal(sw[k], sv[k]) for k in sw), "7 the loaded world goes on exactly like the first")
+    with np.load(f) as z:
+        keys = dict((k, z[k]) for k in z.files)
+    keys["bond"] = np.where(np.arange(len(keys["bond"]))[:, None] == np.flatnonzero(keys["bond"][:, 0] != NONE)[0], U(NONE), keys["bond"])
+    np.savez(f, **keys)
+    try:
+        savegame.load(f)
+        check(False, "7 refused: a save with a one-sided bond")
+    except ValueError:
+        check(True, "7 refused: a save with a one-sided bond")
+    A = ref.world()
+    A.set_bgenes(5)
+    savegame.save(A, f)
+    with np.load(f) as z:
+        check("bond" not in z.files and "bshut" not in z.files, "7 bonds off: the same save keys as today")
 print("BONDS OK" if not BAD else "BONDS FAILED %d" % len(BAD))
 sys.exit(1 if BAD else 0)

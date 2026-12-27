@@ -803,7 +803,7 @@ fn b_pull(@builtin(global_invocation_id) gid: vec3<u32>) {
         if (j == BNONE) {
             continue;
         }
-        if (j >= PP.cap) {
+        if (j >= PP.cap || !is_alive(j)) {   // only a table changed from outside can lead to a dead slot
             continue;
         }
         let bl = bond_look(i, j);
@@ -822,6 +822,7 @@ fn b_pull(@builtin(global_invocation_id) gid: vec3<u32>) {
         px = px + tdiv(bl.wx - vx, 32li);   // damping on the whole speed difference
         py = py + tdiv(bl.wy - vy, 32li);
     }
+    // i32 holds it: a spring is at most a quarter of the distance, far below 2^31 for N under 4096
     bpull[i * 2u] = i32(px);
     bpull[i * 2u + 1u] = i32(py);
 }

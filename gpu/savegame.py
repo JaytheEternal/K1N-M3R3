@@ -79,6 +79,9 @@ def save(world, path, history=()):
                      bline=world.line()[slots].astype(np.uint32),
                      bseed=np.array(world.bgene_seed, dtype=np.int64),
                      bdial=np.array([world.bgene_ms16, world.bgene_test16], dtype=np.uint32))
+        if world.bond_on:   # spec BOND: six partner slots per living creature, and whether the valves are shut
+            extra.update(bond=world.bonds()[slots].astype(np.uint32),
+                         bshut=np.array(int(world.bond_shut), dtype=np.uint32))
     with open(path, "wb") as fh:
         np.savez_compressed(fh, format=np.array(fmt), settings=np.array(json.dumps(settings)),
                             t=np.array(world.t, dtype=np.int64), parts=parts,
@@ -99,6 +102,7 @@ def load(path, kind="gpu"):
             fst = dict((k, z[k]) for k in FOREST_KEYS if k in z.files)   # spec FE-a
             tkeys = dict((k, z[k]) for k in TERRAIN_KEYS if k in z.files)   # spec TR1: absent = no terrain
             gkeys = dict((k, z[k]) for k in ("bgen", "bline", "bseed", "bdial") if k in z.files)   # spec GENES
+            okeys = dict((k, z[k]) for k in ("bond", "bshut") if k in z.files)   # spec BOND: absent = bonds off
             if fmt == FORMAT_BRAINS:
                 bslots, bpack, bmem = z["bslots"], z["bpack"], z["bmem"]
             elif fmt == FORMAT_BRAINS_V2:
@@ -143,6 +147,11 @@ def load(path, kind="gpu"):
         if int(gkeys["bgen"].max(initial=0)) > 65536 or int(gkeys["bdial"][0]) > 65536 \
                 or int(gkeys["bdial"][1]) > 65536:
             raise ValueError("save file gene values must be 0..65536")
+    if okeys:   # spec BOND (set_bonds checks the table itself)
+        if len(okeys) != 2 or not gkeys:
+            raise ValueError("save file bond state is incomplete")
+        if okeys["bond"].shape != (n_alive, 6) or okeys["bshut"].shape != () or int(okeys["bshut"]) > 1:
+            raise ValueError("save file bond state does not match its settings")
     if p.brains and fmt == FORMAT:
         raise ValueError("this save has brains switched on but holds no brains (made before v0.5 V5D)")
     if fmt == FORMAT_BRAINS:
@@ -209,6 +218,10 @@ def load(path, kind="gpu"):
         genes[alive] = gkeys["bgen"].astype(np.uint32)
         line[alive] = gkeys["bline"].astype(np.uint32)
         world.set_bgenes(int(gkeys["bseed"]), genes, line, int(gkeys["bdial"][0]), int(gkeys["bdial"][1]))
+        if okeys:   # spec BOND: dead slots have six empty places
+            table = np.full((p.capacity, 6), 0xFFFFFFFF, dtype=np.uint32)
+            table[alive] = okeys["bond"].astype(np.uint32)
+            world.set_bonds(shut=bool(int(okeys["bshut"])), table=table)
     return world, [tuple(row) for row in hist.tolist()]
 
 
