@@ -462,16 +462,17 @@ def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16
     _note(w, doc, clock, extra, info)
     with open(os.path.join(out, name + ".json"), "w") as fh:
         json.dump(doc, fh, indent=1)
+    for part in (fl, wt):   # they hold the world too: let go first, or the clean-up can't free it
+        if part is not None:
+            part.w = None
     del w
     garbage.collect()
     if fl is not None:
-        fl.w = None
         fl.make()
         if info is not None:
             info["errors"] = list(fl.errors)
             info["closeups"] = [int(p[:-4].rsplit("-d", 1)[1]) for p in fl.done]
     if wt is not None:
-        wt.w = None
         wt.make()
     return doc
 
@@ -524,16 +525,17 @@ def extend(out, name, days_more, films=True, closeups=(), clock=None, extra=None
     _note(w, doc, clock, extra, info)
     with open(os.path.join(out, track_name + ".json"), "w") as fh:
         json.dump(doc, fh, indent=1)
+    for part in (fl, wt):   # they hold the world too: let go first, or the clean-up can't free it
+        if part is not None:
+            part.w = None
     del w
     garbage.collect()
     if fl is not None:
-        fl.w = None
         fl.make()
         if info is not None:
             info["errors"] = list(fl.errors)
             info["closeups"] = [int(p[:-4].rsplit("-d", 1)[1]) for p in fl.done]
     if wt is not None:
-        wt.w = None
         wt.make()
     return doc
 
