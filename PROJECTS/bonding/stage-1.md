@@ -1,0 +1,34 @@
+# Stage 1: does evolution choose bonding, and in whom?
+
+Written 12/27/2026, before the runs. Jay's go: 12/27, 1:50 AM ET ("Yes you may, then we check in with claude science for results."). Plan and bars: `spec-BONDS.md` (draft 9), unchanged. Exact reading: `spec-GENES.md`, "The reading".
+
+**The runs.** Four, one after another, 16 days each, natural map, no harm, brains fixed at 16. *Stay* (gene 0) and *valve* (gene 1) start spread from 0 to 1; genes 2 to 9 do nothing. Everybody starts single.
+
+| Run | Start | Gene seed | Valves (energy sharing) |
+|---|---|---|---|
+| s1-mixed-free | nat-mixed-s1 | 21 | free |
+| s1-mixed-shut | nat-mixed-s1 | 21 | shut |
+| s1-spec-free | nat-spec-s7 | 27 | free |
+| s1-spec-shut | nat-spec-s7 | 27 | shut |
+
+The gene seeds are new, because day 1 with seed 11 was already looked at in stage 0.
+
+Each: `python -B gpu/bp_terrain.py --start runs/natural/<start>-world.npz --arm nat --days 16 --out <folder> --name <run> --genes <seed> --bonds <free|shut> --closeups 1,8,16`
+Then, for free and for shut: `python -B gpu/gene_report.py <folder>/s1-mixed-<x> <folder>/s1-spec-<x> --gene 0 --idle 2-9`, and `--gene 1` for the free pair.
+
+**What counts** (draft 9): a *sign* for or against is at least 3.5 standard errors from the idle genes over the two worlds, with the plain gap on day 16 pointing the same way. The plain gap is always shown. A sign is a reason to go on, not a result. Under 4,000 creatures: no test. "No sign" in own-waste eaters says little (stage 0a: only an effect like an 8 % cheaper step would be seen there).
+
+| Valves shut | Valves free | Meaning |
+|---|---|---|
+| for | for | Bonding pays, with or without sharing |
+| for | not for | Being attached pays, sharing spoils it |
+| not for | for | Bonding pays because of sharing |
+| against | against | Being attached itself costs |
+
+**Broken, stop and fix:** a book is off or a run is invalid; fewer than 100,000 creatures at the end (they start with about 350,000); or one body holds more than a tenth of all creatures. The last two numbers were left open by draft 9 and are set here.
+
+**Bets, unchanged, all written before any bond ran:** Jay's first (waste eaters stay loners, sun eaters bond) and second (all end up choosing bonding over time), Claude's (sun eaters evolve bonding, waste eaters mostly stay single, valves nearly shut) and Claude Science's. Wording in `spec-BONDS.md`.
+
+What was already known when this was written: in stage 0, after one day, average *stay* had risen in waste eaters and fallen in the other four. That is one day of one world with sharing on.
+
+**Order of reading:** Jay watches the films and says what stands out, and that is written down here. Then the numbers. Then Claude Science checks them.
