@@ -218,6 +218,13 @@ def part_near(look):
                 good = False
                 print("      creature %d: colour %s, radius %.1f, wanted %.1f" % (k, img[int(y), int(x)], got, want))
         check(good, "L7 discs, %s%s" % (view, " in a window %d wide" % (window[2] - window[0]) if window else ""))
+    trio = scene([(0, 4.5 + 3 * k, 6.5, 9, DIETS[0]) for k in range(6)], [(0, 1), (2, 3), (3, 4)])
+    lp = look.LookPainter(trio)
+    lp.paint("net", 8, SUN)
+    lp.paint("net", 1, SUN)                          # near, far, near with the same painter
+    img = lp.paint("net", 8, SUN, colour="size").astype(int)
+    at = [place(trio, "net", 8, 0, 4.5 + 3 * k, 6.5) for k in range(6)]
+    check(all(np.abs(img[int(y), int(x)] - SIZE[c]).max() <= 2 for (x, y, _), c in zip(at, (1, 1, 2, 2, 2, 0))), "L5 L7 discs by body size")
     pile = scene([(0, 9.5, 9.5, 1000, DIETS[k % 5]) for k in range(9)] + [(0, 20.5, 9.5, 1000, DIETS[1])])
     lp = look.LookPainter(pile)
     a, b = lp.paint("net", 8, SUN), lp.paint("net", 8, SUN)
@@ -305,6 +312,22 @@ def part_bonds(look):
             c = sg.sphere_camera(w, None, None)[0]
             want = sum(1 for i, j in pairs if P[i] @ c > 0 and P[j] @ c > 0)
         check(n == want and mask.any(), "L8 %d bonds counted once, %s: %d" % (want, view, n))
+    for view in ("net", "map", "sphere"):            # a window counts the bonds that reach into it
+        H, W = lp.paint(view, px, SUN).shape[:2]
+        window = (W // 2 - W // 12, H // 2 - H // 12, W // 2 + W // 12, H // 2 + H // 12)
+        n, mask, _ = drawn(lp, view, px, SUN, window=window)
+        lo = hi = 0
+        for i, j in pairs:
+            p, q = place(w, view, px, *rows[i][:3], window), place(w, view, px, *rows[j][:3], window)
+            if view == "net" and rows[i][0] != rows[j][0] or not (p[2] and q[2]) or np.hypot(p[0] - q[0], p[1] - q[1]) > W * 2:
+                hi += view == "net"                  # over an edge: counted or not, not worked out here
+                continue
+            t = np.linspace(0, 1, 3000)[:, None]
+            path = np.array(p[:2]) + (np.array(q[:2]) - p[:2]) * t
+            near = lambda m: ((path > -m) & (path < (W + m, H + m))).all(1).any()
+            lo += near(0.0)
+            hi += near(5.0)
+        check(0 < lo <= n <= hi and n < len(pairs) and mask.any(), "L8 window, %s: %d bonds, wanted %d to %d" % (view, n, lo, hi))
     star = scene([(0, 16.3, 16.3, 9, DIETS[0])] + [(0, 16.3 + 5 * np.cos(k), 16.3 + 5 * np.sin(k), 9, DIETS[1]) for k in range(6)], [(0, k) for k in range(1, 7)], valve=65535)
     n, mask, _ = drawn(look.LookPainter(star), "net", px, SUN)
     at = [place(star, "net", px, 0, 16.3, 16.3)] + [place(star, "net", px, 0, 16.3 + 5 * np.cos(k), 16.3 + 5 * np.sin(k)) for k in range(6)]

@@ -519,14 +519,16 @@ class Viewer:
         """The guide under the picture (spec LOOK L11): (colour or None, text) for what the picture shows now."""
         if self.look == "data":
             return [(None, "symbols (when zoomed in):   " + "   \u00b7   ".join(f"{a} = {b}" for a, b in SYMBOLS))]
-        w = self.world
+        w, lp = self.world, self.look_painter        # read once: the worker drops them while another world opens
+        if w is None or lp is None:
+            return []
         if self.colour == "way":
             rows = list(zip(bp_terrain.FILM_COLORS, bp_terrain.FILM_NAMES))
         else:
             rows = [(c, "alone" if n == "alone" else "group of two" if n == "pair" else "group of " + n)
                     for c, n in zip(bond_run.SIZE_COLORS, bond_run.SIZE_NAMES)]
         if getattr(w, "bond_on", False):
-            if not self.look_painter.bonds_drawn:
+            if lp.far:
                 rows.append((look.BOND, "bonds: zoom in to see them"))
             else:
                 rows.append((look.BOND, "bond (sharing is off)" if w.bond_shut else "bond: wide = more sharing"))
@@ -590,12 +592,13 @@ class Viewer:
             else:  # sphere
                 W = H = 3 * N * px
             box = self.crop_box(W, H)
-            if self.look == "world":                # spec LOOK
-                arr = self.look_painter.paint(self.view, px, sun, dim=self.dim, yaw=self.yaw, pitch=self.pitch, window=box,
+            look_now = self.look                    # read once: the window may switch it while this picture is drawn
+            if look_now == "world":                 # spec LOOK
+                arr = self.look_painter.paint(self.view, px, sun, dim=self.dims["world"], yaw=self.yaw, pitch=self.pitch, window=box,
                                               colour=self.colour, forest=self.forest)
             else:
                 arr = self.painter.paint(self.view, self.px, sun,
-                                         dim=self.dim, pct=self.pct,
+                                         dim=self.dims["data"], pct=self.pct,
                                          yaw=self.yaw, pitch=self.pitch,
                                          dots=True, hue=self.hue,
                                          window=box, shapes=self.shapes)

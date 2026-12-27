@@ -143,8 +143,8 @@ fn pack_rgb(c: vec3<f32>) -> u32 {
 
 // --- spec LOOK L7: log(1 + energy) of the living, -1.0 for the dead. ---------
 @compute @workgroup_size(256)
-fn energy_stats(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let i = gid.y * (lp.gx * 256u) + gid.x;
+fn energy_stats(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  let i = gid.y * (nwg.x * 256u) + gid.x;
   if (i >= uq.cap) { return; }
   if (parts[5u * uq.cap + i] == 0u) {
     statbuf[i] = -1.0;
@@ -155,8 +155,8 @@ fn energy_stats(@builtin(global_invocation_id) gid: vec3<u32>) {
 
 // --- spec LOOK L6: count the creatures of each square and their colours. ----
 @compute @workgroup_size(256)
-fn count(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let k = gid.y * (lp.gx * 256u) + gid.x;
+fn count(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  let k = gid.y * (nwg.x * 256u) + gid.x;
   if (k >= uq.cap || !alive(k)) { return; }
   let s = square_of(parts[6u * uq.cap + k], parts[k], parts[uq.cap + k]);
   let base = 1u;               // counts[0] is the number of bonds in the picture
@@ -169,8 +169,8 @@ fn count(@builtin(global_invocation_id) gid: vec3<u32>) {
 
 // --- spec LOOK L2, L4, L3 (and L6 in the far case): one thread per square. ---
 @compute @workgroup_size(256)
-fn ground(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let s = gid.y * (lp.gx * 256u) + gid.x;
+fn ground(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  let s = gid.y * (nwg.x * 256u) + gid.x;
   if (s >= uq.S) { return; }
   colour[s] = pack_rgb(ground_colour(s));
 }
@@ -195,8 +195,8 @@ fn dir_to_square(d: vec3<f32>) -> u32 {
 }
 
 @compute @workgroup_size(256)
-fn pixels(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let i = gid.y * (lp.gx * 256u) + gid.x;
+fn pixels(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  let i = gid.y * (nwg.x * 256u) + gid.x;
   if (i >= lp.W * lp.H) { return; }
   let X = i % lp.W;
   let Y = i / lp.W;
@@ -315,7 +315,27 @@ fn pixel_box(lo: vec2<f32>, hi: vec2<f32>) -> vec4<i32> {
   return vec4<i32>(i32(a.x), i32(a.y), i32(b.x), i32(b.y));
 }
 
-// --- spec LOOK L8: the line from creature i towards creature j. True when a part of it can be in the picture.
+// Does the line a to b, w wide, touch the picture?
+fn touches(a: vec2<f32>, b: vec2<f32>, w: f32) -> bool {
+  let lo = vec2<f32>(-w / 2.0);
+  let hi = vec2<f32>(f32(lp.W), f32(lp.H)) + w / 2.0;
+  let d = b - a;
+  var t0 = 0.0;
+  var t1 = 1.0;
+  for (var k = 0u; k < 2u; k = k + 1u) {
+    if (abs(d[k]) < 1e-6) {
+      if (a[k] < lo[k] || a[k] > hi[k]) { return false; }
+    } else {
+      let p = (lo[k] - a[k]) / d[k];
+      let q = (hi[k] - a[k]) / d[k];
+      t0 = max(t0, min(p, q));
+      t1 = min(t1, max(p, q));
+    }
+  }
+  return t0 <= t1;
+}
+
+// --- spec LOOK L8: the line from creature i towards creature j. True when a part of it is in the picture.
 // Net: it stops at the edge of i's own face. Map: it goes the short way round and leaves the picture at the edge.
 fn draw_half(i: u32, j: u32, wdt: f32) -> bool {
   let start = slot_pos(i);
@@ -347,7 +367,7 @@ fn draw_half(i: u32, j: u32, wdt: f32) -> bool {
   let a = on_screen(start);
   let b = on_screen(to);
   let box = pixel_box(min(a, b) - wdt, max(a, b) + wdt);
-  if (box.z < box.x || box.w < box.y) { return false; }
+  if (!touches(a, b, wdt)) { return false; }
   for (var iy = box.y; iy <= box.w; iy = iy + 1) {
     for (var ix = box.x; ix <= box.z; ix = ix + 1) {
       if (seg_dist(vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5), a, b) <= wdt / 2.0) {
@@ -360,8 +380,8 @@ fn draw_half(i: u32, j: u32, wdt: f32) -> bool {
 
 // --- spec LOOK L8: one thread per slot; every bond once (partner > slot). ----
 @compute @workgroup_size(256)
-fn bonds(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let i = gid.y * (lp.gx * 256u) + gid.x;
+fn bonds(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  let i = gid.y * (nwg.x * 256u) + gid.x;
   if (i >= uq.cap || uq.has_bond == 0u || !alive(i)) { return; }
   for (var e = 0u; e < 6u; e = e + 1u) {
     let j = bond_buf[i * 6u + e];
@@ -387,8 +407,8 @@ fn radius_of(k: u32) -> f32 {
 
 // --- spec LOOK L7: one filled disc per creature, higher slot wins. ----------
 @compute @workgroup_size(256)
-fn discs(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let k = gid.y * (lp.gx * 256u) + gid.x;
+fn discs(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  let k = gid.y * (nwg.x * 256u) + gid.x;
   if (k >= uq.cap || !alive(k)) { return; }
   if (lp.view == 2u && dot(slot_dir(k), vec3(lp.cx, lp.cy, lp.cz)) <= 0.0) { return; }
   let p = on_screen(slot_pos(k));
@@ -405,8 +425,8 @@ fn discs(@builtin(global_invocation_id) gid: vec3<u32>) {
 
 // --- spec LOOK L8, L7: turn each pixel's key into a colour. -----------------
 @compute @workgroup_size(256)
-fn resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let i = gid.y * (lp.gx * 256u) + gid.x;
+fn resolve(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  let i = gid.y * (nwg.x * 256u) + gid.x;
   if (i >= lp.W * lp.H) { return; }
   let key = atomicLoad(&keybuf[i]);
   if (key == 0u) { return; }

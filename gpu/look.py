@@ -38,6 +38,7 @@ class LookPainter:
         self.world = world
         self.refresh = max(1, int(refresh))
         self.bonds_drawn = 0
+        self.far = True                             # was the last picture the far case (L6)?
         self._calls = 0
         self._sized = None                          # (alive row, bond table) the body sizes on the card were made from
         self._elo = self._ehi = None                # not read yet
@@ -158,9 +159,8 @@ class LookPainter:
     def _ensure_key(self, px, far):
         """Key buffer: one u32 per pixel, only in the near case (spec LOOK L7)."""
         if far:
-            self.keybuf = None
-            self._key_px = 0
-        elif self.keybuf is None or px > self._key_px:
+            return
+        if self.keybuf is None or px > self._key_px:
             self.keybuf = self.world.device.create_buffer(
                 size=self.image_size,       # as large as the picture buffer, which was made first
                 usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST)
@@ -229,7 +229,7 @@ class LookPainter:
             sq_px = (W / 2.0 - 2.0) * (math.pi / 2.0) / N * W / (x1 - x0)
         else:  # net / map
             sq_px = px * W / (x1 - x0)
-        far = sq_px < NEAR
+        self.far = far = sq_px < NEAR
 
         self._ensure_image(px)
         self._ensure_key(px, far)
