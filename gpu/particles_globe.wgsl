@@ -79,6 +79,10 @@ struct PTot {
     brainup: atomic<u64>,    // spec BV2 v2 (V11): upkeep bc_u * h / 4 summed over payers (REPORT ONLY: inside metabolism)
     sent1: atomic<u64>,      // spec TR1: ch1 waste carried into the pool this step (report: inside written)
     sent3: atomic<u64>,      // spec TR1: ch3 waste carried into the pool this step (report: inside written)
+    bmade: atomic<u64>,      // spec BOND P6: bonds made at births this step
+    bdied: atomic<u64>,      // spec BOND P5: bonds ended by death this step
+    bsnap: atomic<u64>,      // spec BOND P5: bonds snapped this step
+    bfull: atomic<u64>,      // spec BOND P6: births where the parent was full (report)
 }
 
 @group(0) @binding(11) var<storage, read_write> bx: array<u32>;     // brain senses (cap, 64) i32 (spec v0.5)
@@ -131,15 +135,23 @@ struct CHParams {
 @group(0) @binding(25) var<storage, read_write> sx: array<u32>;     // spec BV2 v2 V6: the X scratch (cap, 64) of the scrambled read
 
 // spec GENES (G1, G2): ten body genes per slot and a second ancestor label, copied and mutated at birth
-struct BGParams {   // 8 u32: [on, ms16, test16, pad0, pad1, pad2, pad3, pad4]; a name ending in 16 is x / 65536
+struct BGParams {   // 8 u32: [on, ms16, test16, bonds, shut, pad2, pad3, pad4]; a name ending in 16 is x / 65536
     on: u32, ms16: u32, test16: u32,
-    pad0: u32, pad1: u32, pad2: u32, pad3: u32, pad4: u32,
+    bonds: u32, shut: u32, pad2: u32, pad3: u32, pad4: u32,
 };
 @group(0) @binding(26) var<storage, read_write> bgene: array<u32>;   // spec GENES: gene g of slot i at i * 10u + g, 0..65536 = 1.0
 @group(0) @binding(27) var<storage, read_write> lin: array<u32>;     // spec GENES: second ancestor label per slot
-@group(0) @binding(28) var<uniform> BG: BGParams;                    // spec GENES: on, ms16, test16, then five pads
+@group(0) @binding(28) var<uniform> BG: BGParams;                    // spec GENES: on, ms16, test16; spec BOND: bonds, shut
+
+// spec BOND (P1): the bond table. Partner slot of place k of slot i at i * 6u + k; NONE = 4294967295u.
+@group(0) @binding(29) var<storage, read_write> bond: array<u32>;
+// spec BOND (P4): the pull (x, y) of slot i at i * 2u, i32.
+@group(0) @binding(30) var<storage, read_write> bpull: array<i32>;
+// spec BOND (P3): (energy before, energy after) of slot i at i * 2u.
+@group(0) @binding(31) var<storage, read_write> bflow: array<u32>;
 
 const M64: u64 = 4294967295lu;      // u32 max as u64
+const BNONE: u32 = 4294967295u;     // spec BOND P1: an empty bond place
 const VLIM: i64 = 1073741824li;     // 2^30 velocity clip
 const FLAG: u32 = 2147483648u;      // bit 31
 const LOW31: u32 = 2147483647u;
@@ -307,6 +319,89 @@ fn cross(f0: u32, a0: i64, b0: i64, vu0: i64, vv0: i64) -> CrossOut {
 
 fn slot_id(gid: vec3<u32>) -> u32 {
     return gid.y * (PP.pgx * 256u) + gid.x;
+}
+
+// spec BOND P4: cut toward zero (n > 0). WGSL's / on i64 already cuts toward zero; the function keeps
+// the rule in one place.
+fn tdiv(x: i64, n: i64) -> i64 {
+    return x / n;
+}
+
+// spec BOND P2: where creature j stands in creature i's axes. ok = false when the faces do not touch;
+// dx, dy = the partner's position minus i's; wx, wy = j's speed turned back into i's axes (R transpose).
+struct BondLook { ok: bool, dx: i64, dy: i64, wx: i64, wy: i64 }
+
+fn bond_look(i: u32, j: u32) -> BondLook {
+    let f = parts[ix(ROW_FACE, i)];
+    let a = vget(parts[ix(ROW_PX, i)]);
+    let b = vget(parts[ix(ROW_PY, i)]);
+    let g = parts[ix(ROW_FACE, j)];
+    let L = u2i(PP.l);
+    let jx = vget(parts[ix(ROW_PX, j)]);
+    let jy = vget(parts[ix(ROW_PY, j)]);
+    var dx = 0li;
+    var dy = 0li;
+    var wx = 0li;
+    var wy = 0li;
+    var ok = true;
+    if (g == f) {
+        dx = jx - a;
+        dy = jy - b;
+        wx = vget(parts[ix(ROW_VX, j)]);
+        wy = vget(parts[ix(ROW_VY, j)]);
+    } else {
+        var d = 0u;   // the side of f that g touches across, if any
+        var found = false;
+        for (var dd = 0u; dd < 4u; dd = dd + 1u) {
+            if (!found && u32(em[(f * 4u + dd) * 7u]) == g) {
+                d = dd;
+                found = true;
+            }
+        }
+        if (!found) {
+            ok = false;   // out of reach: no pull, and P5 snaps the bond
+        } else {
+            let base = (f * 4u + d) * 7u;
+            let dp = em[base + 1u];
+            let rev = em[base + 2u];
+            let R00 = i64(em[base + 3u]);
+            let R01 = i64(em[base + 4u]);
+            let R10 = i64(em[base + 5u]);
+            let R11 = i64(em[base + 6u]);
+            var inward = jx;   // the partner's coordinate on the axis that crosses
+            var along = jy;   // the other one
+            if (dp == 2) || (dp == 3) {
+                inward = jy;
+                along = jx;
+            }
+            var o = L - 1li - inward;
+            if (dp == 1) || (dp == 3) {
+                o = inward;
+            }
+            var s = along;
+            if (rev == 1) {
+                s = L - 1li - along;
+            }
+            // in f's own axes the partner stands at out coordinate L + o (d 0 or 2) or -1 - o (d 1 or 3),
+            // on the first axis for d 0 and 1, on the second for d 2 and 3; plus the along coordinate s
+            if (d == 0u) {
+                dx = L + o - a;
+                dy = s - b;
+            } else if (d == 1u) {
+                dx = -1li - o - a;
+                dy = s - b;
+            } else if (d == 2u) {
+                dx = s - a;
+                dy = L + o - b;
+            } else {
+                dx = s - a;
+                dy = -1li - o - b;
+            }
+            wx = R00 * vget(parts[ix(ROW_VX, j)]) + R10 * vget(parts[ix(ROW_VY, j)]);
+            wy = R01 * vget(parts[ix(ROW_VX, j)]) + R11 * vget(parts[ix(ROW_VY, j)]);
+        }
+    }
+    return BondLook(ok, dx, dy, wx, wy);
 }
 
 fn is_alive(i: u32) -> bool {
@@ -643,6 +738,92 @@ fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
     if (li == 0u) {
         atomicAdd(&T.sent3, sc3);
     }
+}
+
+// ------------------------------------------------------------------ 5b. SPEC BOND P3: THE ENERGY FLOW
+
+// One snapshot after p_write: every living slot looks at its own six bonds
+// and computes its own energy after the flows; parts is not written here, so all slots read the same copy.
+@compute @workgroup_size(256)
+fn b_flow(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (i >= PP.cap || !is_alive(i)) {
+        return;
+    }
+    let e = u64(parts[ix(ROW_E, i)]);
+    bflow[i * 2u] = u32(e);
+    var after = e;
+    if (BG.shut == 0u) {   // valves shut: every q is 0, before = after
+        for (var k = 0u; k < 6u; k = k + 1u) {
+            let j = bond[i * 6u + k];
+            if (j == BNONE) {
+                continue;
+            }
+            if (j >= PP.cap || !is_alive(j)) {
+                continue;
+            }
+            // both partners work out the same q from the same snapshot; each writes only its own side
+            let ej = u64(parts[ix(ROW_E, j)]);
+            let vmin = u64(min(bgene[i * 10u + 1u], bgene[j * 10u + 1u]));   // body gene 1 = the valve
+            if (e > ej) {   // 1/8 of the difference when the smaller valve is fully open; the richer gives
+                after = after - (((e - ej) * vmin) >> 19u);
+            } else {
+                after = after + (((ej - e) * vmin) >> 19u);
+            }
+        }
+    }
+    bflow[i * 2u + 1u] = u32(after);
+}
+
+// A separate pass, so everybody reads the same snapshot of the flows.
+@compute @workgroup_size(256)
+fn b_flow2(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (i >= PP.cap || !is_alive(i)) {
+        return;
+    }
+    parts[ix(ROW_E, i)] = bflow[i * 2u + 1u];
+}
+
+// ------------------------------------------------------------------ 5c. SPEC BOND P4: THE PULL
+
+// One thread per living slot: the spring + damping of every bond, summed. isqrt64 is the exact square root.
+@compute @workgroup_size(256)
+fn b_pull(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (i >= PP.cap || !is_alive(i)) {
+        return;
+    }
+    let vx = vget(parts[ix(ROW_VX, i)]);
+    let vy = vget(parts[ix(ROW_VY, i)]);
+    var px = 0li;
+    var py = 0li;
+    for (var k = 0u; k < 6u; k = k + 1u) {
+        let j = bond[i * 6u + k];
+        if (j == BNONE) {
+            continue;
+        }
+        if (j >= PP.cap) {
+            continue;
+        }
+        let bl = bond_look(i, j);
+        if (!bl.ok) {
+            continue;   // out of reach: no pull (P5 snaps it later)
+        }
+        var r = 0lu;
+        if (bl.dx != 0li || bl.dy != 0li) {
+            r = isqrt64(u64(bl.dx * bl.dx + bl.dy * bl.dy));
+        }
+        if (r != 0lu) {   // spring = T(D * (r - 65536), 4r); 0 when r = 0
+            let rr = i64(r);
+            px = px + tdiv(bl.dx * (rr - 65536li), 4li * rr);
+            py = py + tdiv(bl.dy * (rr - 65536li), 4li * rr);
+        }
+        px = px + tdiv(bl.wx - vx, 32li);   // damping on the whole speed difference
+        py = py + tdiv(bl.wy - vy, 32li);
+    }
+    bpull[i * 2u] = i32(px);
+    bpull[i * 2u + 1u] = i32(py);
 }
 
 // ------------------------------------------------------------------ 6. MOVE + PAY, 7. DEATH
@@ -1020,6 +1201,10 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
         let nz = u2i(PP.n16);
         var vx = ((vget(parts[ix(ROW_VX, i)]) * vd) >> 16u) + tx + ((gauss(i, 1u) * nz) >> 16u);
         var vy = ((vget(parts[ix(ROW_VY, i)]) * vd) >> 16u) + ty + ((gauss(i, 3u) * nz) >> 16u);
+        if (BG.bonds != 0u) {   // spec BOND P4: the pull joins here, before the VLIM clip and the cost of moving
+            vx = vx + i64(bpull[i * 2u]);
+            vy = vy + i64(bpull[i * 2u + 1u]);
+        }
         if (vx > VLIM) {
             vx = VLIM;
         }
@@ -1127,6 +1312,66 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
     }
 }
 
+// ------------------------------------------------------------------ 7b. SPEC BOND P5: LETTING GO
+
+// After p_move_death, before births. EVERY slot i < cap, also dead ones, looks at its own six places with
+// the new positions; each slot writes only its own places. A bond ends by death when either partner is
+// dead, else it snaps when out of reach or farther than 4 squares. Each bond is counted once, only where
+// i < j; a dead slot's places all become NONE (it still counts the bonds it ends, so the book holds).
+@compute @workgroup_size(256)
+fn b_clear(@builtin(global_invocation_id) gid: vec3<u32>,
+           @builtin(local_invocation_index) li: u32) {
+    let i = slot_id(gid);
+    var died: u64 = 0lu;
+    var snap: u64 = 0lu;
+    if (i < PP.cap) {
+        if (!is_alive(i)) {   // P5 1: a dead slot's six places all become NONE
+            for (var k = 0u; k < 6u; k = k + 1u) {
+                let j = bond[i * 6u + k];
+                if (j != BNONE) {
+                    bond[i * 6u + k] = BNONE;
+                    if (i < j) {
+                        died = died + 1lu;
+                    }
+                }
+            }
+        } else {
+            for (var k = 0u; k < 6u; k = k + 1u) {
+                let j = bond[i * 6u + k];
+                if (j == BNONE) {
+                    continue;
+                }
+                if (j >= PP.cap || !is_alive(j)) {   // P5 1: either partner dead -> ended by death
+                    bond[i * 6u + k] = BNONE;
+                    if (i < j) {
+                        died = died + 1lu;
+                    }
+                } else {
+                    let bl = bond_look(i, j);   // P5 2: with the NEW positions
+                    var end = !bl.ok;   // out of reach: the bond snaps
+                    if (!end) {
+                        let d2 = bl.dx * bl.dx + bl.dy * bl.dy;
+                        let lim = 4li * 65536li;
+                        end = d2 > lim * lim;   // farther than 4 squares: snapped
+                    }
+                    if (end) {
+                        bond[i * 6u + k] = BNONE;
+                        if (i < j) {
+                            snap = snap + 1lu;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let sd = reduce_add(li, died);
+    let ss = reduce_add(li, snap);
+    if (li == 0u) {
+        atomicAdd(&T.bdied, sd);
+        atomicAdd(&T.bsnap, ss);
+    }
+}
+
 // ------------------------------------------------------------------ 8-9. SPLIT FLAGS + BIRTHS (prefix sum)
 
 // 8a. Per-block ranks: scan[i] = (rank among splitters, rank among free slots) inside the block, bit 31 = flag.
@@ -1224,6 +1469,25 @@ fn s_birth(@builtin(global_invocation_id) gid: vec3<u32>,
                             y = 65536li;
                         }
                         bgene[j * 10u + g] = u32(y);
+                    }
+                }
+                if (BG.bonds != 0u) {   // spec BOND P6: new bonds at birth, after the child's genes are written
+                    for (var k = 0u; k < 6u; k = k + 1u) {
+                        bond[j * 6u + k] = BNONE;   // a reused slot keeps no old bond
+                    }
+                    let stay = bgene[j * 10u];   // the CHILD's stay (gene 0), never the parent's
+                    if ((h3(i, 6020u) & 65535u) < stay) {   // 0 never stays, 65536 always does
+                        var k = 0u;
+                        while (k < 6u && bond[i * 6u + k] != BNONE) {
+                            k = k + 1u;
+                        }
+                        if (k < 6u) {   // the child's slot goes into the parent's FIRST empty place
+                            bond[i * 6u + k] = j;
+                            bond[j * 6u] = i;
+                            atomicAdd(&T.bmade, 1lu);
+                        } else {
+                            atomicAdd(&T.bfull, 1lu);   // wants to stay, parent full: single, counted
+                        }
                     }
                 }
                 if (CH.glog != 0u) {   // F3-lite (spec BP-1 v1.7): the child takes its parent's guild label

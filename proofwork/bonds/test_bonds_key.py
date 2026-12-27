@@ -35,10 +35,13 @@ for t in range(60):
     if t % 5:
         w.step()
         continue
-    if t == 40:   # normal steps hardly ever snap a bond: throw some partners apart
+    if t in (30, 40):   # in so short a run nobody starves and hardly any bond snaps: make both happen
         P = w.get_parts()
         i = np.flatnonzero((w.bonds()[:, 0] != bk.NONE) & (P[gc.ROW_ALIVE] == 1))[::50]
-        P[gc.ROW_PU, i] = (P[gc.ROW_PU, i].astype(np.int64) + 7 * 65536) % L
+        if t == 30:   # these and their first partners have no energy left
+            P[gc.ROW_E, np.concatenate([i, w.bonds()[i, 0].astype(np.int64)])] = 0
+        else:   # these are thrown away from their partners
+            P[gc.ROW_PU, i] = (P[gc.ROW_PU, i].astype(np.int64) + 7 * 65536) % L
         G, line, B = w.bgenes(), w.line(), w.bonds()
         w.set_parts(P)
         w.set_bgenes(5, G, line)

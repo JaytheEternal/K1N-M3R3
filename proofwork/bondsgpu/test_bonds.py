@@ -5,11 +5,13 @@ import kin_tmp; kin_tmp.use()
 
 import numpy as np
 
+import field_cpu as fc
 import globe_cpu as gc
 import globe_geom
 import globe_gpu
 import make_ref_genes as ref
 import tr1_world
+import world_cpu as wc
 
 ONE, L, CAP, NONE = 65536, 32 * 65536, 4096, 0xFFFFFFFF
 U = np.uint32
@@ -31,7 +33,7 @@ def table(pairs, cap=CAP):
     return b
 
 
-def scene(rows, pairs, stay=0, valve=0, shut=False):
+def scene(rows, pairs, stay=0, valve=0, shut=False, ms16=0):
     """A still, dark world without food, noise or costs. rows = (face, a, b, va, vb, energy); one creature each, from slot 0."""
     p = gc.GlobeParams(N=32, n0=16, capacity=CAP, absorb_r=0.0, write_frac=0.0, c_basal=0.0, c_move=0.0, taxis_gain=0.0,
                        noise=0.0, split_at=1000.0, split_sigma=0.0, mut_sigma=0.0)
@@ -44,7 +46,7 @@ def scene(rows, pairs, stay=0, valve=0, shut=False):
     w.set_parts(P)
     G = np.zeros((CAP, 10), U)
     G[:, 0], G[:, 1] = stay, valve
-    w.set_bgenes(3, G, ms16=0)
+    w.set_bgenes(3, G, ms16=ms16)
     w.set_bonds(shut=shut, table=table(pairs))
     return w
 
@@ -130,6 +132,15 @@ check(np.array_equal(w.bonds(), table(six)) and (r["births"], r["bonds_made"], r
 w = scene([(0, Y, Y, 0, 0, 0), (0, Y + ONE, Y, 0, 0, E), (0, 20 * ONE, Y, 0, 0, S)], [(0, 1)], stay=ONE)
 r = w.step()
 check(np.array_equal(w.bonds(), table([(0, 2)])) and (r["bonds_died"], r["bonds_made"]) == (1, 1), "4 a slot freed and used again in the same step keeps no old bond")
+
+w = scene([(0, (2 + k % 28) * ONE, (2 + k // 28) * ONE, 0, 0, S) for k in range(500)], [], stay=32768, ms16=ONE)
+key = fc.step_key(w.p.seed, w.t)
+r = w.step()
+kid = np.arange(500, 1000)
+b, P, stay = w.bonds(), w.get_parts(), w.bgenes()[:, 0]
+near = [int(np.flatnonzero((P[gc.ROW_PU, :500] == P[gc.ROW_PU, k]) & (P[gc.ROW_PV, :500] == P[gc.ROW_PV, k]))[0]) for k in kid]
+want = (wc.hash3(np.array(near, U), key, 6020) & U(65535)) < stay[kid]
+check(r["births"] == 500 and 50 < want.sum() < 450 and np.array_equal(b[kid, 0] != NONE, want), "4 mutated children: each follows its own stay")
 
 # 5. switches
 w = scene(one, [], stay=ONE)

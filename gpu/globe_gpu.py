@@ -25,7 +25,8 @@ BGENE_MS16 = 3277  # spec GENES: default mutation size of the body genes, 3277 /
 
 PIPE_NAMES = ["p_demand", "p_grant", "p_apply", "p_write", "p_move_death", "s_local", "s_blocks",
               "s_scatter", "s_birth", "sum_parts", "sum_field", "math_check", "b_senses", "p_crowd",
-              "sl_local", "sl_blocks", "sl_scatter", "b_scr_fill"]   # spec BV2 v2 V6: the scrambled senses
+              "sl_local", "sl_blocks", "sl_scatter", "b_scr_fill",   # spec BV2 v2 V6: the scrambled senses
+              "b_flow", "b_flow2", "b_pull", "b_clear"]   # spec BOND: flow, pull and letting go
 
 
 class FieldRig:
@@ -342,8 +343,8 @@ class GpuGlobe:
         self.demand_size = 8 * self.n_cells
         self.demand_buf = d.create_buffer(size=self.demand_size, usage=st)
 
-        self.ptot_size = 176   # spec PZ P5 + spec SA M8: + harm, toxused, made, tolcost; spec BV2 v2: + brainup;
-                               # spec TR1: + sent1, sent3 (report only: inside written)
+        self.ptot_size = 208   # spec PZ P5 + spec SA M8: + harm, toxused, made, tolcost; spec BV2 v2: + brainup;
+                               # spec TR1: + sent1, sent3; spec BOND P7: + bmade, bdied, bsnap, bfull (4 x 8 bytes)
         self.ptot_buf = d.create_buffer(size=self.ptot_size, usage=st)
 
         self.scan_size = 8 * cap
@@ -426,6 +427,14 @@ class GpuGlobe:
         self.bgene_buf = d.create_buffer(size=16, usage=st)
         self.line_buf = d.create_buffer(size=16, usage=st)
         self.bgp_buf = d.create_buffer(size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        # spec BOND (P1, P3, P4): bond table, pull and energy-flow scratch; 16-byte stand-ins (zero) until the
+        # first set_bonds makes the real ones (24, 8 and 8 bytes a slot). Must exist before reset().
+        self._bond_real = False
+        self.bond_buf = d.create_buffer(size=16, usage=st)
+        self.bpull_buf = d.create_buffer(size=16, usage=st)
+        self.bflow_buf = d.create_buffer(size=16, usage=st)
+        self.bond_on = False   # spec BOND: set_bonds switches on; reset() switches off
+        self.bond_shut = False
         self._write_pparams()
 
         # Pipelines + explicit layout -------------------------------------
@@ -434,10 +443,11 @@ class GpuGlobe:
             module = d.create_shader_module(code=f.read())
 
         entries = []
-        need = 28   # spec CH1: storage bindings 2-8, 9-15, 17; F3-lite: + 18, 19; spec BV2 v2: + 20 (h per slot),
+        need = 31   # spec CH1: storage bindings 2-8, 9-15, 17; F3-lite: + 18, 19; spec BV2 v2: + 20 (h per slot),
                     # + 21 (crowd per square) and 22 (forest cover per square) for the v2 sense table;
                     # + 23 (the living-slot donor list), 24 (its count) and 25 (the X scratch) for V6;
-                    # spec GENES: + 26 (body genes per slot) and 27 (second ancestor label per slot), 28 (dials)
+                    # spec GENES: + 26 (body genes per slot) and 27 (second ancestor label per slot), 28 (dials);
+                    # spec BOND: + 29 (bond table), 30 (pull) and 31 (energy-flow scratch)
         n_st = sum(1 for b in range(need + 1) if b not in (0, 1, 16, 28))   # spec GENES: count storage buffers only
         lim = self.device.limits["max-storage-buffers-per-shader-stage"]
         assert lim >= n_st, "this GPU allows only " + str(lim) + " storage buffers per stage; this sim needs " + str(n_st)
@@ -511,14 +521,19 @@ class GpuGlobe:
                 e(25, self.sx_buf, self.sx_buf.size),   # spec BV2 v2 V6: the X scratch of the scrambled read
                 e(26, self.bgene_buf, self.bgene_buf.size),   # spec GENES: ten body genes per slot
                 e(27, self.line_buf, self.line_buf.size),   # spec GENES: second ancestor label per slot
-                e(28, self.bgp_buf, 32),   # spec GENES: [on, ms16, test16, five pads]
+                e(28, self.bgp_buf, 32),   # spec GENES: [on, ms16, test16, bonds, shut, three pads]
+                e(29, self.bond_buf, self.bond_buf.size),   # spec BOND P1: bond table (cap, 6) u32
+                e(30, self.bpull_buf, self.bpull_buf.size),   # spec BOND P4: pull (cap, 2) i32
+                e(31, self.bflow_buf, self.bflow_buf.size),   # spec BOND P3: (before, after) per slot u32
             ]))
         self.bg = groups
 
     def _write_bgdials(self):
-        """spec GENES: write the gene dials uniform (32 bytes, eight u32) from the current attributes."""
+        """spec GENES: write the gene dials uniform (32 bytes, eight u32) from the current attributes; the
+        spec BOND dials (bonds, shut) keep whatever the attributes hold."""
         self.queue.write_buffer(self.bgp_buf, 0, np.array(
-            [1, self.bgene_ms16, self.bgene_test16, 0, 0, 0, 0, 0], dtype=np.uint32))
+            [1, self.bgene_ms16, self.bgene_test16, 1 if self.bond_on else 0,
+             1 if self.bond_shut else 0, 0, 0, 0], dtype=np.uint32))
 
     def set_bgenes(self, seed, genes=None, line=None, ms16=BGENE_MS16, test16=0):
         """spec GENES (G1): switch the body genes on in a running world; changes no creature and no field value.
@@ -530,6 +545,8 @@ class GpuGlobe:
         for name, v in (("ms16", ms16), ("test16", test16)):
             if not isinstance(v, int) or not 0 <= v <= 65536:
                 raise ValueError(f"set_bgenes: {name} must be 0..65536, got {v!r}")
+        if test16 and self.bond_on:   # spec BOND: gene 0 can't be *stay* and the test gene at once
+            raise ValueError("set_bgenes: bonds are on in this world; they refuse the test gene")
         cap = self.p.capacity
         if not self._bg_real:   # spec GENES: the buffers are still the 16-byte stand-ins -- make the real ones
             st = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST | wgpu.BufferUsage.COPY_SRC
@@ -565,6 +582,8 @@ class GpuGlobe:
 
     def set_test_gene(self, test16):
         """spec GENES (G5): switch the test gene on or off in a running world; the world itself is untouched."""
+        if self.bond_on:   # spec BOND: gene 0 can't be *stay* and the test gene at once
+            raise ValueError("set_test_gene: bonds are on in this world")
         if self.bgene_seed is None:
             raise ValueError("set_test_gene: the body genes are off in this world")
         if not isinstance(test16, int) or not 0 <= test16 <= 65536:
@@ -591,6 +610,74 @@ class GpuGlobe:
         if self.bgene_seed is None:
             raise ValueError("the body genes are off in this world")
         self.queue.write_buffer(self.line_buf, 0, np.arange(self.p.capacity, dtype=np.uint32))
+
+    # ---------------------------------------------------------------- spec BOND
+
+    def set_bonds(self, shut=False, table=None):
+        """spec BOND: switch bonding on in a running world with genes; changes no creature, no gene and no
+        field value. shut: 1 = the valves are shut, no energy flows. table None: nobody bonded; else uint32
+        (capacity, 6), a partner slot per place with 0xFFFFFFFF for an empty one. A second call may change
+        shut or the table."""
+        if self.bgene_seed is None:
+            raise ValueError("set_bonds: the body genes are off in this world")
+        if self.bgene_test16 != 0:   # spec BOND: gene 0 can't be *stay* and the test gene at once
+            raise ValueError("set_bonds: the test gene is on; bonds refuse the test gene")
+        cap = self.p.capacity
+        if table is None:
+            data = np.full((cap, 6), 0xFFFFFFFF, dtype=np.uint32)
+        else:
+            a = np.asarray(table)
+            if a.dtype != np.uint32 or a.shape != (cap, 6):
+                raise ValueError(f"set_bonds: table must be uint32 ({cap}, 6), got {a.dtype} {a.shape}")
+            m = a != 0xFFFFFFFF   # the listed places
+            if not bool(((a == 0xFFFFFFFF) | (a < np.uint32(cap))).all()):
+                raise ValueError("set_bonds: a bond slot number is past the last slot")
+            idx = np.arange(cap, dtype=np.uint32)[:, None]
+            if bool((m & (a == idx)).any()):
+                raise ValueError("set_bonds: a bond leads to the creature itself")
+            srt = np.sort(a, axis=1)   # none-sorted last; equal non-NONE neighbours = a partner twice
+            sm = srt != 0xFFFFFFFF
+            if bool(((srt[:, 1:] == srt[:, :-1]) & sm[:, 1:] & sm[:, :-1]).any()):
+                raise ValueError("set_bonds: a partner stands twice in one row")
+            fi, fk = np.nonzero(m)
+            fj = a[fi, fk].astype(np.int64)
+            lo = np.minimum(fi, fj)   # each bond = two directed entries with the same (low, high) key
+            hi = np.maximum(fi, fj)
+            _k, counts = np.unique(lo.astype(np.int64) * (cap + 1) + hi, return_counts=True)
+            if bool((counts != 2).any()):
+                raise ValueError("set_bonds: a bond is not listed by both partners")
+            P = self.get_parts()
+            if not bool((P[gc.ROW_ALIVE][fj] == 1).all()):
+                raise ValueError("set_bonds: a bond leads to a dead or empty slot")
+            data = np.ascontiguousarray(a)
+        if not self._bond_real:   # the buffers are still the 16-byte stand-ins -- make the real ones
+            st = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST | wgpu.BufferUsage.COPY_SRC
+            self.bond_buf = self.device.create_buffer(size=24 * cap, usage=st)
+            self.bpull_buf = self.device.create_buffer(size=8 * cap, usage=st)
+            self.bflow_buf = self.device.create_buffer(size=8 * cap, usage=st)
+            self._bond_real = True
+            self._make_bg()
+        self.queue.write_buffer(self.bond_buf, 0, data)
+        self.bond_on = True
+        self.bond_shut = bool(shut)
+        self._write_bgdials()
+
+    def bonds(self):
+        """spec BOND P1: a copy of the bond table, uint32 (capacity, 6); ValueError when bonds are off."""
+        if not self.bond_on:
+            raise ValueError("bonds are off in this world")
+        raw = self.device.queue.read_buffer(self.bond_buf)
+        return np.frombuffer(raw, dtype=np.uint32).reshape(self.p.capacity, 6).copy()
+
+    def bond_debug(self):
+        """spec BOND (the last step): (pull int32 (capacity, 2), energy before uint32 (capacity,),
+        energy after uint32 (capacity,)); ValueError when bonds are off."""
+        if not self.bond_on:
+            raise ValueError("bonds are off in this world")
+        cap = self.p.capacity
+        pull = np.frombuffer(self.device.queue.read_buffer(self.bpull_buf), np.int32).reshape(cap, 2).copy()
+        fb = np.frombuffer(self.device.queue.read_buffer(self.bflow_buf), np.uint32).reshape(cap, 2)
+        return pull, fb[:, 0].copy(), fb[:, 1].copy()
 
     def _write_pparams(self):
         p = self.p
@@ -663,6 +750,8 @@ class GpuGlobe:
         self.bgene_seed = None   # spec GENES (G6): a new world / a load starts without genes (the buffers may stay)
         self.bgene_ms16 = 0
         self.bgene_test16 = 0
+        self.bond_on = False   # spec BOND: a new world / a load starts with bonds off
+        self.bond_shut = False
         self.queue.write_buffer(self.bgp_buf, 0, np.zeros(8, dtype=np.uint32))
         self._total = self._recompute_total()
 
@@ -997,6 +1086,9 @@ class GpuGlobe:
         pg("p_grant")
         pg("p_apply")
         pg("p_write")
+        if self.bond_on:   # spec BOND P3: the energy flow, from ONE snapshot after p_write
+            pg("b_flow")
+            pg("b_flow2")
         if self.use_crowd:   # spec BV2 v2: the per-square living-creature count (layer 35), then senses
             pg("p_crowd")
         if self.brains is not None:   # spec v0.5: senses, then every slot thinks, before anyone moves
@@ -1012,7 +1104,11 @@ class GpuGlobe:
                 cp.dispatch_workgroups(1, 1, 1)
                 pg("sl_scatter")
             self.brains.think_all_pass(cp)
+        if self.bond_on:   # spec BOND P4: the pull, from the positions and speeds before anyone moves
+            pg("b_pull")
         pg("p_move_death")
+        if self.bond_on:   # spec BOND P5: letting go, with the new positions, before births
+            pg("b_clear")
         pg("s_local")
         cp.set_pipeline(self.pipe["s_blocks"])
         cp.set_bind_group(0, bg)
@@ -1030,7 +1126,8 @@ class GpuGlobe:
         pt = np.frombuffer(self.device.queue.read_buffer(self.ptot_buf), dtype=np.uint64)
         absorbed, written, metabolism, detritus, deaths, births, field_sum, parts_sum, \
             n_alive, ov, _ns, _nf, poisoned, births_a, births_b, harm, toxused, made, tolcost, brainup, \
-            sent1, sent3 = [int(x) for x in pt]   # spec BV2 v2: brainup; spec TR1: sent1, sent3 at the end
+            sent1, sent3, bmade, bdied, bsnap, bfull = [int(x) for x in pt]   # spec BV2 v2: brainup; spec TR1:
+            # sent1, sent3; spec BOND P7: bmade, bdied, bsnap, bfull at the end
         if self.terrain is not None:   # spec TR1: this step's carry lands in the pools
             self.pool1 += sent1
             self.pool3 += sent3
@@ -1086,6 +1183,11 @@ class GpuGlobe:
             "tolcost": tolcost,       # spec SA M5: tolerance running cost (report only: inside metabolism_out)
             "forest": Fo,   # spec FC (None when forests are off)
         }
+        if self.bond_on:   # spec BOND P7: the bond counts, only when bonds are on (today's keys unchanged)
+            out["bonds_made"] = bmade
+            out["bonds_died"] = bdied
+            out["bonds_snapped"] = bsnap
+            out["bonds_full"] = bfull
         if self.p.brain_v2:   # spec BV2 v2 (V11): report-only upkeep total (inside metabolism_out); v0.5 keys unchanged
             out["brainup_out"] = brainup
         if self.terrain is not None:   # spec TR1: the carry keys, only when the map is on (today's keys unchanged)

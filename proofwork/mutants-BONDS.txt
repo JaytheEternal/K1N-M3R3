@@ -1,0 +1,48 @@
+=== MUTANT bond kept after a death (particles_globe.wgsl) ===
+OLD:
+if (j >= PP.cap || !is_alive(j)) {   // P5 1
+NEW:
+if (j >= PP.cap) {   // P5 1
+=== MUTANT speed turned with R instead of its transpose (particles_globe.wgsl) ===
+OLD:
+wx = R00 * vget(parts[ix(ROW_VX, j)]) + R10 * vget(parts[ix(ROW_VY, j)]);
+NEW:
+wx = R00 * vget(parts[ix(ROW_VX, j)]) + R01 * vget(parts[ix(ROW_VY, j)]);
+=== MUTANT the parent's stay (particles_globe.wgsl) ===
+OLD:
+let stay = bgene[j * 10u];
+NEW:
+let stay = bgene[i * 10u];
+=== MUTANT the larger valve (particles_globe.wgsl) ===
+OLD:
+u64(min(bgene[i * 10u + 1u], bgene[j * 10u + 1u]))
+NEW:
+u64(max(bgene[i * 10u + 1u], bgene[j * 10u + 1u]))
+=== MUTANT rounding toward minus infinity (particles_globe.wgsl) ===
+OLD:
+    return x / n;
+NEW:
+    return (x - ((x % n + n) % n)) / n;
+=== MUTANT distance measured before the move (globe_gpu.py) ===
+OLD:
+            pg("b_pull")
+NEW:
+            pg("b_clear")
+            pg("b_pull")
+=== MUTANT dead slots keep their bonds (particles_globe.wgsl) ===
+OLD:
+                if (j != BNONE) {
+                    bond[i * 6u + k] = BNONE;
+NEW:
+                if (j != BNONE) {
+=== MUTANT only one partner's energy changes (particles_globe.wgsl) ===
+OLD:
+            if (e > ej) {   // 1/8
+NEW:
+            if (i > j) { continue; }
+            if (e > ej) {   // 1/8
+=== MUTANT full parents not counted (particles_globe.wgsl) ===
+OLD:
+atomicAdd(&T.bfull, 1lu);
+NEW:
+atomicAdd(&T.bfull, 0lu);
