@@ -12,7 +12,7 @@ if (Test-Path $book) {
 Get-CimInstance Win32_Process -Filter "Name like 'python%'" | ForEach-Object {
     $c = [string]$_.CommandLine
     # (file watchers, AGY's and ours, only look at folders: they are not GPU jobs, skip them)
-    if ($c -and $c -notmatch '\\unsloth\\' -and $c -notmatch 'watch_inbox\.py|watch_file\.py' -and $c -match '\.py') { $why += "python job pid $($_.ProcessId): $($c.Substring(0, [Math]::Min(120, $c.Length)))" }
+    if ($c -and $c -notmatch '\\unsloth\\' -and $c -notmatch '^\S*python\S*\s+(-B\s+)?"?([^\s"]*[\\/])?(watch_inbox|watch_file)\.py("|\s|$)' -and $c -match '\.py') { $why += "python job pid $($_.ProcessId): $($c.Substring(0, [Math]::Min(120, $c.Length)))" }
 }
 # Our batch launcher (local team or review runs)
 Get-CimInstance Win32_Process -Filter "Name like 'powershell%' or Name like 'pwsh%'" | ForEach-Object {

@@ -115,14 +115,14 @@ def main(argv=None):
         a = parse(argv)
     except SystemExit as e:
         return EXIT_USAGE if e.code else 0
-    if not os.path.isdir(a.inbox):
-        print('ERROR inbox directory does not exist: %s' % a.inbox, file=sys.stderr)
-        return EXIT_USAGE
     if a.print_plan:
         print('WATCH %s' % a.inbox)
         print('SETTINGS stable=%g interval=%g timeout=%g new_only=%s min_bytes=%d'
               % (a.stable, a.interval, a.timeout, a.new_only, a.min_bytes))
         return 0
+    if not os.path.isdir(a.inbox):
+        print('ERROR inbox directory does not exist: %s' % a.inbox, file=sys.stderr)
+        return EXIT_USAGE
     hit = watch(a.inbox, a.stable, a.interval, a.timeout, a.new_only, a.min_bytes)
     if hit is None:
         print('TIMEOUT %g' % a.timeout, flush=True)

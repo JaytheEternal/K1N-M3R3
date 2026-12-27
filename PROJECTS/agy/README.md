@@ -59,7 +59,7 @@ suites or planted-bug runs in parallel, temp files through gpu/kin_tmp.py (never
 4. Remove your line the moment your job ends, also when it fails.
 CPU-only work (editing, lint, CPU tests) needs no booking.
 
-## 5. Brief format (inbox\NNN-short-name.md)
+## 5. Brief format (mail\inbox\NNN-short-name.md)
 ```
 # NNN short-name
 BASE: the commit or branch to start from (default: origin/main).
@@ -72,7 +72,7 @@ GPU: yes/no, expected minutes.
 OUT OF SCOPE: what not to touch or decide.
 ```
 
-## 6. Result note format (outbox\NNN-short-name.done.md)
+## 6. Result note format (mail\outbox\NNN-short-name.done.md)
 ```
 # NNN short-name - DONE | PARTIAL
 BRANCH: agy/NNN-short-name @ <commit sha>
