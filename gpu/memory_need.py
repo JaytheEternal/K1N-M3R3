@@ -1,0 +1,115 @@
+# memory_need.py -- how much graphics memory a world needs, and how much this program may still take (viewer 0.3.6, step 1).
+# world_bytes counts the tables that globe_gpu, brain, brain_v2, forest_world and painter create; test_memory_need.py compares it
+# with the tables of real worlds, so a new table that is not counted here makes that test fail.
+import ctypes
+import sys
+
+import numpy as np
+
+SPARE = 400_000_000   # room for the picture, for reading tables back and for the driver itself
+FOREST_WORDS = 11     # numbers per square: cover and soil twice, seeds, light, four neighbours, the store
+
+
+def world_bytes(p, genes=False, bonds=False):
+    """Bytes on the graphics card for a world with these settings (GlobeParams), the picture's own tables included."""
+    import chem_world as cw
+    import senses
+    cap, S, F = int(p.capacity), int(p.S), int(p.F)
+    layers = (senses.rows(p)[0][:senses.rows(p)[1], 0] >> 16) & 0xFF
+    ground = 8 * F * S + 76 * S + 8 * F * S + 4 * S   # fields twice, maps, requests per square, square colours
+    ground += 4 * S * (int(np.any(layers == senses.CROWD)) + int(np.any(layers == senses.TREES)))
+    if p.forests:
+        ground += FOREST_WORDS * 4 * S
+    place = 4 * p.NROWS + 8 + 4 + 4 + 12              # creatures, two lists, families, painter
+    if p.chem_k or p.chem_preset or p.tox_on:
+        place += 4 * cw.genome_words(F)
+    if p.bp_on:
+        place += 8
+        if not p.brains:
+            place += 8                                # births list
+    if p.brains and p.brain_v2:
+        import brain_v2 as b2
+        place += 4 * (b2.layout_v2()["BW"] + b2.I + b2.HMAX + b2.O + 2 + 1) + 4 + 256   # + living list and scratch
+    elif p.brains:
+        import brain
+        place += 4 * (brain.layout(p.brain_H)["BW"] + brain.I + p.brain_H + brain.O + 2)
+    if genes or bonds:
+        place += 44
+    if bonds:
+        place += 40
+    return 130_000 + ground + cap * place             # and the small fixed tables
+
+
+class _Guid(ctypes.Structure):
+    _fields_ = [("a", ctypes.c_uint32), ("b", ctypes.c_uint16), ("c", ctypes.c_uint16), ("d", ctypes.c_ubyte * 8)]
+
+    def __init__(self, text):
+        h = text.replace("-", "")
+        super().__init__(int(h[:8], 16), int(h[8:12], 16), int(h[12:16], 16), (ctypes.c_ubyte * 8)(*bytes.fromhex(h[16:])))
+
+
+class _Desc(ctypes.Structure):
+    _fields_ = [("name", ctypes.c_wchar * 128), ("vendor", ctypes.c_uint32), ("device", ctypes.c_uint32),
+                ("sub", ctypes.c_uint32), ("rev", ctypes.c_uint32), ("own", ctypes.c_size_t), ("system", ctypes.c_size_t),
+                ("shared", ctypes.c_size_t), ("luid", ctypes.c_uint64)]
+
+
+class _Info(ctypes.Structure):
+    _fields_ = [(k, ctypes.c_uint64) for k in ("budget", "used", "free_reserve", "reserved")]
+
+
+def card_room(name=None):
+    """(bytes this program may still take, card name) from Windows (DXGI video memory budget); (None, None) where unknown.
+    name: the adapter wgpu uses; without a match, the card with the most memory of its own."""
+    if sys.platform != "win32":
+        return None, None
+
+    def call(obj, index, *types):
+        table = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+        return ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, *types)(table[index])
+
+    def release(obj):
+        call(obj, 2)(obj)
+
+    try:
+        fac = ctypes.c_void_p()
+        make = ctypes.windll.dxgi.CreateDXGIFactory1
+        if make(ctypes.byref(_Guid("770aae78-f26f-4dba-a829-253c83d1b387")), ctypes.byref(fac)):
+            return None, None
+        best, i = None, 0
+        while True:
+            ad = ctypes.c_void_p()
+            if call(fac, 12, ctypes.c_uint, ctypes.c_void_p)(fac, i, ctypes.byref(ad)):   # EnumAdapters1
+                break
+            i += 1
+            desc = _Desc()
+            call(ad, 8, ctypes.c_void_p)(ad, ctypes.byref(desc))   # GetDesc
+            a3 = ctypes.c_void_p()
+            iid = _Guid("645967a4-1392-4310-a798-8053ce3e93fd")    # IDXGIAdapter3
+            if not call(ad, 0, ctypes.c_void_p, ctypes.c_void_p)(ad, ctypes.byref(iid), ctypes.byref(a3)):
+                info = _Info()
+                if not call(a3, 14, ctypes.c_uint, ctypes.c_int, ctypes.c_void_p)(a3, 0, 0, ctypes.byref(info)):
+                    row = (name is not None and desc.name == name, desc.own, max(0, int(info.budget) - int(info.used)), desc.name)
+                    best = row if best is None or row > best else best
+                release(a3)
+            release(ad)
+        release(fac)
+        return (best[2], best[3]) if best else (None, None)
+    except (OSError, AttributeError):
+        return None, None
+
+
+def verdict(need, room, old=0):
+    """"fits", "after closing" (only once the world of `old` bytes is closed) or "too big"; an unknown room counts as fits."""
+    if room is None or need + SPARE <= room:
+        return "fits"
+    return "after closing" if need + SPARE <= room + old else "too big"
+
+
+def size_text(n):
+    """1.2 GB, 350 MB."""
+    return "%.1f GB" % (n / 1e9) if n >= 1e9 else "%d MB" % max(1, round(n / 1e6))
+
+
+if __name__ == "__main__":
+    print(card_room())

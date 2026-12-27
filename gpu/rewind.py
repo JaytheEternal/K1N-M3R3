@@ -159,7 +159,7 @@ class Snaps:
         if world.brains is not None:
             snap.undo = world.undo = Undo(world.p.capacity)   # the SAME object: every later birth goes into it
         self.items.append(snap)
-        while len(self.items) > self.keep or (len(self.items) > 1 and self.nbytes() > self.budget):
+        while len(self.items) > 1 and (len(self.items) > self.keep or self.nbytes() > self.budget):
             self.items.pop(0)
 
     def nbytes(self):
@@ -212,6 +212,8 @@ class Snaps:
 
     def switch(self, world, on):
         """spec REWIND R8: rewind history on or off; never changes the world."""
+        if bool(on) == self.on:
+            return   # already so: the history stays
         self.on = bool(on)
         self.clear()
         world.undo = None
