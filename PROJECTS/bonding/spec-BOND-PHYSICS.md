@@ -81,3 +81,8 @@ A creature gives birth at most once a step, so no two births touch the same row.
 | Hand-worked cases | Claude, frozen before both | this page |
 | Graphics card code | Qwen4 | this page and the code, never the answer key |
 | Body measurements and made-up test data | Flint, scratchpad | this page |
+
+## Measured 12/26/2026
+- Speed on a real world after one day with bonds (about 370,000 creatures, 1,500 steps): 6.43 ms a step without bonds, 7.03 with bonds, 6.96 with shut valves. So bonds cost about 9 %. Running it twice gave the same world.
+- Two worlds with bonds at once: **not measured.** The memory guard stopped the pair while the second world was loading, at 1.9 GB of free memory (floor 2.0). The card held 13.9 GB of its 16 just before. Until more memory is free, the study runs one world at a time.
+- A one-day technical run through the study's runner (`nat-mixed-s1`, gene seed 11, valves free) took 132 s with films. The bond book and the body checks held at every table row, and the energy book was exact.

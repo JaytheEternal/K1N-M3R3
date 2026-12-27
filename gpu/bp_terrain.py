@@ -10,6 +10,7 @@ import numpy as np
 
 import bp_detect as bd
 import bp_ladder
+import bond_run
 import closeup
 import film
 import globe_cpu as gc
@@ -276,10 +277,11 @@ class Films:
             path = os.path.join(self.out, "%s-close-d%02d.bin" % (self.name, self.closeups[count]))
             win = closeup.pick(P, int(self.w.p.N), self.ground)
             self.close = closeup.CloseRecorder(path, int(self.w.p.N), win, FILM_NAMES, FILM_COLORS, self.t0, bd.DAY,
-                                               self.ground, land=FILM_LAND)
+                                               self.ground, land=FILM_LAND, bonds=self.w.bond_on)
             self.done.append(path)
             self.left = CLOSE_STEPS
-        self.close.add(int(self.w.t), P, slot_ways(P, np.flatnonzero(P[gc.ROW_ALIVE] == 1)))
+        self.close.add(int(self.w.t), P, slot_ways(P, np.flatnonzero(P[gc.ROW_ALIVE] == 1)),
+                       bond=self.w.bonds() if self.w.bond_on else None)
         self.left -= 1
         if self.left == 0:
             self.close.close()
@@ -320,7 +322,14 @@ def gene_day(w, terr, out, name, day):
     w.reset_line()
 
 
-def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial, films=None):
+def _watch(w, terr, out, name, start_day, films):
+    """spec BONDS: the bond watcher of a run, None when bonds are off."""
+    if not w.bond_on:
+        return None
+    return bond_run.Watch(w, terr, out, name, ways, films, film_ground(terr), FILM_LAND, int(w.t) - int(start_day) * bd.DAY)
+
+
+def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial, films=None, watch=None):
     os.makedirs(out, exist_ok=True)
     fh = open(os.path.join(out, track_name + "-days.csv"), "w", newline="")
     ffh = open(os.path.join(out, track_name + "-fams.csv"), "w", newline="")
@@ -331,6 +340,7 @@ def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial,
     fh.flush()
     ffh.flush()
     count = [0]
+    steps = int(round(days * bd.DAY))
     next_day = [int(start_day) + 1]
     if write_initial:
         row, famrows = day_row(w, terr, old_of_new, int(start_day))
@@ -344,8 +354,12 @@ def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial,
     orig_step = w.step
 
     def wrapped_step():
+        if watch is not None:   # spec BONDS: who is alive just before a step that ends in a table row
+            watch.before(count[0] + 1, last=count[0] + 1 == steps)
         r = orig_step()
         count[0] += 1
+        if watch is not None:
+            watch.after(r)
         if count[0] % bd.DAY == 0:
             row, famrows = day_row(w, terr, old_of_new, next_day[0])
             wr.writerow(row)
@@ -360,14 +374,22 @@ def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial,
             films.step(count[0])
         return r
 
+    def look(t, P, alive, sq):
+        if watch is not None:   # a broken bond table stops the run
+            watch.look(t, P)
+        if films is not None:
+            films.look(t, P, alive, sq)
+
     if films is not None:
         films.step(0)
     w.step = wrapped_step
     try:
-        result = bp_ladder.track(w, track_name, days, out, look=films.look if films is not None else None)
+        result = bp_ladder.track(w, track_name, days, out, look=look if films is not None or watch is not None else None)
     finally:
         if films is not None:
             films.stop()
+        if watch is not None:
+            watch.close()
         try:
             del w.step
         finally:
@@ -376,7 +398,7 @@ def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial,
     return result
 
 
-def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16=0):
+def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16=0, bonds=None):
     if arm not in ARMS:
         raise ValueError("unknown arm %r" % (arm,))
     os.makedirs(out, exist_ok=True)
@@ -397,9 +419,12 @@ def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16
     w.set_family(new_fam)
     if genes is not None:   # spec GENES: the body genes are switched on here, nothing else changes
         w.set_bgenes(genes, test16=test16)
+    if bonds is not None:   # spec BONDS: "free" or "shut" valves; everybody starts single
+        w.set_bonds(shut=bonds == "shut")
     np.savez_compressed(os.path.join(out, name + "-fam.npz"), old_of_new=old_of_new)
     fl = Films(w, terr, out, name, 0, closeups, days) if films else None
-    result = _drive(w, terr, old_of_new, days, out, name, 0, True, fl)
+    wt = _watch(w, terr, out, name, 0, films)
+    result = _drive(w, terr, old_of_new, days, out, name, 0, True, fl, wt)
     savegame.save(w, os.path.join(out, name + "-world.npz"))
     doc = dict(name=name, arm=arm, start=os.path.basename(str(start)),
                days=days, invalid=int(bool(result["invalid"])),
@@ -407,6 +432,8 @@ def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16
     if genes is not None:   # spec GENES: which genes the world ran with, and the test gene
         doc["gene_seed"] = int(genes)
         doc["test16"] = int(test16)
+    if bonds is not None:
+        doc["bonds"] = bonds
     with open(os.path.join(out, name + ".json"), "w") as fh:
         json.dump(doc, fh, indent=1)
     del w
@@ -414,6 +441,9 @@ def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16
     if fl is not None:
         fl.w = None
         fl.make()
+    if wt is not None:
+        wt.w = None
+        wt.make()
     return doc
 
 
@@ -453,8 +483,9 @@ def extend(out, name, days_more, films=True, closeups=()):
             start_day = int(rows[-1]["day"])
     track_name = name + "-x"
     fl = Films(w, terr, out, track_name, start_day, closeups, days_more) if films else None
+    wt = _watch(w, terr, out, track_name, start_day, films)
     result = _drive(w, terr, old_of_new, days_more, out, track_name,
-                    start_day, False, fl)
+                    start_day, False, fl, wt)
     savegame.save(w, os.path.join(out, track_name + "-world.npz"))
     doc = dict(name=track_name, arm=arm, start=os.path.basename(world_path),
                days=days_more, invalid=int(bool(result["invalid"])),
@@ -466,6 +497,9 @@ def extend(out, name, days_more, films=True, closeups=()):
     if fl is not None:
         fl.w = None
         fl.make()
+    if wt is not None:
+        wt.w = None
+        wt.make()
     return doc
 
 
@@ -481,6 +515,7 @@ def main():
     ap.add_argument("--closeups", default="", help="days with a close-up film, such as 1,8,16 (0 = the start)")
     ap.add_argument("--genes", type=int, default=None, help="spec GENES: the seed of the body genes (absent = off)")
     ap.add_argument("--test-gene", type=float, default=0.0, help="spec GENES: gene 0 makes a step up to this many percent cheaper (stage 0a: 10)")
+    ap.add_argument("--bonds", default=None, choices=["free", "shut"], help="spec BONDS: bonds on, with free or shut valves (needs --genes)")
     a = ap.parse_args()
     kw = dict(films=not a.no_film, closeups=[int(x) for x in a.closeups.split(",") if x.strip()])
     if a.genes is not None:   # spec GENES: the test gene belongs to a world with genes
@@ -492,6 +527,10 @@ def main():
         kw["test16"] = int(round(a.test_gene / 100.0 * 65536))
     elif a.test_gene != 0.0:
         ap.error("--test-gene needs --genes")
+    if a.bonds is not None:
+        if a.genes is None or a.test_gene != 0.0:
+            ap.error("--bonds needs --genes, and no --test-gene")
+        kw["bonds"] = a.bonds
     if os.name == "nt":
         ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(0x80000001))
     if a.extend is not None:

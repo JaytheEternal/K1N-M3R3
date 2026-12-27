@@ -68,7 +68,7 @@ class CloseRecorder(object):
     """spec FILM: line 1 is JSON in UTF-8 plus a newline, then one record per add, flushed after
     every record."""
 
-    def __init__(self, path, N, window, names, colors, t0, day, ground=None, size=24, land=None):
+    def __init__(self, path, N, window, names, colors, t0, day, ground=None, size=24, land=None, bonds=False):
         self.path = path
         self.N = int(N)
         self.size = int(size)
@@ -95,12 +95,15 @@ class CloseRecorder(object):
                         ground=None if gwin is None else gwin.tolist())
         if land is not None:
             self.head["land"] = land   # dict(names, colors), one per value of ground
+        self.bonds = bool(bonds)
+        if self.bonds:   # spec BONDS: every record also holds the bonds between creatures of the window
+            self.head["bonds"] = 1
         self.fh = open(path, "wb")
         self.fh.write((json.dumps(self.head) + "\n").encode("utf-8"))
         self.fh.flush()
         self.closed = False
 
-    def add(self, t, P, cls):
+    def add(self, t, P, cls, bond=None):
         """spec FILM: the living creatures of the window in slot order, lowest first. A cls outside
         0..C-1 of a creature in the window raises ValueError and writes nothing."""
         cls = np.asarray(cls, dtype=np.int64).ravel()
@@ -121,6 +124,13 @@ class CloseRecorder(object):
         y = ((pv - self.v0 * Q) >> 8)[idx].astype(np.uint16)
         cc = cls[idx].astype(np.uint8)
         raw = slot.tobytes() + x.tobytes() + y.tobytes() + cc.tobytes()
+        if self.bonds:   # spec BONDS: n first, at the end the pairs as places in this record, each bond once
+            raw = struct.pack("<I", idx.size) + raw
+            if bond is not None and idx.size:
+                b = np.asarray(bond)[idx].astype(np.int64)   # NONE is past the last slot, so it is never found
+                at = np.minimum(np.searchsorted(idx, b), idx.size - 1)
+                i, k = np.nonzero((idx[at] == b) & (b > idx[:, None]))
+                raw += np.stack([i, at[i, k]], 1).astype("<u4").tobytes()
         blob = zlib.compress(raw, 6)
         self.fh.write(struct.pack("<II", int(t), len(blob)))
         self.fh.write(blob)
@@ -144,7 +154,7 @@ def looks(path):
     """spec FILM: a generator of (t, slot, x, y, cls) as numpy arrays; a last record that is cut
     short is left out without an error."""
     with open(path, "rb") as fh:
-        fh.readline()
+        tied = "bonds" in json.loads(fh.readline().decode("utf-8"))
         while True:
             raw = fh.read(8)
             if len(raw) < 8:
@@ -154,15 +164,21 @@ def looks(path):
             if len(blob) < size:
                 return   # spec FILM: cut short, left out
             data = zlib.decompress(blob)
-            n = len(data) // 9
+            if tied:   # spec BONDS: a sixth value, the bonds as pairs of places in this record
+                n = struct.unpack("<I", data[:4])[0]
+                bonds = (np.frombuffer(data, dtype="<u4", offset=4 + 9 * n).reshape(-1, 2).astype(np.int64),)
+                data = data[4:4 + 9 * n]
+            else:
+                n = len(data) // 9
+                bonds = ()
             slot = np.frombuffer(data, dtype=np.uint32, count=n, offset=0)
             x = np.frombuffer(data, dtype=np.uint16, count=n, offset=4 * n)
             y = np.frombuffer(data, dtype=np.uint16, count=n, offset=6 * n)
             cls = np.frombuffer(data, dtype=np.uint8, count=n, offset=8 * n)
-            yield int(t), slot, x, y, cls
+            yield (int(t), slot, x, y, cls) + bonds
 
 
-def picture(t, slot, x, y, cls, hd, px=30):
+def picture(t, slot, x, y, cls, hd, px=30, bonds=()):
     """spec FILM: one picture of one record, size*px wide and size*px+40 high; the window starts
     at row 40, u goes right, v goes down."""
     size = int(hd["size"])
@@ -199,6 +215,8 @@ def picture(t, slot, x, y, cls, hd, px=30):
     cls = np.asarray(cls, dtype=np.int64).ravel()
     slot = np.asarray(slot, dtype=np.int64).ravel()
     colors = hd["colors"]
+    for i, j in np.asarray(bonds, dtype=np.int64).reshape(-1, 2).tolist():   # spec BONDS: a light line, under the creatures
+        draw.line([(int(x[k] * px // STEP8), 40 + int(y[k] * px // STEP8)) for k in (i, j)], fill=(255, 255, 255), width=2)
     for i in np.argsort(slot, kind="stable"):   # spec FILM: drawn in slot order
         cx = int(x[i] * px // STEP8)
         cy = 40 + int(y[i] * px // STEP8)
@@ -225,8 +243,8 @@ def movie(path, out, fps=24, px=30):
     gen.send(None)
     n = 0
     try:
-        for t, slot, x, y, cls in looks(path):
-            gen.send(np.asarray(picture(t, slot, x, y, cls, hd, px=px)))
+        for t, slot, x, y, cls, *bonds in looks(path):
+            gen.send(np.asarray(picture(t, slot, x, y, cls, hd, px=px, bonds=bonds[0] if bonds else ())))
             n += 1
     finally:
         gen.close()
