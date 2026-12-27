@@ -18,6 +18,8 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - With bonds on, a second film shows bodies by size. (12/26)
 
 **Viewer**
+- Kinmere starts with a double-click now: a folder with Kinmere.exe that brings everything it needs, with nothing to install. A small lowlands world opens on the turning globe, already running. (12/27)
+- When the graphics card can't run Kinmere, a message says in plain words what is missing. (12/27)
 - Going back in time now brings back everything in a study world: terrain, forests, body genes, bonds, brains, and every switch as it was. A world that went back and ran on is exactly the world that never went back. (12/27)
 - Study worlds open in the viewer, with their terrain, genes, bonds and brains, from .kin and .npz files. (12/27)
 - Opening a broken file, or a world that can't be built, says what went wrong and keeps the world that was open. When two worlds don't fit on the graphics card together, the viewer asks before it closes the old one. (12/27)

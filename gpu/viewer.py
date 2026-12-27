@@ -79,6 +79,37 @@ def make_world(kind, p):
     return recipe.new("plain", p, kind)   # spec RECIPE: a world that knows its beginning
 
 
+def own_folder(name, root=None):
+    """Kinmere's folder for saves or pictures, made when it is missing. Where Kinmere lies in a place that can't be written to
+    (spec START C), it is Documents\\Kinmere instead."""
+    root = root or os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    for base in (root, os.path.join(os.path.expanduser("~"), "Documents", "Kinmere")):
+        folder = os.path.join(base, name)
+        try:
+            os.makedirs(folder, exist_ok=True)
+            probe = os.path.join(folder, "write-test.tmp")
+            with open(probe, "w"):
+                pass
+            os.remove(probe)
+            return folder
+        except OSError:
+            continue
+    return os.path.expanduser("~")
+
+
+def free_screen(root):
+    """(left, top, width, height) of the main screen without the taskbar."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        r = wintypes.RECT()
+        if ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0) and r.right > r.left and r.bottom > r.top:   # SPI_GETWORKAREA
+            return r.left, r.top, r.right - r.left, r.bottom - r.top
+    except (ImportError, AttributeError, OSError):
+        pass
+    return 0, 0, root.winfo_screenwidth(), root.winfo_screenheight()
+
+
 class Viewer:
     def __init__(self, args, root=None):
         self.args = args
@@ -97,8 +128,11 @@ class Viewer:
                                      taxis_gain=getattr(args, "taxis", 0.5),   # food smell toggle (Owner 12/13)
                                      brain_table=getattr(args, "brain_table", ""),   # spec FP1 S1
                                      energy_cap=getattr(args, "energy_cap", 0.0))   # spec FP1 E1
-        self.world = make_world(args.world, self.params)
         self.first_params = self.params   # spec OPEN O5: the settings the viewer starts with, for a small world
+        first = "lowlands" if getattr(args, "lowlands", False) else "plain"   # spec START B: Kinmere.exe opens a lowlands world
+        if first == "lowlands":
+            self.params = recipe.lowlands_params(args.N, args.seed)
+        self.world = recipe.new(first, self.params, args.world)
         # Painter selection: explicit --painter, else gpu for a gpu world,
         # cpu otherwise. The gpu painter requires a gpu world.
         self.painter_name = args.painter if args.painter else (
@@ -532,7 +566,9 @@ class Viewer:
         while self.readings and self.readings[-1]["step"] >= now["step"]:
             self.readings.pop()
         day = now["day_steps"]
-        old = [x for x in self.readings if now["step"] - x["step"] >= day][-1:] or [x for x in list(self.readings)[:1] if 8 * (now["step"] - x["step"]) >= day]
+        # A new world fills up within its first quarter day: "318 times as many as this morning" would say nothing.
+        told = [x for x in self.readings if 4 * x["step"] >= day]
+        old = [x for x in told if now["step"] - x["step"] >= day][-1:] or [x for x in told[:1] if 8 * (now["step"] - x["step"]) >= day]
         self.readings.append(now)
         self.readout = readout.sentences(now, old[0] if old else None)
         t1 = time.perf_counter()
@@ -1060,11 +1096,11 @@ def run_gui(v):
                               (h - 200) // (3 * v.args.N)))
     root = v.root
     root.title("K1N-M3R3 live viewer")
-    sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
-    ww = min(int(sw * 0.9), sw)
-    hh = min(int(sh * 0.9), sh)
-    root.minsize(800, 500)
-    root.geometry(f"{ww}x{hh}+{(sw - ww) // 2}+{(sh - hh) // 2}")
+    x0, y0, sw, sh = free_screen(root)
+    title = 70                                       # title bar and menu come on top of the size asked for
+    ww, hh = int(sw * 0.9), min(int(sh * 0.95), sh - title)
+    root.minsize(min(800, sw), min(500, sh - title))
+    root.geometry(f"{ww}x{hh}+{x0 + (sw - ww) // 2}+{y0 + max(0, sh - title - hh) // 2}")
 
     stats = tk.Label(root, text="", anchor="w", font=("TkDefaultFont", 9), bg=BG, fg="#dddddd")
     stats.pack(side="bottom", fill="x")
@@ -1465,9 +1501,7 @@ def run_gui(v):
             v.toggle_graphs()
             apply_layout(root.winfo_width(), root.winfo_height())
         elif k == "p":
-            folder = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                   "..", "snapshots")
-            os.makedirs(folder, exist_ok=True)
+            folder = own_folder("snapshots")
             v.current_frame.save(os.path.join(folder, f"viewer_{v.step}.png"))
         elif k in ("]", "PageUp", "Prior"):
             v.zoom_at(1.25)
@@ -1511,9 +1545,7 @@ def run_gui(v):
 
     # ---- save / open (spec v0.4 D2)
     def saves_dir():
-        d = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "saves"))
-        os.makedirs(d, exist_ok=True)
-        return d
+        return own_folder("saves")
 
     def save_dialog():
         from tkinter import filedialog
@@ -2258,7 +2290,8 @@ def run_headless(v, frames):
     return 0
 
 
-def main():
+def main(argv=None, lowlands=False):
+    """lowlands (spec START B): a lowlands world of 64 instead of --N, on the turning globe and already running."""
     ap = argparse.ArgumentParser(description="Kinmere live viewer (Phase A)")
     ap.add_argument("--world", choices=["cpu", "gpu"], default="gpu")
     ap.add_argument("--painter", choices=["gpu", "cpu"], default=None,
@@ -2304,9 +2337,15 @@ def main():
                     help="self-test: click every menu item by code, print MENUTEST OK/FAIL")
     ap.add_argument("--frames", type=int, default=5)
     ap.add_argument("--out", default="snaps/viewer_last.png")
-    args = ap.parse_args()
-
+    args = ap.parse_args(argv)
+    args.lowlands = lowlands
+    if lowlands:
+        args.N = 64
     v = Viewer(args, root=None)
+    if lowlands:
+        v.view, v.paused = "sphere", False
+        v.speed_idx = LEVELS.index(100)
+        v.rate_cap = LEVELS[v.speed_idx]
     if args.headless:
         return run_headless(v, args.frames)
     run_gui(v)

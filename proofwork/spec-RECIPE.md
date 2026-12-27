@@ -13,4 +13,4 @@ difference from the study: all four kinds of founders, one per food, begin toget
 (0.1 %); the study's own order gave 18 %. It is a world to watch and play with, not study evidence.
 **B6 The window.** New world offers *Lowlands with bonds* and *Plain world*; the memory line counts genes and bonds. The World menu lists the switches of the open world and says whether its beginning was written down.
 **B7 The readout in the window** is made in the worker thread from numbers read off the card, at most every 2 s and never more than about 2 % of the time; it only reads. `before` is the newest earlier reading at
-least one day old, or else the oldest reading when that is at least an eighth of a day old. Readings from later than the present step are dropped after a rewind. With the readout hidden nothing is read.
+least one day old, or else the oldest reading when that is at least an eighth of a day old. Readings from the first quarter day of a world are never `before`: it is still filling up then. Readings from later than the present step are dropped after a rewind. With the readout hidden nothing is read.

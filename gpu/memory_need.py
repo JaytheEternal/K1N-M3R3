@@ -58,11 +58,11 @@ class _Info(ctypes.Structure):
     _fields_ = [(k, ctypes.c_uint64) for k in ("budget", "used", "free_reserve", "reserved")]
 
 
-def card_room(name=None):
-    """(bytes this program may still take, card name) from Windows (DXGI video memory budget); (None, None) where unknown.
-    name: the adapter wgpu uses; without a match, the card with the most memory of its own."""
+def cards():
+    """[(name, bytes of its own memory, bytes this program may still take)] of every graphics card Windows knows; [] when unknown."""
+    rows = []
     if sys.platform != "win32":
-        return None, None
+        return rows
 
     def call(obj, index, *types):
         table = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
@@ -75,8 +75,8 @@ def card_room(name=None):
         fac = ctypes.c_void_p()
         make = ctypes.windll.dxgi.CreateDXGIFactory1
         if make(ctypes.byref(_Guid("770aae78-f26f-4dba-a829-253c83d1b387")), ctypes.byref(fac)):
-            return None, None
-        best, i = None, 0
+            return rows
+        i = 0
         while True:
             ad = ctypes.c_void_p()
             if call(fac, 12, ctypes.c_uint, ctypes.c_void_p)(fac, i, ctypes.byref(ad)):   # EnumAdapters1
@@ -89,14 +89,23 @@ def card_room(name=None):
             if not call(ad, 0, ctypes.c_void_p, ctypes.c_void_p)(ad, ctypes.byref(iid), ctypes.byref(a3)):
                 info = _Info()
                 if not call(a3, 14, ctypes.c_uint, ctypes.c_int, ctypes.c_void_p)(a3, 0, 0, ctypes.byref(info)):
-                    row = (name is not None and desc.name == name, desc.own, max(0, int(info.budget) - int(info.used)), desc.name)
-                    best = row if best is None or row > best else best
+                    rows.append((desc.name, int(desc.own), max(0, int(info.budget) - int(info.used))))
                 release(a3)
             release(ad)
         release(fac)
-        return (best[2], best[3]) if best else (None, None)
     except (OSError, AttributeError):
+        pass
+    return rows
+
+
+def card_room(name=None):
+    """(bytes this program may still take, card name) from Windows (DXGI video memory budget); (None, None) where unknown.
+    name: the adapter wgpu uses; without a match, the card with the most memory of its own."""
+    rows = cards()
+    if not rows:
         return None, None
+    best = max(rows, key=lambda r: (name is not None and r[0] == name, r[1], r[2]))
+    return best[2], best[0]
 
 
 def verdict(need, room, old=0):
