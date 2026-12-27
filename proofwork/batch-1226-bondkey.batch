@@ -1,0 +1,15 @@
+# batch 12/26: bonding part 2, the answer key for bonds (spec BOND-PHYSICS), by Muse in the sandbox.
+model muse-256k
+window KINMERE
+unload yes
+
+STUDIO bond-key
+brief briefs/brief-BOND-KEY.txt
+task briefs/task-BOND-KEY.txt
+review reviews/task-BOND-KEY-review.txt
+workdir proofwork/bonds
+files skills/kinmere-code-rules/SKILL.md|proofwork/bonds/spec-BOND-PHYSICS.md|proofwork/bonds/globe_geom.py|proofwork/bonds/test_bond_key.py
+outputs bond_key.py
+minutes 45
+
+GATE BOND KEY OK | proofwork/bonds | python -B test_bond_key.py

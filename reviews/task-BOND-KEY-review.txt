@@ -1,0 +1,3 @@
+TASKS OK (Claude check, 12/26/2026; no separate model review)
+briefs/task-BOND-KEY.txt was read against PROJECTS/bonding/spec-BOND-PHYSICS.md: every function maps to one rule (P2 to P7).
+Rule P2 was tried on 18,611 made-up pairs across cube edges: it undoes the crossing, and both partners see exact opposites.

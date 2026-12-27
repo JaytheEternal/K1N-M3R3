@@ -1,0 +1,26 @@
+TASK (job BOND-KEY): write bond_key.py, the answer key for bonds between creatures. The rules are in
+spec-BOND-PHYSICS.md, sections "The table" to "Checks on a saved state"; follow them exactly. Later the graphics card code,
+written by someone who never sees your file, must give the same numbers as yours. So work from the rules only.
+
+Only numpy. Whole numbers only: int64 or uint64 inside, never a float. No loop over creatures (a loop over the 6 places,
+the 4 sides or the bodies' joining rounds is fine): it must handle 1,000,000 creatures in a few seconds.
+No function changes its inputs. cap = number of slots, NONE = 0xFFFFFFFF, valve and stay are 0..65536.
+
+  look(EM, L, face, a, b, g, p, q, wu, wv) -> (ok, Dx, Dy, Wx, Wy)   rule P2 for arrays of pairs. EM comes from
+      globe_geom.build_edge_map(), shape (6, 4, 7). ok False = out of reach.
+  flow(bond, alive, e, valve, shut) -> int64 (cap,)      rule P3: what each creature gains (minus = loses).
+      e is uint32 and can be as large as 2^32 - 1.
+  pull(EM, L, bond, alive, face, pu, pv, vu, vv) -> (fx, fy)   rule P4, int64 (cap,) each.
+  clear(EM, L, bond, alive, face, pu, pv) -> (new_bond, died, snapped)   rule P5, positions after the move,
+      each bond counted once. new_bond is uint32 (cap, 6), every other place stays where it was.
+  births(bond, child, parent, stay_child, draw) -> (new_bond, made, full)   rule P6. child, parent, stay_child and draw
+      are arrays with one entry per birth.
+  body_check(bond, alive) -> dict: ok, bonds, bodies, size (int64 per slot, creatures in its body, 0 for a dead slot),
+      errors (list of texts). The four body checks. It must also survive a broken table without crashing.
+  run with --selftest: a few cases of your own, prints BOND KEY SELFTEST OK.
+
+Be careful: numpy's // rounds down, the rules cut toward zero. The square root must be exact for whole numbers up to 2^62.
+
+Run python test_bond_key.py (never edit it) until it prints BOND KEY OK. Then try things of your own that it does not
+test, above all around cube edges, and fix what you find.
+Final message: the last line the test printed, what you tried yourself, and any rule you found unclear.
