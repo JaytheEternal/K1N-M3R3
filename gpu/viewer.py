@@ -309,6 +309,7 @@ class Viewer:
         self.paused = True                 # a new world starts paused at step 0
         self.step_once = False
         self.reset_view()
+        self.next_snap = self.world.t + SNAP_EVERY   # its first snapshot was taken while it was built
         self.rebuild_error = None
         self.rebuilds += 1
         self.refresh_headroom(force=True)
@@ -1600,9 +1601,18 @@ def run_headless(v, frames):
                 or gfrac > 0.0 or frac > 0.10):
             print(f"HEADLESS FAIL gpu window ground={gfrac:.4f} dots={frac:.4f}")
             return 1
-        v.shapes = True
-        sym = v.render_frame()
-        if not np.any(np.asarray(sym) != np.asarray(win)):
+        # symbols need squares of more than 8 pixels, so look closer than x4; a new world may hold only five creatures,
+        # so look everywhere until one is in the window
+        seen, v.zoom = False, 8.0
+        for k in range(64):
+            v.cx, v.cy = (k % 8 + 0.5) / 8, (k // 8 + 0.5) / 8
+            v.shapes = False
+            dots = np.asarray(v.render_frame())
+            v.shapes = True
+            seen = bool(np.any(np.asarray(v.render_frame()) != dots))
+            if seen:
+                break
+        if not seen:
             print("HEADLESS FAIL symbols not drawn when zoomed")
             return 1
         v.shapes = False; v.reset_view()

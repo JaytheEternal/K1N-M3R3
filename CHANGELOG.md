@@ -39,8 +39,6 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 **Study runs look after themselves**
 - A study run checks the computer and the written predictions before it starts, keeps a log of its own speed, and checks its files when it ends. The numbers stay closed until the films were watched. (12/27)
 
-**Known problems, to be fixed before release**
-
 ## 0.3.5 (12/21/2026)
 
 First public release: the sim, its tests, and the full working record. See the release page on GitHub.

@@ -12,7 +12,8 @@ ROWS = 4096              # an array is kept in pieces of this many rows; equal p
 
 
 class Undo(list):
-    """spec REWIND R5: the old brains of ONE interval between two snapshots; entries are (step, slots, columns, kept, width)."""
+    """spec REWIND R5: the old brains of ONE interval between two snapshots; entries are (step, slots, rows,
+    columns, kept, width): of the old brains only the rows and columns with something in them."""
 
     def __init__(self, capacity):
         super().__init__()
@@ -26,22 +27,25 @@ class Undo(list):
         return new
 
     def append(self, entry):
-        """entry = (step, slots, W). Columns that are 0 in every row are not kept."""
+        """entry = (step, slots, W). A slot that never held a creature has an all-0 row: a young world hands over
+        thousands of those, so rows and columns of zeros are not kept."""
         t, slots, W = entry
+        rows = np.flatnonzero(W.any(axis=1)).astype(np.uint32)
+        W = W[rows]
         cols = np.flatnonzero(W.any(axis=0)).astype(np.uint32)
-        super().append((t, np.array(slots), cols, W[:, cols].copy(), W.shape[1]))
+        super().append((t, np.array(slots), rows, cols, W[:, cols].copy(), W.shape[1]))
 
     @staticmethod
     def full(entry):
         """The old brains W of one entry, exactly as they were handed over."""
-        t, slots, cols, kept, width = entry
-        W = np.zeros((kept.shape[0], width), kept.dtype)
-        W[:, cols] = kept
+        t, slots, rows, cols, kept, width = entry
+        W = np.zeros((len(slots), width), kept.dtype)
+        W[np.ix_(rows, cols)] = kept
         return W
 
     @property
     def nbytes(self):
-        return self.seen.nbytes + sum(e[1].nbytes + e[2].nbytes + e[3].nbytes for e in self)
+        return self.seen.nbytes + sum(a.nbytes for e in self for a in e[1:5])
 
 
 def _cut(a, axis, before):
