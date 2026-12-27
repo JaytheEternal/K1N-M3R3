@@ -41,3 +41,26 @@ Seen by both of us at that time: the shares of body sizes printed at the top of 
 **First world, 3:00 AM ET, with a capture of day 3.41 of the same film, own words:** "Take a look at this capture, in between the sun, the spots of yellow there, maybe im ignorant but i did not see those in our previous videos. They appear to be moving around. The close up showed many chains as expected, but these wide out views are where the interesting things are taking place, to me anyways."
 
 How it is read (Claude): "in between the sun" is the dark side. Question to check on existing films: are there more plains eaters on the dark side, and are they more bunched up, than at the same time of day in the same world without bonds (stage 0a's `0a-mixed-s1`)?
+
+**First world, 3:02 AM ET, on the same dark-side patches, own words:** "Yes I cant show without multiple captures, but we will get those later, the yellow specs in the dark appear to be moving. I suspect what you said, leftover food, or perhaps bonded groups can survive the night by outpacing how much starvation they experience? I have no clue, we need numbers for that."
+
+## The runs
+All four finished on 12/27/2026, between 1:52 and 3:03 AM. None is broken: 0 invalid, bond book and body checks held at every table row, 370,000 to 376,000 creatures at the end, largest body ever 1,335.
+
+## The dark-side check, first world only (the second waits until Jay has watched its films)
+From existing recordings. "Dark" = well past sunset. "Without bonds" = stage 0a's `0a-mixed-s1`, the same start, which had a small built-in gene advantage. Day 1 of the clean day `c1`, without that advantage, agrees with it.
+
+| Day | Plains eaters in the dark, % of all plains eaters: sharing on / off / without bonds | Patchiness there (0 = scattered at random): on / off / without bonds |
+|---|---|---|
+| 1 | 1.7 / 1.9 / 1.5 | 6.7 / 8.0 / 2.1 |
+| 4 | 2.7 / 3.1 / 1.8 | 8.3 / 7.7 / 1.6 |
+| 6 | 4.2 / 3.6 / 1.7 | 10.3 / 8.7 / 1.8 |
+| 8 | 3.8 / 3.5 / 2.2 | 10.5 / 11.7 / 3.3 |
+| 16 | 1.8 / 1.4 / 1.5 | 20.7 / 27.0 / 5.0 |
+
+- **The patches are new, and they come with bonds, not with sharing.** Grass eaters show the same.
+- **Tied more often in the dark:** plains eaters 66 % in the dark against 46 % in the light (sharing on), 67 against 57 % (off), all 16 days. Counted on squares with only that way of life. This fits tied creatures lasting longer *and* tied creatures being left behind by the sun; it cannot tell them apart.
+- **Leftover food:** at the end of day 16 the squares under plains eaters in the dark hold about twice the food of those in the light (0.024 against 0.012 with sharing on, 0.028 against 0.011 off). The same is true without bonds (0.029 against 0.012), so food alone does not explain the new patches.
+- **Not answerable from these recordings:** whether tied creatures live longer into the night than single ones. No recording follows the same creature through a night. That needs a short extra run from a saved world.
+
+Scripts: `proofwork/night_groups.py`, `proofwork/night_state.py`.
