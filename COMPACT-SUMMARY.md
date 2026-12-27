@@ -133,7 +133,7 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
   start from them).
 - NOW 12/26: BONDING BUILD. Plan = PROJECTS/bonding/spec-BONDS.md (draft 9), exact rules spec-GENES.md and spec-BOND-PHYSICS.md. Part 1 GENES
   DONE (gpu/gene_report.py, bp_terrain --genes --test-gene). Muse's answer key for bonds: proofwork/bonds/bond_key.py. Stage 0a started 12/26
-  9:25 PM (rules + bets: PROJECTS/bonding/stage-0a.md). RESULT: spotted, 5 of 5 ways of life. BONDS built and on main 12/27 (bp_terrain --bonds free|shut; about 9 % slower; one world at a time). STAGE 0 done: PROJECTS/bonding/stage-0.md. Waiting: the Owner's word on one clean day without bonds, then stage 1. Every later stage needs the Owner's go. PC froze 12/26 while two GPU tests
+  9:25 PM (rules + bets: PROJECTS/bonding/stage-0a.md). RESULT: spotted, 5 of 5 ways of life. BONDS built and on main 12/27 (bp_terrain --bonds free|shut; about 9 % slower; one world at a time). STAGE 0 done: PROJECTS/bonding/stage-0.md. Clean day and HERDING CHECK done: no herding (PROJECTS/bonding/herding.md). Waiting: the Owner's go for stage 1. Every later stage needs the Owner's go. PC froze 12/26 while two GPU tests
   ran at once: heavy tests one at a time through proofwork/guard_run.py.
 - NEXT (Owner 12/25; order = KINMERE-DOCKET section 0): (1) BONDING (line above); (2) final BOB SPRITES (look picked 12/25: soft joins + glass skin, PROJECTS/bob-trial/NOTES.md);
   (3) VIEWER (rewind empties the terrain pools: fix there). Mountains and cliffs come later on the lowlands' terrain map.
