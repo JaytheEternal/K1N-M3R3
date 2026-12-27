@@ -16,6 +16,9 @@ import globe_cpu as gc
 import memory_need
 import rewind as rw
 import snap_globe as sg
+import bond_run
+import bp_terrain
+import look
 import painter
 
 # (steps per tick, max real steps per second or None). The first 5 are SLOW levels (Owner 12/9: x1 too fast to watch).
@@ -36,9 +39,11 @@ KEYS = [
     ("Sim", "b", "rewind 100 steps (press again to go further)", ("b",)),
     ("Sim", "n", "new world", ("n",)),
     ("View", "v", "net / map / sphere", ("v",)),
-    ("View", "c", "creature symbols on / off", ("c",)),
+    ("View", "w", "look: the world / the data (film colours or measuring colours)", ("w",)),
+    ("View", "x", "world look: colour by way of life / by body size", ("x",)),
+    ("View", "c", "data look: creature symbols on / off", ("c",)),
     ("View", "g", "graphs on / off", ("g",)),
-    ("View", "h", "hue: relative / absolute / family", ("h",)),
+    ("View", "h", "data look: hue relative / absolute / family", ("h",)),
     ("View", "d", "ground brightness", ("d",)),
     ("View", "r", "auto-rotate the sphere", ("r",)),
     ("View", "k", "hide / show the picture (the world runs on)", ("k",)),
@@ -103,6 +108,10 @@ class Viewer:
         refresh = 1 if getattr(args, "headless", False) else 30
         self.painter = (painter.GpuPainter(self.world, refresh=refresh)
                         if self.painter_name == "gpu" else None)
+        self.look_painter = look.LookPainter(self.world, refresh=refresh) if self.painter_name == "gpu" else None
+        self.look = "world" if self.look_painter else "data"   # spec LOOK L11: the world look needs a GPU world
+        self.colour = "way"                         # of the world look: "way" of life or body "size"
+        self.forest = 0.5                           # how strongly forests cover the ground, 0 to 1
         self.last_render_ms = 0.0
         self.step = 0
         self.paused = True       # Owner 12/9: start paused (SPACE starts the sim)
@@ -283,7 +292,7 @@ class Viewer:
     def drop_world(self):
         """spec OPEN O5: the open world, its picture and its snapshots are dropped and gc frees the memory."""
         import gc as pygc
-        self.world, self.painter, self.snaps = None, None, None
+        self.world, self.painter, self.look_painter, self.snaps = None, None, None, None
         pygc.collect()
 
     def build(self, p, world=None):
@@ -298,13 +307,15 @@ class Viewer:
                 world = make_world(self.args.world, p)
             pnt = (painter.GpuPainter(world, refresh=self.painter.refresh if self.painter else 1)
                    if self.painter_name == "gpu" else None)
+            seen = (look.LookPainter(world, refresh=self.look_painter.refresh if self.look_painter else 1)
+                    if self.painter_name == "gpu" else None)
             snaps = rw.Snaps(keep=SNAP_KEEP)
             snaps.on = self.rewind_on      # spec OPEN O7: the switch stays as it was set
             snaps.take(world)
         except Exception as e:
             self.rebuild_error = plain_error(e)
             return None
-        return world, pnt, snaps
+        return world, pnt, seen, snaps
 
     def after_swap(self, p):
         """spec OPEN B2: the fields of a freshly swapped world, set once the new one is in place."""
@@ -336,7 +347,7 @@ class Viewer:
         built = self.build(self.first_params)
         if built is None:
             return False
-        self.world, self.painter, self.snaps = built
+        self.world, self.painter, self.look_painter, self.snaps = built
         self.params = self.first_params
         self.after_swap(self.first_params)
         self.rebuild_error = None
@@ -358,7 +369,7 @@ class Viewer:
                 if not self.open_small(err):   # spec OPEN O5: the old world is gone, so a small one opens
                     self.rebuild_error = err   # not even that: say why the world asked for failed
             return False
-        self.world, self.painter, self.snaps = built
+        self.world, self.painter, self.look_painter, self.snaps = built
         self.params = p
         pygc.collect()                     # spec OPEN O5b: the old world's memory comes back at once
         self.after_swap(p)
@@ -475,6 +486,47 @@ class Viewer:
         order = ["net", "map", "sphere"]
         self.view = order[(order.index(self.view) + 1) % len(order)]
 
+    def toggle_look(self):
+        """Key w (spec LOOK L11): the world in film colours, or the older data look. CPU worlds have only the data look."""
+        self.look = "world" if self.look == "data" and self.look_painter else "data"
+        self.draw_now = True
+
+    def toggle_colour(self):
+        self.colour = "size" if self.colour == "way" else "way"
+        self.draw_now = True
+
+    def turn(self, dx, dy):
+        """Drag the sphere by dx, dy screen pixels (spec LOOK L12): it always turns, more slowly the closer you look."""
+        self.yaw -= dx * 0.3 / self.zoom
+        self.pitch = max(-89.0, min(89.0, self.pitch + dy * 0.3 / self.zoom))
+
+    def look_text(self):
+        """The look for the status line."""
+        if self.look == "data":
+            return f"data look, hue {self.hue}"
+        return "world look, colour by " + ("way of life" if self.colour == "way" else "body size")
+
+    def legend(self):
+        """The guide under the picture (spec LOOK L11): (colour or None, text) for what the picture shows now."""
+        if self.look == "data":
+            return [(None, "symbols (when zoomed in):   " + "   \u00b7   ".join(f"{a} = {b}" for a, b in SYMBOLS))]
+        w = self.world
+        if self.colour == "way":
+            rows = list(zip(bp_terrain.FILM_COLORS, bp_terrain.FILM_NAMES))
+        else:
+            rows = [(c, "alone" if n == "alone" else "group of two" if n == "pair" else "group of " + n)
+                    for c, n in zip(bond_run.SIZE_COLORS, bond_run.SIZE_NAMES)]
+        if getattr(w, "bond_on", False):
+            if not self.look_painter.bonds_drawn:
+                rows.append((look.BOND, "bonds: zoom in to see them"))
+            else:
+                rows.append((look.BOND, "bond (sharing is off)" if w.bond_shut else "bond: wide = more sharing"))
+        if getattr(w, "terrain", None) is not None:
+            rows += list(zip(bp_terrain.FILM_LAND["colors"], bp_terrain.FILM_LAND["names"]))
+        if getattr(w, "forest", None) is not None and self.forest > 0:
+            rows.append((look.FOREST, "forest"))
+        return rows
+
     def has_family(self):
         return hasattr(self.world, "family")   # spec CF1 C5: GPU worlds carry family ids (LS1)
 
@@ -529,11 +581,15 @@ class Viewer:
             else:  # sphere
                 W = H = 3 * N * px
             box = self.crop_box(W, H)
-            arr = self.painter.paint(self.view, self.px, sun,
-                                     dim=self.dim, pct=self.pct,
-                                     yaw=self.yaw, pitch=self.pitch,
-                                     dots=True, hue=self.hue,
-                                     window=box, shapes=self.shapes)
+            if self.look == "world":                # spec LOOK
+                arr = self.look_painter.paint(self.view, px, sun, dim=self.dim, yaw=self.yaw, pitch=self.pitch, window=box,
+                                              colour=self.colour, forest=self.forest)
+            else:
+                arr = self.painter.paint(self.view, self.px, sun,
+                                         dim=self.dim, pct=self.pct,
+                                         yaw=self.yaw, pitch=self.pitch,
+                                         dots=True, hue=self.hue,
+                                         window=box, shapes=self.shapes)
             frame = Image.fromarray(arr)
             if box is not None:
                 frame.info["windowed"] = True
@@ -925,10 +981,41 @@ def run_gui(v):
         tk.Label(keybar, text=shown, **CAP).pack(side="left", padx=(12, 4), pady=2)
         tk.Label(keybar, text=what, bg=BG, fg=DIM, font=("TkDefaultFont", 8)).pack(side="left")
     keybar.pack(side="bottom", fill="x")
-    legend_lbl = tk.Label(
-        root, anchor="w", font=("TkDefaultFont", 8), bg=BG, fg=DIM, padx=12,
-        text="symbols (when zoomed in):   " + "   ·   ".join(f"{a} = {b}" for a, b in SYMBOLS))
+    legend_lbl = tk.Frame(root, bg=BG, padx=12)      # what the colours mean, and the forest slider (spec LOOK L11)
     legend_lbl.pack(side="bottom", fill="x")
+    fbar = tk.Frame(legend_lbl, bg=BG)
+    tk.Label(fbar, text="Forests", bg=BG, fg="white", font=("TkDefaultFont", 8)).pack(side="left")
+    fvar = tk.IntVar(root, value=round(100 * v.forest))
+
+    def set_forest(x):
+        v.forest = float(x) / 100.0
+        v.draw_now = True
+    tk.Scale(fbar, from_=0, to=100, orient="horizontal", showvalue=0, length=140, variable=fvar, bg=BG, highlightthickness=0,
+             command=set_forest).pack(side="left", padx=(6, 0))
+    names = tk.Frame(legend_lbl, bg=BG)
+    names.pack(side="left", fill="x")
+
+    def show_legend():
+        """Draws the guide again only when it changed; the slider is there when forests can be seen."""
+        w = v.world
+        if w is None:
+            return
+        rows = v.legend()
+        if rows != show_legend.rows:
+            show_legend.rows = rows
+            for old in names.winfo_children():
+                old.destroy()
+            for c, text in rows:
+                if c is not None:
+                    tk.Label(names, text="\u25cf", bg=BG, fg="#%02x%02x%02x" % tuple(int(q) for q in c),
+                             font=("TkDefaultFont", 10)).pack(side="left")
+                tk.Label(names, text=text, bg=BG, fg=DIM, font=("TkDefaultFont", 8)).pack(side="left", padx=(0, 10))
+        there = v.look == "world" and getattr(w, "forest", None) is not None
+        if there and not fbar.winfo_manager():
+            fbar.pack(side="right", before=names)
+        elif not there and fbar.winfo_manager():
+            fbar.pack_forget()
+    show_legend.rows = None
 
     main = tk.Frame(root)
     main.pack(side="top", fill="both", expand=True)
@@ -1123,9 +1210,8 @@ def run_gui(v):
         dy = e.y - press[1]
         press[0] = e.x
         press[1] = e.y
-        if v.view == "sphere" and v.zoom == 1.0:
-            v.yaw -= dx * 0.3
-            v.pitch = max(-89.0, min(89.0, v.pitch + dy * 0.3))
+        if v.view == "sphere":
+            v.turn(dx, dy)
             return
         sw, sh = v.shown_wh
         v.pan(-dx / sw, -dy / sh)
@@ -1147,11 +1233,11 @@ def run_gui(v):
         v.minimized = root.state() == "iconic"
         lw = max(pic.winfo_width(), 1)
         lh = max(pic.winfo_height(), 1)
-        look = (v.hidden, lw, lh, v.zoom, v.cx, v.cy)
+        shape = (v.hidden, lw, lh, v.zoom, v.cx, v.cy)
         if v.hidden:
-            if look != loop.look:
+            if shape != loop.shape:
                 pic.configure(image="", text="Picture hidden. The world runs on.", fg=DIM)
-        elif frame is not None and (frame is not loop.frame or look != loop.look):   # spec SPEEDS S10: only when new
+        elif frame is not None and (frame is not loop.frame or shape != loop.shape):   # spec SPEEDS S10: only when new
             loop.frame = frame
             shown = v.view_of(frame)
             fw, fh = shown.size
@@ -1165,7 +1251,7 @@ def run_gui(v):
             else:
                 v.photo.paste(shown)
             pic.configure(image=v.photo, text="")
-        loop.look = look
+        loop.shape = shape
         L = v.ledger or {"n_alive": 0, "births": 0, "deaths": 0, "error": 0.0}
         pause = " | PAUSED" if v.paused else ""
         extra = f" | ground x{v.dim:g}" if v.dim != 1.0 else ""
@@ -1176,7 +1262,7 @@ def run_gui(v):
                               f"steps/s {v.last_sps:.1f} | {v.pictures_text()} | births {int(L['births'])} "
                               f"deaths {int(L['deaths'])} | energy error {L['error']:g} | "
                               f"speed {v.speed_label()}{pause} | zoom x{v.zoom:.1f}{extra} | "
-                              f"painter {v.painter_name} | hue {v.hue} | world N{v.params.N} "
+                              f"{v.look_text()} | painter {v.painter_name} | world N{v.params.N} "
                               f"sun {v.params.sun_total:g} cap {v.params.capacity:,}"
                               + (f" | {v.headroom_text()}" if v.headroom_text() else "")
                               + f" | {v.rewind_text()}"          # spec OPEN O7: how far back it goes
@@ -1197,11 +1283,12 @@ def run_gui(v):
                 banner.pack(side="top", fill="x", before=main)
         elif banner.winfo_manager():
             banner.pack_forget()
+        show_legend()
         sync_menu()
         root.after(33, loop)
 
     loop.t_prev = [time.monotonic()]
-    loop.look = loop.frame = None
+    loop.shape = loop.frame = None
 
     def on_key(e):
         if e.widget.winfo_toplevel() is not root:
@@ -1254,6 +1341,10 @@ def run_gui(v):
             v.auto_rotate = not v.auto_rotate
         elif k == "d":
             v.dim = {1.0: 0.5, 0.5: 0.25, 0.25: 1.0}[v.dim]
+        elif k == "w":
+            v.toggle_look()
+        elif k == "x":
+            v.toggle_colour()
         elif k == "c":
             v.shapes = not v.shapes
         elif k == "k":
@@ -1301,6 +1392,7 @@ def run_gui(v):
     mvars = {"paused": tk.BooleanVar(), "speed": tk.IntVar(), "view": tk.StringVar(),
              "shapes": tk.BooleanVar(), "graphs": tk.BooleanVar(), "rotate": tk.BooleanVar(),
              "hue": tk.StringVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True),
+             "look": tk.StringVar(), "colour": tk.StringVar(), "forest": tk.IntVar(),
              "hidden": tk.BooleanVar(), "pictures": tk.IntVar(),
              "rewind": tk.BooleanVar()}   # spec OPEN O7: the Keep rewind history check mark
 
@@ -1310,6 +1402,12 @@ def run_gui(v):
         mvars["speed"].set(v.speed_idx)
         mvars["pictures"].set(PICTURES.index(v.pic_rate))
         mvars["hidden"].set(v.hidden)
+        mvars["look"].set(v.look)
+        mvars["colour"].set(v.colour)
+        mvars["forest"].set(round(100 * v.forest))
+        gpu_ok = "normal" if v.painter_name == "gpu" else "disabled"
+        if view_menu.entrycget("World look", "state") != gpu_ok:
+            view_menu.entryconfigure("World look", state=gpu_ok)
         mvars["view"].set(v.view)
         mvars["shapes"].set(v.shapes)
         mvars["graphs"].set(v.show_graphs)
@@ -1330,6 +1428,18 @@ def run_gui(v):
 
     def set_pictures():
         v.pic_rate = PICTURES[mvars["pictures"].get()]
+
+    def set_look():
+        v.look = mvars["look"].get()
+        v.draw_now = True
+
+    def set_colour():
+        v.colour = mvars["colour"].get()
+        v.draw_now = True
+
+    def menu_forest():
+        fvar.set(mvars["forest"].get())
+        set_forest(fvar.get())
 
     def set_view():
         v.view = mvars["view"].get()
@@ -1422,6 +1532,15 @@ def run_gui(v):
         m.add_radiobutton(label=name.capitalize(), accelerator="V", variable=mvars["view"],
                           value=name, command=set_view)
     m.add_separator()
+    for name in ("world", "data"):                   # spec LOOK L11
+        m.add_radiobutton(label=name.capitalize() + " look", accelerator="W", variable=mvars["look"], value=name, command=set_look)
+    for name, text in (("way", "Colour by way of life"), ("size", "Colour by body size")):
+        m.add_radiobutton(label=text, accelerator="X", variable=mvars["colour"], value=name, command=set_colour)
+    woods = tk.Menu(m, tearoff=0)
+    for k_ in (0, 25, 50, 75, 100):
+        woods.add_radiobutton(label=f"{k_}%", variable=mvars["forest"], value=k_, command=menu_forest)
+    m.add_cascade(label="Forests", menu=woods)
+    m.add_separator()
     m.add_checkbutton(label="Creature symbols", accelerator="C", variable=mvars["shapes"],
                       command=lambda: act("c"))
     m.add_checkbutton(label="Graphs", accelerator="G", variable=mvars["graphs"],
@@ -1476,6 +1595,19 @@ def run_gui(v):
         click("View", "Hide picture"); want("hidden", v.hidden and mvars["hidden"].get())
         click("View", "Hide picture"); want("shown again", not v.hidden)
         pics.invoke(3); want("pictures 5/s", v.pic_rate == 5); pics.invoke(1); want("pictures 30/s", v.pic_rate == 30)
+        click("View", "Data look"); want("data look", v.look == "data"); want("symbols guide", v.legend()[0][0] is None)
+        click("View", "Colour by body size"); want("colour by size", v.colour == "size")
+        do_key("x"); want("key x", v.colour == "way")
+        if v.painter_name == "gpu":
+            click("View", "World look"); want("world look", v.look == "world" and len(v.legend()) >= 5)
+            do_key("w"); want("key w", v.look == "data"); do_key("w"); want("key w back", v.look == "world")
+        else:
+            do_key("w"); want("no world look without a GPU world", v.look == "data")
+        woods.invoke(4); want("forests 100%", v.forest == 1.0 and fvar.get() == 100); woods.invoke(2); want("forests 50%", v.forest == 0.5)
+        v.view, v.zoom, y0, c0 = "sphere", 10.0, v.yaw, v.cx
+        press[:] = [0, 0]; on_drag(argparse.Namespace(x=20, y=0))
+        want("a zoomed sphere turns", abs(v.yaw - y0 + 0.6) < 1e-9 and v.cx == c0)
+        v.view = "net"; v.reset_view(); v.yaw = y0
         click("Sim", "Full speed"); want("full speed", v.rate_cap is None and v.speed_label() == "full speed")
         click("View", "Graphs"); want("graphs", v.show_graphs != g0)
         r0 = v.auto_rotate
@@ -1550,12 +1682,14 @@ def run_gui(v):
             panel[0].destroy()
         # spec v0.4.1 proof 1: every key in KEYS changes something (quit and picture-save are skipped)
         def state():
-            return (v.paused, v.speed_idx, v.hidden, v.step_once, v.step, v.view, v.hue, v.show_graphs, v.dim,
+            return (v.paused, v.speed_idx, v.hidden, v.step_once, v.step, v.view, v.hue, v.show_graphs, v.dim, v.look, v.colour,
                     v.auto_rotate, v.shapes, v.zoom, v.cx, v.cy, v.yaw, v.pending_rewind, v.status_msg,
                     panel[0] is not None and panel[0].winfo_exists(),
                     controls[0] is not None and controls[0].winfo_exists())
         for g, shown, what, codes in KEYS:
             for code in codes:
+                if code == "w" and v.painter_name != "gpu":   # there is only one look without a GPU world
+                    continue
                 if code in ("p", "q", "Escape"):
                     continue
                 v.paused = True
@@ -1631,6 +1765,7 @@ def run_headless(v, frames):
     v.paused = False   # the self-test runs the sim
     v.rate_cap = v.pic_rate = None   # a step and a picture on every tick
     v.shapes = False   # old picture comparisons are for plain dots
+    v.look = "data"    # spec LOOK L11: these checks compare the data look with the CPU drawing
     last = None
     ms = []
     for _ in range(frames):

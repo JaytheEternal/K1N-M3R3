@@ -1,0 +1,308 @@
+"""look.py -- the world look painter (spec LOOK, L1 to L10).
+
+Runs look.wgsl on world.device. A second painter beside painter.py (the data
+look); it reads the world only, never changes it. One encoder holds the
+stages in order: count, ground, pixels, then (near case only) bonds and
+discs, and a resolve pass that turns the atomic keys into colours. Far
+square mixes the creatures into the ground colour; near draws bonds and one
+disc per creature.
+"""
+import math
+import os
+
+import numpy as np
+import wgpu
+import globe_cpu as gc
+import globe_geom as gg
+import snap_globe as sg
+import bp_terrain
+import bond_run
+import body_stats
+import terrain
+
+FOREST, BOND = (22, 70, 38), (235, 235, 225)        # spec LOOK L4, L8; the same numbers stand in look.wgsl
+
+
+def _groups(n, w=256):
+    g = (n + w - 1) // w
+    gx = min(g, 65535)
+    gy = (g + gx - 1) // gx
+    return gx, gy
+
+
+class LookPainter:
+    def __init__(self, world, refresh=30):
+        """refresh: how many paint() calls between energy percentile
+        read-backs (spec LOOK L7, as painter.py's refresh)."""
+        self.world = world
+        self.refresh = max(1, int(refresh))
+        self.bonds_drawn = 0
+        self._calls = 0
+        self._elo = self._ehi = None                # not read yet
+        d = world.device
+        p = world.p
+        S, cap = p.S, p.capacity
+        self.S, self.cap = S, cap
+
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "look.wgsl")
+        with open(path, "r") as f:
+            module = d.create_shader_module(code=f.read())
+
+        def ent(b, bt):
+            return {"binding": b, "visibility": wgpu.ShaderStage.COMPUTE,
+                    "buffer": {"type": bt}}
+
+        bgl = d.create_bind_group_layout(entries=[
+            ent(0, wgpu.BufferBindingType.uniform),
+            ent(1, wgpu.BufferBindingType.uniform),
+            ent(2, wgpu.BufferBindingType.read_only_storage),
+            ent(3, wgpu.BufferBindingType.read_only_storage),
+            ent(4, wgpu.BufferBindingType.read_only_storage),
+            ent(5, wgpu.BufferBindingType.read_only_storage),
+            ent(6, wgpu.BufferBindingType.read_only_storage),
+            ent(7, wgpu.BufferBindingType.read_only_storage),
+            ent(8, wgpu.BufferBindingType.read_only_storage),
+            ent(9, wgpu.BufferBindingType.storage),
+            ent(10, wgpu.BufferBindingType.storage),
+            ent(11, wgpu.BufferBindingType.storage),
+            ent(12, wgpu.BufferBindingType.storage),
+            ent(13, wgpu.BufferBindingType.storage),
+            ent(14, wgpu.BufferBindingType.storage),
+        ])
+        self.bgl = bgl
+        pl = d.create_pipeline_layout(bind_group_layouts=[bgl])
+        self.pipes = {}
+        for name in ("energy_stats", "count", "ground", "pixels",
+                     "bonds", "discs", "resolve"):
+            self.pipes[name] = d.create_compute_pipeline(
+                layout=pl, compute={"module": module, "entry_point": name})
+
+        st = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST
+        self.lp_buf = d.create_buffer(size=80, usage=(wgpu.BufferUsage.UNIFORM
+                                                       | wgpu.BufferUsage.COPY_DST))
+        self.uq_buf = d.create_buffer(size=96, usage=(wgpu.BufferUsage.UNIFORM
+                                                       | wgpu.BufferUsage.COPY_DST))
+        self.count_size = 4 * (4 * S + 1)          # bond counter, then count and colour sums of the squares (L6)
+        self.counts_buf = d.create_buffer(size=self.count_size, usage=st)
+        self.colour_buf = d.create_buffer(size=4 * S, usage=st)
+        self.cls_buf = d.create_buffer(size=4 * cap, usage=st)
+        self.stat_buf = d.create_buffer(size=4 * cap, usage=st)
+        self.keybuf = None                          # one u32 per pixel, near case only
+        self._key_px = 0
+        self.image_buf = None
+        self.image_size = 0
+        self._img_px = 0
+        frames = gg.FRAMES.astype(np.float32).ravel()
+        self.frames_buf = d.create_buffer_with_data(data=frames, usage=wgpu.BufferUsage.STORAGE)
+        self.frames_size = 4 * frames.size
+        self._dummy = d.create_buffer(size=16, usage=wgpu.BufferUsage.STORAGE)
+        self._dummy_rw = d.create_buffer(size=16, usage=wgpu.BufferUsage.STORAGE)
+        self._ground_buf = self._dummy
+        self._bg = None
+        self._bg_key = None
+        self._terr_obj = object()   # sentinel: no ground table built yet
+        self._ensure_image(1)
+
+    def _make_group(self, world):
+        def e(b, buf, size):
+            return {"binding": b, "resource": {"buffer": buf, "offset": 0, "size": size}}
+
+        p = world.p
+        forest = getattr(world, "forest", None)
+        cover = forest.rig.cover[forest.rig.cur] if forest is not None else self._dummy
+        # spec LOOK L2: the ground table is built on the CPU from the map and
+        # rebuilt whenever the map object changes.
+        if world.terrain is not self._terr_obj:
+            self._terr_obj = world.terrain
+            if world.terrain is None:
+                kinds = np.zeros(p.S, np.uint8)
+            else:
+                split, sink, kind = terrain.unpack(world.terrain)
+                kinds = bp_terrain.film_ground(dict(kind=kind, split=split)).astype(np.uint8)
+            self._ground_buf = self.world.device.create_buffer_with_data(
+                data=kinds.astype(np.uint32), usage=wgpu.BufferUsage.STORAGE)
+        self._bg = world.device.create_bind_group(layout=self.bgl, entries=[
+            e(0, self.lp_buf, 80),
+            e(1, self.uq_buf, 96),
+            e(2, world.parts_buf, world.parts_size),
+            e(3, world.fld.nq_buf, 12 * p.S),
+            e(4, self.frames_buf, self.frames_size),
+            e(5, self._ground_buf, 4 * p.S),
+            e(6, cover, 4 * p.S if forest is not None else 16),
+            e(7, world.bond_buf, 24 * p.capacity if world.bond_on else 16),
+            e(8, world.bgene_buf, 40 * p.capacity if world.bgene_seed is not None else 16),
+            e(9, self.counts_buf, self.count_size),
+            e(10, self.colour_buf, 4 * p.S),
+            e(11, self.image_buf, self.image_size),
+            e(12, self.keybuf if self.keybuf is not None else self._dummy_rw,
+              self.image_size if self.keybuf is not None else 16),
+            e(13, self.cls_buf, 4 * p.capacity),
+            e(14, self.stat_buf, 4 * p.capacity),
+        ])
+
+    def _ensure_image(self, px):
+        """Image buffer sized for the largest view (4N*px x 3N*px)."""
+        if self.image_buf is not None and px <= self._img_px:
+            return
+        N = self.world.p.N
+        self.image_size = 4 * (4 * N * px) * (3 * N * px)
+        self.image_buf = self.world.device.create_buffer(
+            size=self.image_size,
+            usage=(wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC
+                   | wgpu.BufferUsage.COPY_DST))
+        self._img_px = px
+        self._make_group(self.world)
+
+    def _ensure_key(self, px, far):
+        """Key buffer: one u32 per pixel, only in the near case (spec LOOK L7)."""
+        if far:
+            self.keybuf = None
+            self._key_px = 0
+        elif self.keybuf is None or px > self._key_px:
+            self.keybuf = self.world.device.create_buffer(
+                size=self.image_size,       # as large as the picture buffer, which was made first
+                usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST)
+            self._key_px = self._img_px
+            self._make_group(self.world)
+
+    def _refresh_energy(self):
+        """spec LOOK L7: 5th and 99th percentile of log(1 + energy) of the
+        living, read back once in a while (as painter.py does)."""
+        world = self.world
+        gx, gy = _groups(self.cap)
+        enc = world.device.create_command_encoder()
+        cp = enc.begin_compute_pass()
+        cp.set_pipeline(self.pipes["energy_stats"])
+        cp.set_bind_group(0, self._bg)
+        cp.dispatch_workgroups(gx, gy, 1)
+        cp.end()
+        world.device.queue.submit([enc.finish()])
+        le = np.frombuffer(world.device.queue.read_buffer(self.stat_buf), np.float32).copy()
+        living = le[le >= 0.0].astype(np.float64)
+        if living.size:
+            self._elo, self._ehi = (float(np.percentile(living, 5.0)),
+                                    float(np.percentile(living, 99.0)))
+        else:
+            self._elo, self._ehi = 0.0, 0.0
+
+    def _write_sizes(self):
+        """spec LOOK L5: colour "size" classes from the current bond table,
+        uploaded as one u32 per slot. Without bonds everybody is alone."""
+        world = self.world
+        row = np.frombuffer(world.device.queue.read_buffer(world.parts_buf, 4 * gc.ROW_ALIVE * self.cap, 4 * self.cap), np.uint32)
+        alive = row == 1
+        if world.bond_on:
+            _, size = body_stats.bodies(world.bonds(), row)
+        else:
+            size = np.where(alive, 1, 0)
+        cls = np.searchsorted(np.array(bond_run.SIZES), size, side="right") - 1
+        cls = np.where(alive, cls, 0)
+        world.device.queue.write_buffer(self.cls_buf, 0, cls.astype(np.uint32))
+
+    def paint(self, view, px, sun_dir, dim=1.0, yaw=None, pitch=None, window=None,
+              colour="way", forest=0.5, bonds=True):
+        """(H, W, 3) uint8 picture of the world look (spec LOOK L1)."""
+        world = self.world
+        p = world.p
+        N, S, cap = p.N, p.S, p.capacity
+
+        if view == "net":
+            W, H, v = 4 * N * px, 3 * N * px, 0
+        elif view == "map":
+            W, H, v = 4 * N * px, 2 * N * px, 1
+        elif view == "sphere":
+            W = H = 3 * N * px
+            v = 2
+        else:
+            raise ValueError(f"unknown view {view!r}")
+
+        x0, y0, x1, y1 = (0, 0, W, H) if window is None else window
+        if view == "sphere":
+            sq_px = (W / 2.0 - 2.0) * (math.pi / 2.0) / N * W / (x1 - x0)
+        else:  # net / map
+            sq_px = px * W / (x1 - x0)
+        far = sq_px < 4.0
+
+        self._ensure_image(px)
+        self._ensure_key(px, far)
+        self._sync_group(world)
+
+        mode = 1 if colour == "size" else 0
+        if mode == 1:
+            self._write_sizes()
+
+        self._calls += 1
+
+        sd = np.asarray(sun_dir, np.float64).ravel()
+        sd /= np.linalg.norm(sd)
+        if view == "sphere":
+            c, r, u = sg.sphere_camera(world, yaw, pitch)
+            cx, cy, cz = (float(x) for x in c)
+            rx, ry, rz = (float(x) for x in r)
+            ux, uy, uz = (float(x) for x in u)
+            R = float(W) / 2.0 - 2.0
+        else:
+            cx = cy = cz = rx = ry = rz = ux = uy = uz = 0.0
+            R = 0.0
+        gxi, gyi = _groups(W * H)
+        head = np.array([v, N, px, W, H, gxi, 0, 0], np.uint32).tobytes()
+        body = np.array([cx, cy, cz, R, rx, ry, rz, 0.0,
+                         ux, uy, uz, 0.0], np.float32).tobytes()
+        world.device.queue.write_buffer(self.lp_buf, 0,
+                                        np.frombuffer(head + body, np.uint8))
+        uq_head = np.array([x0, y0, (x1 - x0) / W, (y1 - y0) / H, sq_px,
+                            float(sd[0]), float(sd[1]), float(sd[2]), float(dim),
+                            float(forest)], np.float32).tobytes()
+        uq_tail = np.array([cap, p.F, S, N, mode, 1 if far else 0,
+                            1 if (world.bond_on and bonds) else 0,
+                            1 if world.bgene_seed is not None else 0,
+                            1 if world.forest is not None else 0,
+                            1 if world.bgene_seed is not None and not world.bond_shut else 0], np.uint32).tobytes()
+        if not far and (self._elo is None or self._calls % self.refresh == 0):   # the shader needs the sizes first
+            world.device.queue.write_buffer(self.uq_buf, 0, np.frombuffer(uq_head + uq_tail + bytes(16), np.uint8))
+            self._refresh_energy()
+        uq_end = np.array([self._elo or 0.0, self._ehi or 0.0, sq_px, 0.0], np.float32).tobytes()
+        world.device.queue.write_buffer(self.uq_buf, 0,
+                                        np.frombuffer(uq_head + uq_tail + uq_end, np.uint8))
+
+        enc = world.device.create_command_encoder()
+        enc.clear_buffer(self.counts_buf)
+        if self.keybuf is not None:
+            enc.clear_buffer(self.keybuf)
+        cp = enc.begin_compute_pass()
+        if far:
+            self._dispatch(enc, cp, "count", _groups(cap))
+        self._dispatch(enc, cp, "ground", _groups(S))
+        self._dispatch(enc, cp, "pixels", _groups(W * H))
+        if not far:
+            self._dispatch(enc, cp, "bonds", _groups(cap))
+            self._dispatch(enc, cp, "discs", _groups(cap))
+            self._dispatch(enc, cp, "resolve", _groups(W * H))
+        cp.end()
+        world.device.queue.submit([enc.finish()])
+
+        if far:
+            self.bonds_drawn = 0
+        else:
+            self.bonds_drawn = int(np.frombuffer(
+                world.device.queue.read_buffer(self.counts_buf, 0, 4), np.uint32)[0])
+
+        nbytes = W * H * 4
+        raw = world.device.queue.read_buffer(self.image_buf, 0, nbytes)
+        rgb = np.frombuffer(raw, dtype=np.uint8, count=nbytes)
+        return rgb.reshape(W * H, 4)[:, :3].copy().reshape(H, W, 3)
+
+    def _sync_group(self, world):
+        """Rebuild the bind group when a buffer was replaced (genes / bonds
+        switched on) or the current forest cover changed."""
+        forest = getattr(world, "forest", None)
+        key = (world.bond_buf, world.bgene_buf, world.bond_on, world.bgene_seed is None,
+               forest.rig.cover[forest.rig.cur] if forest is not None else None, world.terrain)
+        if self._bg_key is None or any(a is not b for a, b in zip(key, self._bg_key)):
+            self._bg_key = key
+            self._make_group(world)
+
+    def _dispatch(self, enc, cp, name, grid):
+        cp.set_pipeline(self.pipes[name])
+        cp.set_bind_group(0, self._bg)
+        cp.dispatch_workgroups(*grid, 1)

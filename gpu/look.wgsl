@@ -1,0 +1,423 @@
+// look.wgsl -- the world look painter (spec LOOK, L1 to L10). Compute only.
+// Stages run one after the other in one encoder, in this order:
+//   count  -> ground -> pixels -> (near only: bonds, discs) -> resolve
+// plus, on refresh paints only, the energy_stats pass. All stage entry points
+// share one bind group; flags in the uniform say which buffers are real and
+// which case (far / near) this paint is.
+
+const PI = 3.141592653589793;
+const NONE = 4294967295u;
+
+struct LP {
+  view: u32, N: u32, px: u32, W: u32, H: u32, gx: u32, pad0: u32, pad1: u32,
+  cx: f32, cy: f32, cz: f32, R: f32, rx: f32, ry: f32, rz: f32, pad2: f32,
+  ux: f32, uy: f32, uz: f32, pad3: f32
+};
+
+struct Uq {
+  x0: f32, y0: f32, sx: f32, sy: f32, sq_px: f32,
+  sunx: f32, suny: f32, sunz: f32, dim: f32, forest: f32,
+  cap: u32, F: u32, S: u32, NN: u32, mode: u32, far: u32,
+  has_bond: u32, has_gene: u32, has_forest: u32, sharing: u32,
+  elo: f32, ehi: f32, sqr: f32, pad4: f32
+};
+
+@group(0) @binding(0) var<uniform> lp: LP;
+@group(0) @binding(1) var<uniform> uq: Uq;
+@group(0) @binding(2) var<storage, read> parts: array<u32>;
+@group(0) @binding(3) var<storage, read> nq: array<i32>;
+@group(0) @binding(4) var<storage, read> frames: array<f32>;
+@group(0) @binding(5) var<storage, read> ground_tab: array<u32>;
+@group(0) @binding(6) var<storage, read> cover_buf: array<u32>;
+@group(0) @binding(7) var<storage, read> bond_buf: array<u32>;
+@group(0) @binding(8) var<storage, read> bgene_buf: array<u32>;
+@group(0) @binding(9) var<storage, read_write> counts: array<atomic<u32>>;
+@group(0) @binding(10) var<storage, read_write> colour: array<u32>;
+@group(0) @binding(11) var<storage, read_write> image: array<u32>;
+@group(0) @binding(12) var<storage, read_write> keybuf: array<atomic<u32>>;
+@group(0) @binding(13) var<storage, read_write> cls: array<u32>;
+@group(0) @binding(14) var<storage, read_write> statbuf: array<f32>;
+
+fn frame_row(f: u32, k: u32) -> vec3<f32> {
+  let o = f * 9u + k * 3u;
+  return vec3(frames[o], frames[o + 1u], frames[o + 2u]);
+}
+
+fn square_of(face: u32, pu: u32, pv: u32) -> u32 {
+  return face * uq.NN * uq.NN + (pu >> 16u) * uq.NN + (pv >> 16u);
+}
+
+fn alive(k: u32) -> bool { return parts[5u * uq.cap + k] == 1u; }
+
+// --- spec LOOK L5: the class of one creature, from its four diet genes. -----
+// Exact copy of bp_terrain.ways; ties broken by the lower index.
+fn way_class(k: u32) -> u32 {
+  var a = vec4<u32>(0u);
+  for (var c = 0u; c < 4u; c = c + 1u) {
+    a[c] = parts[(7u + c) * uq.cap + k];
+  }
+  let total = a.x + a.y + a.z + a.w;
+  // top two genes by value, ties to the lower index (stable argsort of -a).
+  var top1 = 0u;
+  if (a.y > a.x) { top1 = 1u; }
+  if (a.z > a[top1]) { top1 = 2u; }
+  if (a.w > a[top1]) { top1 = 3u; }
+  var top2 = 1u;
+  if (top1 == 1u) { top2 = 0u; }
+  if (0u != top1 && a.x > a[top2]) { top2 = 0u; }
+  if (1u != top1 && a.y > a[top2]) { top2 = 1u; }
+  if (2u != top1 && a.z > a[top2]) { top2 = 2u; }
+  if (3u != top1 && a.w > a[top2]) { top2 = 3u; }
+  let pair_sum = a[top1] + a[top2];
+  let is_pair = ((top1 == 0u && top2 == 1u) || (top1 == 1u && top2 == 0u)
+              || (top1 == 2u && top2 == 3u) || (top1 == 3u && top2 == 2u));
+  // spec LOOK L5: same override order as bp_terrain.ways (own, 2, 1, 0, none).
+  var cls = 4u;
+  if (is_pair && 100u * pair_sum >= 80u * total) { cls = 3u; }
+  if (100u * a.z >= 75u * total) { cls = 2u; }
+  if (100u * a.x >= 75u * total) { cls = 1u; }
+  if (100u * (a.y + a.w) >= 75u * total) { cls = 0u; }
+  if (total == 0u) { cls = 4u; }
+  return cls;
+}
+
+fn cls_of(k: u32) -> u32 {
+  if (uq.mode == 1u) { return cls[k]; }
+  return way_class(k);
+}
+
+fn cls_colour(c: u32) -> vec3<f32> {
+  if (uq.mode == 1u) {
+    if (c == 0u) { return vec3<f32>(95.0, 105.0, 100.0); }
+    if (c == 1u) { return vec3<f32>(255.0, 225.0, 90.0); }
+    if (c == 2u) { return vec3<f32>(255.0, 130.0, 40.0); }
+    return vec3<f32>(255.0, 60.0, 190.0);
+  }
+  if (c == 0u) { return vec3<f32>(255.0, 45.0, 45.0); }
+  if (c == 1u) { return vec3<f32>(70.0, 255.0, 40.0); }
+  if (c == 2u) { return vec3<f32>(255.0, 225.0, 0.0); }
+  if (c == 3u) { return vec3<f32>(255.0, 60.0, 235.0); }
+  return vec3<f32>(0.0, 235.0, 255.0);
+}
+
+// --- spec LOOK L1..L4: ground colour of one square (L6 mix in the far case). -
+fn ground_colour(s: u32) -> vec3<f32> {
+  let kind = ground_tab[s];
+  var col = vec3<f32>(0.0);
+  if (kind == 0u) { col = vec3<f32>(86.0, 92.0, 56.0); }
+  else if (kind == 1u) { col = vec3<f32>(62.0, 50.0, 58.0); }
+  else if (kind == 2u) { col = vec3<f32>(52.0, 92.0, 44.0); }
+  else { col = vec3<f32>(140.0, 114.0, 74.0); }
+  if (uq.has_forest == 1u && uq.forest > 0.0) {
+    // spec LOOK L4: forest cover mixed before the day and night shading.
+    let c = f32(cover_buf[s]) / 255.0 * uq.forest;
+    col = mix(col, vec3<f32>(22.0, 70.0, 38.0), c);
+  }
+  // spec LOOK L3: day and night shading, then dim.
+  let n0 = f32(nq[3u * s]) / 32768.0;
+  let n1 = f32(nq[3u * s + 1u]) / 32768.0;
+  let n2 = f32(nq[3u * s + 2u]) / 32768.0;
+  let day = 0.55 + 0.45 * sqrt(max(0.0, n0 * uq.sunx + n1 * uq.suny + n2 * uq.sunz));
+  var out = col * day * uq.dim;
+  if (uq.far == 1u) {
+    // spec LOOK L6: the far case blends the square's creature colours in.
+    let base = 1u;
+    let n = f32(atomicLoad(&counts[base + s]));
+    if (n > 0.0) {
+      let mean = vec3<f32>(f32(atomicLoad(&counts[base + uq.S + s])),
+                           f32(atomicLoad(&counts[base + 2u * uq.S + s])),
+                           f32(atomicLoad(&counts[base + 3u * uq.S + s]))) / n;
+      let a = min(0.85, 0.75 * sqrt(n / 12.0));
+      out = out * (1.0 - a) + mean * a;
+    }
+  }
+  return out;
+}
+
+fn pack_rgb(c: vec3<f32>) -> u32 {
+  let r = clamp(round(c.x), 0.0, 255.0);
+  let g = clamp(round(c.y), 0.0, 255.0);
+  let b = clamp(round(c.z), 0.0, 255.0);
+  return u32(r) | (u32(g) << 8u) | (u32(b) << 16u) | (255u << 24u);
+}
+
+// --- spec LOOK L7: log(1 + energy) of the living, -1.0 for the dead. ---------
+@compute @workgroup_size(256)
+fn energy_stats(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.y * (lp.gx * 256u) + gid.x;
+  if (i >= uq.cap) { return; }
+  if (parts[5u * uq.cap + i] == 0u) {
+    statbuf[i] = -1.0;
+  } else {
+    statbuf[i] = log(1.0 + f32(parts[4u * uq.cap + i]));
+  }
+}
+
+// --- spec LOOK L6: count the creatures of each square and their colours. ----
+@compute @workgroup_size(256)
+fn count(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let k = gid.y * (lp.gx * 256u) + gid.x;
+  if (k >= uq.cap || !alive(k)) { return; }
+  let s = square_of(parts[6u * uq.cap + k], parts[k], parts[uq.cap + k]);
+  let base = 1u;               // counts[0] is the number of bonds in the picture
+  atomicAdd(&counts[base + s], 1u);
+  let col = cls_colour(cls_of(k));
+  atomicAdd(&counts[base + uq.S + s], u32(col.x));
+  atomicAdd(&counts[base + 2u * uq.S + s], u32(col.y));
+  atomicAdd(&counts[base + 3u * uq.S + s], u32(col.z));
+}
+
+// --- spec LOOK L2, L4, L3 (and L6 in the far case): one thread per square. ---
+@compute @workgroup_size(256)
+fn ground(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let s = gid.y * (lp.gx * 256u) + gid.x;
+  if (s >= uq.S) { return; }
+  colour[s] = pack_rgb(ground_colour(s));
+}
+
+// --- spec LOOK L1: the square under each pixel, black outside. ---------------
+fn dir_to_square(d: vec3<f32>) -> u32 {
+  var face = 0u;
+  var best = dot(d, frame_row(0u, 0u));
+  for (var f = 1u; f < 6u; f = f + 1u) {
+    let v = dot(d, frame_row(f, 0u));
+    if (v > best) { best = v; face = f; }
+  }
+  let dn = dot(d, frame_row(face, 0u));
+  let du = dot(d, frame_row(face, 1u));
+  let dv = dot(d, frame_row(face, 2u));
+  let alpha = atan(du / dn);
+  let beta = atan(dv / dn);
+  let Nf = f32(uq.NN);
+  let ui = u32(clamp(floor((alpha + PI / 4.0) / (PI / 2.0) * Nf), 0.0, Nf - 1.0));
+  let vi = u32(clamp(floor((beta + PI / 4.0) / (PI / 2.0) * Nf), 0.0, Nf - 1.0));
+  return face * uq.NN * uq.NN + ui * uq.NN + vi;
+}
+
+@compute @workgroup_size(256)
+fn pixels(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.y * (lp.gx * 256u) + gid.x;
+  if (i >= lp.W * lp.H) { return; }
+  let X = i % lp.W;
+  let Y = i / lp.W;
+  let fxw = uq.x0 + (f32(X) + 0.5) * uq.sx;
+  let fyw = uq.y0 + (f32(Y) + 0.5) * uq.sy;
+  if (lp.view == 0u) {
+    // net: W = 4*N*px, H = 3*N*px
+    let np = uq.NN * lp.px;
+    let Xn = u32(floor(fxw));
+    let Yn = u32(floor(fyw));
+    let col = Xn / np;
+    let row = Yn / np;
+    var face = 0u;
+    var ok = false;
+    if (col == 0u && row == 1u) { face = 3u; ok = true; }
+    else if (col == 1u && row == 1u) { face = 0u; ok = true; }
+    else if (col == 2u && row == 1u) { face = 1u; ok = true; }
+    else if (col == 3u && row == 1u) { face = 2u; ok = true; }
+    else if (col == 1u && row == 0u) { face = 4u; ok = true; }
+    else if (col == 1u && row == 2u) { face = 5u; ok = true; }
+    if (!ok) { image[i] = 0xFF000000u; return; }
+    let ui = (Xn % np) / lp.px;
+    let vi = uq.NN - 1u - (Yn % np) / lp.px;
+    image[i] = colour[face * uq.NN * uq.NN + ui * uq.NN + vi];
+    return;
+  }
+  var d = vec3<f32>(0.0);
+  if (lp.view == 1u) {
+    // map: W = 4*N*px, H = 2*N*px
+    let lon = -PI + fxw * 2.0 * PI / f32(lp.W);
+    let lat = PI / 2.0 - fyw * PI / f32(lp.H);
+    d = vec3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat));
+  } else {
+    // sphere: W = H = D = 3*N*px
+    let D = f32(3u * uq.NN * lp.px);
+    let a = (fxw - D / 2.0) / lp.R;
+    let b = (D / 2.0 - fyw) / lp.R;
+    if (a * a + b * b > 1.0) { image[i] = 0xFF000000u; return; }
+    let z = sqrt(1.0 - a * a - b * b);
+    d = a * vec3(lp.rx, lp.ry, lp.rz) + b * vec3(lp.ux, lp.uy, lp.uz)
+      + z * vec3(lp.cx, lp.cy, lp.cz);
+  }
+  image[i] = colour[dir_to_square(d)];
+}
+
+// --- spec LOOK L8: the position of a creature on the full picture. -----------
+fn face_pos(face: u32, puf: f32, pvf: f32) -> vec2<f32> {
+  var pos = vec2<f32>(0.0);
+  if (lp.view == 0u) {
+    // net: fixed 4x3 layout of the faces
+    var ccol = 1u; var crow = 1u;
+    if (face == 1u) { ccol = 2u; crow = 1u; }
+    else if (face == 2u) { ccol = 3u; crow = 1u; }
+    else if (face == 3u) { ccol = 0u; crow = 1u; }
+    else if (face == 4u) { ccol = 1u; crow = 0u; }
+    else if (face == 5u) { ccol = 1u; crow = 2u; }
+    pos.x = f32(ccol * uq.NN * lp.px) + puf * f32(lp.px) / 65536.0;
+    pos.y = f32(crow * uq.NN * lp.px) + (f32(uq.NN) * 65536.0 - 1.0 - pvf) * f32(lp.px) / 65536.0;
+  } else {
+    let e1 = frame_row(face, 0u);
+    let e2 = frame_row(face, 1u);
+    let e3 = frame_row(face, 2u);
+    let Lr = f32(uq.NN) * 65536.0;
+    let a1 = (puf + 0.5) * (PI / 2.0) / Lr - PI / 4.0;
+    let a2 = (pvf + 0.5) * (PI / 2.0) / Lr - PI / 4.0;
+    var dir = e1 + tan(a1) * e2 + tan(a2) * e3;
+    dir = dir / length(dir);
+    if (lp.view == 1u) {
+      // map: equirectangular lon / lat
+      let lon = atan2(dir.y, dir.x);
+      let lat = asin(clamp(dir.z, -1.0, 1.0));
+      pos.x = (lon + PI) / (2.0 * PI) * f32(lp.W);
+      pos.y = (PI / 2.0 - lat) / PI * f32(lp.H);
+    } else {
+      // sphere: near-side projection
+      pos.x = f32(lp.W) / 2.0 + dot(dir, vec3(lp.rx, lp.ry, lp.rz)) * lp.R;
+      pos.y = f32(lp.W) / 2.0 - dot(dir, vec3(lp.ux, lp.uy, lp.uz)) * lp.R;
+    }
+  }
+  return pos;
+}
+
+fn slot_pos(k: u32) -> vec2<f32> {
+  return face_pos(parts[6u * uq.cap + k], f32(parts[k]), f32(parts[uq.cap + k]));
+}
+
+fn slot_dir(k: u32) -> vec3<f32> {
+  let face = parts[6u * uq.cap + k];
+  let e1 = frame_row(face, 0u);
+  let e2 = frame_row(face, 1u);
+  let e3 = frame_row(face, 2u);
+  let Lr = f32(uq.NN) * 65536.0;
+  let a1 = (f32(parts[k]) + 0.5) * (PI / 2.0) / Lr - PI / 4.0;
+  let a2 = (f32(parts[uq.cap + k]) + 0.5) * (PI / 2.0) / Lr - PI / 4.0;
+  var dir = e1 + tan(a1) * e2 + tan(a2) * e3;
+  return dir / length(dir);
+}
+
+fn seg_dist(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
+  let v = b - a;
+  let ll = dot(v, v);
+  var tt = 0.0;
+  if (ll > 0.0) { tt = clamp(dot(p - a, v) / ll, 0.0, 1.0); }
+  return length(p - (a + tt * v));
+}
+
+// A place of the full picture in pixels of the output: the window fills the whole output (spec LOOK L1).
+fn on_screen(p: vec2<f32>) -> vec2<f32> {
+  return vec2<f32>((p.x - uq.x0) / uq.sx, (p.y - uq.y0) / uq.sy);
+}
+
+// The pixels lo .. hi of the output around a box; hi < lo when the box is outside.
+fn pixel_box(lo: vec2<f32>, hi: vec2<f32>) -> vec4<i32> {
+  let a = clamp(floor(lo), vec2<f32>(0.0), vec2<f32>(f32(lp.W), f32(lp.H)));
+  let b = clamp(ceil(hi), vec2<f32>(-1.0), vec2<f32>(f32(lp.W) - 1.0, f32(lp.H) - 1.0));
+  return vec4<i32>(i32(a.x), i32(a.y), i32(b.x), i32(b.y));
+}
+
+// --- spec LOOK L8: the line from creature i towards creature j. True when a part of it can be in the picture.
+// Net: it stops at the edge of i's own face. Map: it goes the short way round and leaves the picture at the edge.
+fn draw_half(i: u32, j: u32, wdt: f32) -> bool {
+  let start = slot_pos(i);
+  var to = slot_pos(j);
+  if (lp.view == 0u) {
+    let face = parts[6u * uq.cap + i];
+    let d = slot_dir(j);
+    let dn = dot(d, frame_row(face, 0u));
+    if (dn <= 0.0) { return false; }
+    let S = f32(uq.NN * lp.px);
+    let fu = (atan(dot(d, frame_row(face, 1u)) / dn) / (PI / 2.0) + 0.5) * S;
+    let fv = (atan(dot(d, frame_row(face, 2u)) / dn) / (PI / 2.0) + 0.5) * S;
+    let corner = face_pos(face, 0.0, f32(uq.NN) * 65536.0 - 1.0);   // the face's own box on the net
+    to = corner + vec2<f32>(fu, S - fv);
+    var tmax = 1.0;
+    if (to.x > corner.x + S) { tmax = min(tmax, (corner.x + S - start.x) / (to.x - start.x)); }
+    if (to.x < corner.x) { tmax = min(tmax, (corner.x - start.x) / (to.x - start.x)); }
+    if (to.y > corner.y + S) { tmax = min(tmax, (corner.y + S - start.y) / (to.y - start.y)); }
+    if (to.y < corner.y) { tmax = min(tmax, (corner.y - start.y) / (to.y - start.y)); }
+    to = start + max(tmax, 0.0) * (to - start);
+  } else if (lp.view == 1u) {
+    let W = f32(lp.W);
+    if (to.x - start.x > W / 2.0) { to.x = to.x - W; }
+    else if (start.x - to.x > W / 2.0) { to.x = to.x + W; }
+  } else {
+    let c = vec3(lp.cx, lp.cy, lp.cz);
+    if (dot(slot_dir(i), c) <= 0.0 || dot(slot_dir(j), c) <= 0.0) { return false; }
+  }
+  let a = on_screen(start);
+  let b = on_screen(to);
+  let box = pixel_box(min(a, b) - wdt, max(a, b) + wdt);
+  if (box.z < box.x || box.w < box.y) { return false; }
+  for (var iy = box.y; iy <= box.w; iy = iy + 1) {
+    for (var ix = box.x; ix <= box.z; ix = ix + 1) {
+      if (seg_dist(vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5), a, b) <= wdt / 2.0) {
+        atomicMax(&keybuf[u32(iy) * lp.W + u32(ix)], 1u);
+      }
+    }
+  }
+  return true;
+}
+
+// --- spec LOOK L8: one thread per slot; every bond once (partner > slot). ----
+@compute @workgroup_size(256)
+fn bonds(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.y * (lp.gx * 256u) + gid.x;
+  if (i >= uq.cap || uq.has_bond == 0u || !alive(i)) { return; }
+  for (var e = 0u; e < 6u; e = e + 1u) {
+    let j = bond_buf[i * 6u + e];
+    if (j == NONE || j <= i || j >= uq.cap || !alive(j)) { continue; }
+    var v = 0.0;
+    if (uq.sharing == 1u) {
+      v = f32(min(bgene_buf[i * 10u + 1u], bgene_buf[j * 10u + 1u])) / 65535.0;
+    }
+    let wdt = clamp(uq.sq_px * (0.03 + 0.09 * v), 1.0, 8.0);
+    let one = draw_half(i, j, wdt);
+    let two = draw_half(j, i, wdt);
+    if (one || two) { atomicAdd(&counts[0u], 1u); }
+  }
+}
+
+// The radius of creature k in pixels of the output (spec LOOK L7).
+fn radius_of(k: u32) -> f32 {
+  let le = log(1.0 + f32(parts[4u * uq.cap + k]));
+  var t = 0.5;
+  if (uq.ehi > uq.elo) { t = clamp((le - uq.elo) / (uq.ehi - uq.elo), 0.0, 1.0); }
+  return clamp(0.16 * uq.sq_px * (0.6 + 0.4 * t), 1.0, 20.0);
+}
+
+// --- spec LOOK L7: one filled disc per creature, higher slot wins. ----------
+@compute @workgroup_size(256)
+fn discs(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let k = gid.y * (lp.gx * 256u) + gid.x;
+  if (k >= uq.cap || !alive(k)) { return; }
+  if (lp.view == 2u && dot(slot_dir(k), vec3(lp.cx, lp.cy, lp.cz)) <= 0.0) { return; }
+  let p = on_screen(slot_pos(k));
+  let r = radius_of(k);
+  let box = pixel_box(p - r, p + r);
+  for (var iy = box.y; iy <= box.w; iy = iy + 1) {
+    for (var ix = box.x; ix <= box.z; ix = ix + 1) {
+      if (distance(vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5), p) <= r) {
+        atomicMax(&keybuf[u32(iy) * lp.W + u32(ix)], 2u + k);
+      }
+    }
+  }
+}
+
+// --- spec LOOK L8, L7: turn each pixel's key into a colour. -----------------
+@compute @workgroup_size(256)
+fn resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.y * (lp.gx * 256u) + gid.x;
+  if (i >= lp.W * lp.H) { return; }
+  let key = atomicLoad(&keybuf[i]);
+  if (key == 0u) { return; }
+  if (key == 1u) {
+    image[i] = 235u | (235u << 8u) | (225u << 16u) | (255u << 24u);
+    return;
+  }
+  let k = key - 2u;
+  let r = radius_of(k);
+  let d = distance(vec2<f32>(f32(i % lp.W) + 0.5, f32(i / lp.W) + 0.5), on_screen(slot_pos(k)));
+  var col = cls_colour(cls_of(k));
+  if (r >= 4.0 && d > r - 1.0) { col = col * 0.6; }   // darker rim from radius 4 on
+  image[i] = pack_rgb(col);
+}
