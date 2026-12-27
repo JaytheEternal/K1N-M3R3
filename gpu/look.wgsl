@@ -9,7 +9,7 @@ const PI = 3.141592653589793;
 const NONE = 4294967295u;
 
 struct LP {
-  view: u32, N: u32, px: u32, W: u32, H: u32, gx: u32, pad0: u32, pad1: u32,
+  view: u32, N: u32, px: u32, W: u32, H: u32, gx: u32, quality: u32, pad1: u32,
   cx: f32, cy: f32, cz: f32, R: f32, rx: f32, ry: f32, rz: f32, pad2: f32,
   ux: f32, uy: f32, uz: f32, pad3: f32
 };
@@ -37,6 +37,7 @@ struct Uq {
 @group(0) @binding(12) var<storage, read_write> keybuf: array<atomic<u32>>;
 @group(0) @binding(13) var<storage, read_write> cls: array<u32>;
 @group(0) @binding(14) var<storage, read_write> statbuf: array<f32>;
+@group(0) @binding(15) var<storage, read_write> glow: array<atomic<u32>>;   // spec QUALITY: 4 a pixel: red, green, blue light, height of a bond
 
 fn frame_row(f: u32, k: u32) -> vec3<f32> {
   let o = f * 9u + k * 3u;
@@ -113,6 +114,7 @@ fn ground_colour(s: u32) -> vec3<f32> {
     let c = f32(cover_buf[s]) / 255.0 * uq.forest;
     col = mix(col, vec3<f32>(22.0, 70.0, 38.0), c);
   }
+  if (lp.quality == 1u) { return col; }          // spec QUALITY Q1: the light is added pixel by pixel
   // spec LOOK L3: day and night shading, then dim.
   let n0 = f32(nq[3u * s]) / 32768.0;
   let n1 = f32(nq[3u * s + 1u]) / 32768.0;
@@ -194,6 +196,55 @@ fn dir_to_square(d: vec3<f32>) -> u32 {
   return face * uq.NN * uq.NN + ui * uq.NN + vi;
 }
 
+// --- spec QUALITY Q1 to Q4: one pixel of the planet, seen in direction d. ---
+fn hash3(p: vec3<i32>) -> f32 {
+  var h = u32(p.x) * 374761393u + u32(p.y) * 668265263u + u32(p.z) * 2147483647u;
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  h = h ^ (h >> 16u);
+  return f32(h & 0xFFFFu) / 65535.0;
+}
+
+fn noise(p: vec3<f32>) -> f32 {
+  let b = vec3<i32>(floor(p));
+  let f = p - floor(p);
+  let w = f * f * (3.0 - 2.0 * f);
+  let o = vec2<i32>(0, 1);
+  let x00 = mix(hash3(b), hash3(b + o.yxx), w.x);
+  let x10 = mix(hash3(b + o.xyx), hash3(b + o.yyx), w.x);
+  let x01 = mix(hash3(b + o.xxy), hash3(b + o.yxy), w.x);
+  let x11 = mix(hash3(b + o.xyy), hash3(b + o.yyy), w.x);
+  return mix(mix(x00, x10, w.y), mix(x01, x11, w.y), w.z);
+}
+
+fn hills(p: vec3<f32>) -> f32 {
+  return 0.55 * noise(p * 0.45) + 0.3 * noise(p * 1.1 + 17.0) + 0.15 * noise(p * 2.7 + 41.0);
+}
+
+fn planet(d: vec3<f32>, rim: f32) -> vec3<f32> {
+  let sq = PI / 2.0 / f32(uq.NN);                // one square, as an angle
+  let p = d / sq;
+  let wob = (vec3<f32>(noise(p * 1.3 + 5.0), noise(p * 1.3 + 71.0), noise(p * 1.3 + 133.0)) - 0.5) * 0.5;
+  var col = vec3<f32>(0.0);
+  for (var k = 0u; k < 4u; k = k + 1u) {
+    let s = vec3<f32>(select(-0.18, 0.18, (k & 1u) == 1u), select(-0.18, 0.18, (k & 2u) == 2u), select(0.18, -0.18, k == 1u || k == 2u));
+    let c = colour[dir_to_square(normalize(p + wob + s))];
+    col = col + vec3<f32>(f32(c & 255u), f32((c >> 8u) & 255u), f32((c >> 16u) & 255u)) / 4.0;
+  }
+  let h = hills(p);
+  let e = 0.35;
+  let slope = vec3<f32>(hills(p + vec3<f32>(e, 0.0, 0.0)), hills(p + vec3<f32>(0.0, e, 0.0)), hills(p + vec3<f32>(0.0, 0.0, e))) - h;
+  let n = normalize(d - 1.1 * (slope - d * dot(slope, d)));
+  let sun = vec3<f32>(uq.sunx, uq.suny, uq.sunz);
+  let up = dot(d, sun);
+  let day = smoothstep(-0.12, 0.25, up);
+  let lit = day * (0.35 + 0.95 * max(0.0, dot(n, sun)));
+  col = col * (0.78 + 0.44 * h);
+  var out = col * (lit * vec3<f32>(1.08, 1.02, 0.94) + (1.0 - 0.6 * day) * vec3<f32>(0.27, 0.32, 0.46));
+  let veil = pow(1.0 - rim, 3.0);
+  out = mix(out, vec3<f32>(95.0, 160.0, 255.0), veil * (0.06 + 0.6 * smoothstep(-0.25, 0.4, up)));
+  return out * uq.dim;
+}
+
 @compute @workgroup_size(256)
 fn pixels(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
   let i = gid.y * (nwg.x * 256u) + gid.x;
@@ -220,10 +271,18 @@ fn pixels(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
     if (!ok) { image[i] = 0xFF000000u; return; }
     let ui = (Xn % np) / lp.px;
     let vi = uq.NN - 1u - (Yn % np) / lp.px;
+    if (lp.quality == 1u) {
+      let a1 = ((fxw - f32(col * np)) / f32(np) - 0.5) * PI / 2.0;
+      let a2 = (0.5 - (fyw - f32(row * np)) / f32(np)) * PI / 2.0;
+      let d0 = normalize(frame_row(face, 0u) + tan(a1) * frame_row(face, 1u) + tan(a2) * frame_row(face, 2u));
+      image[i] = pack_rgb(planet(d0, 1.0));
+      return;
+    }
     image[i] = colour[face * uq.NN * uq.NN + ui * uq.NN + vi];
     return;
   }
   var d = vec3<f32>(0.0);
+  var rim = 1.0;
   if (lp.view == 1u) {
     // map: W = 4*N*px, H = 2*N*px
     let lon = -PI + fxw * 2.0 * PI / f32(lp.W);
@@ -238,7 +297,9 @@ fn pixels(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
     let z = sqrt(1.0 - a * a - b * b);
     d = a * vec3(lp.rx, lp.ry, lp.rz) + b * vec3(lp.ux, lp.uy, lp.uz)
       + z * vec3(lp.cx, lp.cy, lp.cz);
+    rim = z;
   }
+  if (lp.quality == 1u) { image[i] = pack_rgb(planet(d, rim)); return; }
   image[i] = colour[dir_to_square(d)];
 }
 
@@ -370,8 +431,11 @@ fn draw_half(i: u32, j: u32, wdt: f32) -> bool {
   if (!touches(a, b, wdt)) { return false; }
   for (var iy = box.y; iy <= box.w; iy = iy + 1) {
     for (var ix = box.x; ix <= box.z; ix = ix + 1) {
-      if (seg_dist(vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5), a, b) <= wdt / 2.0) {
-        atomicMax(&keybuf[u32(iy) * lp.W + u32(ix)], 1u);
+      let away = seg_dist(vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5), a, b);
+      if (away <= wdt / 2.0) {
+        let at = u32(iy) * lp.W + u32(ix);
+        atomicMax(&keybuf[at], 1u);
+        if (lp.quality == 1u) { atomicMax(&glow[4u * at + 3u], u32(1000.0 * (1.0 - 2.0 * away / wdt))); }
       }
     }
   }
@@ -403,6 +467,67 @@ fn radius_of(k: u32) -> f32 {
   var t = 0.5;
   if (uq.ehi > uq.elo) { t = clamp((le - uq.elo) / (uq.ehi - uq.elo), 0.0, 1.0); }
   return clamp(0.16 * uq.sq_px * (0.6 + 0.4 * t), 1.0, 20.0);
+}
+
+// --- spec QUALITY Q5, Q6: the light a creature gives off, added up pixel by pixel. ---
+@compute @workgroup_size(256)
+fn shine(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  let k = gid.y * (nwg.x * 256u) + gid.x;
+  if (k >= uq.cap || !alive(k)) { return; }
+  if (lp.view == 2u && dot(slot_dir(k), vec3(lp.cx, lp.cy, lp.cz)) <= 0.0) { return; }
+  let p = on_screen(slot_pos(k));
+  var core = clamp(0.1 * uq.sq_px, 0.55, 1.2);   // far: a speck
+  var power = 0.75;
+  if (uq.far == 0u) { core = radius_of(k); power = 0.35; }
+  let reach = 2.0 * core;
+  let col = cls_colour(cls_of(k)) / 255.0;
+  let box = pixel_box(p - reach, p + reach);
+  for (var iy = box.y; iy <= box.w; iy = iy + 1) {
+    for (var ix = box.x; ix <= box.z; ix = ix + 1) {
+      let q = distance(vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5), p) / reach;
+      if (q >= 1.0) { continue; }
+      let light = vec3<u32>(256.0 * power * (1.0 - q * q) * (1.0 - q * q) * col);
+      let at = 4u * (u32(iy) * lp.W + u32(ix));
+      atomicAdd(&glow[at], light.x);
+      atomicAdd(&glow[at + 1u], light.y);
+      atomicAdd(&glow[at + 2u], light.z);
+    }
+  }
+}
+
+// --- spec QUALITY Q5, Q6: light, tubes and balls over the planet. ---
+@compute @workgroup_size(256)
+fn finish(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  let i = gid.y * (nwg.x * 256u) + gid.x;
+  if (i >= lp.W * lp.H) { return; }
+  let was = image[i];
+  var col = vec3<f32>(f32(was & 255u), f32((was >> 8u) & 255u), f32((was >> 16u) & 255u));
+  let light = vec3<f32>(f32(atomicLoad(&glow[4u * i])), f32(atomicLoad(&glow[4u * i + 1u])), f32(atomicLoad(&glow[4u * i + 2u]))) / 256.0;
+  let top = max(light.x, max(light.y, light.z));
+  if (top > 0.0) {
+    let a = 1.0 - exp(-1.6 * top);
+    col = mix(col, light / top * 255.0, 0.85 * a);
+  }
+  if (uq.far == 0u) {
+    let key = atomicLoad(&keybuf[i]);
+    if (key == 1u) {
+      let q = 1.0 - f32(atomicLoad(&glow[4u * i + 3u])) / 1000.0;
+      col = vec3<f32>(235.0, 235.0, 225.0) * (0.5 + 0.5 * sqrt(max(0.0, 1.0 - q * q)));
+    } else if (key > 1u) {
+      let k = key - 2u;
+      let r = radius_of(k);
+      let o = (vec2<f32>(f32(i % lp.W) + 0.5, f32(i / lp.W) + 0.5) - on_screen(slot_pos(k))) / r;
+      let n = vec3<f32>(o.x, -o.y, sqrt(max(0.0, 1.0 - dot(o, o))));
+      let sun = normalize(vec3<f32>(-0.5, 0.6, 0.65));
+      let body = cls_colour(cls_of(k));
+      col = body * (0.42 + 0.63 * max(0.0, dot(n, sun)));
+      if (r >= 2.5) {
+        let shine_at = max(0.0, dot(n, normalize(sun + vec3<f32>(0.0, 0.0, 1.0))));
+        col = col + vec3<f32>(150.0) * pow(shine_at, 40.0);
+      }
+    }
+  }
+  image[i] = pack_rgb(col);
 }
 
 // --- spec LOOK L7: one filled disc per creature, higher slot wins. ----------

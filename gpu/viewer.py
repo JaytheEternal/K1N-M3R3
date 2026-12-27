@@ -43,6 +43,7 @@ KEYS = [
     ("Sim", "n", "new world", ("n",)),
     ("View", "v", "net / map / sphere", ("v",)),
     ("View", "w", "look: the world / the data (film colours or measuring colours)", ("w",)),
+    ("View", "l", "world look: Quality on / off (lit planet, glow, round creatures; hills, soft edges and the blue rim are only decoration)", ("l",)),
     ("View", "x", "world look: colour by way of life / by body size", ("x",)),
     ("View", "c", "data look: creature symbols on / off", ("c",)),
     ("View", "g", "graphs on / off", ("g",)),
@@ -190,6 +191,8 @@ class Viewer:
         self.question = None         # spec OPEN O4: dict(text=..., yes=<request>) of a yes / no box
         self.close_first = False     # spec OPEN O5: the open world may be dropped before the new one is built
         self.pending_flips = []      # spec RECIPE B4: (switch, on) the worker throws, in this order
+        self.quality = False         # spec QUALITY Q7: key l
+        self.paint_ms = {}           # Quality on or off -> how long one picture of the world look takes, smoothed
         self.show_readout = True     # spec RECIPE B7: key t
         self.readings = collections.deque(maxlen=400)   # what the readout was made from, oldest first
         self.readout = []            # its sentences
@@ -597,6 +600,14 @@ class Viewer:
         self.look = "world" if self.look == "data" and self.look_painter else "data"
         self.draw_now = True
 
+    def toggle_quality(self):
+        self.quality = not self.quality
+        self.draw_now = True
+
+    def cost_text(self):
+        """What the Quality switch costs on this PC, as far as it has been seen (spec QUALITY Q7)."""
+        return ",  ".join("%s %.0f ms a picture" % (name, self.paint_ms[q]) for q, name in ((True, "on"), (False, "off")) if q in self.paint_ms)
+
     def toggle_colour(self):
         self.colour = "size" if self.colour == "way" else "way"
         self.draw_now = True
@@ -691,8 +702,12 @@ class Viewer:
             box = self.crop_box(W, H)
             look_now = self.look                    # read once: the window may switch it while this picture is drawn
             if look_now == "world":                 # spec LOOK
+                fine = self.quality
+                t1 = time.perf_counter()
                 arr = self.look_painter.paint(self.view, px, sun, dim=self.dims["world"], yaw=self.yaw, pitch=self.pitch, window=box,
-                                              colour=self.colour, forest=self.forest)
+                                              colour=self.colour, forest=self.forest, quality=fine)
+                took = (time.perf_counter() - t1) * 1000.0
+                self.paint_ms[fine] = 0.9 * self.paint_ms.get(fine, took) + 0.1 * took
             else:
                 arr = self.painter.paint(self.view, self.px, sun,
                                          dim=self.dims["data"], pct=self.pct,
@@ -1525,6 +1540,8 @@ def run_gui(v):
             v.dim = {1.0: 0.5, 0.5: 0.25, 0.25: 1.0}[v.dim]
         elif k == "w":
             v.toggle_look()
+        elif k == "l":
+            v.toggle_quality()
         elif k == "x":
             v.toggle_colour()
         elif k == "c":
@@ -1575,7 +1592,7 @@ def run_gui(v):
     mvars = {"paused": tk.BooleanVar(), "speed": tk.IntVar(), "view": tk.StringVar(),
              "shapes": tk.BooleanVar(), "graphs": tk.BooleanVar(), "rotate": tk.BooleanVar(),
              "hue": tk.StringVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True),
-             "look": tk.StringVar(), "colour": tk.StringVar(), "forest": tk.IntVar(),
+             "quality": tk.BooleanVar(), "look": tk.StringVar(), "colour": tk.StringVar(), "forest": tk.IntVar(),
              "readout": tk.BooleanVar(), "hidden": tk.BooleanVar(), "pictures": tk.IntVar(),
              "rewind": tk.BooleanVar()}   # spec OPEN O7: the Keep rewind history check mark
 
@@ -1612,11 +1629,16 @@ def run_gui(v):
         mvars["readout"].set(v.show_readout)
         sync_switches()
         mvars["look"].set(v.look)
+        mvars["quality"].set(v.quality)
+        cost = "L     " + v.cost_text()
+        if view_menu.entrycget("Quality look", "accelerator") != cost:
+            view_menu.entryconfigure("Quality look", accelerator=cost)
         mvars["colour"].set(v.colour)
         mvars["forest"].set(round(100 * v.forest))
         gpu_ok = "normal" if v.painter_name == "gpu" else "disabled"
-        if view_menu.entrycget("World look", "state") != gpu_ok:
-            view_menu.entryconfigure("World look", state=gpu_ok)
+        for name in ("World look", "Quality look"):
+            if view_menu.entrycget(name, "state") != gpu_ok:
+                view_menu.entryconfigure(name, state=gpu_ok)
         mvars["view"].set(v.view)
         mvars["shapes"].set(v.shapes)
         mvars["graphs"].set(v.show_graphs)
@@ -1744,6 +1766,7 @@ def run_gui(v):
     m.add_separator()
     for name in ("world", "data"):                   # spec LOOK L11
         m.add_radiobutton(label=name.capitalize() + " look", accelerator="W", variable=mvars["look"], value=name, command=set_look)
+    m.add_checkbutton(label="Quality look", accelerator="L", variable=mvars["quality"], command=lambda: act("l"))
     for name, text in (("way", "Colour by way of life"), ("size", "Colour by body size")):
         m.add_radiobutton(label=text, accelerator="X", variable=mvars["colour"], value=name, command=set_colour)
     woods = tk.Menu(m, tearoff=0)
@@ -1816,6 +1839,17 @@ def run_gui(v):
         if v.painter_name == "gpu":
             click("View", "World look"); want("world look", v.look == "world" and len(v.legend()) >= 5)
             do_key("w"); want("key w", v.look == "data"); do_key("w"); want("key w back", v.look == "world")
+            def drawn(q):                             # wait until the worker has drawn a picture with Quality on / off
+                for _ in range(100):
+                    if q in v.paint_ms:
+                        return
+                    v.draw_now = True
+                    root.update()
+                    time.sleep(0.05)
+            v.paint_ms.clear()
+            click("View", "Quality look"); drawn(True); want("quality look", v.quality and mvars["quality"].get() and True in v.paint_ms)
+            do_key("l"); drawn(False); sync_menu(); want("key l", not v.quality)
+            want("the cost beside the switch", "on " in view_menu.entrycget("Quality look", "accelerator") and "off " in view_menu.entrycget("Quality look", "accelerator"))
         else:
             do_key("w"); want("no world look without a GPU world", v.look == "data")
         woods.invoke(4); want("forests 100%", v.forest == 1.0 and fvar.get() == 100); woods.invoke(2); want("forests 50%", v.forest == 0.5)
@@ -1923,7 +1957,7 @@ def run_gui(v):
             panel[0].destroy()
         # spec v0.4.1 proof 1: every key in KEYS changes something (quit and picture-save are skipped)
         def state():
-            return (v.paused, v.speed_idx, v.hidden, v.step_once, v.step, v.view, v.hue, v.show_graphs, v.dim, v.look, v.colour,
+            return (v.paused, v.speed_idx, v.hidden, v.step_once, v.step, v.view, v.hue, v.show_graphs, v.dim, v.look, v.quality, v.colour,
                     v.auto_rotate, v.shapes, v.show_readout, v.zoom, v.cx, v.cy, v.yaw, v.pending_rewind, v.status_msg,
                     panel[0] is not None and panel[0].winfo_exists(),
                     controls[0] is not None and controls[0].winfo_exists())

@@ -21,6 +21,7 @@ import body_stats
 import terrain
 
 NEAR = 8.0                                          # spec LOOK L6: from this width of a square on, creatures are discs
+NEAR_QUALITY = 16.0   # spec QUALITY Q5: balls are only told apart from specks when they are larger
 FOREST, BOND = (22, 70, 38), (235, 235, 225)        # spec LOOK L4, L8; the same numbers stand in look.wgsl
 
 
@@ -71,12 +72,13 @@ class LookPainter:
             ent(12, wgpu.BufferBindingType.storage),
             ent(13, wgpu.BufferBindingType.storage),
             ent(14, wgpu.BufferBindingType.storage),
+            ent(15, wgpu.BufferBindingType.storage),
         ])
         self.bgl = bgl
         pl = d.create_pipeline_layout(bind_group_layouts=[bgl])
         self.pipes = {}
         for name in ("energy_stats", "count", "ground", "pixels",
-                     "bonds", "discs", "resolve"):
+                     "bonds", "discs", "resolve", "shine", "finish"):
             self.pipes[name] = d.create_compute_pipeline(
                 layout=pl, compute={"module": module, "entry_point": name})
 
@@ -92,6 +94,8 @@ class LookPainter:
         self.stat_buf = d.create_buffer(size=4 * cap, usage=st)
         self.keybuf = None                          # one u32 per pixel, near case only
         self._key_px = 0
+        self.glow_buf = None                        # spec QUALITY: four u32 per pixel, made for the first Quality picture
+        self._glow_px = 0
         self.image_buf = None
         self.image_size = 0
         self._img_px = 0
@@ -138,9 +142,11 @@ class LookPainter:
             e(10, self.colour_buf, 4 * p.S),
             e(11, self.image_buf, self.image_size),
             e(12, self.keybuf if self.keybuf is not None else self._dummy_rw,
-              self.image_size if self.keybuf is not None else 16),
+              self.keybuf.size if self.keybuf is not None else 16),
             e(13, self.cls_buf, 4 * p.capacity),
             e(14, self.stat_buf, 4 * p.capacity),
+            e(15, self.glow_buf if self.glow_buf is not None else self._dummy_rw,
+              self.glow_buf.size if self.glow_buf is not None else 16),
         ])
 
     def _ensure_image(self, px):
@@ -165,6 +171,14 @@ class LookPainter:
                 size=self.image_size,       # as large as the picture buffer, which was made first
                 usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST)
             self._key_px = self._img_px
+            self._make_group(self.world)
+
+    def _ensure_glow(self):
+        """spec QUALITY: the light buffer, as large as the picture buffer times four."""
+        if self.glow_buf is None or self._img_px > self._glow_px:
+            self.glow_buf = self.world.device.create_buffer(
+                size=4 * self.image_size, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST)
+            self._glow_px = self._img_px
             self._make_group(self.world)
 
     def _refresh_energy(self):
@@ -208,7 +222,7 @@ class LookPainter:
         world.device.queue.write_buffer(self.cls_buf, 0, cls.astype(np.uint32))
 
     def paint(self, view, px, sun_dir, dim=1.0, yaw=None, pitch=None, window=None,
-              colour="way", forest=0.5, bonds=True):
+              colour="way", forest=0.5, bonds=True, quality=False):
         """(H, W, 3) uint8 picture of the world look (spec LOOK L1)."""
         world = self.world
         p = world.p
@@ -229,10 +243,12 @@ class LookPainter:
             sq_px = (W / 2.0 - 2.0) * (math.pi / 2.0) / N * W / (x1 - x0)
         else:  # net / map
             sq_px = px * W / (x1 - x0)
-        self.far = far = sq_px < NEAR
+        self.far = far = sq_px < (NEAR_QUALITY if quality else NEAR)
 
         self._ensure_image(px)
         self._ensure_key(px, far)
+        if quality:
+            self._ensure_glow()
         self._sync_group(world)
 
         mode = 1 if colour == "size" else 0
@@ -253,7 +269,7 @@ class LookPainter:
             cx = cy = cz = rx = ry = rz = ux = uy = uz = 0.0
             R = 0.0
         gxi, gyi = _groups(W * H)
-        head = np.array([v, N, px, W, H, gxi, 0, 0], np.uint32).tobytes()
+        head = np.array([v, N, px, W, H, gxi, 1 if quality else 0, 0], np.uint32).tobytes()
         body = np.array([cx, cy, cz, R, rx, ry, rz, 0.0,
                          ux, uy, uz, 0.0], np.float32).tobytes()
         world.device.queue.write_buffer(self.lp_buf, 0,
@@ -277,15 +293,21 @@ class LookPainter:
         enc.clear_buffer(self.counts_buf)
         if self.keybuf is not None:
             enc.clear_buffer(self.keybuf)
+        if quality:
+            enc.clear_buffer(self.glow_buf, 0, 16 * W * H)
         cp = enc.begin_compute_pass()
-        if far:
+        if far and not quality:
             self._dispatch(enc, cp, "count", _groups(cap))
         self._dispatch(enc, cp, "ground", _groups(S))
         self._dispatch(enc, cp, "pixels", _groups(W * H))
         if not far:
             self._dispatch(enc, cp, "bonds", _groups(cap))
             self._dispatch(enc, cp, "discs", _groups(cap))
-            self._dispatch(enc, cp, "resolve", _groups(W * H))
+            if not quality:
+                self._dispatch(enc, cp, "resolve", _groups(W * H))
+        if quality:
+            self._dispatch(enc, cp, "shine", _groups(cap))
+            self._dispatch(enc, cp, "finish", _groups(W * H))
         cp.end()
         world.device.queue.submit([enc.finish()])
 
