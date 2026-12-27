@@ -19,6 +19,8 @@ Then: `python -B gpu/gene_report.py <folder>/0a-mixed-s1 <folder>/0a-spec-s7 --g
 - Both worlds must be valid with an exact energy book. If not, it is a broken run, not a miss.
 - Spotting 10 % does not prove we would spot 5 %. The idle genes of these runs show the real luck, and from it we work out how small an advantage we would still see.
 
+**Reported for each of the five ways of life on its own:** the reading, its word, and the smallest advantage we could still have seen. That size is the effect we would find 80 % of the time: the bar plus 0.84 standard errors, from the idle genes of these runs, in extra descendants a day. Where the test gene is spotted it is also given as "a gene this much cheaper", by simple proportion to the 10 %. Where it is missed, a later "no sign" for bonding in that way of life says little.
+
 **Bets, before the run**
 | Who | The reading spots the gene | Note |
 |---|---|---|
