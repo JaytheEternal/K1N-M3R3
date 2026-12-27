@@ -37,3 +37,7 @@ What was already known when this was written: in stage 0, after one day, average
 **First world (mixed start), both films, 12/27/2026, 2:58 AM ET, own words:** "Wow Heron, these latest videos are fucking AMAZING!! Im seeing the sun eaters break off from their normal waves and settle into little groups in s1-mixed-film-both !! Sharing on also seems to have a decent sized impact, visually its hard to tell right now what that is though. I hope this visual breakdown is a bit more useful than my normal ones."
 
 Seen by both of us at that time: the shares of body sizes printed at the top of the bodies film.
+
+**First world, 3:00 AM ET, with a capture of day 3.41 of the same film, own words:** "Take a look at this capture, in between the sun, the spots of yellow there, maybe im ignorant but i did not see those in our previous videos. They appear to be moving around. The close up showed many chains as expected, but these wide out views are where the interesting things are taking place, to me anyways."
+
+How it is read (Claude): "in between the sun" is the dark side. Question to check on existing films: are there more plains eaters on the dark side, and are they more bunched up, than at the same time of day in the same world without bonds (stage 0a's `0a-mixed-s1`)?
