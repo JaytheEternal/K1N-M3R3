@@ -40,7 +40,7 @@ Still alive in the dark, grouped by what they were **at sunset**, % (single / ti
 | Grass | 9/15, 9/14, 8/11, 8/10 | 2/7, 3/7, 3/6, 2/5 | 0/2, 0/1, 0/2, 0/1 |
 | Plains | 10/14, 11/14, 9/12, 12/24 | 3/7, 4/7, 3/6, 5/16 | 0/2, 0/2, 0/1, 1/7 |
 
-**By the rule above: tied sun eaters last longer in the dark, in both foods** (all eight ratios below 0.95). They also die less in the light, but the difference there is about half as large or less.
+**By the rule above: after sunset, tied sun eaters were less likely to die, in both foods; the cause is not shown** (all eight ratios below 0.95; smaller when groups are fixed at sunset, see the last part). They also die less in the light, but the difference there is clearly smaller.
 
 - **It is a small group that lasts, not everyone.** Half of both kinds are dead within 2 or 3 looks (40 to 60 steps) of sunset. The difference is in the few that go on: after a tenth of a day two to three times as many tied ones are left. Hardly anyone sees the sunrise.
 - **Sharing is not the reason.** It is there with sharing off just as much.
@@ -49,4 +49,41 @@ Still alive in the dark, grouped by what they were **at sunset**, % (single / ti
 
 **Limits.** Matched, but not an experiment. The ratios use what a creature is at each look, and when the others in a group die, the last one counts as single just before it dies too, which makes single ones look worse; the table by sunset doesn't have that problem and shows a smaller, later difference. A tied creature also becomes tied by being born or giving birth. How they last longer (less movement, better spots, older creatures) was not measured. The four worlds are two starts.
 
-**Bets:** Jay's idea holds in part: tied ones do outlast single ones, but almost none survive the night, and sharing isn't the reason. Claude's two both failed.
+**Bets:** Jay's idea holds in part: tied ones were less likely to die after sunset, but almost none survive the night, sharing isn't the reason, and it is not shown that the bond is. Claude's two both failed.
+
+## Claude-Null's counting worry (note 35, blind to the bets), checked on the saved data
+
+Null's reading: tied ones are less likely to die in the dark in all four worlds, sharing isn't the reason; but a creature whose last partner dies counts as single from then on, often just before it dies too, and that may flatter being tied.
+
+**Readings, written before checks 2 and 3 were run** (check 1 had already been run when the note arrived, so its reading is Null's: near 0.7 to 0.8 = the switch to single isn't driving the result, toward 1 = it was):
+- Check 2, size: small and large bodies both clearly below 1 = being tied at all goes with fewer deaths. Only 9 or more below 1 = it is about large groups, not a tie. Only 2 to 8 below 1 = large bodies don't add anything.
+- Check 3, counts: fewer than 1,000 deaths in a group = that cell is not read.
+
+**Check 1: every creature kept in the group it had at sunset** (`proofwork/night_sunset.py`; matched by look, energy and *stay* at sunset). Deaths per look, tied against single, world 1 on / off / world 2 on / off:
+
+| Looks after sunset (215 = a day) | Grass eaters | Plains eaters |
+|---|---|---|
+| 1 to 3 | 0.88 / 0.93 / 0.96 / 0.97 | 0.96 / 0.99 / 0.98 / 0.89 |
+| 4 to 10 | 0.78 / 0.83 / 0.85 / 0.94 | 0.80 / 0.83 / 0.86 / 0.74 |
+| 11 to 20 | 0.65 / 0.65 / 0.64 / 0.67 | 0.70 / 0.64 / 0.67 / 0.54 |
+| **1 to 50** | **0.84 / 0.89 / 0.92 / 0.94** | **0.91 / 0.93 / 0.93 / 0.82** |
+
+- **The worry was right in part.** Over the whole night the ratio moves from 0.67-0.79 to 0.82-0.94, so more than half of the difference goes away. What is left is below 1 in all eight cases.
+- **What is left is late.** Hardly any difference in the first three looks, when most die; about a third fewer deaths among the few left after ten looks.
+- Two things pull the other way: a creature tied at sunset may be single an hour later, which hides part of a real difference; and after ten looks only the toughest of each group are left, so the late rows are not a fair race between the starting groups.
+- This check was run before Null's exact note arrived. Resampling creatures moves the whole-night ratios by 0.02 or less, but creatures in one body are not independent; the spread between worlds is the honest one.
+
+**Check 2: body size,** status at every look, as in the main table (so it carries the same counting problem):
+
+| | Grass eaters | Plains eaters |
+|---|---|---|
+| 2 to 8 | 0.72 / 0.77 / 0.81 / 0.79 | 0.83 / 0.79 / 0.80 / 0.72 |
+| 9 or more | 0.55 / 0.66 / 0.62 / 0.69 | 0.62 / 0.76 / 0.59 / 0.54 |
+
+Both sizes are below 1, and larger bodies are lower in all eight cases. By the reading above: being tied at all goes with fewer deaths, and more so in large bodies. That fits both drag (tied ones move less) and company.
+
+**Check 3: counts.** The smallest group is 2,360 deaths (bodies of 9 or more, grass, world 2, sharing off), so every cell is read. Sunsets followed: 15,521 to 35,608 single ones and 9,525 to 30,880 tied ones per food and world. All counts: `proofwork/night_sizes.py`.
+
+**What may be said:** Null's allowed sentence with the ratios of check 1 (0.82 to 0.94) beside its own (0.67 to 0.79). Not: "bonds help them survive the night".
+
+**For later, not started** (Null's idea): cut a random half of all bonds at sunset and follow everyone. That would show the cause.
