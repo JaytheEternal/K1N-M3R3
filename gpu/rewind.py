@@ -5,6 +5,8 @@
 # it: world.undo is the log (class Undo) of the newest snapshot. Going back puts the old brains back and then restores the rest
 # through the world's own calls, in the order savegame.load uses.
 
+import copy
+
 import numpy as np
 
 BUDGET = 1_000_000_000   # Owner decision D12: 1 GB of snapshot memory
@@ -64,6 +66,7 @@ class Snap:
     def __init__(self, world, before=None):
         self.t, self.p, self.undo = world.t, world.p, None   # p is never changed in place: every switch makes a new one
         self.arrays, self.plain = {}, {}
+        self.record = copy.deepcopy(getattr(world, "record", None))   # spec RECIPE: the switches as they were written down then
         self.before = before.arrays if before is not None else {}
         self._put("parts", world.get_parts(), 1)
         self._put("field", world.get_field(), 1)
@@ -129,6 +132,7 @@ class Snap:
         if brains:
             world.brains.set_memories(self.get("memories"))
         world.t = self.t
+        world.record = copy.deepcopy(self.record)
         if not gpu:
             return
         world.set_family(self.get("family"))

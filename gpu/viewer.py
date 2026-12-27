@@ -16,10 +16,13 @@ import globe_cpu as gc
 import memory_need
 import rewind as rw
 import snap_globe as sg
+import body_stats
 import bond_run
 import bp_terrain
 import look
 import painter
+import readout
+import recipe
 
 # (steps per tick, max real steps per second or None). The first 5 are SLOW levels (Owner 12/9: x1 too fast to watch).
 LEVELS = [1, 2, 5, 10, 20, 50, 100, None]           # sim speed in steps per second, None = full speed (spec SPEEDS S1)
@@ -46,6 +49,7 @@ KEYS = [
     ("View", "h", "data look: hue relative / absolute / family", ("h",)),
     ("View", "d", "ground brightness", ("d",)),
     ("View", "r", "auto-rotate the sphere", ("r",)),
+    ("View", "t", "what is happening, in words: on / off", ("t",)),
     ("View", "k", "hide / show the picture (the world runs on)", ("k",)),
     ("Move", "mouse wheel", "zoom at the mouse", ()),
     ("Move", "[  ]", "zoom out / in (also Page Down / Page Up)",
@@ -65,16 +69,14 @@ BAR = [("SPACE", "play / pause"), ("+  -", "speed"), ("b", "rewind"), ("n", "new
 SYMBOLS = [("circle", "eats food"), ("triangle", "detritus"), ("diamond", "chemicals"),
            ("square", "mixed diet"), ("size", "energy"), ("white tick", "heading"),
            ("centre dot", "gives off (green food, brown detritus, blue chemicals, grey mix)")]
+LOWLANDS_HINT = "Dark lowlands, grassland, dry plains and forests. Creatures can tie bonds.\nBased on the bonding study; a world to watch, not study evidence."
 BG = "#1e1e1e"                                       # bottom bars + Controls window background
 DIM = "#a0a0a0"                                      # description text
 CAP = dict(bg="#3c3c3c", fg="white", font=("TkFixedFont", 8, "bold"), padx=5, relief="raised", bd=1)
 
 
 def make_world(kind, p):
-    if kind == "gpu":
-        import globe_gpu
-        return globe_gpu.GpuGlobe(p)
-    return gc.CpuGlobe(p)
+    return recipe.new("plain", p, kind)   # spec RECIPE: a world that knows its beginning
 
 
 class Viewer:
@@ -153,6 +155,11 @@ class Viewer:
         self.rewind_on = True        # spec OPEN O7: the Sim menu check mark, True at the start
         self.question = None         # spec OPEN O4: dict(text=..., yes=<request>) of a yes / no box
         self.close_first = False     # spec OPEN O5: the open world may be dropped before the new one is built
+        self.pending_flips = []      # spec RECIPE B4: (switch, on) the worker throws, in this order
+        self.show_readout = True     # spec RECIPE B7: key t
+        self.readings = collections.deque(maxlen=400)   # what the readout was made from, oldest first
+        self.readout = []            # its sentences
+        self.next_reading = 0.0
         self.last_error = ""         # spec OPEN O3: the last error of a step or a picture, and when it came
         self.error_t = 0.0
         self.next_snap = 0
@@ -231,9 +238,9 @@ class Viewer:
             return "sun must be 0 or more"
         return None
 
-    def request_new_world(self, p):
+    def request_new_world(self, p, kind="plain"):
         """Ask the worker thread to replace the world with one built from p (safe from the GUI)."""
-        self.pending = p
+        self.pending = (p, kind)
 
     def device_name(self):
         """spec OPEN O4: the adapter this world draws on, so the room is read from the right card."""
@@ -295,7 +302,7 @@ class Viewer:
         self.world, self.painter, self.look_painter, self.snaps = None, None, None, None
         pygc.collect()
 
-    def build(self, p, world=None):
+    def build(self, p, world=None, kind="plain"):
         """spec OPEN O2: everything that can fail, before the old world is dropped: the world, its picture
         and a NEW Snap ring with its first snapshot. On error the text goes to self.rebuild_error."""
         self.rebuild_error = None
@@ -304,7 +311,7 @@ class Viewer:
                 err = self.validate(p)
                 if err is not None:
                     raise ValueError(err)
-                world = make_world(self.args.world, p)
+                world = recipe.new(kind, p, self.args.world)
             pnt = (painter.GpuPainter(world, refresh=self.painter.refresh if self.painter else 1)
                    if self.painter_name == "gpu" else None)
             seen = (look.LookPainter(world, refresh=self.look_painter.refresh if self.look_painter else 1)
@@ -335,6 +342,7 @@ class Viewer:
         self.draw_now = True
         self.paused = True                 # a new world starts paused at step 0
         self.step_once = False
+        self.forget_readings()
         self.reset_view()
         self.next_snap = self.world.t + SNAP_EVERY   # its first snapshot was taken while it was built
         self.rebuild_error = None
@@ -354,14 +362,14 @@ class Viewer:
         self.status_msg = f"LOAD FAILED: {err}. A small new world is open instead"
         return True
 
-    def rebuild(self, p, world=None, close_first=False):
+    def rebuild(self, p, world=None, close_first=False, kind="plain"):
         """Worker thread only. Build a new world from p, then swap world, painter and snapshots at once.
         spec OPEN O2: on any error the open world stays the same object, unchanged, and the message goes to
         self.rebuild_error."""
         import gc as pygc
         if close_first:
             self.drop_world()              # spec OPEN O5: closed first, so its memory comes back
-        built = self.build(p, world)
+        built = self.build(p, world, kind)
         if built is None:
             pygc.collect()                 # spec OPEN O5b: nothing half built stays referenced
             if close_first:
@@ -476,11 +484,64 @@ class Viewer:
         self.draw_now = True
         while self.HISTORY and self.HISTORY[-1][0] >= t:
             self.HISTORY.pop()
+        while self.readings and self.readings[-1]["step"] > t:   # spec RECIPE B7
+            self.readings.pop()
+        self.next_reading = 0.0
         self.next_snap = t + SNAP_EVERY
         self.paused = True
         self.refresh_headroom(force=True)
         self.status_msg = f"rewound to step {t}"
         return True
+
+    # ------------------------------------------------------------ switches and the readout (spec RECIPE)
+
+    def flip(self, key, on):
+        """Worker thread only: throw one of the world's switches (B4)."""
+        if recipe.flip(self.world, key, on):
+            name = [s["name"] for s in recipe.switches(self.world) if s["key"] == key][0]
+            self.status_msg = "%s: %s from step %d on" % (name, "on" if on else "off", self.world.t)
+            self.next_reading, self.draw_now = 0.0, True
+
+    def forget_readings(self):
+        self.readings.clear()
+        self.readout, self.next_reading = [], 0.0
+
+    def read_world(self):
+        """Worker thread only: the numbers of the readout, read off the world (B7). Changes nothing in it."""
+        w = self.world
+        P = w.get_parts()
+        alive = P[gc.ROW_ALIVE] == 1
+        out = dict(step=int(w.t), day_steps=int(w.p.day_steps), alive=int(alive.sum()), ways=None, largest=None, tied=None, shut=False)
+        if w.p.bp_on:                               # ways of life are defined for the four foods of the study worlds
+            out["ways"] = [int(n) for n in np.bincount(bp_terrain.ways(P[gc.ROW_A:gc.ROW_A + 4][:, alive]), minlength=5)]
+        if getattr(w, "bond_on", False):
+            bond = w.bonds()
+            _, size = body_stats.bodies(bond, P[gc.ROW_ALIVE])
+            out.update(largest=int(size[alive].max(initial=0)), tied=int((bond[alive] != bond_run.NONE).any(axis=1).sum()), shut=bool(w.bond_shut))
+        return out
+
+    def refresh_readout(self):
+        """Worker thread only: a new reading when one is due (B7)."""
+        t0 = time.perf_counter()
+        if not self.show_readout or t0 < self.next_reading:
+            return
+        if self.readings and self.readings[-1]["step"] == self.world.t and self.readings[-1]["shut"] == bool(getattr(self.world, "bond_shut", False)):
+            self.next_reading = t0 + 0.2            # a paused world: nothing new to read
+            return
+        now = self.read_world()
+        while self.readings and self.readings[-1]["step"] >= now["step"]:
+            self.readings.pop()
+        day = now["day_steps"]
+        old = [x for x in self.readings if now["step"] - x["step"] >= day][-1:] or [x for x in list(self.readings)[:1] if 8 * (now["step"] - x["step"]) >= day]
+        self.readings.append(now)
+        self.readout = readout.sentences(now, old[0] if old else None)
+        t1 = time.perf_counter()
+        self.next_reading = t1 + max(2.0, 50.0 * (t1 - t0))
+
+    def alive_text(self):
+        """The number alive for the status line: the last step's, or for a world that has not run yet the last reading's."""
+        L, seen = self.ledger, self.readings
+        return "%d" % L["n_alive"] if L else "%d" % seen[-1]["alive"] if seen else "?"
 
     def toggle_view(self):
         order = ["net", "map", "sphere"]
@@ -703,18 +764,20 @@ class Viewer:
         """Worker thread only: the window's commands, each in its own try (spec OPEN O3), in the order they
         are set."""
         if self.pending is not None:
-            p, self.pending = self.pending, None
-            close = self.take_close(p)
-            verdict, need, room = self.check_room(p, False, False, close)
+            wish, self.pending = self.pending, None
+            p, kind = wish
+            close = self.take_close(wish)
+            has = recipe.LOWLANDS if kind == "lowlands" else dict(genes=False, bonds=False)
+            verdict, need, room = self.check_room(p, close_first=close, **has)
             if verdict == "after closing":     # spec OPEN O4: a new world may close the old one first
                 self.ask("Both worlds do not fit together on this card: the new world needs %s. Close the "
                          "open world first? Everything since its last save is lost." % need_text(need),
-                         ("new", p))
+                         ("new", wish))
                 return
             if verdict == "too big":
                 self.status_msg = self.too_big_text(need, room).replace("LOAD FAILED", "NEW WORLD FAILED")
                 return
-            self.guard(lambda: self.rebuild(p, close_first=close))
+            self.guard(lambda: self.rebuild(p, close_first=close, kind=kind))
         if self.pending_save is not None:
             path, self.pending_save = self.pending_save, None
             self.guard(self.save_world, path)
@@ -724,6 +787,8 @@ class Viewer:
         if self.pending_rewind:
             self.pending_rewind = False
             self.guard(self.rewind)
+        while self.pending_flips:
+            self.guard(self.flip, *self.pending_flips.pop(0))
         if self.pending_history is not None:   # spec OPEN O7: the switch runs here, like the other commands
             on, self.pending_history = self.pending_history, None
             self.guard(self.apply_history, on)
@@ -750,6 +815,7 @@ class Viewer:
                     self.step_once = False
                     self.single_step()
                 frame = self.tick()
+                self.refresh_readout()
                 if frame is not None or not self.paused:
                     self.last_error = ""
                 if frame is not None:
@@ -856,19 +922,33 @@ def smell_text(t, brains=0):
     return f"food smell {t:g}" + (" (today's default)" if t == 0.5 else "")
 
 
-def params_from_text(v, N, start, cap, sun, seed, smell=None):
+def base_params(v, kind):
+    """The settings a new world of this kind starts from: the open world's, or when that is of the other kind the usual ones."""
+    record = getattr(v.world, "record", None)
+    open_kind = ((record or {}).get("start") or {}).get("kind") or ("lowlands" if getattr(v.world, "terrain", None) is not None else "plain")
+    if kind == open_kind:
+        return v.params
+    return recipe.lowlands_params() if kind == "lowlands" else v.first_params
+
+
+def params_from_text(v, N, start, cap, sun, seed, smell=None, kind="plain"):
     """New-world panel texts -> (GlobeParams, None), or (None, error message). Commas are allowed.
     smell = the food smell (taxis_gain) text; None keeps the current world's value."""
     try:
-        p = dataclasses.replace(v.params, N=int(N.replace(",", "")), n0=int(start.replace(",", "")),
-                                capacity=int(cap.replace(",", "")),
+        p = recipe.lowlands_params() if kind == "lowlands" else base_params(v, kind)
+        room = int(cap.replace(",", ""))
+        room += room % 2                            # a world on the graphics card needs an even number of places
+        p = dataclasses.replace(p, N=int(N.replace(",", "")), n0=int(start.replace(",", "")),
+                                capacity=room,
                                 sun_total=float(sun.replace(",", "")),
                                 seed=int(seed.replace(",", "")))
-        if smell is not None:
+        if smell is not None and kind == "plain":
             t = float(smell.replace(",", ""))
             if not 0.0 <= t <= SMELL_MAX:
                 return None, f"food smell must be 0 (off) to {SMELL_MAX:g}"
             p = dataclasses.replace(p, taxis_gain=t)
+        if kind == "lowlands" and not (16 <= p.N <= 512 and p.N % 4 == 0):
+            return None, "a lowlands planet needs N from 16 to 512, in steps of 4"
     except ValueError:
         return None, "N, start, cap and seed must be whole numbers, sun and food smell numbers"
     except AssertionError:
@@ -889,10 +969,10 @@ def plain_error(e):
     return str(e) if type(e) is ValueError else f"{type(e).__name__}: {e}"
 
 
-def need_line(q, v):
+def need_line(q, v, kind="plain"):
     """spec OPEN O8: the New world window says the real need from world_bytes, and the free room when it is
     known."""
-    need = memory_need.world_bytes(q)
+    need = memory_need.world_bytes(q, **(recipe.LOWLANDS if kind == "lowlands" else {}))
     free, _name = memory_need.card_room(v.device_name())
     line = "graphics memory " + need_text(need)
     if free is not None:
@@ -1031,6 +1111,20 @@ def run_gui(v):
 
     main = tk.Frame(root)
     main.pack(side="top", fill="both", expand=True)
+    says = tk.Label(root, text="", anchor="w", justify="left", bg=BG, fg="white", padx=12, pady=6, font=("TkDefaultFont", 11))
+
+    def show_says():
+        """The readout above the picture (spec RECIPE B7)."""
+        text = " ".join(v.readout) if v.show_readout else ""
+        if says.cget("text") != text:
+            says.configure(text=text)
+        wide = max(200, root.winfo_width() - 30)
+        if says.cget("wraplength") != wide:
+            says.configure(wraplength=wide)
+        if text and not says.winfo_manager():
+            says.pack(side="top", fill="x", before=main)
+        elif not text and says.winfo_manager():
+            says.pack_forget()
     banner = tk.Label(root, text="", anchor="w", bg="#b00000", fg="white", padx=12, pady=4,
                       font=("TkDefaultFont", 10, "bold"))   # spec CF1 G3 (packed only after an overflow)
 
@@ -1077,20 +1171,24 @@ def run_gui(v):
         panel[0] = top
         top.title("New world")
         top.transient(root)
-        p = v.params
+        there = v.args.world == "gpu"
+        kind = tk.StringVar(top, value="lowlands" if there else "plain")
+        kbox = tk.Frame(top)
+        kbox.grid(row=0, column=0, columnspan=2, sticky="w", padx=6, pady=(6, 2))
+        p = base_params(v, kind.get())
         fields = [("N (globe size)", p.N), ("start creatures", p.n0),
                   ("cap (most creatures)", p.capacity), ("sun (total sunlight)", f"{p.sun_total:g}"),
                   ("seed", p.seed + 1)]
         ents = []
         for i, (name, val) in enumerate(fields):
-            tk.Label(top, text=name, anchor="w").grid(row=i, column=0, sticky="w", padx=6, pady=2)
+            tk.Label(top, text=name, anchor="w").grid(row=i + 1, column=0, sticky="w", padx=6, pady=2)
             ent = tk.Entry(top, width=14)
             ent.insert(0, str(val))
-            ent.grid(row=i, column=1, padx=6, pady=2)
+            ent.grid(row=i + 1, column=1, padx=6, pady=2)
             ents.append(ent)
         # founder slider (Owner OK 12/13): log scale 1..cap + quick picks; kept in step with the 'start creatures' box
         fbox = tk.Frame(top)
-        fbox.grid(row=5, column=0, columnspan=2, sticky="we", padx=6, pady=(6, 0))
+        fbox.grid(row=6, column=0, columnspan=2, sticky="we", padx=6, pady=(6, 0))
         tk.Label(fbox, text="founders (log scale)", anchor="w").pack(anchor="w")
         syncing = [False]
 
@@ -1139,7 +1237,7 @@ def run_gui(v):
         v.founder_picks = pick_btns
         # food smell toggle (Owner 12/13): the built-in pull toward food = today's only survival instinct
         sbox = tk.Frame(top)
-        sbox.grid(row=6, column=0, columnspan=2, sticky="we", padx=6, pady=(6, 0))
+        sbox.grid(row=7, column=0, columnspan=2, sticky="we", padx=6, pady=(6, 0))
         tk.Label(sbox, text="food smell (built-in instinct)", anchor="w").pack(side="left")
         smell_ent = tk.Entry(sbox, width=6)
         smell_ent.insert(0, f"{p.taxis_gain:g}")
@@ -1157,21 +1255,50 @@ def run_gui(v):
         ents.append(smell_ent)   # params_from_text reads it as its 6th text
         v.smell_entry, v.smell_picks = smell_ent, smell_btns   # for the menu self-test
         info = tk.Label(top, text="", anchor="w", justify="left")
-        info.grid(row=7, column=0, columnspan=2, sticky="w", padx=6)
+        info.grid(row=8, column=0, columnspan=2, sticky="w", padx=6)
 
         def update_info(*_):
-            q, err = params_from_text(v, *[ent.get() for ent in ents])
-            info.configure(text=err if err else need_line(q, v) + "\n" + smell_text(q.taxis_gain, q.brains),
+            q, err = params_from_text(v, *[ent.get() for ent in ents], kind=kind.get())
+            info.configure(text=err if err else need_line(q, v, kind.get()) + "\n" + (LOWLANDS_HINT if kind.get() == "lowlands" else
+                                                                           smell_text(q.taxis_gain, q.brains)),
                            fg="red" if err else "black")
 
         def create(*_):
-            q, err = params_from_text(v, *[ent.get() for ent in ents])
+            q, err = params_from_text(v, *[ent.get() for ent in ents], kind=kind.get())
             if err:
                 update_info()
                 return "break"
-            v.request_new_world(q)
+            v.request_new_world(q, kind.get())
             top.destroy()
             return "break"
+
+        def fill(q):
+            for ent, text in zip(ents, (q.N, q.n0, q.capacity, f"{q.sun_total:g}", ents[4].get())):
+                ent.delete(0, "end")
+                ent.insert(0, str(text))
+            update_info()
+
+        def set_kind():
+            """The boxes take on what fits this kind; food smell is a part of plain worlds only."""
+            q = base_params(v, kind.get())
+            smell_ent.delete(0, "end")
+            smell_ent.insert(0, f"{q.taxis_gain:g}")
+            fill(q)
+            (sbox.grid if kind.get() == "plain" else sbox.grid_remove)()
+
+        def rescale(*_):
+            """A lowlands planet of another size: the same sunlight, founders and room per square."""
+            try:
+                n = int(ents[0].get().replace(",", ""))
+            except ValueError:
+                return
+            if kind.get() == "lowlands" and 16 <= n <= 512 and n % 4 == 0:
+                fill(recipe.lowlands_params(n))
+        ents[0].bind("<FocusOut>", rescale)
+        for name, text in (("lowlands", "Lowlands with bonds"), ("plain", "Plain world")):
+            tk.Radiobutton(kbox, text=text, variable=kind, value=name, command=set_kind,
+                           state="normal" if there or name == "plain" else "disabled").pack(side="left")
+        v.kind_var, v.set_kind, v.rescale = kind, set_kind, rescale   # for the menu self-test
 
         def cancel(*_):
             top.destroy()
@@ -1185,11 +1312,13 @@ def run_gui(v):
             tv.trace_add("write", sync_slider)
             ents[k]._kin_var = tv
         btns = tk.Frame(top)
-        btns.grid(row=8, column=0, columnspan=2, pady=6)
+        btns.grid(row=9, column=0, columnspan=2, pady=6)
         tk.Button(btns, text="Create", width=10, command=create).pack(side="left", padx=4)
         tk.Button(btns, text="Cancel", width=10, command=cancel).pack(side="left", padx=4)
         top.bind("<Return>", create)
         top.bind("<Escape>", cancel)
+        if kind.get() == "lowlands":
+            sbox.grid_remove()
         update_info()
         sync_slider()
         ents[0].focus_set()
@@ -1271,7 +1400,7 @@ def run_gui(v):
         if v.view == "sphere" and v.auto_rotate:
             extra += " | rotating"
         p_now = getattr(v.world, "p", v.params)   # no world for a moment while another one opens
-        stats.configure(text=(f"step {v.step} = {gc.sim_clock(v.step, p_now)} | alive {int(L['n_alive'])} | "
+        stats.configure(text=(f"step {v.step} = {gc.sim_clock(v.step, p_now)} | alive {v.alive_text()} | "
                               f"steps/s {v.last_sps:.1f} | {v.pictures_text()} | births {int(L['births'])} "
                               f"deaths {int(L['deaths'])} | energy error {L['error']:g} | "
                               f"speed {v.speed_label()}{pause} | zoom x{v.zoom:.1f}{extra} | "
@@ -1297,6 +1426,7 @@ def run_gui(v):
         elif banner.winfo_manager():
             banner.pack_forget()
         show_legend()
+        show_says()
         sync_menu()
         root.after(33, loop)
 
@@ -1360,6 +1490,9 @@ def run_gui(v):
             v.toggle_colour()
         elif k == "c":
             v.shapes = not v.shapes
+        elif k == "t":
+            v.show_readout = not v.show_readout
+            v.next_reading = 0.0
         elif k == "k":
             v.hidden = not v.hidden
         elif k == "n":
@@ -1406,8 +1539,32 @@ def run_gui(v):
              "shapes": tk.BooleanVar(), "graphs": tk.BooleanVar(), "rotate": tk.BooleanVar(),
              "hue": tk.StringVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True),
              "look": tk.StringVar(), "colour": tk.StringVar(), "forest": tk.IntVar(),
-             "hidden": tk.BooleanVar(), "pictures": tk.IntVar(),
+             "readout": tk.BooleanVar(), "hidden": tk.BooleanVar(), "pictures": tk.IntVar(),
              "rewind": tk.BooleanVar()}   # spec OPEN O7: the Keep rewind history check mark
+
+    def sync_switches():
+        """The World menu (spec RECIPE B4, B6): one line per switch of the open world, made anew when the list changes."""
+        w = v.world
+        if w is None:
+            return
+        rows = [(s["key"], s["name"]) for s in recipe.switches(w)]
+        about = recipe.words(getattr(w, "record", None))
+        if (rows, about) != sync_switches.shown:
+            sync_switches.shown = (rows, about)
+            world_menu.delete(0, "end")
+            for key, name in rows:
+                world_menu.add_checkbutton(label=name, variable=switch_vars.setdefault(key, tk.BooleanVar(root)),
+                                           command=lambda key=key: v.pending_flips.append((key, switch_vars[key].get())))
+            if not rows:
+                world_menu.add_command(label="This world has no switches", state="disabled")
+            world_menu.add_separator()
+            world_menu.add_command(label=about, state="disabled")
+        if not v.pending_flips:
+            for s in recipe.switches(w):
+                switch_vars[s["key"]].set(s["on"])
+    sync_switches.shown = None
+    switch_vars = {}
+    world_menu = tk.Menu(menubar, tearoff=0)
 
     def sync_menu():
         mvars["paused"].set(v.paused)
@@ -1415,6 +1572,8 @@ def run_gui(v):
         mvars["speed"].set(v.speed_idx)
         mvars["pictures"].set(PICTURES.index(v.pic_rate))
         mvars["hidden"].set(v.hidden)
+        mvars["readout"].set(v.show_readout)
+        sync_switches()
         mvars["look"].set(v.look)
         mvars["colour"].set(v.colour)
         mvars["forest"].set(round(100 * v.forest))
@@ -1540,6 +1699,7 @@ def run_gui(v):
         m.add_radiobutton(label=f"Speed {cap_}/s" if cap_ else "Full speed",
                           variable=mvars["speed"], value=i, command=set_speed)
     menubar.add_cascade(label="Sim", menu=m)
+    menubar.add_cascade(label="World", menu=world_menu)
     m = tk.Menu(menubar, tearoff=0)
     for name in ("net", "map", "sphere"):
         m.add_radiobutton(label=name.capitalize(), accelerator="V", variable=mvars["view"],
@@ -1573,6 +1733,7 @@ def run_gui(v):
     for i, n_ in enumerate(PICTURES):
         pics.add_radiobutton(label=str(n_) if n_ else "Every step", variable=mvars["pictures"], value=i, command=set_pictures)
     m.add_cascade(label="Pictures per second", menu=pics)
+    m.add_checkbutton(label="Readout", accelerator="T", variable=mvars["readout"], command=lambda: act("t"))
     m.add_checkbutton(label="Hide picture", accelerator="K", variable=mvars["hidden"], command=lambda: act("k"))
     m.add_checkbutton(label="Show bottom bars", variable=mvars["bars"], command=set_bars)
     menubar.add_cascade(label="View", menu=m)
@@ -1654,6 +1815,26 @@ def run_gui(v):
         fm = menubar.nametowidget(menubar.entrycget("File", "menu"))
         want("file menu items", fm.index("Open world...") is not None and fm.index("Save world...") is not None)
         click("File", "New world..."); want("new world panel", panel[0] is not None and panel[0].winfo_exists())
+        if v.args.world == "gpu":                   # spec RECIPE B6: lowlands first, then the plain world of the tests below
+            boxes = [e for e in panel[0].winfo_children() if isinstance(e, tk.Entry)]
+            want("the panel opens with lowlands", v.kind_var.get() == "lowlands" and not v.smell_entry.master.winfo_manager())
+            boxes[0].delete(0, "end")
+            boxes[0].insert(0, "32")
+            v.rescale()
+            want("a planet of 32 takes its share", [e.get() for e in boxes[:4]] == ["32", "62", "62500", "375"])
+            q, err = params_from_text(v, *[e.get() for e in boxes[:5]], "0", kind="lowlands")
+            want("lowlands settings from the boxes", err is None and q == recipe.lowlands_params(32, seed=q.seed) and str(q.seed) == boxes[4].get())
+            want("the memory line counts genes and bonds", need_text(memory_need.world_bytes(q, True, True)) in need_line(q, v, "lowlands"))
+            want("an odd room gets one place more", params_from_text(v, "32", "5", "1001", "10", "1")[0].capacity == 1002)
+            want("too small for lowlands", params_from_text(v, "8", "5", "100", "10", "1", kind="lowlands")[0] is None)
+            v.kind_var.set("plain")
+            v.set_kind()
+        ends = menubar.nametowidget(menubar.entrycget("World", "menu"))
+        want("the World menu lists the switches", [ends.entrycget(i, "label") for i in range(len(recipe.switches(v.world)))] ==
+             [x["name"] for x in recipe.switches(v.world)] and ends.entrycget("end", "label") == recipe.words(v.world.record))
+        said = v.show_readout
+        click("View", "Readout"); want("readout off", v.show_readout != said and mvars["readout"].get() == v.show_readout)
+        click("View", "Readout"); want("readout on again", v.show_readout == said)
         if panel[0] is not None and panel[0].winfo_exists():   # founder slider (Owner OK 12/13)
             def start_now():
                 root.update()
@@ -1700,7 +1881,7 @@ def run_gui(v):
         # spec v0.4.1 proof 1: every key in KEYS changes something (quit and picture-save are skipped)
         def state():
             return (v.paused, v.speed_idx, v.hidden, v.step_once, v.step, v.view, v.hue, v.show_graphs, v.dim, v.look, v.colour,
-                    v.auto_rotate, v.shapes, v.zoom, v.cx, v.cy, v.yaw, v.pending_rewind, v.status_msg,
+                    v.auto_rotate, v.shapes, v.show_readout, v.zoom, v.cx, v.cy, v.yaw, v.pending_rewind, v.status_msg,
                     panel[0] is not None and panel[0].winfo_exists(),
                     controls[0] is not None and controls[0].winfo_exists())
         for g, shown, what, codes in KEYS:

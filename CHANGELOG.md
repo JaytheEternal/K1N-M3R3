@@ -26,6 +26,9 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - The viewer shows the real world now, in the colours of the study films: land, day and night, forests (with a slider for how strongly they show) and every creature in the colour of its way of life. Zoom in and every bond is drawn, wider where more energy can be shared. Key X colours creatures by the size of their body instead, key W goes back to the older measuring colours, and a guide under the picture names the colours. (12/27)
 - The new look costs less than the old one: on the test PC a full world runs about one and a half times as fast while you watch. (12/27)
 - The globe can be turned while you are zoomed in. (12/27)
+- A line above the picture says in words what is happening: the day, how many are alive, which ways of life grow or shrink, and how large the largest body is. It reports and never says why. Key T hides it. (12/27)
+- New world can make a lowlands world with bonds, scaled from the bonding study, with all five ways of life. It is a world to watch, not study evidence. (12/27)
+- The new World menu holds the switches of the open world: sharing energy through bonds, and whether diets can change from parent to child. (12/27)
 - The New world window shows the real graphics memory a world needs, and rewind history can be switched off in the Sim menu. (12/27)
 
 **Setting up**
@@ -33,6 +36,8 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 
 **Saves**
 - Terrain, body genes and bonds are saved and loaded with the world. (12/25 and 12/26)
+- A save remembers how its world began and every switch thrown since, with its step. The same world can be made again from that, exactly. Older saves open as before. (12/27)
+- A world with an odd number of places broke on its first step on the graphics card. It is refused with a message now, and the New world window rounds the number up. (12/27)
 
 **Studies**
 - Lowlands: waste eaters lived on in the lowland worlds, and every bar set beforehand was passed on two seeds. (12/25)

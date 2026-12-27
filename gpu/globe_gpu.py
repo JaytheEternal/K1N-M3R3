@@ -285,6 +285,8 @@ class GpuGlobe:
 
     def __init__(self, p, geom=None):
         pygc.collect()   # a dropped world hangs in a ring of references: give its graphics memory back before taking more
+        if p.capacity % 2:   # Claude 12/27: 64-bit totals need it; an odd number broke the books on the first step
+            raise ValueError("a world on the graphics card needs an even number of places, not %d" % p.capacity)
         self.p = p
         self.t = 0
         # cross() handles at most one cube edge per axis per round: keep moves and births under one face side

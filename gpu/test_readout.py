@@ -59,6 +59,9 @@ def main():
     same("W5 W6 all that is left", f(now([0, 50, 0, 0, 0]), now([20, 20, 0, 0, 10], 4300)),
          ["Day 3.", "50 are alive.", "That is about the same as a day ago.", G + " are all that is left.", W + " have died out since a day ago.", E + " have died out since a day ago."])
     same("W6 names", f(now([50, 50, 0, 0, 0]), now([40, 40, 10, 10, 0], 6450))[-2:], [P + " have died out since half a day ago.", O + " have died out since half a day ago."])
+    plain = dict(now([0] * 5), ways=None, alive=1234)
+    same("W8 no ways of life", f(plain, dict(plain, step=4300, alive=1000)), ["Day 3.", "1,230 are alive.", "That is 23 % more than a day ago."])
+    same("W8 nothing left", f(dict(plain, alive=0)), ["Day 3.", "Nothing is alive."])
     base = ["Day 3.", "1,000 are alive.", W + " are all that is left."]
     for tied, largest, shut, text in ((0, 1, False, ["Nobody is tied to another."]), (380, 380, False, ["38 % are tied to others.", "The largest body has 380 members."]),
                                       (1000, 1000, True, ["All are tied to others.", "The largest body has 1,000 members.", "Sharing is off."]), (0, 1, True, ["Nobody is tied to another.", "Sharing is off."]),

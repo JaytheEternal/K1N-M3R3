@@ -25,3 +25,4 @@ Trend with `before`, before's sum above 0: s and s0 are the two shares in percen
 **W6 Gone.** With `before`: a way that had creatures then and has none now, in the order above, after W5: "Waste eaters have died out since a day ago."
 **W7 Bodies.** With bonds on, last: tied 0: "Nobody is tied to another." Else "38 % are tied to others. The largest body has 380 members." as two sentences (share rounded as in W5, of the living; all of them: "All
 are tied to others."; the size exact, with commas; a sentence always starts with a capital: "Under 1 % are tied to others."). Then, when `shut`: "Sharing is off."
+**W8 Worlds without ways of life.** `ways` is None and `alive` holds the number alive (in `before` too): W5 and W6 say nothing.

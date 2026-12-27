@@ -77,7 +77,11 @@ def sentences(now, before=None):
     step = now["step"]
     day_steps = now["day_steps"]
     ways = now["ways"]
-    total = sum(ways)
+    if ways is None:   # W8: a world without ways of life
+        ways = [0] * 5
+        total = now["alive"]
+    else:
+        total = sum(ways)
     out = [f"Day {step // day_steps + 1}."]
     if total == 0:
         out.append("Nothing is alive.")
@@ -91,7 +95,11 @@ def sentences(now, before=None):
         if gap > 0:
             effective = before
             time_phrase = _time_phrase(gap, day_steps)
-    before_total = sum(effective["ways"]) if effective is not None else 0
+    if effective is not None and effective["ways"] is None:
+        effective = dict(effective, ways=[0] * 5)
+        before_total = before["alive"]
+    else:
+        before_total = sum(effective["ways"]) if effective is not None else 0
     growth = None
     if effective is not None:
         growth = _growth_sentence(total, before_total, time_phrase)

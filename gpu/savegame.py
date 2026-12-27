@@ -31,8 +31,8 @@ def make(kind, p):
     return gc.CpuGlobe(p)
 
 
-def save(world, path, history=()):
-    """Write world (+ the viewer's graph history rows) to path."""
+def pack(world, history=()):
+    """Everything a save file holds: dict name -> array."""
     if getattr(world.p, "chem_k", 0) or getattr(world.p, "chem_preset", 0) or getattr(world.p, "chem_scramble", 0) or getattr(world.p, "poison_f16", 0) or getattr(world.p, "tox_on", 0):   # spec CH1, CH1b, PZ, SA
         raise ValueError("saving a chemistry world is not supported yet (spec CH1)")
     p = world.p
@@ -82,10 +82,23 @@ def save(world, path, history=()):
         if world.bond_on:   # spec BOND: six partner slots per living creature, and whether the valves are shut
             extra.update(bond=world.bonds()[slots].astype(np.uint32),
                          bshut=np.array(int(world.bond_shut), dtype=np.uint32))
+    if getattr(world, "record", None) is not None:   # spec RECIPE: how it began and every switch since
+        extra["record"] = np.array(json.dumps(world.record))
+    return dict(format=np.array(fmt), settings=np.array(json.dumps(settings)), t=np.array(world.t, dtype=np.int64),
+                parts=parts, field=world.get_field(), history=hist, **extra)
+
+
+def save(world, path, history=()):
+    """Write world (+ the viewer's graph history rows) to path."""
+    data = pack(world, history)
     with open(path, "wb") as fh:
-        np.savez_compressed(fh, format=np.array(fmt), settings=np.array(json.dumps(settings)),
-                            t=np.array(world.t, dtype=np.int64), parts=parts,
-                            field=world.get_field(), history=hist, **extra)
+        np.savez_compressed(fh, **data)
+
+
+def differences(a, b):
+    """Names of what differs between two packed worlds; the graph history and the record are not part of the world."""
+    names = (set(a) | set(b)) - {"history", "record"}
+    return sorted(k for k in names if k not in a or k not in b or not np.array_equal(a[k], b[k]))
 
 
 def peek(path):
@@ -121,6 +134,7 @@ def load(path, kind="gpu"):
             fst = dict((k, z[k]) for k in FOREST_KEYS if k in z.files)   # spec FE-a
             tkeys = dict((k, z[k]) for k in TERRAIN_KEYS if k in z.files)   # spec TR1: absent = no terrain
             gkeys = dict((k, z[k]) for k in ("bgen", "bline", "bseed", "bdial") if k in z.files)   # spec GENES
+            record = json.loads(str(z["record"])) if "record" in z.files else None   # spec RECIPE: absent in older saves
             okeys = dict((k, z[k]) for k in ("bond", "bshut") if k in z.files)   # spec BOND: absent = bonds off
             if fmt == FORMAT_BRAINS:
                 bslots, bpack, bmem = z["bslots"], z["bpack"], z["bmem"]
@@ -136,6 +150,9 @@ def load(path, kind="gpu"):
         p = gc.GlobeParams(**settings)
     except Exception as e:
         raise ValueError(f"save file settings are invalid ({type(e).__name__}: {e})")
+    if record is not None:
+        import recipe
+        recipe.check(record)
     if parts.shape != (p.NROWS, p.capacity) or field.shape != (p.F, p.S):
         raise ValueError("save file sizes do not match its settings")
     if getattr(p, "forests", 0):   # spec FE-a
@@ -241,6 +258,7 @@ def load(path, kind="gpu"):
             table = np.full((p.capacity, 6), 0xFFFFFFFF, dtype=np.uint32)
             table[alive] = okeys["bond"].astype(np.uint32)
             world.set_bonds(shut=bool(int(okeys["bshut"])), table=table)
+    world.record = record
     return world, [tuple(row) for row in hist.tolist()]
 
 
