@@ -217,8 +217,8 @@ def t4():
 def t5():
     p = gc.GlobeParams(N=16, F=4, n0=10, capacity=100)
     bad = ["0 noise; 0 const value=1", "64 noise", "x noise", "1 smell food", "1 slope_u", "1 slope_u sky",
-           "1 slope_u food bogus=2", "1 rel_u food scale=10 floor=0", "1 rel_u food floor=5", "1 level trees",
-           "1 level crowd", "1 slope_u ch4", "1 const", "1 const value=200", "1 noise size=1.5",
+           "1 slope_u food bogus=2", "1 rel_u food scale=10 floor=0", "1 rel_u food floor=5", "1 level wood",
+           "1 level herd", "1 slope_u ch4", "1 const", "1 const value=200", "1 noise size=1.5",
            "; ".join(f"{k} noise" for k in range(33))]
     for text in bad:
         try:

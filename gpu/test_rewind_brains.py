@@ -137,8 +137,8 @@ def check2():
     if len(s) != 2:
         fail(2, 'len(s) is ' + str(len(s)) + ' not 2 after rewinds')
     for item in s.items:
-        if item[3] is not None or item[4] is not None:
-            fail(2, 'snapshot at t ' + str(item[0]) + ' has mem or undo not None')
+        if 'memories' in item.arrays or item.undo is not None:
+            fail(2, 'snapshot at t ' + str(item.t) + ' has mem or undo not None')
     u = undo_of(w)
     if u is not None:
         fail(2, 'w.undo not None with brains off')
@@ -181,7 +181,7 @@ def check4(keep):
     r = s.rewind(w)
     if r != 30:
         fail(4, 'rewind returned ' + str(r) + ' not 30')
-    if w.undo is not s.items[-1][4]:
+    if w.undo is not s.items[-1].undo:
         fail(4, 'w.undo is not the undo list of s.items[-1] after rewind to 30')
     if len(w.undo) != 0:
         fail(4, 'undo list after rewind to 30 has ' + str(len(w.undo)) + ' entries')
@@ -199,30 +199,44 @@ def check5():
         w.step()
     if len(s) != 3:
         fail(5, 'len(s) is ' + str(len(s)) + ' not 3')
-    ts = [item[0] for item in s.items]
+    ts = [item.t for item in s.items]
     if ts != [2, 3, 4]:
         fail(5, 'snapshot t are ' + str(ts) + ' not the newest three')
     ok(5, 'keep')
 
 
+def held(items):
+    """The bytes of some snapshots, counted here on our own: each piece once, and the old brains."""
+    seen, tot = set(), 0
+    for item in items:
+        for axis, pieces in item.arrays.values():
+            for a in pieces:
+                if id(a) not in seen:
+                    seen.add(id(a))
+                    tot += a.nbytes
+        if item.undo is not None:
+            tot += item.undo.seen.nbytes + sum(a.nbytes for e in item.undo for a in e if isinstance(a, np.ndarray))
+    return tot
+
+
 def check6():
+    # spec REWIND R6: equal pieces are shared between snapshots and count once
     w = savegame.make('gpu', params(0))
-    sz = w.get_parts().nbytes + w.get_field().nbytes + (w.family().nbytes if hasattr(w, 'family') else 0)   # spec LS1 F3: snapshots hold family IDs
-    s1 = rw.Snaps(budget=2 * sz)
+    s0 = rw.Snaps()
     for i in range(3):
-        s1.take(w)
+        s0.take(w)
         w.step()
-    if len(s1) != 2:
-        fail(6, 'budget 2*sz: len is ' + str(len(s1)) + ' not 2')
-    if s1.nbytes() != 2 * sz:
-        fail(6, 'budget 2*sz: nbytes is ' + str(s1.nbytes()) + ' not 2*sz')
-    w = savegame.make('gpu', params(0))
-    s2 = rw.Snaps(budget=2 * sz - 1)
-    for i in range(3):
-        s2.take(w)
-        w.step()
-    if len(s2) != 1:
-        fail(6, 'budget 2*sz-1: len is ' + str(len(s2)) + ' not 1')
+    two = held(s0.items[1:])
+    for budget, want in ((two, 2), (two - 1, 1)):
+        w = savegame.make('gpu', params(0))
+        s1 = rw.Snaps(budget=budget)
+        for i in range(3):
+            s1.take(w)
+            w.step()
+        if len(s1) != want:
+            fail(6, 'budget ' + str(budget) + ': len is ' + str(len(s1)) + ' not ' + str(want))
+        if s1.nbytes() != held(s0.items[3 - want:]):
+            fail(6, 'budget ' + str(budget) + ': nbytes is ' + str(s1.nbytes()))
     w = savegame.make('gpu', params(1))
     s = rw.Snaps()
     s.take(w)
@@ -230,18 +244,8 @@ def check6():
     s.take(w)
     steps(w, 5)
     s.take(w)
-    tot = 0
-    for item in s.items:
-        tot += item[1].nbytes + item[2].nbytes
-        if item[3] is not None:
-            tot += item[3].nbytes
-        if item[4] is not None:
-            for e in item[4]:
-                tot += e[1].nbytes + e[2].nbytes
-        if len(item) > 5 and item[5] is not None:   # spec LS1 F3: snapshots hold family IDs
-            tot += item[5].nbytes
-    if s.nbytes() != tot:
-        fail(6, 'brains-on nbytes is ' + str(s.nbytes()) + ' not ' + str(tot))
+    if s.nbytes() != held(s.items):
+        fail(6, 'brains-on nbytes is ' + str(s.nbytes()) + ' not ' + str(held(s.items)))
     ok(6, 'budget edges')
 
 
