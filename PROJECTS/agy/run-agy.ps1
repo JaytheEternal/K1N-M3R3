@@ -32,9 +32,8 @@ $log = Join-Path $agy 'mail\log'
 New-Item -ItemType Directory -Force $log | Out-Null
 $env:KINMERE_TMP = Join-Path $agy 'mail\tmp'   # test temp files stay inside the sandbox
 New-Item -ItemType Directory -Force $env:KINMERE_TMP | Out-Null
-$allow = @("read_file($($main -replace '\\', '/')/.git)")   # git status and diff need it
 $settings = @{ agentMode = 'accept-edits'; toolPermission = 'proceed-in-sandbox'; enableTerminalSandbox = $true; allowNonWorkspaceAccess = $false
-    permissions = @{ allow = $allow; deny = @("write_file($($main -replace '\\', '/'))", "read_file($($env:USERPROFILE -replace '\\', '/')/.ssh)", 'command(regex:git (push|commit|switch|checkout|reset|clean|stash|merge|rebase|config)( .*)?)') } }
+    permissions = @{ deny = @("write_file($($main -replace '\\', '/'))", "read_file($($env:USERPROFILE -replace '\\', '/')/.ssh)", 'command(regex:git (push|commit|switch|checkout|reset|clean|stash|merge|rebase|config)( .*)?)') } }
 $setFile = Join-Path $log 'settings.json'
 [IO.File]::WriteAllText($setFile, ($settings | ConvertTo-Json -Depth 5))
 

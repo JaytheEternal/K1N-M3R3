@@ -7,6 +7,8 @@ Moved out of README.md on 12/26 so that AGY reads less at the start of each job:
   back on agy/work, move the brief to mail\inbox\done\ and delete the merged branch.
 - Put everything the job needs in the brief: exact files, line numbers, the spec text itself when it is short. AGY reads
   nothing else, so name a file only when it must be read, and say which part.
+- Commands run in a sandbox: no network, no git, no GPU, no writes outside the folder (tested 12/26, brief 005). So never put
+  a git command in ACCEPTANCE. Test temp files go to mail\tmp. Cost 12/26: 2 to 5% of the week for a tiny job.
 - Never edit or switch branches in <KINMERE>-agy while a job runs (12/26: our own edits there blocked its first test).
 - The command line program sits outside the repo (Antigravity-CLI\agy.exe, or AGY_EXE) and uses the Owner's own sign-in.
   Never copy or read its tokens, never modify it, never use --dangerously-skip-permissions.
