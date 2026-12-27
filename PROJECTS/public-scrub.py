@@ -23,12 +23,15 @@ if os.path.isfile(_lp):
     _s.loader.exec_module(_m); LOCAL = _m.RULES
 else:
     print("NOTE: no public-scrub.local.py; generic rules only")
+# Two fixed interface numbers of Windows (IDXGIFactory1, IDXGIAdapter3), the same on every PC; gpu/memory_need.py needs
+# them to read the free graphics memory. Allowed by the Owner on 12/27. Every other ID is still caught.
+WINDOWS_IDS = r'(?:770aae78-f26f-4dba-a829-253c83d1b387|645967a4-1392-4310-a798-8053ce3e93fd)\b'
 rules = LOCAL + [
  ('repo-dots', re.compile(r'D:/\.\.\./Kinmere'), '<KINMERE>'),
  ('d-new',     re.compile(r'\bD:/NEW'), '<DRIVE>/NEW'),
  ('lan-ip',    re.compile(r'\b192\.168\.\d{1,3}\.\d{1,3}\b'), '<LAN-IP>'),
  ('claude-url',re.compile(r'claude\.ai/(chat|code|project|share)/[^\s)<>\]"\']+'), r'claude.ai/\1/<ID>'),
- ('uuid',      re.compile(r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b'), '<ID>'),
+ ('uuid',      re.compile(r'\b(?!' + WINDOWS_IDS + r')[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b'), '<ID>'),
  ('trunc-id',  re.compile(r'\bc5fefdd7\.\.\.'), '<ID>'),
  ('claude-ids',re.compile(r'\b(cmsg|chan|session|user)_[0-9A-Za-z]{16,}'), r'\1_<ID>'),
  ('usage-a',   re.compile(r'(?i)((?:5-hour|five-hour|\b5h|weekly)\b[^%\n]{0,28}?)\d+(?:\.\d+)? ?%'), r'\1<n>%'),
