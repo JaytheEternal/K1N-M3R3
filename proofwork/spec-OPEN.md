@@ -14,7 +14,7 @@ the world that was open is still there, the same object, unchanged, still pausin
 - "fits": go on.
 - "after closing": it does not start. It sets `v.question = dict(text=..., yes=...)`: the text says in plain words that both worlds do not fit together, how much the new one needs, that the open
   world must be closed first, and that everything since its last save is lost. The window shows it as a yes / no box. Yes = the same request again, now allowed to close the old world first. No = nothing changes.
-- "too big": nothing starts; the message says how much it needs and how much there is: "LOAD FAILED: this world needs about 5.2 GB of graphics memory, and this card has room for about 3.1 GB".
+- "too big": nothing starts; the message says how much it needs and how much there is: "LOAD FAILED: this world needs about 5.2 GB of graphics memory, and this card has room for about 3.1 GB". For a new world the line starts with "NEW WORLD FAILED: " instead.
 - Room unknown (None): go on as before.
 **O5 Closing first.** On a yes the old world, its picture and its snapshots are dropped and their memory is freed BEFORE the new world is built. The file is checked first (settings, format), so a broken
 file never costs the old world. If building still fails, a small new world (the settings the viewer starts with) opens, and the message says so.

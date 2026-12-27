@@ -250,18 +250,26 @@ class Viewer:
         self.question = dict(text=text, yes=request)
 
     def answer(self, yes):
-        """spec OPEN O4: a yes sets question to None and close_first True beside the same request; a No
+        """spec OPEN O4: a yes sets question to None and sends the same request again, now with close_first; a No
         changes nothing."""
         q = self.question
         self.question = None
         if not q or not yes:
             return
         kind, what = q["yes"]
-        self.close_first = True
+        self.close_first = what           # it belongs to this request only, see take_close
         if kind == "load":
             self.pending_load = what
         else:
             self.pending = what
+
+    def take_close(self, what):
+        """Worker thread only. May the open world be closed first for this request (a path or settings)? A yes counts
+        once, and only for the request it was given to: another command can come in between."""
+        if self.close_first is True or self.close_first is what:
+            self.close_first = False
+            return True
+        return False
 
     def drop_world(self):
         """spec OPEN O5: the open world, its picture and its snapshots are dropped and gc frees the memory."""
@@ -338,7 +346,9 @@ class Viewer:
         if built is None:
             pygc.collect()                 # spec OPEN O5b: nothing half built stays referenced
             if close_first:
-                self.open_small(self.rebuild_error)   # spec OPEN O5: the old world is gone, so a small one opens
+                err = self.rebuild_error
+                if not self.open_small(err):   # spec OPEN O5: the old world is gone, so a small one opens
+                    self.rebuild_error = err   # not even that: say why the world asked for failed
             return False
         self.world, self.painter, self.snaps = built
         self.params = p
@@ -565,26 +575,23 @@ class Viewer:
         are set."""
         if self.pending is not None:
             p, self.pending = self.pending, None
-            verdict, need, room = self.check_room(p, False, False, self.close_first)
+            close = self.take_close(p)
+            verdict, need, room = self.check_room(p, False, False, close)
             if verdict == "after closing":     # spec OPEN O4: a new world may close the old one first
                 self.ask("Both worlds do not fit together on this card: the new world needs %s. Close the "
                          "open world first? Everything since its last save is lost." % need_text(need),
                          ("new", p))
                 return
             if verdict == "too big":
-                self.status_msg = self.too_big_text(need, room)
+                self.status_msg = self.too_big_text(need, room).replace("LOAD FAILED", "NEW WORLD FAILED")
                 return
-            close = self.close_first
-            self.close_first = False
             self.guard(lambda: self.rebuild(p, close_first=close))
         if self.pending_save is not None:
             path, self.pending_save = self.pending_save, None
             self.guard(self.save_world, path)
         if self.pending_load is not None:
             path, self.pending_load = self.pending_load, None
-            close = self.close_first           # spec OPEN B4: the worker takes and clears it
-            self.close_first = False
-            self.guard(self.load_world, path, close)
+            self.guard(self.load_world, path, self.take_close(path))
         if self.pending_rewind:
             self.pending_rewind = False
             self.guard(self.rewind)
@@ -603,6 +610,9 @@ class Viewer:
         """Background render loop: the GUI thread never calls world methods."""
         while self.running:
             self.guard(self.run_pending)
+            if self.world is None:            # not even a small world could be opened: the message stays, a new try is possible
+                time.sleep(0.05)
+                continue
             if self.paused and self.last_error and time.monotonic() - self.error_t < 1.0:
                 time.sleep(0.05)              # spec OPEN O3: after an error a paused world is drawn once a second at most
                 continue
