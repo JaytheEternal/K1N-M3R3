@@ -1,11 +1,15 @@
 # AGY: notes for Claude (AGY does not need to read this file)
 Moved out of README.md on 12/26 so that AGY reads less at the start of each job: its weekly usage is small.
-- One brief = one new chat in Antigravity. A long chat is re-read on every step and uses up the week.
+- START A JOB: write mail\inbox\NNN-name.md in <KINMERE>-agy, then run PROJECTS/agy/run-agy.ps1 -Brief NNN in the background.
+  Each run is a fresh conversation, so old chats cost nothing. It prints the quota before and after.
+- AGY leaves its edits uncommitted on agy/NNN-name. Review the diff once, run the GPU checks yourself, commit with the Claude,
+  Team Sylas and `Gemini (Antigravity) <agy@teamsylas.local>` tags, merge, push from the main checkout, then put the folder
+  back on agy/work, move the brief to mail\inbox\done\ and delete the merged branch.
 - Put everything the job needs in the brief: exact files, line numbers, the spec text itself when it is short. AGY reads
   nothing else, so name a file only when it must be read, and say which part.
-- Never edit or switch branches in <KINMERE>-agy while a brief is open (12/26: our own edits there blocked its test).
-- Prefer CPU jobs. gpu-free.ps1, git switch and git commit each need a permission click from the Owner.
-- AGY's commits show up in the shared .git: review once, merge and push from our side.
+- Never edit or switch branches in <KINMERE>-agy while a job runs (12/26: our own edits there blocked its first test).
+- The command line program sits outside the repo (Antigravity-CLI\agy.exe, or AGY_EXE) and uses the Owner's own sign-in.
+  Never copy or read its tokens, never modify it, never use --dangerously-skip-permissions.
 
 ## Brief format (mail\inbox\NNN-short-name.md)
 ```
