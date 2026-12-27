@@ -87,6 +87,7 @@ def cell_of(P, i):
     return face * N * N + (px >> 16) * N + (py >> 16)
 
 
+# spec BP-1 v1.5 B4: harm is exposure (debit only, never in the demand or the field)
 def expect_step(w, P0, F0):
     p = w.p
     rows = int(P0.shape[1])
@@ -139,10 +140,9 @@ def expect_step(w, P0, F0):
         for c in range(F):
             dr, dh = dc[(cl, c)]
             fv = int(F0[c, cl])
-            d = dr + dh
+            d = dr
             if d > fv:
                 grE[k, c] = int(gr[k, c]) * fv // d
-                ghE[k, c] = int(gh[k, c]) * fv // d
     tot = grE.sum(axis=1)
     hs = ghE.sum(axis=1)
     loss = np.minimum(hs, E0 + tot)
@@ -156,7 +156,7 @@ def exact_report(w, P0, F0, tot, P1, F1, exp, name, need_hs):
     bad = 0
     for k, i in enumerate(idx):
         for c in range(nch(p)):
-            if int(P1[15 + c, i]) != int(grE[k, c] + ghE[k, c]):
+            if int(P1[15 + c, i]) != int(grE[k, c]):
                 bad += 1
         if int(P1[4, i]) != int(Eafter[k]):
             bad += 1
@@ -166,7 +166,7 @@ def exact_report(w, P0, F0, tot, P1, F1, exp, name, need_hs):
     for k, i in enumerate(idx):
         cl = cell_of(P0, i)
         for c in range(F):
-            gsum[c, cl] += int(grE[k, c] + ghE[k, c])
+            gsum[c, cl] += int(grE[k, c])
     dbad = int((F1.astype(np.int64) != (F0.astype(np.int64) - gsum)).sum())
     t15 = int(tot[15]) if tot.size > 15 else -1
     t16 = int(tot[16]) if tot.size > 16 else -1
@@ -174,11 +174,11 @@ def exact_report(w, P0, F0, tot, P1, F1, exp, name, need_hs):
     ls = int(lossE.sum())
     nhs = int((hsE > 0).sum())
     nls = int((lossE < hsE).sum())
-    ok = (bad == 0 and dbad == 0 and t15 == ls and t16 == hs and ncell > 0)
+    ok = (bad == 0 and dbad == 0 and t15 == ls and t16 == 0 and ncell > 0)
     if need_hs:
         ok = ok and hs > 0
     msg = ("alive=" + str(len(idx)) + " badrows=" + str(bad) + " fielddiff=" + str(dbad) +
-           " tot15=" + str(t15) + "/" + str(ls) + " tot16=" + str(t16) + "/" + str(hs) +
+           " tot15=" + str(t15) + "/" + str(ls) + " tot16=" + str(t16) + "/0" +
            " nhs=" + str(nhs) + " nloss_lt_hs=" + str(nls))
     check(name, ok, msg)
     return ok
@@ -234,7 +234,7 @@ def p2():
                 ovf += 1
             hsum += int(r["harm_out"])
             tsum += int(r["toxused_out"])
-        ok = (eerr == 0 and ovf == 0 and hsum > 0 and tsum > 0)
+        ok = (eerr == 0 and ovf == 0 and hsum > 0 and tsum == 0)
         okall = okall and ok
         check("P2-" + str(k), ok, "err=" + str(eerr) + " ovf=" + str(ovf) +
               " harm=" + str(hsum) + " tox=" + str(tsum))
@@ -278,10 +278,10 @@ def p4():
         bad = 0
         npos = 0
         for k, i in enumerate(idx):
-            g1 = int(P1[16, i]) - int(ghE[k, 1])
+            g1 = int(P1[16, i])
             if g1 != int(grE[k, 1]):
                 bad += 1
-            if int(P1[16, i]) > int(grE[k, 1]):
+            if int(ghE[k, 1]) > 0:
                 npos += 1
         if noimm:
             ok = bad == 0 and int(ghE[:, 1].max()) > 0 and npos > 0
