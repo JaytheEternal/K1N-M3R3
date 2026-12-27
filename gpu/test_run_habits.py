@@ -1,6 +1,7 @@
 # test_run_habits.py -- a small study run from the command line with everything that runs by itself: the launch check, the
 # speed log, the after-run check and the closed numbers. The world must come out as it does without them.
 # Prints RUN HABITS OK only if all pass.
+# It makes real (small) worlds on the graphics card: book the card, and have no local model loaded.
 import csv
 import gc as gc_mod
 import io

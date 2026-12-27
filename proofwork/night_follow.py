@@ -8,10 +8,10 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gpu"))
 import numpy as np
 
-LOOK = 43               # steps between looks: 100 a day
+LOOK = 20               # steps between looks: 215 a day
 NONE = 0xFFFFFFFF
 FOOD = ("grass", "plains")
-LIGHT, EVENING, UNKNOWN = 0, 1, 12   # phases; 2 to 11 = in the dark for so many 1/20 days (5 looks each); 12 = dark since before the start
+LIGHT, EVENING, UNKNOWN = 0, 1, 12   # phases; 2 to 11 = in the dark for so many 1/20 days (215 steps each); 12 = dark since before the start
 SIZES = (1, 2, 9)       # alone, 2 to 8, 9 or more
 STAY = (1 / 3, 2 / 3)
 ENERGY = (0.25, 0.5, 1.0, 1.5)
@@ -92,21 +92,21 @@ def follow(run, out, days):
         first[reborn & alive, 0] = -1   # born in the dark: not in the list of sunsets, but in the counts
         was_way = way
         spent = np.where(since >= 0, k - since, 0)
-        phase = np.where(~dark, np.where((up[sq] < 0.35) & (later[sq] < up[sq]), EVENING, LIGHT), np.where(since == -2, UNKNOWN, 2 + np.minimum(spent // 5, 9)))
+        phase = np.where(~dark, np.where((up[sq] < 0.35) & (later[sq] < up[sq]), EVENING, LIGHT), np.where(since == -2, UNKNOWN, 2 + np.minimum(spent * LOOK // 215, 9)))
         cell = np.ravel_multi_index((way[s] - 1, phase[s], size_class[s], np.digitize(stay[s], STAY), np.digitize(energy[s], ENERGY)), SHAPE)
         was = (s, cell, dark[s], since[s].copy())
         reborn[:] = False
         births[:] = 0
         for _ in range(LOOK):
             r = w.step()
+            if r["error"] != 0 or r["overflow"]:
+                raise RuntimeError("invalid world")
             pair = np.asarray(bp_ladder.birth_pairs(w, r["births"]), np.int64).reshape(-1, 2)
             if len(pair):
                 child, parent = pair[:, 0], pair[:, 1]
                 np.add.at(births, parent, 1)
                 since[child] = since[parent]
                 reborn[child] = True
-        if r["invalid"]:
-            raise RuntimeError("invalid world")
     E = np.concatenate(ends)
     np.savez_compressed(os.path.join(out, os.path.basename(run) + "-night.npz"), total=total, ends=E[E[:, 3] >= 0], days=days)
     del w
@@ -132,8 +132,8 @@ def read(path):
             m = m & (E[:, 2] == f + 1)
             S = lasting(E[m, 0], E[m, 1] > 0)
             half = int(np.argmax(S <= 0.5)) if (S <= 0.5).any() else -1
-            print("  %-6s %-6s at sunset: %7d, mean stay %.2f, energy %.2f; half are dead after %s looks (100 = a day); alive after 5, 10, 25 looks in the dark: %s; came back to the light %.0f %%"
-                  % (FOOD[f], who, m.sum(), E[m, 4].mean(), E[m, 5].mean(), half, " ".join("%.0f %%" % (100 * S[min(i, len(S) - 1)]) for i in (5, 10, 25)), 100 * (E[m, 1] == 0).mean()))
+            print("  %-6s %-6s at sunset: %7d, mean stay %.2f, energy %.2f; half are dead after %s looks (215 = a day); alive after 2, 5, 10, 20, 50 looks in the dark: %s; came back to the light %.0f %%"
+                  % (FOOD[f], who, m.sum(), E[m, 4].mean(), E[m, 5].mean(), half, " ".join("%.0f %%" % (100 * S[min(i, len(S) - 1)]) for i in (2, 5, 10, 20, 50)), 100 * (E[m, 1] == 0).mean()))
 
 
 def selftest():
