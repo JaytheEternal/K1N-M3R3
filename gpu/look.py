@@ -24,6 +24,7 @@ NEAR = 8.0                                          # spec LOOK L6: from this wi
 AIR = 0.94          # spec QUALITY Q4: the globe of the Quality look is a little smaller
 GLASS = 130.0       # spec GLASS G5: from this size of a square on, solids turn into glass (the same number in look.wgsl)
 NEAR_QUALITY = 16.0   # spec QUALITY Q5: balls are only told apart from specks when they are larger
+NERVE, GOLD = (178, 96, 255), (255, 214, 110)     # spec GLASS G4, G9; the same numbers stand in look.wgsl
 FOREST, BOND = (22, 70, 38), (235, 235, 225)        # spec LOOK L4, L8; the same numbers stand in look.wgsl
 
 
@@ -55,6 +56,7 @@ class LookPainter:
         self.refresh = max(1, int(refresh))
         self.bonds_drawn = 0
         self.far = True                             # was the last picture the far case (L6)?
+        self.glassy = False                         # did the last picture show glass (spec GLASS G5)?
         self._calls = 0
         self._sized = None                          # (alive row, bond table) the body sizes on the card were made from
         self._elo = self._ehi = None                # not read yet
@@ -90,12 +92,14 @@ class LookPainter:
             ent(15, wgpu.BufferBindingType.storage),
             ent(16, wgpu.BufferBindingType.storage),
             ent(17, wgpu.BufferBindingType.read_only_storage),
+            ent(18, wgpu.BufferBindingType.storage),
         ])
         self.bgl = bgl
         pl = d.create_pipeline_layout(bind_group_layouts=[bgl])
         self.pipes = {}
         for name in ("energy_stats", "count", "ground", "pixels",
-                     "bonds", "discs", "resolve", "shine", "trees", "mend", "glass", "glass_below", "finish"):
+                     "bonds", "discs", "resolve", "shine", "trees", "mend",
+                     "list_shown", "count_shown", "glass", "glass_below", "shine_shown", "finish"):
             self.pipes[name] = d.create_compute_pipeline(
                 layout=pl, compute={"module": module, "entry_point": name})
 
@@ -111,7 +115,8 @@ class LookPainter:
         self.stat_buf = d.create_buffer(size=4 * cap, usage=st)
         self.mended_buf = d.create_buffer(size=8 * cap, usage=st)       # spec GLASS G9: the painter's notes on narrow escapes
         self._seen_t = None                         # the step of the last picture
-        self.inside = 0                             # spec GLASS G3: 0 = a soft nucleus, 1 = small grains
+        self.shown_buf = d.create_buffer(size=16 + 4 * cap, usage=st)       # spec GLASS G7: who is in the picture
+        self.start_buf = d.create_buffer(size=12, usage=wgpu.BufferUsage.INDIRECT | wgpu.BufferUsage.COPY_DST)
         self.keybuf = None                          # one u32 per pixel, near case only
         self._key_px = 0
         self.glow_buf = None                        # spec QUALITY: five u32 per pixel, made for the first Quality picture
@@ -169,6 +174,7 @@ class LookPainter:
               self.glow_buf.size if self.glow_buf is not None else 16),
             e(16, self.mended_buf, 8 * p.capacity),
             e(17, self._widths(world), 4 * p.capacity if self._widths(world) is not self._dummy else 16),
+            e(18, self.shown_buf, 16 + 4 * p.capacity),
         ])
 
     def _widths(self, world):
@@ -318,7 +324,7 @@ class LookPainter:
             self._seen_t = None
         passed = 0 if self._seen_t is None else now - self._seen_t
         uq_end = (np.array([self._elo or 0.0, self._ehi or 0.0, sq_px, brain_units(p)], np.float32).tobytes()
-                  + np.array([self.inside, passed], np.uint32).tobytes() + np.array([p.split_q, p.day_steps], np.float32).tobytes())
+                  + np.array([0, passed], np.uint32).tobytes() + np.array([p.split_q, p.day_steps], np.float32).tobytes())
         world.device.queue.write_buffer(self.uq_buf, 0,
                                         np.frombuffer(uq_head + uq_tail + uq_end, np.uint8))
 
@@ -328,6 +334,9 @@ class LookPainter:
             enc.clear_buffer(self.keybuf)
         if quality:
             enc.clear_buffer(self.glow_buf, 0, 20 * W * H)
+        glass = self.glassy = quality and not far and sq_px > GLASS       # spec GLASS G5
+        if glass:
+            enc.clear_buffer(self.shown_buf, 0, 16)
         cp = enc.begin_compute_pass()
         if far and not quality:
             self._dispatch(enc, cp, "count", _groups(cap))
@@ -338,15 +347,23 @@ class LookPainter:
             self._seen_t = now
         if not far:
             self._dispatch(enc, cp, "bonds", _groups(cap))
-            if quality and sq_px > GLASS:           # spec GLASS G5
-                self._dispatch(enc, cp, "glass", _groups(cap * 16))
-                self._dispatch(enc, cp, "glass_below", _groups(cap * 16))
+            if glass:
+                self._dispatch(enc, cp, "list_shown", _groups(cap))
+                self._dispatch(enc, cp, "count_shown", (1, 1))
+                cp.end()
+                enc.copy_buffer_to_buffer(self.shown_buf, 0, self.start_buf, 0, 12)
+                cp = enc.begin_compute_pass()
+                self._dispatch(enc, cp, "glass")
+                self._dispatch(enc, cp, "glass_below")
             else:
                 self._dispatch(enc, cp, "discs", _groups(cap * (4 if quality else 1)))      # as many as in look.wgsl
             if not quality:
                 self._dispatch(enc, cp, "resolve", _groups(W * H))
         if quality:
-            self._dispatch(enc, cp, "shine", _groups(cap))
+            if glass:
+                self._dispatch(enc, cp, "shine_shown")
+            else:
+                self._dispatch(enc, cp, "shine", _groups(cap))
             if not far and world.forest is not None and forest > 0:
                 self._dispatch(enc, cp, "trees", _groups(S * tree_slices(sq_px)))
             self._dispatch(enc, cp, "finish", _groups(W * H))
@@ -374,7 +391,11 @@ class LookPainter:
             self._bg_key = key
             self._make_group(world)
 
-    def _dispatch(self, enc, cp, name, grid):
+    def _dispatch(self, enc, cp, name, grid=None):
+        """grid None: as many groups as count_shown worked out."""
         cp.set_pipeline(self.pipes[name])
         cp.set_bind_group(0, self._bg)
-        cp.dispatch_workgroups(*grid, 1)
+        if grid is None:
+            cp.dispatch_workgroups_indirect(self.start_buf, 0)
+        else:
+            cp.dispatch_workgroups(*grid, 1)

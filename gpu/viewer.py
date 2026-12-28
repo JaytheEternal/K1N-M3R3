@@ -44,7 +44,7 @@ KEYS = [
     ("Sim", "n", "new world", ("n",)),
     ("View", "v", "net / map / sphere", ("v",)),
     ("View", "w", "look: the world / the data (film colours or measuring colours)", ("w",)),
-    ("View", "l", "world look: Quality on / off (solid creatures, tiny trees; hills, tree height, soft edges, the air and the light on a creature are only decoration)", ("l",)),
+    ("View", "l", "world look: Quality on / off (solid creatures that turn to glass close up, tiny trees; hills, tree height, soft edges, the air and the light on a creature are only decoration)", ("l",)),
     ("View", "x", "world look: colour by way of life / by body size", ("x",)),
     ("View", "c", "data look: creature symbols on / off", ("c",)),
     ("View", "g", "graphs on / off", ("g",)),
@@ -68,6 +68,10 @@ KEYS = [
 GROUPS = ["Sim", "View", "Move", "File", "Help"]
 BAR = [("SPACE", "play / pause"), ("+  -", "speed"), ("b", "rewind"), ("n", "new world"),
        ("v", "view"), ("F1", "all controls")]          # the everyday keys under the sim (spec v0.4.1 D3)
+GLASS_KEY = [("nucleus", "its shape and colour: the way of life"), ("body", "size: energy; the long side: where it is heading"),
+             ("arm", "one real bond; wide = more sharing"), ("violet threads", "brain size, one thread for every 4 units; a world without brains has none"),
+             ("gold flecks", "it nearly starved and recovered while you watched in this look; they fade within a day"),
+             ("bubbles, shine", "only decoration")]      # spec GLASS G4
 SYMBOLS = [("circle", "eats food"), ("triangle", "detritus"), ("diamond", "chemicals"),
            ("square", "mixed diet"), ("size", "energy"), ("white tick", "heading"),
            ("centre dot", "gives off (green food, brown detritus, blue chemicals, grey mix)")]
@@ -204,7 +208,7 @@ class Viewer:
         self.take_snap()
         self.latest = None
         self.step_once = False
-        self.zoom = 1.0          # 1.0 .. 16.0
+        self.zoom = 1.0          # 1.0 .. zoom_max()
         self.yaw = sg.SPHERE_YAW        # sphere camera azimuth (degrees)
         self.pitch = sg.SPHERE_PITCH    # sphere camera elevation (degrees)
         self.auto_rotate = True         # slow sphere spin until a click
@@ -641,6 +645,10 @@ class Viewer:
                     for c, n in zip(bond_run.SIZE_COLORS, bond_run.SIZE_NAMES)]
             if self.quality and not lp.far:         # the shapes still tell the way of life
                 rows.append((None, "shape:  " + "   ".join("%s %s" % (self.sign(n), n) for n in bp_terrain.FILM_NAMES)))
+        if self.quality and lp.glassy:              # spec GLASS G4, G9
+            if look.brain_units(w.p) > 0:
+                rows.append((look.NERVE, "threads: brain size"))
+            rows.append((look.GOLD, "flecks: nearly starved, then recovered"))
         if getattr(w, "bond_on", False):
             if lp.far:
                 rows.append((look.BOND, "bonds: zoom in to see them"))
@@ -893,8 +901,14 @@ class Viewer:
 
     # ------------------------------------------------------------ zoom / pan
 
+    def zoom_max(self):
+        """spec GLASS G6: the closest zoom grows with the world, so that a creature can always be seen close up."""
+        w = self.world
+        return 16.0 if w is None else max(16.0, 0.6 * w.p.N)
+
     def _clamp(self):
-        """Keep the view centre so the zoomed box stays inside the frame."""
+        """Keep the view centre so the zoomed box stays inside the frame, and the zoom within its limit (a new world may be smaller)."""
+        self.zoom = min(self.zoom, self.zoom_max())
         m = 0.5 / self.zoom
         self.cx = max(m, min(1.0 - m, self.cx))
         self.cy = max(m, min(1.0 - m, self.cy))
@@ -905,6 +919,9 @@ class Viewer:
             return None
         self._clamp()
         cw, ch = W / self.zoom, H / self.zoom
+        if self.zoom > 16.0:                       # so close that whole pixels would make the picture jump and stretch
+            x0, y0 = self.cx * W - cw / 2, self.cy * H - ch / 2
+            return (x0, y0, x0 + cw, y0 + ch)
         x0 = int(self.cx * W - cw / 2)
         y0 = int(self.cy * H - ch / 2)
         return (x0, y0, int(x0 + cw), int(y0 + ch))
@@ -919,10 +936,10 @@ class Viewer:
         return frame.crop(box).resize(frame.size, Image.NEAREST)
 
     def zoom_at(self, factor, fx=None, fy=None):
-        """Zoom by factor (clamped to 1..16). With fx, fy (fraction 0..1 of the
+        """Zoom by factor (clamped to 1..zoom_max). With fx, fy (fraction 0..1 of the
         shown picture) keep the point under the mouse fixed."""
         old = self.zoom
-        new = max(1.0, min(16.0, old * factor))
+        new = max(1.0, min(self.zoom_max(), old * factor))
         if fx is not None and fy is not None and new != old \
                 and self.current_frame is not None:
             W, H = self.current_frame.size
@@ -1737,6 +1754,15 @@ def run_gui(v):
                 tk.Label(top, text=what, bg=BG, fg=DIM, anchor="w").grid(
                     row=row, column=1, sticky="w", padx=(0, 14))
                 row += 1
+        tk.Label(top, text="Glassy creatures (Quality look, close up)", bg=BG, fg="white", font=head, anchor="w").grid(
+            row=row, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 2))
+        row += 1
+        for shown, what in GLASS_KEY:
+            tk.Label(top, text=shown, bg=BG, fg="white", anchor="e").grid(
+                row=row, column=0, sticky="e", padx=(18, 6), pady=1)
+            tk.Label(top, text=what, bg=BG, fg=DIM, anchor="w").grid(
+                row=row, column=1, sticky="w", padx=(0, 14))
+            row += 1
         tk.Label(top, text="Symbols (data look, when zoomed in)", bg=BG, fg="white", font=head, anchor="w").grid(
             row=row, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 2))
         row += 1
@@ -2009,7 +2035,7 @@ def run_gui(v):
             texts = {w.cget("text") for w in top.winfo_children() if isinstance(w, tk.Label)}
             need = set(GROUPS) | {"Symbols (data look, when zoomed in)"}
             need |= {s for g, s, w, c in KEYS} | {w for g, s, w, c in KEYS}
-            need |= {a for a, b in SYMBOLS} | {b for a, b in SYMBOLS}
+            need |= {a for a, b in SYMBOLS + GLASS_KEY} | {b for a, b in SYMBOLS + GLASS_KEY}
             want(f"controls window misses {sorted(need - texts)}", not (need - texts))
         click("Help", "Controls...")
         want("controls window closes", controls[0] is None)
@@ -2088,8 +2114,8 @@ def run_headless(v, frames):
     box = (W // 4, H // 4, W // 4 + W // 2, H // 4 + H // 2)
     exp = last.crop(box).resize((W, H), Image.NEAREST)
     ok = ok and np.array_equal(np.asarray(v.view_of(last)), np.asarray(exp))
-    v.zoom_at(100)
-    ok = ok and v.zoom == 16.0
+    v.zoom_at(1000)
+    ok = ok and v.zoom == v.zoom_max() >= 16.0
     v.zoom_at(0.0001)
     ok = ok and v.zoom == 1.0
     if not ok:

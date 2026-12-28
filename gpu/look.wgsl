@@ -20,7 +20,7 @@ struct Uq {
   cap: u32, F: u32, S: u32, NN: u32, mode: u32, far: u32,
   has_bond: u32, has_gene: u32, has_forest: u32, sharing: u32,
   elo: f32, ehi: f32, sqr: f32, brain: f32,
-  inside: u32, passed: u32, split: f32, day: f32   // spec GLASS: which inside to draw, steps since the last picture, energy to split at, steps of a day
+  pad5: u32, passed: u32, split: f32, day: f32   // spec GLASS: steps since the last picture, energy to split at, steps of a day
 };
 
 @group(0) @binding(0) var<uniform> lp: LP;
@@ -42,6 +42,7 @@ struct Uq {
 
 @group(0) @binding(16) var<storage, read_write> mended: array<u32>;   // spec GLASS G9: 2 a slot: who it is, what was seen of it
 @group(0) @binding(17) var<storage, read> width_buf: array<u32>;      // brain size per slot, 0 = has not thought yet
+@group(0) @binding(18) var<storage, read_write> shown: array<atomic<u32>>;     // spec GLASS G7: 0 to 2 = work groups to start, 3 = how many, from 4 on = the slots in the picture
 
 fn frame_row(f: u32, k: u32) -> vec3<f32> {
   let o = f * 9u + k * 3u;
@@ -746,7 +747,7 @@ fn glass_colour(k: u32, p: vec2<f32>, behind: vec3<f32>) -> vec3<f32> {
   let shape = way_class(k);
   var col = over(behind * mix(vec3<f32>(1.0), 0.35 + 0.65 * own / 255.0, 0.7), own * 0.6, 0.3 - 0.12 * smoothstep(0.0, 0.7, depth));   // clear, thinnest to look through in the middle
   let halo = (away - 0.35) / 0.3;
-  col = over(col, own * 0.7, 0.35 * exp(-max(halo, 0.0) * max(halo, 0.0) * 3.0) * (1.0 - smoothstep(1.0, 1.3, away)));     // light round the nucleus
+  col = over(col, own * 0.7, 0.24 * exp(-max(halo, 0.0) * max(halo, 0.0) * 3.0) * (1.0 - smoothstep(1.0, 1.3, away)));     // light round the nucleus
 
   let violet = vec3<f32>(178.0, 96.0, 255.0);
   let brain = brain_of(k);
@@ -765,33 +766,20 @@ fn glass_colour(k: u32, p: vec2<f32>, behind: vec3<f32>) -> vec3<f32> {
     col = col + violet * 0.3 * exp(-core * core * core * core);
   }
 
-  if (uq.inside == 0u) {                           // a soft nucleus with the outline of its diet
-    let o = q / (r * grown(shape) * mix(1.0, 0.44, limbs.g));
-    let hit = solid(shape, vec2<f32>(o.x, -o.y), vec2<f32>(limbs.dir.x, -limbs.dir.y));
-    if (hit.w >= 0.0) {
-      let sun = normalize(vec3<f32>(-0.5, 0.6, 0.65));
-      let body = own * (0.72 + 0.3 * max(0.0, dot(hit.xyz, sun))) + 26.0;
-      let edge = smoothstep(0.0, 0.5, thick);
-      var soft = over(col, body, 0.72 * edge * (1.0 - exp(-1.6 * thick)) + 0.1);
-      soft = soft + (own * 0.3 + 25.0) * 0.5 * hit.w * edge;                                             // folds, only hinted at
-      let mid = length(o + vec2<f32>(0.14, 0.18)) / 0.42;
-      soft = soft + (own * 0.25 + 45.0) * exp(-mid * mid);
-      let gleam = max(0.0, dot(hit.xyz, normalize(sun + vec3<f32>(0.0, 0.0, 1.0))));
-      let lit = own * (0.36 + 0.74 * max(0.0, dot(hit.xyz, sun))) + 120.0 * pow(gleam, 40.0) + 55.0 * hit.w;
-      col = mix(lit, soft, limbs.g);
-    }
-  } else {                                         // no nucleus: a round glow, and seven small grains with the outline of its diet
-    let core = away / 0.3;
-    col = over(col, own + 70.0, 0.5 * exp(-core * core));
-    for (var b = 0; b < 7; b = b + 1) {
-      let turn = 6.2832 * (f32(b) + 0.6 * hash3(vec3<i32>(id, b, 5))) / 7.0;
-      let c = vec2<f32>(cos(turn), sin(turn)) * (0.42 + 0.22 * hash3(vec3<i32>(id, b, 6)));
-      let o = (u - c) / (0.15 * grown(shape));
-      if (dot(o, o) > 1.0) { continue; }
-      let spin = 6.2832 * hash3(vec3<i32>(id, b, 7));
-      let hit = solid(shape, o, vec2<f32>(cos(spin), sin(spin)));
-      if (hit.w >= 0.0) { col = over(col, own * (0.6 + 0.4 * hit.z) + 50.0 + 60.0 * hit.w, 0.8 * smoothstep(0.0, 0.4, thick)); }
-    }
+  // a soft nucleus with the outline of its diet
+  let o = q / (r * grown(shape) * mix(1.0, 0.44, limbs.g));
+  let hit = solid(shape, vec2<f32>(o.x, -o.y), vec2<f32>(limbs.dir.x, -limbs.dir.y));
+  if (hit.w >= 0.0) {
+    let sun = normalize(vec3<f32>(-0.5, 0.6, 0.65));
+    let body = own * (0.58 + 0.44 * max(0.0, dot(hit.xyz, sun))) + 24.0;
+    let edge = smoothstep(0.0, 0.22, thick);
+    var soft = over(col, body, edge * (0.42 + 0.4 * (1.0 - exp(-1.6 * thick))));
+    soft = soft + (own * 0.3 + 25.0) * 0.9 * hit.w * edge;                                             // folds
+    let mid = length(o + vec2<f32>(0.14, 0.18)) / 0.42;
+    soft = soft + (own * 0.25 + 45.0) * exp(-mid * mid);
+    let gleam = max(0.0, dot(hit.xyz, normalize(sun + vec3<f32>(0.0, 0.0, 1.0))));
+    let lit = own * (0.36 + 0.74 * max(0.0, dot(hit.xyz, sun))) + 120.0 * pow(gleam, 40.0) + 55.0 * hit.w;
+    col = mix(lit, soft, limbs.g);
   }
 
   for (var b = 0; b < 8; b = b + 1) {             // bubbles
@@ -861,20 +849,16 @@ fn mend(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) 
   mended[2u * k + 1u] = seen | gold;
 }
 
-// Every creature marks the pixels inside its skin; bodies lie over arms, higher slots over lower ones. The second time round
-// (glass_below) the second creature of each pixel is found: it shows through the first.
+// --- spec GLASS G7: only creatures that reach into the picture are drawn. First they are listed, then counted into work groups;
+// each gets ROWS invocations, which share its rows. The order in the list does not matter: all marks are maxima or sums.
+const ROWS = 32u;
 @compute @workgroup_size(256)
-fn glass(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) { mark(gid, nwg, false); }
-@compute @workgroup_size(256)
-fn glass_below(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) { mark(gid, nwg, true); }
-
-fn mark(gid: vec3<u32>, nwg: vec3<u32>, below: bool) {
-  let i = gid.y * (nwg.x * 256u) + gid.x;
-  let k = i / 16u;
+fn list_shown(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  let k = gid.y * (nwg.x * 256u) + gid.x;
   if (k >= uq.cap || !alive(k)) { return; }
   if (lp.view == 2u && dot(slot_dir(k), vec3(lp.cx, lp.cy, lp.cz)) <= 0.0) { return; }
   read_limbs(k);
-  let room = 1.45 * limbs.r;
+  let room = 1.7 * body_radius(k);                 // the light it gives off reaches furthest
   var lo = limbs.at - room;
   var hi = limbs.at + room;
   for (var e = 0u; e < limbs.n; e = e + 1u) {
@@ -882,16 +866,59 @@ fn mark(gid: vec3<u32>, nwg: vec3<u32>, below: bool) {
     lo = min(lo, m - limbs.w[e] - 1.0);
     hi = max(hi, m + limbs.w[e] + 1.0);
   }
-  let box = pixel_box(lo, hi);
-  for (var iy = box.y + i32(i % 16u); iy <= box.w; iy = iy + 16) {
-    for (var ix = box.x; ix <= box.z; ix = ix + 1) {
-      let p = vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5);
-      if (skin(p) < 0.7) {
-        let at = u32(iy) * lp.W + u32(ix);
-        let key = 2u + k + select(0u, uq.cap, distance(p, limbs.at) < 1.1 * limbs.r);
-        if (!below) { atomicMax(&keybuf[at], key); }
-        else if (key < atomicLoad(&keybuf[at])) { atomicMax(&keybuf[lp.W * lp.H + at], key); }
-      }
+  if (any(hi < vec2<f32>(0.0)) || lo.x > f32(lp.W) || lo.y > f32(lp.H)) { return; }
+  atomicStore(&shown[4u + atomicAdd(&shown[3], 1u)], k);
+}
+
+@compute @workgroup_size(1)
+fn count_shown() {
+  let n = (atomicLoad(&shown[3]) * ROWS + 255u) / 256u;
+  let wide = min(n, 65535u);
+  atomicStore(&shown[0], wide);
+  atomicStore(&shown[1], select(1u, (n + 65534u) / 65535u, n > 65535u));
+  atomicStore(&shown[2], 1u);
+}
+
+// Every creature marks the pixels inside its skin; bodies lie over arms, higher slots over lower ones. The second time round
+// (glass_below) the second creature of each pixel is found: it shows through the first.
+@compute @workgroup_size(256)
+fn glass(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) { mark(gid, nwg, false); }
+@compute @workgroup_size(256)
+fn glass_below(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) { mark(gid, nwg, true); }
+
+fn mark_row(k: u32, iy: i32, x0: i32, x1: i32, below: bool) {
+  for (var ix = x0; ix <= x1; ix = ix + 1) {
+    let p = vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5);
+    let at = u32(iy) * lp.W + u32(ix);
+    let key = 2u + k + select(0u, uq.cap, distance(p, limbs.at) < 1.1 * limbs.r);
+    let top = atomicLoad(&keybuf[at]);
+    if (below) {
+      if (key >= top || key <= atomicLoad(&keybuf[lp.W * lp.H + at])) { continue; }
+    } else if (key <= top) { continue; }           // somebody in front is already there: no need to work out the skin
+    if (skin(p) < 0.7) {
+      if (below) { atomicMax(&keybuf[lp.W * lp.H + at], key); } else { atomicMax(&keybuf[at], key); }
+    }
+  }
+}
+
+fn mark(gid: vec3<u32>, nwg: vec3<u32>, below: bool) {
+  let i = gid.y * (nwg.x * 256u) + gid.x;
+  if (i / ROWS >= atomicLoad(&shown[3])) { return; }
+  let k = atomicLoad(&shown[4u + i / ROWS]);
+  read_limbs(k);
+  let room = 1.75 * limbs.r;                       // beyond this an arm has its own width, see skin()
+  let box = pixel_box(limbs.at - room, limbs.at + room);
+  for (var iy = box.y + i32(i % ROWS); iy <= box.w; iy = iy + i32(ROWS)) {
+    let half = sqrt(max(0.0, room * room - (f32(iy) + 0.5 - limbs.at.y) * (f32(iy) + 0.5 - limbs.at.y)));
+    mark_row(k, iy, max(box.x, i32(floor(limbs.at.x - half))), min(box.z, i32(ceil(limbs.at.x + half))), below);
+  }
+  for (var e = 0u; e < limbs.n; e = e + 1u) {      // the arms, a row at a time, no wider than they are
+    let m = 0.5 * (limbs.at + limbs.to[e]);
+    let w = 2.0 * limbs.w[e] + 3.0;
+    let abox = pixel_box(min(limbs.at, m) - w, max(limbs.at, m) + w);
+    for (var iy = abox.y + i32(i % ROWS); iy <= abox.w; iy = iy + i32(ROWS)) {
+      let span = row_span(limbs.at, m, w, iy, abox.x, abox.z);
+      mark_row(k, iy, span.x, span.y, below);
     }
   }
 }
@@ -995,6 +1022,16 @@ fn shine(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups)
   let k = gid.y * (nwg.x * 256u) + gid.x;
   if (k >= uq.cap || !alive(k)) { return; }
   if (lp.view == 2u && dot(slot_dir(k), vec3(lp.cx, lp.cy, lp.cz)) <= 0.0) { return; }
+  give_light(k, 0, 1);
+}
+@compute @workgroup_size(256)
+fn shine_shown(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  let i = gid.y * (nwg.x * 256u) + gid.x;
+  if (i / ROWS >= atomicLoad(&shown[3])) { return; }
+  give_light(atomicLoad(&shown[4u + i / ROWS]), i32(i % ROWS), i32(ROWS));
+}
+
+fn give_light(k: u32, first: i32, every: i32) {
   let p = on_screen(slot_pos(k));
   var core = clamp(0.1 * uq.sq_px, 0.55, 1.2);   // far: a speck
   var power = 0.75;
@@ -1002,7 +1039,7 @@ fn shine(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups)
   let reach = select(1.6, 2.0, uq.far == 1u) * core;
   let col = cls_colour(cls_of(k)) / 255.0;
   let box = pixel_box(p - reach, p + reach);
-  for (var iy = box.y; iy <= box.w; iy = iy + 1) {
+  for (var iy = box.y + first; iy <= box.w; iy = iy + every) {
     for (var ix = box.x; ix <= box.z; ix = ix + 1) {
       let q = distance(vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5), p) / reach;
       if (q >= 1.0) { continue; }
