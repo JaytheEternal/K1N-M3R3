@@ -257,8 +257,8 @@ class LookPainter:
         world.device.queue.write_buffer(self.cls_buf, 0, cls.astype(np.uint32))
 
     def paint(self, view, px, sun_dir, dim=1.0, yaw=None, pitch=None, window=None,
-              colour="way", forest=0.5, bonds=True, quality=False):
-        """(H, W, 3) uint8 picture of the world look (spec LOOK L1)."""
+              colour="way", forest=0.5, bonds=True, quality=False, creatures=True):
+        """(H, W, 3) uint8 picture of the world look (spec LOOK L1). creatures False: only the land, no creatures and no bonds."""
         world = self.world
         p = world.p
         N, S, cap = p.N, p.S, p.capacity
@@ -336,18 +336,18 @@ class LookPainter:
             enc.clear_buffer(self.keybuf)
         if quality:
             enc.clear_buffer(self.glow_buf, 0, 20 * W * H)
-        glass = self.glassy = quality and not far and sq_px > GLASS       # spec GLASS G5
+        glass = self.glassy = quality and not far and sq_px > GLASS and creatures       # spec GLASS G5
         if glass:
             enc.clear_buffer(self.shown_buf, 0, 16)
         cp = enc.begin_compute_pass()
-        if far and not quality:
+        if far and not quality and creatures:
             self._dispatch(enc, cp, "count", _groups(cap))
         self._dispatch(enc, cp, "ground", _groups(S))
         self._dispatch(enc, cp, "pixels", _groups(W * H))
         if quality and now != self._seen_t:
             self._dispatch(enc, cp, "mend", _groups(cap))
             self._seen_t = now
-        if not far:
+        if not far and creatures:
             self._dispatch(enc, cp, "bonds", _groups(cap))
             if glass:
                 self._dispatch(enc, cp, "list_shown", _groups(cap))
@@ -364,7 +364,7 @@ class LookPainter:
         if quality:
             if glass:
                 self._dispatch(enc, cp, "shine_shown")
-            else:
+            elif creatures:
                 self._dispatch(enc, cp, "shine", _groups(cap))
             if not far and world.forest is not None and forest > 0:
                 self._dispatch(enc, cp, "trees", _groups(S * tree_slices(sq_px)))

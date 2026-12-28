@@ -20,6 +20,13 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 **Viewer**
 - A Quality look (key L, or the View menu): a lit planet with hills, valleys, real day and night and a thin layer of air. From far away creatures are glowing specks. Closer in, each way of life has its own solid shape: ball for grass eaters, pyramid for waste eaters, double pyramid for plains eaters, cube for those that eat everything, ring for those that eat their own waste. Forests are tiny moss trees that turn see-through in front of a creature. Hills, tree height, soft edges and air are decoration, the rest is the real world. (12/27)
 - Close up, in the Quality look, creatures turn into glass: see-through bodies with a glowing nucleus in the shape of their way of life, one arm for every real bond, violet threads for brain size, and gold flecks on a creature that nearly starved and recovered while you watched. You can zoom in closer on larger worlds. (12/28)
+- From far away, forests are now drawn from above, every tree inside its own square, so a forest looks as large as it is. Come closer and the trees rise to their full height. (12/28)
+- Key A, or the View menu, hides the creatures, so you can see the land alone. The world runs on. (12/28)
+- The guide says in plain words that a bigger creature has more energy, that dark ground is night or lowland, and that hills and tree height are only for looks. A saved picture (key P) carries the guide, the day and the step under it. (12/28)
+- The picture moves more evenly: the window shows every picture that is drawn, on the test PC about 25 a second instead of 15. (12/28)
+- Letter keys work with Caps Lock on too, and the key bar names key R, which stops and starts the turning globe. (12/28)
+- The globe turns more slowly by itself: once around in 90 seconds instead of 40. (12/28)
+- Menus no longer flash or disappear when they stay open for a while. (12/28)
 - Kinmere times both looks on your PC when it starts, recommends one, and lets you choose. The View menu shows what each look costs. (12/27)
 - Kinmere starts with a double-click now: a folder with Kinmere.exe that brings everything it needs, with nothing to install. A small lowlands world opens on the turning globe, already running. (12/27)
 - When the graphics card can't run Kinmere, a message says in plain words what is missing. (12/27)

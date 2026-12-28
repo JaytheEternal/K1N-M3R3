@@ -54,6 +54,40 @@ def main():
     bare, thin, full = (lp.paint("net", 40, sun, quality=True, bonds=False, forest=f).astype(int) for f in (0.0, 0.2, 0.5))
     some, most = np.abs(thin - bare).mean(), np.abs(full - bare).mean()
     want("the forest slider rules the trees", 0.1 < some < most, "%.2f, %.2f" % (some, most))
+    # spec QUALITY Q10: from afar every tree stays inside its own square, up close trees stand as tall as before
+    class Bare(look.LookPainter):                   # the same picture without the trees: what differs is a tree
+        def _dispatch(self, enc, cp, name, grid=None):
+            if name != "trees":
+                super()._dispatch(enc, cp, name, grid)
+    nt, N = Bare(w, refresh=1), w.p.N
+    cover = np.frombuffer(w.device.queue.read_buffer(w.forest.rig.cover[w.forest.rig.cur], 0, 4 * w.p.S), np.uint32).reshape(6, N, N)
+    place = {0: (1, 1), 1: (2, 1), 2: (3, 1), 3: (0, 1), 4: (1, 0), 5: (1, 2)}
+    for px, zoom in ((20, 1), (30, 1), (36, 1), (36, 4)):
+        W, H = 4 * N * px, 3 * N * px
+        box = None if zoom == 1 else (W // 4, H // 3, W // 4 + W // zoom, H // 3 + H // zoom)       # face 0
+        kw = dict(quality=True, creatures=False, window=box)
+        y, x = np.nonzero((lp.paint("net", px, sun, **kw) != nt.paint("net", px, sun, **kw)).any(2))
+        x0, y0 = (0, 0) if box is None else box[:2]
+        X, Y = (x0 + (x + 0.5) / zoom) / px, (y0 + (y + 0.5) / zoom) / px        # in squares of the net
+        col, row = (X // N).astype(int), (Y // N).astype(int)
+        face = np.full((3, 4), -1)
+        for f, (c, r) in place.items():
+            face[r, c] = f
+        f = face[row, col]
+        woods = (f >= 0) & (cover[f, (X % N).astype(int), np.clip(N - Y % N, 0, N - 1).astype(int)] > 0)
+        inside, beside = int(woods.sum()), int((~woods).sum())
+        want("trees at %d pixels a square %s" % (px * zoom, "stay inside their squares" if zoom == 1 else "stand tall"),
+             inside > 1000 and (beside == 0 if zoom == 1 else beside > 1000), "%d pixels inside, %d beside" % (inside, beside))
+
+    # the switch that hides the creatures: the land stays, nothing alive is left, and they come back
+    for view, px, q in (("net", 4, False), ("net", 20, False), ("net", 4, True), ("net", 20, True), ("sphere", 8, True)):
+        with_, bare_ = lp.paint(view, px, sun, quality=q), lp.paint(view, px, sun, quality=q, creatures=False)
+        alive = w.device.queue.read_buffer(w.parts_buf, 4 * 5 * w.p.capacity, 4 * w.p.capacity)
+        w.device.queue.write_buffer(w.parts_buf, 4 * 5 * w.p.capacity, np.zeros(w.p.capacity, np.uint32))
+        dead = lp.paint(view, px, sun, quality=q)
+        w.device.queue.write_buffer(w.parts_buf, 4 * 5 * w.p.capacity, np.frombuffer(alive, np.uint32))
+        want("creatures hidden, %s %d %s" % (view, px, q), np.array_equal(bare_, dead) and not np.array_equal(with_, bare_) and np.array_equal(with_, lp.paint(view, px, sun, quality=q)))
+
     cap = w.p.capacity
     rows = np.frombuffer(w.device.queue.read_buffer(w.parts_buf, 0, 4 * 11 * cap), np.uint32).reshape(11, cap)
     ks = np.flatnonzero((rows[5] == 1) & (rows[6] == 0))
