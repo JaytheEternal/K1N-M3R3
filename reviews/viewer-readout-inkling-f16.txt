@@ -1,0 +1,128 @@
+```python
+# readout.py: reports what the numbers say
+def sentences(now, before=None):
+    total = sum(now["ways"])
+    out = [f"Day {now['step'] // now['day_steps'] + 1}."]
+    if total == 0:
+        out.append("Nothing is alive.")
+        return out
+
+    out.append(_alive_sentence(total))
+    before_total = sum(before["ways"]) if before is not None else 0
+    gap = now["step"] - before["step"] if before is not None else None
+    usable_before = gap is not None and gap > 0 and before_total > 0
+    time_word = _time_word(gap, now["day_steps"]) if gap is not None and gap > 0 else None
+
+    if usable_before:
+        pct = _round_half_away((total - before_total) * 100, before_total)
+        if pct >= 100:
+            tenths = _round_half_away(total * 10, before_total)
+            out.append(f"That is {tenths // 10}.{tenths % 10} times as many as {time_word}.")
+        elif pct >= 5:
+            out.append(f"That is {pct} % more than {time_word}.")
+        elif pct <= -5:
+            out.append(f"That is {-pct} % less than {time_word}.")
+        else:
+            out.append(f"That is about the same as {time_word}.")
+
+    names = ["Waste eaters", "Grass eaters", "Plains eaters", "Creatures that eat their own waste", "Creatures that eat everything"]
+    alive_idx = [i for i, n in enumerate(now["ways"]) if n > 0]
+    alive_idx.sort(key=lambda i: (-now["ways"][i], i))
+    only_way = len(alive_idx) == 1
+
+    for i in alive_idx:
+        name = names[i]
+        count = now["ways"][i]
+        if only_way:
+            out.append(f"{name} are all that is left.")
+            continue
+        if count * 200 < total:
+            display = "under 1 %"
+        else:
+            share = _round_half_away(count * 100, total)
+            display = "over 99 %" if share == 100 else f"{share} %"
+        suffix = ""
+        if usable_before:
+            old = before["ways"][i]
+            if _growing(count, total, old, before_total):
+                suffix = " and growing"
+            elif _shrinking(count, total, old, before_total):
+                suffix = " and shrinking"
+            else:
+                suffix = " and steady"
+        out.append(f"{name} are {display}{suffix}.")
+
+    if usable_before:
+        for i in range(5):
+            if before["ways"][i] > 0 and now["ways"][i] == 0:
+                out.append(f"{names[i]} have died out since {time_word}.")
+
+    if now["largest"] is not None and now["tied"] is not None:
+        tied = now["tied"]
+        largest = now["largest"]
+        if tied == 0:
+            out.append("Nobody is tied to another.")
+        else:
+            if tied == total:
+                out.append("All are tied to others.")
+            else:
+                if tied * 200 < total:
+                    display = "Under 1 %"
+                else:
+                    share = _round_half_away(tied * 100, total)
+                    display = "Over 99 %" if share == 100 else f"{share} %"
+                out.append(f"{display} are tied to others.")
+            out.append(f"The largest body has {largest:,} members.")
+        if now["shut"]:
+            out.append("Sharing is off.")
+
+    return out
+
+
+def _alive_sentence(total):
+    if total == 1:
+        return "1 is alive."
+    if total < 1000:
+        return f"{total:,} are alive."
+    return f"{_sig_rounded(total, 3):,} are alive."
+
+
+def _sig_rounded(n, sig):
+    digits = len(str(n))
+    exponent = digits - 1
+    last_place = 10 ** (exponent - (sig - 1))
+    return ((n + last_place // 2) // last_place) * last_place
+
+
+def _round_half_away(num, den):
+    if num == 0:
+        return 0
+    sign = -1 if num < 0 else 1
+    a = -num if num < 0 else num
+    return sign * ((a + den // 2) // den)
+
+
+def _time_word(gap, day_steps):
+    if gap * 8 < 3 * day_steps:
+        return "a few hours ago"
+    if gap * 4 < 3 * day_steps:
+        return "half a day ago"
+    if gap * 2 < 3 * day_steps:
+        return "a day ago"
+    days = (2 * gap + day_steps) // (2 * day_steps)
+    return f"{days} days ago"
+
+
+def _growing(count, total, old, old_total):
+    return (
+        100 * (count * old_total - old * total) >= total * old_total
+        and count * 10 * old_total >= 11 * old * total
+    )
+
+
+def _shrinking(count, total, old, old_total):
+    return (
+        100 * (old * total - count * old_total) >= total * old_total
+        and count * 10 * old_total <= 9 * old * total
+    )
+```

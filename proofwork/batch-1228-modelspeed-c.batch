@@ -1,0 +1,14 @@
+# batch 12/28: the log reader model_speed.py (proofwork/speedlog/c/spec-MODELSPEED.md), run c. Same brief, test and limits in runs a, b and c.
+model qwen4-s-64k
+window KINMERE
+unload yes
+
+JOB kinmere-modelspeed-c
+brief briefs/brief-MODELSPEED.txt
+task briefs/task-MODELSPEED.txt
+review reviews/task-MODELSPEED-review.txt
+workdir proofwork/speedlog/c
+test python -B test_model_speed.py
+turns 40
+minutes 40
+note MODELSPEED: model_speed.py from the spec

@@ -1,0 +1,22 @@
+SIM code job MODELSPEED. Edit ONLY these files in this folder: model_speed.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+Read spec-MODELSPEED.md first; its rules S1 to S4 are this job.
+GOAL: model_speed.py reads the server logs of our model program and prints one line per load of a model.
+The file holds the four functions as empty stubs. Write them, with small helper functions where they make it clearer. Keep KEYS and the last two lines.
+1. read_loads(lines): S1, S2 and S3. One pass over the lines; keep only the counted samples of the load that is open.
+2. log_files(path): S4.
+3. table(rows): S4.
+4. main(argv): S4, with argparse. Read each file line by line.
+Python standard library only. Lines under 120 characters. One short comment where a rule is not obvious, naming it (S1 to S4).
+
+TEST: test_model_speed.py is frozen. If it fails, read the FAIL lines, fix the code, never the test. If you are sure the test is wrong, say why in the final message.
+ONLY this command runs in your terminal: python -B test_model_speed.py     Any other command is refused, and three refusals end the job.
+
+These test files are FROZEN (do not edit them): test_model_speed.py
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_model_speed.py
+Done = it prints MODEL SPEED OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints MODEL SPEED OK: one line.
