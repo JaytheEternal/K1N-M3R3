@@ -24,9 +24,16 @@ def log_dir():
     chosen = os.environ.get("REVIEW_LOG_DIR")
     if chosen:
         return chosen
-    here = os.path.dirname(os.path.abspath(__file__))
-    space = os.environ.get("KINMERE_WORKSPACE") or os.path.normpath(os.path.join(here, "..", "..", ".."))
-    return os.path.join(space, "DSH Outputs", "local-agent")
+    tail = os.path.join("DSH Outputs", "local-agent")
+    if os.environ.get("KINMERE_WORKSPACE"):
+        return os.path.join(os.environ["KINMERE_WORKSPACE"], tail)
+    # The nearest folder above that has the shared log: a second work copy lies deeper than the main one.
+    at = first = os.path.dirname(os.path.abspath(__file__))
+    while os.path.dirname(at) != at:
+        at = os.path.dirname(at)
+        if os.path.isdir(os.path.join(at, tail)):
+            return os.path.join(at, tail)
+    return os.path.join(first, "..", "..", "..", tail)   # not there: add_row() says so
 
 
 def runs_path():
@@ -72,7 +79,10 @@ def add_row(label, role, model, exit_code, secs, notes="", **more):
         raise ValueError("no such column: " + ", ".join(unknown))
     row = dict((k, "" if v is None else " ".join(str(v).split())) for k, v in row.items())
     path = runs_path()
-    os.makedirs(log_dir(), exist_ok=True)
+    if os.environ.get("REVIEW_LOG_DIR"):
+        os.makedirs(log_dir(), exist_ok=True)
+    elif not os.path.isdir(log_dir()):   # never start a second table in the wrong place
+        raise FileNotFoundError("no shared log folder at " + log_dir())
     with Locked():
         new = not os.path.isfile(path) or os.path.getsize(path) == 0
         lead = b""

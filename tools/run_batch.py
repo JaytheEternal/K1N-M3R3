@@ -642,6 +642,7 @@ def do_step(step, settings, i, jn, njobs, args, state):
     if reason is not None:
         print("REVIEW %s FAILED: %s" % (out, reason))
         state["review_failures"] += 1
+        state["failed"] = reason   # a failed review does not stop the batch, but the run log must say it
     return None
 
 
@@ -711,14 +712,16 @@ def run_steps(settings, steps, args, state, njobs, hold):
             jn += 1
         if hold is not None and step["kind"] in ("JOB", "REVIEW", "STUDIO"):
             reassert_booking(hold)
+        state["failed"] = None
         state["asked"] = True   # do_step says so when a step ended before it asked the model
         before, began = run_log.sizes(), time.monotonic()
         try:
             reason = do_step(step, settings, i, jn, njobs, args, state)
-            check_logged(step, settings, state, before, began, reason)
         except Exception as err:
+            check_logged(step, settings, state, before, began, type(err).__name__)
             print("BATCH STOP: step %d %s %s: %s" % (i, step["kind"], type(err).__name__, err))
             return stop_batch(3, settings, state)
+        check_logged(step, settings, state, before, began, reason or state["failed"])
         if reason is not None:
             print("BATCH STOP at step %d: %s" % (i, reason))
             return stop_batch(3, settings, state)

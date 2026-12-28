@@ -170,5 +170,47 @@ check("a tool that logs itself gets no second row", len(r) == 1 and r[0]["role"]
 r, out = batch("gate.batch", LOGS="1")
 check("a check step is no model run", len(r) == 1 and r[0]["label"] == "j-1" and "BATCH DONE" in out, out)
 
+
+# 5. the review's three points (12/28)
+import run_batch
+prompt_step = dict(kind="REVIEW", prompt="ask.txt", out="answer.txt")
+write("ask.txt", "?")
+run_batch.ROOT = T
+args = type("Args", (), dict(runner=None))()
+settings = dict(model="m1", review_tokens=1, review_effort="low", review_timeout=1)
+
+
+def step(fake_review=None, boom=None):
+    clear()
+    real = run_batch.do_step
+    if fake_review:
+        run_batch.REVIEW_CALL = write("review.py", fake_review)
+    if boom:
+        def broken(*a):
+            raise boom
+        run_batch.do_step = broken
+    state = dict(loaded=False, review_failures=0)
+    try:
+        run_batch.run_steps(settings, [prompt_step], args, state, 0, None)
+    finally:
+        run_batch.do_step = real
+    return rows()
+
+
+r = step("import sys\nsys.exit(1)\n")
+check("a failed review without a row says it failed", len(r) == 1 and r[0]["exit"] == "stopped"
+      and "review_call exit 1" in r[0]["notes"], r)
+r = step(boom=OSError("disk"))
+check("a step that crashed is logged", len(r) == 1 and "OSError" in r[0]["notes"], r)
+del os.environ["REVIEW_LOG_DIR"]
+own = run_log.__file__
+shared = os.path.join(T, "space", "DSH Outputs", "local-agent")
+run_log.__file__ = os.path.join(T, "space", "a", "Repo", ".worktrees", "copy", "tools", "run_log.py")
+check("no shared folder: refused", run_log.add_row_safe("w-1", "studio", "m", 0, 1) is False)
+os.makedirs(shared)
+check("a second work copy finds the shared log", run_log.add_row_safe("w-2", "studio", "m", 0, 1)
+      and os.path.isfile(os.path.join(shared, "runs.csv")))
+run_log.__file__ = own
+
 print("RUN LOG PROOF OK" if not fails else "FAILED %d" % len(fails))
 sys.exit(1 if fails else 0)
