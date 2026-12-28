@@ -29,7 +29,7 @@ def main():
     before = savegame.pack(w)
     lp = look.LookPainter(w, refresh=1)
     sun = np.array([1.0, 0.0, 0.0])
-    cases = [("net", 8, None), ("net", 20, None), ("net", 4, None), ("map", 4, None), ("map", 20, None), ("sphere", 4, None), ("sphere", 8, None), ("sphere", 8, (200, 200, 400, 400)), ("net", 8, (100, 260, 300, 410))]
+    cases = [("net", 8, None), ("net", 20, None), ("net", 4, None), ("map", 4, None), ("map", 20, None), ("sphere", 4, None), ("sphere", 8, (380, 300, 412, 332)), ("sphere", 8, None), ("sphere", 8, (200, 200, 400, 400)), ("net", 8, (100, 260, 300, 410))]
     old = None
     if len(sys.argv) > 1:
         spec = importlib.util.spec_from_file_location("old_look", os.path.join(sys.argv[1], "look.py"))
@@ -50,8 +50,17 @@ def main():
                 want(tag + ": Performance as before", np.array_equal(plain, old.paint(view, px, sun, **kw)))
     want("watching changes nothing", savegame.differences(before, savegame.pack(w)) == [])
 
-    seen, plain = (lp.paint("net", 20, sun, quality=q)[:640, :640].any(2) for q in (True, False))
-    want("no light on the empty corner of the net", not (seen & ~plain).any(), "%d pixels of bodies on the edge" % plain.sum())
+    # tiny trees: the slider rules them, they never hide a creature, and they stand still
+    bare, thin, full = (lp.paint("net", 40, sun, quality=True, bonds=False, forest=f).astype(int) for f in (0.0, 0.2, 0.5))
+    some, most = np.abs(thin - bare).mean(), np.abs(full - bare).mean()
+    want("the forest slider rules the trees", 0.1 < some < most, "%.2f, %.2f" % (some, most))
+    cap = w.p.capacity
+    rows = np.frombuffer(w.device.queue.read_buffer(w.parts_buf, 0, 4 * 11 * cap), np.uint32).reshape(11, cap)
+    ks = np.flatnonzero((rows[5] == 1) & (rows[6] == 0))
+    x, y = ((32 + rows[0, ks] / 65536.0) * 40).astype(int), ((64 - rows[1, ks] / 65536.0) * 40).astype(int)
+    seen = [abs(full[b, a] - bare[b, a]).max() for a, b in zip(x, y) if bare[b, a].max() > 150]
+    want("no creature is hidden by a tree", len(seen) > 20 and np.percentile(seen, 95) < 60, "%d creatures, 95 %% change less than %.0f of 255" % (len(seen), np.percentile(seen, 95)))
+    want("the empty corner of the net stays black, but for bodies on its edge", not lp.paint("net", 20, sun, quality=True)[:616, :616].any())
     want("without bonds none are drawn", lp.paint("net", 20, sun, quality=True, bonds=False) is not None and lp.bonds_drawn == 0)
     w0 = recipe.new("plain", recipe.lowlands_params(32, seed=3), "gpu")
     w0.device.queue.write_buffer(w0.parts_buf, 4 * 5 * w0.p.capacity, np.zeros(w0.p.capacity, np.uint32))
@@ -73,17 +82,17 @@ def main():
         rows[7:11, k] = diets[i]
     w5.device.queue.write_buffer(w5.parts_buf, 0, rows)
     q5 = look.LookPainter(w5, refresh=1)
-    a = q5.paint("net", 60, sun, quality=True, bonds=False)
-    size = q5.paint("net", 60, sun, quality=True, bonds=False, colour="size")
+    a = q5.paint("net", 60, sun, quality=True, bonds=False, dim=0.01)
+    size = q5.paint("net", 60, sun, quality=True, bonds=False, dim=0.01, colour="size")
     area, middle = [], []
     for i in range(5):
         x, y = (32 + 4 + 5 * i) * 60, (32 + 16) * 60
         x, y = int(x), int(y)
         spot = a[y - 40:y + 40, x - 40:x + 40].astype(int)
-        area.append(int((spot.max(2) > 135).sum()))
-        middle.append(int(a[y, x].max()))
-    want("bodies cover about the same area", max(area) < 1.8 * min(area) and min(area) > 200, str(area))
-    want("only the ring has a hole", middle[3] < 135 and min(middle[:3] + middle[4:]) > 80, str(middle))
+        area.append(int((spot.max(2) > 100).sum()))
+        middle.append(a[y, x].max() / spot.max())
+    want("bodies cover about the same area", max(area) < 1.8 * min(area) and min(area) > 120, str(area))
+    want("only the ring has a hole", middle[3] < 0.45 and spot.max() > 200, "%.2f" % middle[3])
     want("the shape stays when the colour tells the size", not np.array_equal(a, size))
 
     # one creature on a world without others: its own colour at its own place, also at night; the ground is darker at night

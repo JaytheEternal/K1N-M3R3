@@ -18,7 +18,8 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - With bonds on, a second film shows bodies by size. (12/26)
 
 **Viewer**
-- A Quality look (key L, or the View menu): a lit planet with real day and night, creatures as glowing specks from far away and as round bodies with bonds between them up close. The menu shows what it costs on your PC; on the test PC about 1 ms a picture. Hills, soft edges and the blue rim are decoration, the rest is the real world. (12/27)
+- A Quality look (key L, or the View menu): a lit planet with hills, valleys, real day and night and a thin layer of air. From far away creatures are glowing specks. Closer in, each way of life has its own solid shape: ball for grass eaters, pyramid for waste eaters, double pyramid for plains eaters, cube for those that eat everything, ring for those that eat their own waste. Forests are tiny moss trees that turn see-through in front of a creature. Hills, tree height, soft edges and air are decoration, the rest is the real world. (12/27)
+- Kinmere times both looks on your PC when it starts, recommends one, and lets you choose. The View menu shows what each look costs. (12/27)
 - Kinmere starts with a double-click now: a folder with Kinmere.exe that brings everything it needs, with nothing to install. A small lowlands world opens on the turning globe, already running. (12/27)
 - When the graphics card can't run Kinmere, a message says in plain words what is missing. (12/27)
 - Going back in time now brings back everything in a study world: terrain, forests, body genes, bonds, brains, and every switch as it was. A world that went back and ran on is exactly the world that never went back. (12/27)

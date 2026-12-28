@@ -18,3 +18,6 @@ Work in whole numbers. The dict is not changed.
 (no file to download: after a few seconds 75,000 creatures live on it), shown as the turning globe, running, with the readout on. Options after `start.py` go to the viewer as they are, and then nothing is chosen for them.
 **C. The folder.** `Kinmere.exe` is a small starter that runs `python\pythonw.exe -E -s -B gpu\start.py` beside it and shows a small sign until the window of Kinmere is there. Beside it also: python with only the packages needed and all licence texts, gpu, README, LICENSE, CHANGELOG.
 Saves and pictures go to `saves` and `snapshots` in the folder, or to `Documents\Kinmere` when the folder can't be written to.
+**D. The opening window** (Jay, 12/27: like a videogame). Kinmere.exe makes its first world, runs it a little and times one picture of each look on this PC. A window names the card, its memory and the two times, and recommends the Quality
+look when 30 of its pictures a second take at most 60 % of the time, else the Performance look. The recommended look is chosen beforehand; the person may choose either, and Quality against the recommendation shows a warning. "Don't ask
+again" keeps the choice in `saves/start.json`; a broken note is ignored. Closing the window ends Kinmere.

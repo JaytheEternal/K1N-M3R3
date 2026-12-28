@@ -44,7 +44,7 @@ KEYS = [
     ("Sim", "n", "new world", ("n",)),
     ("View", "v", "net / map / sphere", ("v",)),
     ("View", "w", "look: the world / the data (film colours or measuring colours)", ("w",)),
-    ("View", "l", "world look: Quality on / off (solid creatures; hills, soft edges, the air and the light on a creature are only decoration)", ("l",)),
+    ("View", "l", "world look: Quality on / off (solid creatures, tiny trees; hills, tree height, soft edges, the air and the light on a creature are only decoration)", ("l",)),
     ("View", "x", "world look: colour by way of life / by body size", ("x",)),
     ("View", "c", "data look: creature symbols on / off", ("c",)),
     ("View", "g", "graphs on / off", ("g",)),
@@ -649,7 +649,7 @@ class Viewer:
         if getattr(w, "terrain", None) is not None:
             rows += list(zip(bp_terrain.FILM_LAND["colors"], bp_terrain.FILM_LAND["names"]))
         if getattr(w, "forest", None) is not None and self.forest > 0:
-            rows.append((look.FOREST, "forest"))
+            rows.append((look.FOREST, "forest (height is only for looks)" if self.quality else "forest"))
         return rows
 
     def sign(self, text):
@@ -1737,7 +1737,7 @@ def run_gui(v):
                 tk.Label(top, text=what, bg=BG, fg=DIM, anchor="w").grid(
                     row=row, column=1, sticky="w", padx=(0, 14))
                 row += 1
-        tk.Label(top, text="Symbols (when zoomed in)", bg=BG, fg="white", font=head, anchor="w").grid(
+        tk.Label(top, text="Symbols (data look, when zoomed in)", bg=BG, fg="white", font=head, anchor="w").grid(
             row=row, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 2))
         row += 1
         for shown, what in SYMBOLS:
@@ -2007,7 +2007,7 @@ def run_gui(v):
         want("controls window opens", top is not None and top.winfo_exists())
         if top is not None and top.winfo_exists():
             texts = {w.cget("text") for w in top.winfo_children() if isinstance(w, tk.Label)}
-            need = set(GROUPS) | {"Symbols (when zoomed in)"}
+            need = set(GROUPS) | {"Symbols (data look, when zoomed in)"}
             need |= {s for g, s, w, c in KEYS} | {w for g, s, w, c in KEYS}
             need |= {a for a, b in SYMBOLS} | {b for a, b in SYMBOLS}
             want(f"controls window misses {sorted(need - texts)}", not (need - texts))

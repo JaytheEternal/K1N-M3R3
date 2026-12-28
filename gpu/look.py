@@ -26,6 +26,12 @@ NEAR_QUALITY = 16.0   # spec QUALITY Q5: balls are only told apart from specks w
 FOREST, BOND = (22, 70, 38), (235, 235, 225)        # spec LOOK L4, L8; the same numbers stand in look.wgsl
 
 
+def tree_slices(sq_px):
+    """How many invocations share the rows of one tree: the same rule as in look.wgsl."""
+    q = np.float32(sq_px)
+    return 16 if q >= 64 else 4 if q >= 24 else 1
+
+
 def _groups(n, w=256):
     g = (n + w - 1) // w
     gx = min(g, 65535)
@@ -79,7 +85,7 @@ class LookPainter:
         pl = d.create_pipeline_layout(bind_group_layouts=[bgl])
         self.pipes = {}
         for name in ("energy_stats", "count", "ground", "pixels",
-                     "bonds", "discs", "resolve", "shine", "finish"):
+                     "bonds", "discs", "resolve", "shine", "trees", "finish"):
             self.pipes[name] = d.create_compute_pipeline(
                 layout=pl, compute={"module": module, "entry_point": name})
 
@@ -95,7 +101,7 @@ class LookPainter:
         self.stat_buf = d.create_buffer(size=4 * cap, usage=st)
         self.keybuf = None                          # one u32 per pixel, near case only
         self._key_px = 0
-        self.glow_buf = None                        # spec QUALITY: four u32 per pixel, made for the first Quality picture
+        self.glow_buf = None                        # spec QUALITY: five u32 per pixel, made for the first Quality picture
         self._glow_px = 0
         self.image_buf = None
         self.image_size = 0
@@ -175,10 +181,10 @@ class LookPainter:
             self._make_group(self.world)
 
     def _ensure_glow(self):
-        """spec QUALITY: the light buffer, as large as the picture buffer times four."""
+        """spec QUALITY: the light buffer, as large as the picture buffer times five."""
         if self.glow_buf is None or self._img_px > self._glow_px:
             self.glow_buf = self.world.device.create_buffer(
-                size=4 * self.image_size, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST)
+                size=5 * self.image_size, usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST)
             self._glow_px = self._img_px
             self._make_group(self.world)
 
@@ -295,7 +301,7 @@ class LookPainter:
         if self.keybuf is not None:
             enc.clear_buffer(self.keybuf)
         if quality:
-            enc.clear_buffer(self.glow_buf, 0, 16 * W * H)
+            enc.clear_buffer(self.glow_buf, 0, 20 * W * H)
         cp = enc.begin_compute_pass()
         if far and not quality:
             self._dispatch(enc, cp, "count", _groups(cap))
@@ -303,11 +309,13 @@ class LookPainter:
         self._dispatch(enc, cp, "pixels", _groups(W * H))
         if not far:
             self._dispatch(enc, cp, "bonds", _groups(cap))
-            self._dispatch(enc, cp, "discs", _groups(cap))
+            self._dispatch(enc, cp, "discs", _groups(cap * (4 if quality else 1)))      # as many as in look.wgsl
             if not quality:
                 self._dispatch(enc, cp, "resolve", _groups(W * H))
         if quality:
             self._dispatch(enc, cp, "shine", _groups(cap))
+            if not far and world.forest is not None and forest > 0:
+                self._dispatch(enc, cp, "trees", _groups(S * 3 * tree_slices(sq_px)))
             self._dispatch(enc, cp, "finish", _groups(W * H))
         cp.end()
         world.device.queue.submit([enc.finish()])

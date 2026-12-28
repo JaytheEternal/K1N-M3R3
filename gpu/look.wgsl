@@ -37,7 +37,7 @@ struct Uq {
 @group(0) @binding(12) var<storage, read_write> keybuf: array<atomic<u32>>;
 @group(0) @binding(13) var<storage, read_write> cls: array<u32>;
 @group(0) @binding(14) var<storage, read_write> statbuf: array<f32>;
-@group(0) @binding(15) var<storage, read_write> glow: array<atomic<u32>>;   // spec QUALITY: 4 a pixel: red, green, blue light, height of a bond
+@group(0) @binding(15) var<storage, read_write> glow: array<atomic<u32>>;   // spec QUALITY: 5 a pixel: red, green, blue light, height of a bond, tree
 
 fn frame_row(f: u32, k: u32) -> vec3<f32> {
   let o = f * 9u + k * 3u;
@@ -229,6 +229,8 @@ fn ridges(p: vec3<f32>) -> f32 {
 }
 
 // The land at p, flowing smoothly from one square's middle to the next: colour, and in w the height of that kind of land.
+var<private> woods: f32;                           // forest cover at the last place land() looked at, 0 to 1
+
 fn land(p: vec3<f32>) -> vec4<f32> {
   let d = normalize(p);
   let face = dir_to_square(d) / (uq.NN * uq.NN);
@@ -239,19 +241,22 @@ fn land(p: vec3<f32>) -> vec4<f32> {
   let f = at - c;
   let w = f * f * (3.0 - 2.0 * f);
   var sum = vec4<f32>(0.0);
+  woods = 0.0;
   for (var k = 0u; k < 4u; k = k + 1u) {
     let o = vec2<f32>(f32(k & 1u), f32(k >> 1u));
     let a = ((c + o + 0.5) / Nf - 0.5) * PI / 2.0;   // the middle of that square; past the edge it lies on the next face
     let q = dir_to_square(normalize(frame_row(face, 0u) + tan(a.x) * frame_row(face, 1u) + tan(a.y) * frame_row(face, 2u)));
     let share = mix(1.0 - w, w, o);
     sum = sum + unpack4x8unorm(colour[q]) * share.x * share.y;
+    if (uq.has_forest == 1u) { woods = woods + f32(cover_buf[q]) / 255.0 * share.x * share.y; }
   }
   return sum;
 }
 
 fn height(p: vec3<f32>) -> f32 {
   let base = land(p).w;                      // lowlands lie low, dry plains high
-  return base + ridges(p) * (0.35 + 0.65 * base);
+  let crowns = woods * min(1.0, 2.0 * uq.forest) * (0.1 + 0.42 * noise(p * 2.1 + 9.0));   // Q9: a forest is a raised, rough carpet
+  return base + ridges(p) * (0.35 + 0.65 * base) + crowns;
 }
 
 fn planet(d: vec3<f32>, rim: f32) -> vec3<f32> {
@@ -420,6 +425,24 @@ fn pixel_box(lo: vec2<f32>, hi: vec2<f32>) -> vec4<i32> {
   return vec4<i32>(i32(a.x), i32(a.y), i32(b.x), i32(b.y));
 }
 
+// The pixels of row iy that the line a to b, w wide, can reach: at most a little more than it covers.
+fn row_span(a: vec2<f32>, b: vec2<f32>, w: f32, iy: i32, lo: i32, hi: i32) -> vec2<i32> {
+  let y = f32(iy) + 0.5;
+  let room = w / 2.0 + 1.0;
+  var t0 = 0.0;
+  var t1 = 1.0;
+  let dy = b.y - a.y;
+  if (abs(dy) > 1e-3) {
+    let p = (y - room - a.y) / dy;
+    let q = (y + room - a.y) / dy;
+    t0 = clamp(min(p, q), 0.0, 1.0);
+    t1 = clamp(max(p, q), 0.0, 1.0);
+  }
+  let x0 = a.x + t0 * (b.x - a.x);
+  let x1 = a.x + t1 * (b.x - a.x);
+  return vec2<i32>(max(lo, i32(floor(clamp(min(x0, x1) - room, -2.0, 1e6))) - 1), min(hi, i32(ceil(clamp(max(x0, x1) + room, -2.0, 1e6))) + 1));
+}
+
 // Does the line a to b, w wide, touch the picture?
 fn touches(a: vec2<f32>, b: vec2<f32>, w: f32) -> bool {
   let lo = vec2<f32>(-w / 2.0);
@@ -474,12 +497,13 @@ fn draw_half(i: u32, j: u32, wdt: f32) -> bool {
   let box = pixel_box(min(a, b) - wdt, max(a, b) + wdt);
   if (!touches(a, b, wdt)) { return false; }
   for (var iy = box.y; iy <= box.w; iy = iy + 1) {
-    for (var ix = box.x; ix <= box.z; ix = ix + 1) {
+    let span = row_span(a, b, wdt, iy, box.x, box.z);
+    for (var ix = span.x; ix <= span.y; ix = ix + 1) {
       let away = seg_dist(vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5), a, b);
       if (away <= wdt / 2.0) {
         let at = u32(iy) * lp.W + u32(ix);
         atomicMax(&keybuf[at], 1u);
-        if (lp.quality == 1u) { atomicMax(&glow[4u * at + 3u], u32(1000.0 * (1.0 - 2.0 * away / wdt))); }
+        if (lp.quality == 1u) { atomicMax(&glow[5u * at + 3u], u32(1000.0 * (1.0 - 2.0 * away / wdt))); }
       }
     }
   }
@@ -586,6 +610,89 @@ fn solid(shape: u32, o: vec2<f32>, dir: vec2<f32>) -> vec4<f32> {
   return vec4<f32>(n, 1.0 - smoothstep(0.0, 0.16, min(next - near, near - back)));
 }
 
+// --- spec QUALITY Q9: tiny moss trees. Where they stand and how tall they are is decoration; how many there are is the forest's cover.
+struct Tree { there: bool, foot: vec2<f32>, top: vec2<f32>, crown: f32, face: f32, day: f32 };
+
+fn tree(s: u32, j: u32) -> Tree {
+  var t: Tree;
+  t.there = false;
+  let c = f32(cover_buf[s]) / 255.0;
+  let id = vec3<i32>(i32(s), i32(j), 7);
+  if (3.0 * c <= f32(j) + 0.15 + 0.7 * hash3(id)) { return t; }
+  let NN = uq.NN;
+  let face = s / (NN * NN);
+  let pu = (f32((s / NN) % NN) + 0.1 + 0.8 * hash3(id + 11)) * 65536.0;
+  let pv = (f32(s % NN) + 0.1 + 0.8 * hash3(id + 23)) * 65536.0;
+  let Lr = f32(NN) * 65536.0;
+  let d = normalize(frame_row(face, 0u) + tan(pu * (PI / 2.0) / Lr - PI / 4.0) * frame_row(face, 1u) + tan(pv * (PI / 2.0) / Lr - PI / 4.0) * frame_row(face, 2u));
+  let tall = uq.sq_px * (0.9 + 0.8 * hash3(id + 37));
+  t.foot = on_screen(face_pos(face, pu, pv));
+  var lean = vec2<f32>(0.0, -0.5);                 // seen a little from the side, so that a tree has a height on the screen
+  if (lp.view == 2u) {
+    if (dot(d, vec3(lp.cx, lp.cy, lp.cz)) <= 0.0) { return t; }
+    lean = vec2<f32>(dot(d, vec3(lp.rx, lp.ry, lp.rz)), -dot(d, vec3(lp.ux, lp.uy, lp.uz))) + vec2<f32>(0.0, -0.4);
+  }
+  t.top = t.foot + lean * tall;
+  t.crown = uq.sq_px * (0.24 + 0.16 * hash3(id + 53));
+  t.face = hash3(id + 71);
+  t.day = smoothstep(-0.12, 0.3, dot(d, vec3<f32>(uq.sunx, uq.suny, uq.sunz)));
+  t.there = true;
+  return t;
+}
+
+fn tree_slices() -> u32 {                          // the same rule as in look.py
+  return select(select(1u, 4u, uq.sq_px >= 24.0), 16u, uq.sq_px >= 64.0);
+}
+
+fn stem(t: Tree) -> f32 { return max(0.5, 0.13 * t.crown); }
+
+// 1 in the crown, 2 on the stem, 0 beside the tree.
+fn tree_part(t: Tree, p: vec2<f32>) -> u32 {
+  let o = (p - t.top) / t.crown;
+  let q = length(o);
+  if (q < 1.0 && q <= 0.86 + 0.14 * cos(9.0 * atan2(o.y, o.x) + 6.28 * t.face)) { return 1u; }
+  if (seg_dist(p, t.foot, t.top) <= stem(t)) { return 2u; }
+  return 0u;
+}
+
+@compute @workgroup_size(256)
+fn trees(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  // Large trees are shared out: each invocation draws every `slices`-th row of one tree, else a few would do all the work.
+  let i = gid.y * (nwg.x * 256u) + gid.x;
+  let slices = tree_slices();
+  let s = i / (3u * slices);
+  if (s >= uq.S) { return; }
+  let j = (i / slices) % 3u;
+  let slice = i32(i % slices);
+  {
+    let t = tree(s, j);
+    if (!t.there) { return; }
+    let box = pixel_box(min(t.foot, t.top - t.crown) - 1.0, max(t.foot, t.top + t.crown) + 1.0);
+    for (var iy = box.y + slice; iy <= box.w; iy = iy + i32(slices)) {
+      var span = row_span(t.foot, t.top, 2.0 * stem(t), iy, box.x, box.z);
+      if (abs(f32(iy) + 0.5 - t.top.y) <= t.crown) {
+        span = vec2<i32>(max(box.x, min(span.x, i32(floor(t.top.x - t.crown)))), min(box.z, max(span.y, i32(ceil(t.top.x + t.crown)))));
+      } else if (f32(iy) < min(t.foot.y, t.top.y) - stem(t) - 1.0 || f32(iy) > max(t.foot.y, t.top.y) + stem(t) + 1.0) { continue; }
+      for (var ix = span.x; ix <= span.y; ix = ix + 1) {
+        if (tree_part(t, vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5)) > 0u) {
+          atomicMax(&glow[5u * (u32(iy) * lp.W + u32(ix)) + 4u], 1u + 4u * s + j);
+        }
+      }
+    }
+  }
+}
+
+fn tree_colour(t: Tree, p: vec2<f32>) -> vec3<f32> {
+  let light = t.day * vec3<f32>(1.05, 1.02, 0.95) + (1.0 - 0.6 * t.day) * vec3<f32>(0.32, 0.38, 0.52);
+  if (tree_part(t, p) == 2u) { return vec3<f32>(78.0, 84.0, 48.0) * light; }
+  let o = (p - t.top) / t.crown;
+  let q = min(1.0, length(o));
+  let n = vec3<f32>(o.x, -o.y, sqrt(max(0.0, 1.0 - q * q)));
+  let fronds = 0.5 + 0.5 * cos(18.0 * atan2(o.y, o.x) + 6.28 * t.face) * smoothstep(0.1, 0.6, q);   // little leaves around the middle
+  let green = mix(vec3<f32>(34.0, 104.0, 58.0), vec3<f32>(74.0, 128.0, 52.0), t.face);
+  return green * (0.35 + 0.8 * max(0.0, dot(n, normalize(vec3<f32>(-0.5, 0.6, 0.65))))) * (0.72 + 0.4 * fronds) * light * 1.15;
+}
+
 // --- spec QUALITY Q5, Q6: the light a creature gives off, added up pixel by pixel. ---
 @compute @workgroup_size(256)
 fn shine(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
@@ -604,7 +711,7 @@ fn shine(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups)
       let q = distance(vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5), p) / reach;
       if (q >= 1.0) { continue; }
       let light = vec3<u32>(4096.0 * power * (1.0 - q * q) * (1.0 - q * q) * col);
-      let at = 4u * (u32(iy) * lp.W + u32(ix));
+      let at = 5u * (u32(iy) * lp.W + u32(ix));
       atomicAdd(&glow[at], light.x);
       atomicAdd(&glow[at + 1u], light.y);
       atomicAdd(&glow[at + 2u], light.z);
@@ -619,7 +726,7 @@ fn finish(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
   if (i >= lp.W * lp.H) { return; }
   let was = image[i];
   var col = vec3<f32>(f32(was & 255u), f32((was >> 8u) & 255u), f32((was >> 16u) & 255u));
-  let light = vec3<f32>(f32(atomicLoad(&glow[4u * i])), f32(atomicLoad(&glow[4u * i + 1u])), f32(atomicLoad(&glow[4u * i + 2u]))) / 4096.0;
+  let light = vec3<f32>(f32(atomicLoad(&glow[5u * i])), f32(atomicLoad(&glow[5u * i + 1u])), f32(atomicLoad(&glow[5u * i + 2u]))) / 4096.0;
   let top = max(light.x, max(light.y, light.z));
   if (top > 0.0 && !(lp.view == 0u && was == 0xFF000000u)) {   // no light on the empty corners of the net
     var a = 1.0 - exp(-1.6 * top);
@@ -632,7 +739,7 @@ fn finish(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
   if (uq.far == 0u) {
     let key = atomicLoad(&keybuf[i]);
     if (key == 1u) {
-      let q = 1.0 - f32(atomicLoad(&glow[4u * i + 3u])) / 1000.0;
+      let q = 1.0 - f32(atomicLoad(&glow[5u * i + 3u])) / 1000.0;
       col = vec3<f32>(235.0, 235.0, 225.0) * (0.5 + 0.5 * sqrt(max(0.0, 1.0 - q * q)));
     } else if (key > 1u) {
       let k = key - 2u;
@@ -646,6 +753,13 @@ fn finish(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
         col = col + vec3<f32>(120.0) * pow(gleam, 40.0) + vec3<f32>(55.0) * max(0.0, hit.w);
       }
     }
+    let who = atomicLoad(&glow[5u * i + 4u]);
+    if (who > 0u && !(lp.view == 0u && was == 0xFF000000u)) {
+      let t = tree((who - 1u) / 4u, (who - 1u) % 4u);
+      let here = vec2<f32>(f32(i % lp.W) + 0.5, f32(i / lp.W) + 0.5);
+      let hides = select(0.95, 0.22, key > 0u);      // see-through where it would hide a creature or a bond
+      col = mix(col, tree_colour(t, here) * uq.dim, hides * min(1.0, 2.0 * uq.forest));
+    }
   }
   image[i] = pack_rgb(col);
 }
@@ -653,17 +767,20 @@ fn finish(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
 // --- spec LOOK L7: one filled disc per creature, higher slot wins. ----------
 @compute @workgroup_size(256)
 fn discs(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
-  let k = gid.y * (nwg.x * 256u) + gid.x;
+  let fine = lp.quality == 1u;
+  let slices = select(1u, 4u, fine);               // Quality: four invocations share the rows of one body (look.py starts as many)
+  let i = gid.y * (nwg.x * 256u) + gid.x;
+  let k = i / slices;
   if (k >= uq.cap || !alive(k)) { return; }
   if (lp.view == 2u && dot(slot_dir(k), vec3(lp.cx, lp.cy, lp.cz)) <= 0.0) { return; }
   let p = on_screen(slot_pos(k));
-  let fine = lp.quality == 1u;
   let r = select(radius_of(k), body_radius(k), fine);
   let shape = way_class(k);
   var dir = vec2<f32>(0.0, 1.0);
   if (fine) { dir = heading(k); }
   let box = pixel_box(p - r, p + r);
-  for (var iy = box.y; iy <= box.w; iy = iy + 1) {
+  if (box.x > box.z) { return; }
+  for (var iy = box.y + i32(i % slices); iy <= box.w; iy = iy + i32(slices)) {
     for (var ix = box.x; ix <= box.z; ix = ix + 1) {
       let at = vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5);
       if (distance(at, p) <= r && (!fine || solid(shape, vec2<f32>(at.x - p.x, p.y - at.y) / r, dir).w >= 0.0)) {
