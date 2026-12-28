@@ -5,9 +5,10 @@ What is real and what is decoration: the kind of ground, forests, day and night,
 direction the light on a creature comes from are decoration. The help page says so.
 
 - **Q1 Ground.** For each pixel its direction d on the planet (all three views). The ground colour flows smoothly from the middle of one square to the next, looked up at most 0.45 of a square beside d, so edges are soft and
-  irregular. Forest is mixed in as in LOOK L4.
+  irregular. Forest is mixed in as in LOOK L4. From afar (a square under 26 pixels, in full under 9) borders are wide and ragged: the colour and height of a pixel are a mean over about two squares, drawn from up to about four squares
+  away. Close up they are where they are.
 - **Q2 Relief** (second version, after Jay: "no way to see depth"). Every kind of land has a height: lowlands lowest, then grassland, land with both foods, dry plains highest. Ridges and valleys fixed to the planet come on top, strong on high
-  land, weak in the lowlands. Slopes facing the sun are bright, the others dark; valleys are darker, high ridges a little paler. The relief is decoration: the sim has no height. That lowlands are dark and separate is real.
+  land, weak in the lowlands. Slopes facing the sun are bright, the others dark; valleys are darker, high ridges a little paler. From afar the floor of the lowlands also lies in shade. The relief is decoration: the sim has no height. That lowlands are dark and separate is real.
 - **Q3 Light.** Real sun direction. Night is dark and bluish (about a third of the day), the edge between day and night is soft.
 - **Q4 Air.** Sphere only. The globe is drawn at 0.94 of the size it has in Performance. Its edge is shaded, with a thin blue veil that is strong on the day side, and a thin blue glow outside the edge fades into black.
 - **Q5 Far** (a square under 16 pixels; Performance: 8): every creature is a small glowing speck in the colour of LOOK L5, added up; where many overlap the light grows towards full colour and keeps their mean hue. No bonds. Towards the edge of the globe the specks fade a little, by day and night alike.
@@ -17,6 +18,6 @@ direction the light on a creature comes from are decoration. The help page says 
   lit tubes with the course and width of LOOK L8. Creatures and bonds are never darkened by night. The higher slot wins, as in L7. In net and map `bonds_drawn` is the same number as in Performance wherever both are near.
 - **Q7 The switch.** `v.quality`: off when started with `viewer.py`, chosen in the opening window (spec START D) when started with Kinmere.exe. View menu: "Quality look" on or off; beside it the time one picture takes on this PC with it on and with it off, each as soon as it has been seen. Key `l`. Only for the world look; off is the Performance look.
 - **Q8 The guide** under the picture shows the shape in front of each way of life while bodies are drawn, and a line with the five shapes when the colour tells the body size.
-- **Q9 Forests** (Jay, 12/27: the creatures are microscopic, so forests are tiny moss trees that tower over them). Far: forest cover raises the ground of Q2 into a rough carpet. Near: up to three trees a square, as many as its cover asks for,
-  each a stem and a lobed crown, seen a little from the side. Trees stand at fixed places and are 0.9 to 1.7 squares tall. Where a tree would hide a creature or a bond it is at most 22 % solid. The forest slider fades them, at 0 there are
-  none. How much forest a square has is real; place within the square, height and form of a tree are decoration, and the guide says so.
+- **Q9 Forests** (Jay, 12/27: the creatures are microscopic, so forests are tiny moss trees that tower over them). Far: forest cover raises the ground of Q2 into a rough carpet. Near: a square has one tree, with a chance that follows its
+  cover. Each has a stem and tiers of fronds, is seen from the side and is 1.7 to 3.2 squares tall, about five to ten creatures. The tree whose foot is lower on the screen stands in front. Where a tree would hide a creature or a bond it is
+  at most 18 % solid. The forest slider fades them, at 0 there are none. How much forest a square has is real; place within the square, height and form of a tree are decoration, and the guide says so.

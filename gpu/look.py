@@ -29,7 +29,7 @@ FOREST, BOND = (22, 70, 38), (235, 235, 225)        # spec LOOK L4, L8; the same
 def tree_slices(sq_px):
     """How many invocations share the rows of one tree: the same rule as in look.wgsl."""
     q = np.float32(sq_px)
-    return 16 if q >= 64 else 4 if q >= 24 else 1
+    return 32 if q >= 64 else 4 if q >= 24 else 1
 
 
 def _groups(n, w=256):
@@ -315,7 +315,7 @@ class LookPainter:
         if quality:
             self._dispatch(enc, cp, "shine", _groups(cap))
             if not far and world.forest is not None and forest > 0:
-                self._dispatch(enc, cp, "trees", _groups(S * 3 * tree_slices(sq_px)))
+                self._dispatch(enc, cp, "trees", _groups(S * tree_slices(sq_px)))
             self._dispatch(enc, cp, "finish", _groups(W * H))
         cp.end()
         world.device.queue.submit([enc.finish()])

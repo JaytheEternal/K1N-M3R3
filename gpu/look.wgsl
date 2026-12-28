@@ -253,8 +253,28 @@ fn land(p: vec3<f32>) -> vec4<f32> {
   return sum;
 }
 
+// From afar the borders between kinds of land are wide and ragged, close up they are where they are: 0 near, 1 far.
+fn haze() -> f32 { return 1.0 - smoothstep(9.0, 26.0, uq.sq_px); }
+
+fn wide_land(p: vec3<f32>) -> vec4<f32> {
+  let w = haze();
+  if (w <= 0.0) { return land(p); }
+  let drift = (vec3<f32>(noise(p * 0.45 + 5.0), noise(p * 0.45 + 71.0), noise(p * 0.45 + 133.0)) - 0.5) * 3.6
+            + (vec3<f32>(noise(p * 1.1 + 15.0), noise(p * 1.1 + 81.0), noise(p * 1.1 + 143.0)) - 0.5) * 1.6;
+  let c = p + w * drift;
+  var sum = land(c) * 0.28;
+  var trees_ = woods * 0.28;
+  for (var k = 0u; k < 4u; k = k + 1u) {
+    let o = vec3<f32>(select(-1.0, 1.0, (k & 1u) == 1u), select(-1.0, 1.0, (k & 2u) == 2u), select(1.0, -1.0, k == 1u || k == 2u));
+    sum = sum + land(c + 1.25 * w * o) * 0.18;
+    trees_ = trees_ + woods * 0.18;
+  }
+  woods = trees_;
+  return sum;
+}
+
 fn height(p: vec3<f32>) -> f32 {
-  let base = land(p).w;                      // lowlands lie low, dry plains high
+  let base = wide_land(p).w * (1.0 + 0.45 * haze());    // lowlands lie low, dry plains high; from afar the basins are deeper
   let crowns = woods * min(1.0, 2.0 * uq.forest) * (0.1 + 0.42 * noise(p * 2.1 + 9.0));   // Q9: a forest is a raised, rough carpet
   return base + ridges(p) * (0.35 + 0.65 * base) + crowns;
 }
@@ -263,7 +283,8 @@ fn planet(d: vec3<f32>, rim: f32) -> vec3<f32> {
   let sq = PI / 2.0 / f32(uq.NN);                // one square, as an angle
   let p = d / sq;
   let wob = (vec3<f32>(noise(p * 1.3 + 5.0), noise(p * 1.3 + 71.0), noise(p * 1.3 + 133.0)) - 0.5) * 0.32;
-  var col = land(p + wob).xyz * 255.0;
+  let here = wide_land(p + wob);
+  var col = here.xyz * 255.0 * (1.0 + haze() * 0.5 * (noise(p * 0.21 + 47.0) - 0.5));   // no two plains look quite the same
   let t1 = normalize(cross(d, select(vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(1.0, 0.0, 0.0), abs(d.z) > 0.8)));
   let t2 = cross(d, t1);
   let e = 0.7;
@@ -277,6 +298,8 @@ fn planet(d: vec3<f32>, rim: f32) -> vec3<f32> {
   let lit = day * (0.1 + 1.1 * max(0.0, dot(n, sun)));
   let sky = 0.75 + 0.5 * dot(n, d) * smoothstep(0.1, 1.1, h);   // valleys see less of the sky
   col = col * (0.62 + 0.5 * h);
+  let sunk = haze() * (1.0 - smoothstep(0.05, 0.42, here.w));
+  col = mix(col, col * vec3<f32>(0.5, 0.55, 0.68), sunk);        // the floor of a basin lies in shade
   col = mix(col, col * 1.12 + 8.0, smoothstep(1.0, 1.5, h));     // high ridges are paler
   var out = col * (lit * vec3<f32>(1.08, 1.02, 0.94) + (1.0 - 0.6 * day) * sky * vec3<f32>(0.27, 0.32, 0.46));
   if (lp.view == 2u) { out = out * (0.42 + 0.58 * sqrt(rim)); }     // the ball turns away from us towards its edge
@@ -610,30 +633,30 @@ fn solid(shape: u32, o: vec2<f32>, dir: vec2<f32>) -> vec4<f32> {
   return vec4<f32>(n, 1.0 - smoothstep(0.0, 0.16, min(next - near, near - back)));
 }
 
-// --- spec QUALITY Q9: tiny moss trees. Where they stand and how tall they are is decoration; how many there are is the forest's cover.
-struct Tree { there: bool, foot: vec2<f32>, top: vec2<f32>, crown: f32, face: f32, day: f32 };
+// --- spec QUALITY Q9: tiny moss trees that tower over the creatures. Place, height and form are decoration; how many there are is the
+// forest's cover: a square has a tree with that chance.
+struct Tree { there: bool, foot: vec2<f32>, up: vec2<f32>, tall: f32, face: f32, day: f32 };
 
-fn tree(s: u32, j: u32) -> Tree {
+fn tree(s: u32) -> Tree {
   var t: Tree;
   t.there = false;
   let c = f32(cover_buf[s]) / 255.0;
-  let id = vec3<i32>(i32(s), i32(j), 7);
-  if (3.0 * c <= f32(j) + 0.15 + 0.7 * hash3(id)) { return t; }
+  let id = vec3<i32>(i32(s), 0, 7);
+  if (c <= 0.04 + 0.9 * hash3(id)) { return t; }
   let NN = uq.NN;
   let face = s / (NN * NN);
   let pu = (f32((s / NN) % NN) + 0.1 + 0.8 * hash3(id + 11)) * 65536.0;
   let pv = (f32(s % NN) + 0.1 + 0.8 * hash3(id + 23)) * 65536.0;
   let Lr = f32(NN) * 65536.0;
   let d = normalize(frame_row(face, 0u) + tan(pu * (PI / 2.0) / Lr - PI / 4.0) * frame_row(face, 1u) + tan(pv * (PI / 2.0) / Lr - PI / 4.0) * frame_row(face, 2u));
-  let tall = uq.sq_px * (0.9 + 0.8 * hash3(id + 37));
   t.foot = on_screen(face_pos(face, pu, pv));
-  var lean = vec2<f32>(0.0, -0.5);                 // seen a little from the side, so that a tree has a height on the screen
+  var lean = vec2<f32>(0.12 * (hash3(id + 61) - 0.5), -1.0);    // seen from the side, so that a tree has a height on the screen
   if (lp.view == 2u) {
     if (dot(d, vec3(lp.cx, lp.cy, lp.cz)) <= 0.0) { return t; }
-    lean = vec2<f32>(dot(d, vec3(lp.rx, lp.ry, lp.rz)), -dot(d, vec3(lp.ux, lp.uy, lp.uz))) + vec2<f32>(0.0, -0.4);
+    lean = lean + 0.5 * vec2<f32>(dot(d, vec3(lp.rx, lp.ry, lp.rz)), -dot(d, vec3(lp.ux, lp.uy, lp.uz)));
   }
-  t.top = t.foot + lean * tall;
-  t.crown = uq.sq_px * (0.24 + 0.16 * hash3(id + 53));
+  t.up = normalize(lean);
+  t.tall = uq.sq_px * (1.7 + 1.5 * hash3(id + 37));
   t.face = hash3(id + 71);
   t.day = smoothstep(-0.12, 0.3, dot(d, vec3<f32>(uq.sunx, uq.suny, uq.sunz)));
   t.there = true;
@@ -641,17 +664,29 @@ fn tree(s: u32, j: u32) -> Tree {
 }
 
 fn tree_slices() -> u32 {                          // the same rule as in look.py
-  return select(select(1u, 4u, uq.sq_px >= 24.0), 16u, uq.sq_px >= 64.0);
+  return select(select(1u, 4u, uq.sq_px >= 24.0), 32u, uq.sq_px >= 64.0);
 }
 
-fn stem(t: Tree) -> f32 { return max(0.5, 0.13 * t.crown); }
+// Half the width of the fronds at height y (0 foot, 1 tip): tiers, each wide below and narrow above, with ragged ends.
+fn fronds(t: Tree, y: f32) -> f32 {
+  if (y < 0.2 || y > 1.0) { return 0.0; }
+  let n = 5.0 + floor(3.0 * t.face);
+  let f = fract((y - 0.2) / 0.8 * n);
+  return t.tall * (0.03 + 0.24 * (1.0 - y)) * (1.0 - 0.62 * f);
+}
 
-// 1 in the crown, 2 on the stem, 0 beside the tree.
-fn tree_part(t: Tree, p: vec2<f32>) -> u32 {
-  let o = (p - t.top) / t.crown;
-  let q = length(o);
-  if (q < 1.0 && q <= 0.86 + 0.14 * cos(9.0 * atan2(o.y, o.x) + 6.28 * t.face)) { return 1u; }
-  if (seg_dist(p, t.foot, t.top) <= stem(t)) { return 2u; }
+// p seen from the tree: x across, y from the foot (0) to the tip (1).
+fn tree_at(t: Tree, p: vec2<f32>) -> vec2<f32> {
+  let q = p - t.foot;
+  return vec2<f32>(dot(q, vec2<f32>(-t.up.y, t.up.x)), dot(q, t.up) / t.tall);
+}
+
+// 1 in the fronds, 2 on the stem, 0 beside the tree.
+fn tree_part(t: Tree, q: vec2<f32>) -> u32 {
+  if (q.y < 0.0 || q.y > 1.0) { return 0u; }
+  let droop = q.y + 0.22 * abs(q.x) / t.tall;      // the fronds hang down at their ends
+  if (abs(q.x) < fronds(t, droop) * (0.86 + 0.14 * cos(q.x / t.tall * 190.0))) { return 1u; }
+  if (abs(q.x) < max(0.5, t.tall * 0.03 * (1.15 - q.y))) { return 2u; }
   return 0u;
 }
 
@@ -660,23 +695,18 @@ fn trees(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups)
   // Large trees are shared out: each invocation draws every `slices`-th row of one tree, else a few would do all the work.
   let i = gid.y * (nwg.x * 256u) + gid.x;
   let slices = tree_slices();
-  let s = i / (3u * slices);
+  let s = i / slices;
   if (s >= uq.S) { return; }
-  let j = (i / slices) % 3u;
-  let slice = i32(i % slices);
-  {
-    let t = tree(s, j);
-    if (!t.there) { return; }
-    let box = pixel_box(min(t.foot, t.top - t.crown) - 1.0, max(t.foot, t.top + t.crown) + 1.0);
-    for (var iy = box.y + slice; iy <= box.w; iy = iy + i32(slices)) {
-      var span = row_span(t.foot, t.top, 2.0 * stem(t), iy, box.x, box.z);
-      if (abs(f32(iy) + 0.5 - t.top.y) <= t.crown) {
-        span = vec2<i32>(max(box.x, min(span.x, i32(floor(t.top.x - t.crown)))), min(box.z, max(span.y, i32(ceil(t.top.x + t.crown)))));
-      } else if (f32(iy) < min(t.foot.y, t.top.y) - stem(t) - 1.0 || f32(iy) > max(t.foot.y, t.top.y) + stem(t) + 1.0) { continue; }
-      for (var ix = span.x; ix <= span.y; ix = ix + 1) {
-        if (tree_part(t, vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5)) > 0u) {
-          atomicMax(&glow[5u * (u32(iy) * lp.W + u32(ix)) + 4u], 1u + 4u * s + j);
-        }
+  let t = tree(s);
+  if (!t.there) { return; }
+  let top = t.foot + t.up * t.tall;
+  let wide = vec2<f32>(0.28 * t.tall, 0.1 * t.tall);
+  let box = pixel_box(min(t.foot, top) - wide, max(t.foot, top) + wide);
+  let front = u32(clamp(t.foot.y / f32(lp.H) * 2048.0 + 1024.0, 1.0, 8190.0));   // the nearer foot stands in front
+  for (var iy = box.y + i32(i % slices); iy <= box.w; iy = iy + i32(slices)) {
+    for (var ix = box.x; ix <= box.z; ix = ix + 1) {
+      if (tree_part(t, tree_at(t, vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5))) > 0u) {
+        atomicMax(&glow[5u * (u32(iy) * lp.W + u32(ix)) + 4u], (front << 19u) | s);
       }
     }
   }
@@ -684,13 +714,16 @@ fn trees(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups)
 
 fn tree_colour(t: Tree, p: vec2<f32>) -> vec3<f32> {
   let light = t.day * vec3<f32>(1.05, 1.02, 0.95) + (1.0 - 0.6 * t.day) * vec3<f32>(0.32, 0.38, 0.52);
-  if (tree_part(t, p) == 2u) { return vec3<f32>(78.0, 84.0, 48.0) * light; }
-  let o = (p - t.top) / t.crown;
-  let q = min(1.0, length(o));
-  let n = vec3<f32>(o.x, -o.y, sqrt(max(0.0, 1.0 - q * q)));
-  let fronds = 0.5 + 0.5 * cos(18.0 * atan2(o.y, o.x) + 6.28 * t.face) * smoothstep(0.1, 0.6, q);   // little leaves around the middle
-  let green = mix(vec3<f32>(34.0, 104.0, 58.0), vec3<f32>(74.0, 128.0, 52.0), t.face);
-  return green * (0.35 + 0.8 * max(0.0, dot(n, normalize(vec3<f32>(-0.5, 0.6, 0.65))))) * (0.72 + 0.4 * fronds) * light * 1.15;
+  let q = tree_at(t, p);
+  let shade = 0.35 + 0.75 * clamp(q.y, 0.0, 1.0);  // dark at the foot, light at the tip
+  if (tree_part(t, q) == 2u) { return vec3<f32>(132.0, 106.0, 70.0) * light * shade; }
+  let y = q.y + 0.22 * abs(q.x) / t.tall;
+  let side_ = clamp(q.x / max(fronds(t, y), 1.0), -1.0, 1.0);
+  let n = 5.0 + floor(3.0 * t.face);
+  let f = fract((y - 0.2) / 0.8 * n);              // each tier throws a shadow on the one below it
+  let green = mix(vec3<f32>(38.0, 108.0, 66.0), vec3<f32>(88.0, 132.0, 58.0), t.face);
+  let rib = 0.88 + 0.12 * cos((q.x / t.tall * 8.0 + y * 6.0) * 24.0);
+  return green * light * shade * (0.75 - 0.35 * side_) * (1.25 - 0.75 * f * f) * rib * 1.7;
 }
 
 // --- spec QUALITY Q5, Q6: the light a creature gives off, added up pixel by pixel. ---
@@ -702,7 +735,7 @@ fn shine(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups)
   let p = on_screen(slot_pos(k));
   var core = clamp(0.1 * uq.sq_px, 0.55, 1.2);   // far: a speck
   var power = 0.75;
-  if (uq.far == 0u) { core = body_radius(k); power = 0.35; }
+  if (uq.far == 0u) { core = body_radius(k); power = 0.15; }
   let reach = select(1.6, 2.0, uq.far == 1u) * core;
   let col = cls_colour(cls_of(k)) / 255.0;
   let box = pixel_box(p - reach, p + reach);
@@ -734,7 +767,7 @@ fn finish(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
       let c = (vec2<f32>(uq.x0 + (f32(i % lp.W) + 0.5) * uq.sx, uq.y0 + (f32(i / lp.W) + 0.5) * uq.sy) - f32(lp.W) / 2.0) / lp.R;
       a = a * (0.45 + 0.55 * sqrt(sqrt(max(0.0, 1.0 - dot(c, c)))));
     }
-    col = mix(col, light / top * 255.0, 0.85 * a);
+    col = mix(col, light / top * 255.0, select(0.7, 0.78, uq.far == 1u) * a);
   }
   if (uq.far == 0u) {
     let key = atomicLoad(&keybuf[i]);
@@ -747,17 +780,17 @@ fn finish(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
       let o = (vec2<f32>(f32(i % lp.W) + 0.5, f32(i / lp.W) + 0.5) - on_screen(slot_pos(k))) / r;
       let hit = solid(way_class(k), vec2<f32>(o.x, -o.y), heading(k));
       let sun = normalize(vec3<f32>(-0.5, 0.6, 0.65));
-      col = cls_colour(cls_of(k)) * (0.36 + 0.74 * max(0.0, dot(hit.xyz, sun)));
+      col = cls_colour(cls_of(k)) * (0.3 + 0.66 * max(0.0, dot(hit.xyz, sun)));
       if (r >= 4.0) {
         let gleam = max(0.0, dot(hit.xyz, normalize(sun + vec3<f32>(0.0, 0.0, 1.0))));
-        col = col + vec3<f32>(120.0) * pow(gleam, 40.0) + vec3<f32>(55.0) * max(0.0, hit.w);
+        col = col + vec3<f32>(120.0) * pow(gleam, 40.0) + vec3<f32>(38.0) * max(0.0, hit.w);
       }
     }
     let who = atomicLoad(&glow[5u * i + 4u]);
     if (who > 0u && !(lp.view == 0u && was == 0xFF000000u)) {
-      let t = tree((who - 1u) / 4u, (who - 1u) % 4u);
+      let t = tree(who & 0x7FFFFu);
       let here = vec2<f32>(f32(i % lp.W) + 0.5, f32(i / lp.W) + 0.5);
-      let hides = select(0.95, 0.22, key > 0u);      // see-through where it would hide a creature or a bond
+      let hides = select(0.92, 0.18, key > 0u);      // see-through where it would hide a creature or a bond
       col = mix(col, tree_colour(t, here) * uq.dim, hides * min(1.0, 2.0 * uq.forest));
     }
   }
