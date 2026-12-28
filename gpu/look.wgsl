@@ -19,7 +19,8 @@ struct Uq {
   sunx: f32, suny: f32, sunz: f32, dim: f32, forest: f32,
   cap: u32, F: u32, S: u32, NN: u32, mode: u32, far: u32,
   has_bond: u32, has_gene: u32, has_forest: u32, sharing: u32,
-  elo: f32, ehi: f32, sqr: f32, pad4: f32
+  elo: f32, ehi: f32, sqr: f32, brain: f32,
+  inside: u32, passed: u32, split: f32, day: f32   // spec GLASS: which inside to draw, steps since the last picture, energy to split at, steps of a day
 };
 
 @group(0) @binding(0) var<uniform> lp: LP;
@@ -38,6 +39,9 @@ struct Uq {
 @group(0) @binding(13) var<storage, read_write> cls: array<u32>;
 @group(0) @binding(14) var<storage, read_write> statbuf: array<f32>;
 @group(0) @binding(15) var<storage, read_write> glow: array<atomic<u32>>;   // spec QUALITY: 5 a pixel: red, green, blue light, height of a bond, tree
+
+@group(0) @binding(16) var<storage, read_write> mended: array<u32>;   // spec GLASS G9: 2 a slot: who it is, what was seen of it
+@group(0) @binding(17) var<storage, read> width_buf: array<u32>;      // brain size per slot, 0 = has not thought yet
 
 fn frame_row(f: u32, k: u32) -> vec3<f32> {
   let o = f * 9u + k * 3u;
@@ -489,13 +493,39 @@ fn touches(a: vec2<f32>, b: vec2<f32>, w: f32) -> bool {
 // --- spec LOOK L8: the line from creature i towards creature j. True when a part of it is in the picture.
 // Net: it stops at the edge of i's own face. Map: it goes the short way round and leaves the picture at the edge.
 fn draw_half(i: u32, j: u32, wdt: f32) -> bool {
+  let end = bond_end(i, j);
+  if (end.z < 0.5) { return false; }
+  let a = on_screen(slot_pos(i));
+  let b = on_screen(end.xy);
+  if (!touches(a, b, wdt)) { return false; }
+  if (glassy() > 0.0) { return true; }             // spec GLASS: then the creatures draw their arms themselves
+  let box = pixel_box(min(a, b) - wdt, max(a, b) + wdt);
+  for (var iy = box.y; iy <= box.w; iy = iy + 1) {
+    let span = row_span(a, b, wdt, iy, box.x, box.z);
+    for (var ix = span.x; ix <= span.y; ix = ix + 1) {
+      let away = seg_dist(vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5), a, b);
+      if (away <= wdt / 2.0) {
+        let at = u32(iy) * lp.W + u32(ix);
+        atomicMax(&keybuf[at], 1u);
+        if (lp.quality == 1u) { atomicMax(&glow[5u * at + 3u], u32(1000.0 * (1.0 - 2.0 * away / wdt))); }
+      }
+    }
+  }
+  return true;
+}
+
+// How far the creatures have turned from solids into glass at this zoom, 0 to 1 (spec GLASS G5).
+fn glassy() -> f32 { return select(0.0, smoothstep(130.0, 200.0, uq.sq_px), lp.quality == 1u); }
+
+// Where the line from i to j ends on the full picture; z = 0 when there is none to draw.
+fn bond_end(i: u32, j: u32) -> vec3<f32> {
   let start = slot_pos(i);
   var to = slot_pos(j);
   if (lp.view == 0u) {
     let face = parts[6u * uq.cap + i];
     let d = slot_dir(j);
     let dn = dot(d, frame_row(face, 0u));
-    if (dn <= 0.0) { return false; }
+    if (dn <= 0.0) { return vec3<f32>(0.0); }
     let S = f32(uq.NN * lp.px);
     let fu = (atan(dot(d, frame_row(face, 1u)) / dn) / (PI / 2.0) + 0.5) * S;
     let fv = (atan(dot(d, frame_row(face, 2u)) / dn) / (PI / 2.0) + 0.5) * S;
@@ -513,24 +543,15 @@ fn draw_half(i: u32, j: u32, wdt: f32) -> bool {
     else if (start.x - to.x > W / 2.0) { to.x = to.x + W; }
   } else {
     let c = vec3(lp.cx, lp.cy, lp.cz);
-    if (dot(slot_dir(i), c) <= 0.0 || dot(slot_dir(j), c) <= 0.0) { return false; }
+    if (dot(slot_dir(i), c) <= 0.0 || dot(slot_dir(j), c) <= 0.0) { return vec3<f32>(0.0); }
   }
-  let a = on_screen(start);
-  let b = on_screen(to);
-  let box = pixel_box(min(a, b) - wdt, max(a, b) + wdt);
-  if (!touches(a, b, wdt)) { return false; }
-  for (var iy = box.y; iy <= box.w; iy = iy + 1) {
-    let span = row_span(a, b, wdt, iy, box.x, box.z);
-    for (var ix = span.x; ix <= span.y; ix = ix + 1) {
-      let away = seg_dist(vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5), a, b);
-      if (away <= wdt / 2.0) {
-        let at = u32(iy) * lp.W + u32(ix);
-        atomicMax(&keybuf[at], 1u);
-        if (lp.quality == 1u) { atomicMax(&glow[5u * at + 3u], u32(1000.0 * (1.0 - 2.0 * away / wdt))); }
-      }
-    }
-  }
-  return true;
+  return vec3<f32>(to, 1.0);
+}
+
+fn bond_width(i: u32, j: u32) -> f32 {
+  var v = 0.0;
+  if (uq.sharing == 1u) { v = f32(min(bgene_buf[i * 10u + 1u], bgene_buf[j * 10u + 1u])) / 65535.0; }
+  return clamp(uq.sq_px * (0.03 + 0.09 * v), 1.0, select(8.0, 1e6, lp.quality == 1u));
 }
 
 // --- spec LOOK L8: one thread per slot; every bond once (partner > slot). ----
@@ -541,11 +562,7 @@ fn bonds(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups)
   for (var e = 0u; e < 6u; e = e + 1u) {
     let j = bond_buf[i * 6u + e];
     if (j == NONE || j <= i || j >= uq.cap || !alive(j)) { continue; }
-    var v = 0.0;
-    if (uq.sharing == 1u) {
-      v = f32(min(bgene_buf[i * 10u + 1u], bgene_buf[j * 10u + 1u])) / 65535.0;
-    }
-    let wdt = clamp(uq.sq_px * (0.03 + 0.09 * v), 1.0, 8.0);
+    let wdt = bond_width(i, j);
     let one = draw_half(i, j, wdt);
     let two = draw_half(j, i, wdt);
     if (one || two) { atomicAdd(&counts[0u], 1u); }
@@ -557,7 +574,7 @@ fn radius_of(k: u32) -> f32 {
   let le = log(1.0 + f32(parts[4u * uq.cap + k]));
   var t = 0.5;
   if (uq.ehi > uq.elo) { t = clamp((le - uq.elo) / (uq.ehi - uq.elo), 0.0, 1.0); }
-  return clamp(0.16 * uq.sq_px * (0.6 + 0.4 * t), 1.0, 20.0);
+  return clamp(0.16 * uq.sq_px * (0.6 + 0.4 * t), 1.0, select(20.0, 1e6, lp.quality == 1u));
 }
 
 // --- spec QUALITY Q6: the solid of a creature. 0 pyramid (waste eaters), 1 ball (grass), 2 double pyramid (plains),
@@ -568,7 +585,7 @@ fn grown(shape: u32) -> f32 {                      // so that all five cover abo
 }
 
 fn body_radius(k: u32) -> f32 {
-  return min(1.3 * radius_of(k), 24.0) * grown(way_class(k));
+  return 1.3 * radius_of(k) * grown(way_class(k));
 }
 
 // Which way the creature moves on the screen (y up), length 1.
@@ -585,15 +602,17 @@ fn heading(k: u32) -> vec2<f32> {
   return select(vec2<f32>(0.0, 1.0), d / max(m, 1e-9), m > 1e-6);
 }
 
+var<private> thick: f32;       // how much of the body lies behind the pixel, 0 to about 2
 // The surface at o (y up, 1 = body radius): normal, and in w how near an edge it is (0 to 1); w = -1 beside the body.
 fn solid(shape: u32, o: vec2<f32>, dir: vec2<f32>) -> vec4<f32> {
   let miss = vec4<f32>(0.0, 0.0, 0.0, -1.0);
   let away = length(o);
   if (away > 1.0) { return miss; }
-  if (shape == 1u) { return vec4<f32>(o, sqrt(1.0 - away * away), 0.0); }
+  if (shape == 1u) { thick = 2.0 * sqrt(1.0 - away * away); return vec4<f32>(o, sqrt(1.0 - away * away), 0.0); }
   if (shape == 3u) {
     let q = (away - 0.69) / 0.31;
     if (abs(q) > 1.0) { return miss; }
+    thick = 1.2 * sqrt(1.0 - q * q);
     return vec4<f32>(o / away * q, sqrt(1.0 - q * q), 0.0);
   }
   // Body axes on the screen: x along the way it moves, leaning towards the viewer, then rolled so that several faces show.
@@ -630,7 +649,251 @@ fn solid(shape: u32, o: vec2<f32>, dir: vec2<f32>) -> vec4<f32> {
     } else if (z > back) { back = z; }
   }
   if (near < back) { return miss; }
+  thick = near - back;
   return vec4<f32>(n, 1.0 - smoothstep(0.0, 0.16, min(next - near, near - back)));
+}
+
+// --- spec GLASS: one outline round the body and its arms, and one arm for every real bond. ---------------------------
+struct Limbs { at: vec2<f32>, dir: vec2<f32>, r: f32, g: f32, n: u32, to: array<vec2<f32>, 6>, w: array<f32, 6>, other: array<u32, 6> };
+var<private> limbs: Limbs;
+var<private> along: f32;        // of the arm nearest to the last pixel: how far out it is, 0 = here, 1 = at the partner
+var<private> arm: u32;          // its number, 9 = none
+
+fn read_limbs(k: u32) {
+  limbs.at = on_screen(slot_pos(k));
+  let h = heading(k);
+  limbs.dir = vec2<f32>(h.x, -h.y);
+  limbs.r = 1.3 * radius_of(k);
+  limbs.g = glassy();
+  limbs.n = 0u;
+  if (uq.has_bond == 0u) { return; }
+  for (var e = 0u; e < 6u; e = e + 1u) {
+    let j = bond_buf[k * 6u + e];
+    if (j == NONE || j >= uq.cap || !alive(j)) { continue; }
+    let end = bond_end(k, j);
+    if (end.z < 0.5) { continue; }
+    limbs.to[limbs.n] = on_screen(end.xy);
+    limbs.w[limbs.n] = 0.5 * bond_width(k, j);
+    limbs.other[limbs.n] = j;
+    limbs.n = limbs.n + 1u;
+  }
+}
+
+// How far p is outside the skin, in pixels (negative inside); body and arms flow into each other. Leaves in slope the way out.
+var<private> slope: vec2<f32>;
+fn skin(p: vec2<f32>) -> f32 {
+  let q = p - limbs.at;
+  let u = vec2<f32>(dot(q, limbs.dir), dot(q, vec2<f32>(-limbs.dir.y, limbs.dir.x)));
+  let turn = atan2(u.y, u.x);
+  let wave = 1.0 + 0.035 * cos(3.0 * turn + 0.7) + 0.02 * cos(5.0 * turn);
+  var d = length(u * vec2<f32>(0.9, 1.08)) - limbs.r * wave;      // a little longer along the way it moves
+  slope = q / max(length(q), 1e-4);
+  let soft = 0.75 * limbs.r;
+  var best = 1e9;
+  arm = 9u;
+  along = 0.0;
+  for (var e = 0u; e < limbs.n; e = e + 1u) {
+    let v = limbs.to[e] - limbs.at;
+    let t = clamp(dot(q, v) / max(dot(v, v), 1e-6), 0.0, 1.0);
+    if (t > 0.5) { continue; }                     // the other half is the partner's
+    let off = q - t * v;
+    let da = length(off) - limbs.w[e];
+    if (da < best) { best = da; arm = e; along = t; }
+    let h = max(soft - abs(d - da), 0.0) / soft;
+    slope = mix(slope, off / max(length(off), 1e-4), select(0.5 * h, 1.0 - 0.5 * h, da < d));
+    d = min(d, da) - h * h * soft * 0.25;
+  }
+  return d;
+}
+
+// A violet thread from the middle outwards; x along it, y beside it, both in body radii. How bright it is at this pixel.
+fn thread(u: vec2<f32>, id: i32, n: i32, ends: f32) -> f32 {
+  if (u.x < 0.2 || u.x > ends) { return 0.0; }
+  let s = hash3(vec3<i32>(id, n, 41));
+  let sway = 0.05 * sin(7.0 * u.x + 6.2832 * s) + 0.02 * sin(17.0 * u.x + 40.0 * s);
+  let fade = smoothstep(0.2, 0.32, u.x) * (1.0 - smoothstep(0.65 * ends, ends, u.x));
+  let fork = 0.3 * max(0.0, u.x - (0.5 + 0.12 * s));             // it splits in two further out
+  let y = abs(u.y - sway * smoothstep(0.2, 0.5, u.x));
+  let a = abs(y - fork) / 0.018;
+  return fade * (exp(-a * a) + 0.3 * exp(-0.06 * a * a));
+}
+
+fn brain_of(k: u32) -> f32 {
+  if (uq.brain <= 0.0) { return 0.0; }             // a world without brains
+  let h = select(0u, width_buf[k % arrayLength(&width_buf)], arrayLength(&width_buf) >= uq.cap);
+  return select(f32(h), uq.brain, h == 0u);
+}
+
+fn over(below: vec3<f32>, light: vec3<f32>, much: f32) -> vec3<f32> { return below * (1.0 - much) + light * much; }
+
+// The creature in its own colour over what lies behind it (spec GLASS G1 to G4, G9).
+fn glass_colour(k: u32, p: vec2<f32>, behind: vec3<f32>) -> vec3<f32> {
+  let d = skin(p);
+  let r = limbs.r;
+  let e = arm;
+  let far_ = along;
+  let out_ = slope;
+  let q = p - limbs.at;
+  let away = length(q) / r;
+  let id = i32(k);
+  var own = cls_colour(cls_of(k));
+  if (e < 9u) {                                    // half way the arm has the mean of both colours
+    own = mix(own, cls_colour(cls_of(limbs.other[e])), far_ * smoothstep(0.9, 1.6, away));
+  }
+  let line = 0.05 * r;
+  let depth = clamp(-d / r, 0.0, 1.0);
+  let u = vec2<f32>(dot(q, limbs.dir), dot(q, vec2<f32>(-limbs.dir.y, limbs.dir.x))) / r;
+  let shape = way_class(k);
+  var col = over(behind * mix(vec3<f32>(1.0), 0.35 + 0.65 * own / 255.0, 0.7), own * 0.6, 0.3 - 0.12 * smoothstep(0.0, 0.7, depth));   // clear, thinnest to look through in the middle
+  let halo = (away - 0.35) / 0.3;
+  col = over(col, own * 0.7, 0.35 * exp(-max(halo, 0.0) * max(halo, 0.0) * 3.0) * (1.0 - smoothstep(1.0, 1.3, away)));     // light round the nucleus
+
+  let violet = vec3<f32>(178.0, 96.0, 255.0);
+  let brain = brain_of(k);
+  if (brain > 0.0) {                               // one thread for every four units of brain
+    var bright = 0.0;
+    let n = i32(clamp(round(brain / 4.0), 1.0, 16.0));
+    if (away < 0.9) {
+      for (var t = 0; t < n; t = t + 1) {
+        let a = 6.2832 * (f32(t) + 0.7 * hash3(vec3<i32>(id, t, 43))) / f32(n);
+        let c = vec2<f32>(cos(a), sin(a));
+        bright = max(bright, thread(vec2<f32>(dot(u, c), c.x * u.y - c.y * u.x), id, t, 0.7 + 0.18 * hash3(vec3<i32>(id, t, 47))));
+      }
+    }
+    col = over(col, violet + 50.0 * bright, 0.85 * min(bright, 1.0));
+    let core = away / 0.46;
+    col = col + violet * 0.3 * exp(-core * core * core * core);
+  }
+
+  if (uq.inside == 0u) {                           // a soft nucleus with the outline of its diet
+    let o = q / (r * grown(shape) * mix(1.0, 0.44, limbs.g));
+    let hit = solid(shape, vec2<f32>(o.x, -o.y), vec2<f32>(limbs.dir.x, -limbs.dir.y));
+    if (hit.w >= 0.0) {
+      let sun = normalize(vec3<f32>(-0.5, 0.6, 0.65));
+      let body = own * (0.72 + 0.3 * max(0.0, dot(hit.xyz, sun))) + 26.0;
+      let edge = smoothstep(0.0, 0.5, thick);
+      var soft = over(col, body, 0.72 * edge * (1.0 - exp(-1.6 * thick)) + 0.1);
+      soft = soft + (own * 0.3 + 25.0) * 0.5 * hit.w * edge;                                             // folds, only hinted at
+      let mid = length(o + vec2<f32>(0.14, 0.18)) / 0.42;
+      soft = soft + (own * 0.25 + 45.0) * exp(-mid * mid);
+      let gleam = max(0.0, dot(hit.xyz, normalize(sun + vec3<f32>(0.0, 0.0, 1.0))));
+      let lit = own * (0.36 + 0.74 * max(0.0, dot(hit.xyz, sun))) + 120.0 * pow(gleam, 40.0) + 55.0 * hit.w;
+      col = mix(lit, soft, limbs.g);
+    }
+  } else {                                         // no nucleus: a round glow, and seven small grains with the outline of its diet
+    let core = away / 0.3;
+    col = over(col, own + 70.0, 0.5 * exp(-core * core));
+    for (var b = 0; b < 7; b = b + 1) {
+      let turn = 6.2832 * (f32(b) + 0.6 * hash3(vec3<i32>(id, b, 5))) / 7.0;
+      let c = vec2<f32>(cos(turn), sin(turn)) * (0.42 + 0.22 * hash3(vec3<i32>(id, b, 6)));
+      let o = (u - c) / (0.15 * grown(shape));
+      if (dot(o, o) > 1.0) { continue; }
+      let spin = 6.2832 * hash3(vec3<i32>(id, b, 7));
+      let hit = solid(shape, o, vec2<f32>(cos(spin), sin(spin)));
+      if (hit.w >= 0.0) { col = over(col, own * (0.6 + 0.4 * hit.z) + 50.0 + 60.0 * hit.w, 0.8 * smoothstep(0.0, 0.4, thick)); }
+    }
+  }
+
+  for (var b = 0; b < 8; b = b + 1) {             // bubbles
+    let turn = 6.2832 * hash3(vec3<i32>(id, b, 1));
+    let c = vec2<f32>(cos(turn), sin(turn)) * (0.55 + 0.28 * hash3(vec3<i32>(id, b, 2)));
+    let s = length(u - c) / (0.025 + 0.045 * hash3(vec3<i32>(id, b, 3)));
+    if (s < 1.0) { col = over(col, own * 0.7 + 80.0, 0.08 + 0.4 * s * s * s); }
+  }
+
+  let gold = min(1.0, 3.0 * f32(mended[2u * k + 1u] & 0xFFFFu) / max(uq.day, 1.0));
+  if (gold > 0.0) {                                // came close to starving and recovered: a gold scar along one side
+    let at = 6.2832 * hash3(vec3<i32>(id, 0, 53));
+    let c = vec2<f32>(cos(at), sin(at));
+    let s = vec2<f32>(dot(u, c), c.x * u.y - c.y * u.x);
+    if (s.x > 0.3) {
+      let seam = (s.x - 0.74 + 0.25 * s.y * s.y) / 0.13;
+      col = over(col, vec3<f32>(255.0, 176.0, 40.0), gold * 0.3 * exp(-seam * seam - 5.0 * s.y * s.y));
+      for (var b = 0; b < 26; b = b + 1) {
+        let y = 1.1 * (hash3(vec3<i32>(id, b, 59)) - 0.5);
+        let x = 0.74 - 0.25 * y * y + 0.24 * (hash3(vec3<i32>(id, b, 61)) - 0.5);
+        let f = length(s - vec2<f32>(x, y)) / (0.014 + 0.018 * hash3(vec3<i32>(id, b, 67)));
+        if (f < 3.0) { col = over(col, vec3<f32>(255.0, 214.0, 110.0), gold * min(1.0, 1.3 * exp(-f * f) + 0.25 * exp(-0.6 * f * f))); }
+      }
+    }
+  }
+
+  let lamp = max(0.0, dot(out_, normalize(vec2<f32>(-0.55, -0.8))));
+  let mid = (d + 1.2 * line) / line;
+  col = over(col, own * 0.75 + 70.0 + 110.0 * lamp, (0.45 + 0.5 * lamp) * exp(-mid * mid * 1.6));          // the skin
+  let mid2 = (d + 3.4 * line) / (0.7 * line);
+  col = over(col, own * 0.8 + 20.0, 0.25 * exp(-mid2 * mid2));
+  let cover = smoothstep(0.7, -0.7, d);
+  if (limbs.g < 1.0) {                             // on the way from solid to glass: a white tube and a solid body
+    let tube = select(behind, vec3<f32>(215.0, 215.0, 205.0), e < 9u && away > 0.6);
+    let o = q / (r * grown(shape));
+    let hit = solid(shape, vec2<f32>(o.x, -o.y), vec2<f32>(limbs.dir.x, -limbs.dir.y));
+    var was = tube;
+    if (hit.w >= 0.0) {
+      was = own * (0.3 + 0.66 * max(0.0, dot(hit.xyz, normalize(vec3<f32>(-0.5, 0.6, 0.65))))) + 38.0 * hit.w;
+    }
+    col = mix(was, col, limbs.g);
+  }
+  return mix(behind, col, cover);
+}
+
+// --- spec GLASS G9: watch every creature for a narrow escape. Reads the world, writes only the painter's own notes.
+// Notes of a slot: who it is (its genes); then bit 31 = was nearly out of energy, bit 30 = has been seen climbing since, low half = gold left, in steps.
+@compute @workgroup_size(256)
+fn mend(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
+  let k = gid.y * (nwg.x * 256u) + gid.x;
+  if (k >= uq.cap) { return; }
+  if (!alive(k)) { mended[2u * k] = 0u; mended[2u * k + 1u] = 0u; return; }
+  var who = 2166136261u;
+  for (var c = 0u; c < 2u * uq.F; c = c + 1u) { who = (who ^ parts[(7u + c) * uq.cap + k]) * 16777619u; }
+  if (uq.has_gene == 1u) { for (var c = 0u; c < 10u; c = c + 1u) { who = (who ^ bgene_buf[10u * k + c]) * 16777619u; } }
+  var note = mended[2u * k + 1u];
+  if (mended[2u * k] != who) { note = 0u; }        // another creature lives in this slot now
+  let e = f32(parts[4u * uq.cap + k]) / uq.split;
+  var gold = note & 0xFFFFu;
+  gold = gold - min(gold, uq.passed);
+  var seen = note & 0xC0000000u;
+  if (e < 0.03) { seen = 0x80000000u; gold = 0u; }
+  else if (seen == 0x80000000u && e < 0.25) { seen = 0xC0000000u; }
+  else if (seen == 0xC0000000u && e >= 0.25) { seen = 0u; gold = min(u32(uq.day), 65535u); }
+  else if (seen == 0x80000000u) { seen = 0u; }     // from nothing to plenty at once: that is a newborn, not an escape
+  mended[2u * k] = who;
+  mended[2u * k + 1u] = seen | gold;
+}
+
+// Every creature marks the pixels inside its skin; bodies lie over arms, higher slots over lower ones. The second time round
+// (glass_below) the second creature of each pixel is found: it shows through the first.
+@compute @workgroup_size(256)
+fn glass(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) { mark(gid, nwg, false); }
+@compute @workgroup_size(256)
+fn glass_below(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) { mark(gid, nwg, true); }
+
+fn mark(gid: vec3<u32>, nwg: vec3<u32>, below: bool) {
+  let i = gid.y * (nwg.x * 256u) + gid.x;
+  let k = i / 16u;
+  if (k >= uq.cap || !alive(k)) { return; }
+  if (lp.view == 2u && dot(slot_dir(k), vec3(lp.cx, lp.cy, lp.cz)) <= 0.0) { return; }
+  read_limbs(k);
+  let room = 1.45 * limbs.r;
+  var lo = limbs.at - room;
+  var hi = limbs.at + room;
+  for (var e = 0u; e < limbs.n; e = e + 1u) {
+    let m = 0.5 * (limbs.at + limbs.to[e]);
+    lo = min(lo, m - limbs.w[e] - 1.0);
+    hi = max(hi, m + limbs.w[e] + 1.0);
+  }
+  let box = pixel_box(lo, hi);
+  for (var iy = box.y + i32(i % 16u); iy <= box.w; iy = iy + 16) {
+    for (var ix = box.x; ix <= box.z; ix = ix + 1) {
+      let p = vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5);
+      if (skin(p) < 0.7) {
+        let at = u32(iy) * lp.W + u32(ix);
+        let key = 2u + k + select(0u, uq.cap, distance(p, limbs.at) < 1.1 * limbs.r);
+        if (!below) { atomicMax(&keybuf[at], key); }
+        else if (key < atomicLoad(&keybuf[at])) { atomicMax(&keybuf[lp.W * lp.H + at], key); }
+      }
+    }
+  }
 }
 
 // --- spec QUALITY Q9: tiny moss trees that tower over the creatures. Place, height and form are decoration; how many there are is the
@@ -774,6 +1037,17 @@ fn finish(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
     if (key == 1u) {
       let q = 1.0 - f32(atomicLoad(&glow[5u * i + 3u])) / 1000.0;
       col = vec3<f32>(235.0, 235.0, 225.0) * (0.5 + 0.5 * sqrt(max(0.0, 1.0 - q * q)));
+    } else if (key > 1u && glassy() > 0.0) {
+      let here = vec2<f32>(f32(i % lp.W) + 0.5, f32(i / lp.W) + 0.5);
+      let under = atomicLoad(&keybuf[lp.W * lp.H + i]);
+      if (under > 1u) {
+        let j = (under - 2u) % uq.cap;
+        read_limbs(j);
+        col = glass_colour(j, here, col);
+      }
+      let k = (key - 2u) % uq.cap;
+      read_limbs(k);
+      col = glass_colour(k, here, col);
     } else if (key > 1u) {
       let k = key - 2u;
       let r = body_radius(k);

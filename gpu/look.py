@@ -22,6 +22,7 @@ import terrain
 
 NEAR = 8.0                                          # spec LOOK L6: from this width of a square on, creatures are discs
 AIR = 0.94          # spec QUALITY Q4: the globe of the Quality look is a little smaller
+GLASS = 130.0       # spec GLASS G5: from this size of a square on, solids turn into glass (the same number in look.wgsl)
 NEAR_QUALITY = 16.0   # spec QUALITY Q5: balls are only told apart from specks when they are larger
 FOREST, BOND = (22, 70, 38), (235, 235, 225)        # spec LOOK L4, L8; the same numbers stand in look.wgsl
 
@@ -37,6 +38,13 @@ def _groups(n, w=256):
     gx = min(g, 65535)
     gy = (g + gx - 1) // gx
     return gx, gy
+
+
+def brain_units(p):
+    """spec GLASS: the size of a brain whose own size is not known (yet); 0 = no brains."""
+    if not getattr(p, "brains", 0):
+        return 0.0
+    return float(p.brain_h0 if getattr(p, "brain_v2", 0) else p.brain_H)
 
 
 class LookPainter:
@@ -80,25 +88,30 @@ class LookPainter:
             ent(13, wgpu.BufferBindingType.storage),
             ent(14, wgpu.BufferBindingType.storage),
             ent(15, wgpu.BufferBindingType.storage),
+            ent(16, wgpu.BufferBindingType.storage),
+            ent(17, wgpu.BufferBindingType.read_only_storage),
         ])
         self.bgl = bgl
         pl = d.create_pipeline_layout(bind_group_layouts=[bgl])
         self.pipes = {}
         for name in ("energy_stats", "count", "ground", "pixels",
-                     "bonds", "discs", "resolve", "shine", "trees", "finish"):
+                     "bonds", "discs", "resolve", "shine", "trees", "mend", "glass", "glass_below", "finish"):
             self.pipes[name] = d.create_compute_pipeline(
                 layout=pl, compute={"module": module, "entry_point": name})
 
         st = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST
         self.lp_buf = d.create_buffer(size=80, usage=(wgpu.BufferUsage.UNIFORM
                                                        | wgpu.BufferUsage.COPY_DST))
-        self.uq_buf = d.create_buffer(size=96, usage=(wgpu.BufferUsage.UNIFORM
+        self.uq_buf = d.create_buffer(size=112, usage=(wgpu.BufferUsage.UNIFORM
                                                        | wgpu.BufferUsage.COPY_DST))
         self.count_size = 4 * (4 * S + 1)          # bond counter, then count and colour sums of the squares (L6)
         self.counts_buf = d.create_buffer(size=self.count_size, usage=st)
         self.colour_buf = d.create_buffer(size=4 * S, usage=st)
         self.cls_buf = d.create_buffer(size=4 * cap, usage=st)
         self.stat_buf = d.create_buffer(size=4 * cap, usage=st)
+        self.mended_buf = d.create_buffer(size=8 * cap, usage=st)       # spec GLASS G9: the painter's notes on narrow escapes
+        self._seen_t = None                         # the step of the last picture
+        self.inside = 0                             # spec GLASS G3: 0 = a soft nucleus, 1 = small grains
         self.keybuf = None                          # one u32 per pixel, near case only
         self._key_px = 0
         self.glow_buf = None                        # spec QUALITY: five u32 per pixel, made for the first Quality picture
@@ -137,7 +150,7 @@ class LookPainter:
                 data=kinds.astype(np.uint32), usage=wgpu.BufferUsage.STORAGE)
         self._bg = world.device.create_bind_group(layout=self.bgl, entries=[
             e(0, self.lp_buf, 80),
-            e(1, self.uq_buf, 96),
+            e(1, self.uq_buf, 112),
             e(2, world.parts_buf, world.parts_size),
             e(3, world.fld.nq_buf, 12 * p.S),
             e(4, self.frames_buf, self.frames_size),
@@ -154,7 +167,14 @@ class LookPainter:
             e(14, self.stat_buf, 4 * p.capacity),
             e(15, self.glow_buf if self.glow_buf is not None else self._dummy_rw,
               self.glow_buf.size if self.glow_buf is not None else 16),
+            e(16, self.mended_buf, 8 * p.capacity),
+            e(17, self._widths(world), 4 * p.capacity if self._widths(world) is not self._dummy else 16),
         ])
+
+    def _widths(self, world):
+        """spec GLASS: the size of every brain, where brains can differ (brain v2)."""
+        b = getattr(world, "brains", None)
+        return b.HV if b is not None and getattr(world.p, "brain_v2", 0) else self._dummy
 
     def _ensure_image(self, px):
         """Image buffer sized for the largest view (4N*px x 3N*px)."""
@@ -175,7 +195,7 @@ class LookPainter:
             return
         if self.keybuf is None or px > self._key_px:
             self.keybuf = self.world.device.create_buffer(
-                size=self.image_size,       # as large as the picture buffer, which was made first
+                size=2 * self.image_size,   # the picture buffer was made first; twice, for the creature on top and the one below it
                 usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST)
             self._key_px = self._img_px
             self._make_group(self.world)
@@ -290,9 +310,15 @@ class LookPainter:
                             1 if world.forest is not None else 0,
                             1 if world.bgene_seed is not None and not world.bond_shut else 0], np.uint32).tobytes()
         if not far and (self._elo is None or self._calls % self.refresh == 0):   # the shader needs the sizes first
-            world.device.queue.write_buffer(self.uq_buf, 0, np.frombuffer(uq_head + uq_tail + bytes(16), np.uint8))
+            world.device.queue.write_buffer(self.uq_buf, 0, np.frombuffer(uq_head + uq_tail + bytes(32), np.uint8))
             self._refresh_energy()
-        uq_end = np.array([self._elo or 0.0, self._ehi or 0.0, sq_px, 0.0], np.float32).tobytes()
+        now = int(world.t)
+        if self._seen_t is not None and now < self._seen_t:         # the world went back in time: forget what was seen
+            enc0 = world.device.create_command_encoder(); enc0.clear_buffer(self.mended_buf); world.device.queue.submit([enc0.finish()])
+            self._seen_t = None
+        passed = 0 if self._seen_t is None else now - self._seen_t
+        uq_end = (np.array([self._elo or 0.0, self._ehi or 0.0, sq_px, brain_units(p)], np.float32).tobytes()
+                  + np.array([self.inside, passed], np.uint32).tobytes() + np.array([p.split_q, p.day_steps], np.float32).tobytes())
         world.device.queue.write_buffer(self.uq_buf, 0,
                                         np.frombuffer(uq_head + uq_tail + uq_end, np.uint8))
 
@@ -307,9 +333,16 @@ class LookPainter:
             self._dispatch(enc, cp, "count", _groups(cap))
         self._dispatch(enc, cp, "ground", _groups(S))
         self._dispatch(enc, cp, "pixels", _groups(W * H))
+        if quality and now != self._seen_t:
+            self._dispatch(enc, cp, "mend", _groups(cap))
+            self._seen_t = now
         if not far:
             self._dispatch(enc, cp, "bonds", _groups(cap))
-            self._dispatch(enc, cp, "discs", _groups(cap * (4 if quality else 1)))      # as many as in look.wgsl
+            if quality and sq_px > GLASS:           # spec GLASS G5
+                self._dispatch(enc, cp, "glass", _groups(cap * 16))
+                self._dispatch(enc, cp, "glass_below", _groups(cap * 16))
+            else:
+                self._dispatch(enc, cp, "discs", _groups(cap * (4 if quality else 1)))      # as many as in look.wgsl
             if not quality:
                 self._dispatch(enc, cp, "resolve", _groups(W * H))
         if quality:
