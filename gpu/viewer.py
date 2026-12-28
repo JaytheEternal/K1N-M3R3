@@ -31,6 +31,7 @@ LEVELS = [1, 2, 5, 10, 20, 50, 100, None]           # sim speed in steps per sec
 DEFAULT_LEVEL = 5                                   # 50/s
 PICTURES = [60, 30, 15, 5, 1, None]                 # pictures per second, None = after every step (spec SPEEDS S2)
 BEHIND = 0.5                                        # seconds the sim may lag before its clock starts again (S6)
+TURN = 4.0                                          # degrees a second the globe turns by itself (Jay, 12/28: slower than 9)
 LOOP_MS = 20                                        # the window looks for a new picture this often
 SNAP_EVERY = 100                                    # rewind snapshot every 100 steps (spec v0.4 D3)
 SNAP_KEEP = 20                                      # keep the last 20 (= 2,000 steps back)
@@ -1504,8 +1505,8 @@ def run_gui(v):
     def loop():
         now_r = time.monotonic()
         if v.view == "sphere" and v.auto_rotate:
-            # turn by the clock: 9 degrees per second (gaps capped at 0.1 s)
-            v.yaw = (v.yaw + 9.0 * min(0.1, now_r - loop.t_prev[0])) % 360
+            # turn by the clock (gaps capped at 0.1 s)
+            v.yaw = (v.yaw + TURN * min(0.1, now_r - loop.t_prev[0])) % 360
         loop.t_prev[0] = now_r
         with v.lock:
             frame = v.latest

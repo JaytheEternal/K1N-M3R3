@@ -25,6 +25,7 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - The guide says in plain words that a bigger creature has more energy, that dark ground is night or lowland, and that hills and tree height are only for looks. A saved picture (key P) carries the guide, the day and the step under it. (12/28)
 - The picture moves more evenly: the window shows every picture that is drawn, on the test PC about 25 a second instead of 15. (12/28)
 - Letter keys work with Caps Lock on too, and the key bar names key R, which stops and starts the turning globe. (12/28)
+- The globe turns more slowly by itself: once around in 90 seconds instead of 40. (12/28)
 - Menus no longer flash or disappear when they stay open for a while. (12/28)
 - Kinmere times both looks on your PC when it starts, recommends one, and lets you choose. The View menu shows what each look costs. (12/27)
 - Kinmere starts with a double-click now: a folder with Kinmere.exe that brings everything it needs, with nothing to install. A small lowlands world opens on the turning globe, already running. (12/27)
