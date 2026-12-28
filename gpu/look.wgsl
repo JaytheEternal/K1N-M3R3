@@ -176,7 +176,7 @@ fn ground(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
   if (s >= uq.S) { return; }
   colour[s] = pack_rgb(ground_colour(s));
   if (lp.quality == 1u) {                          // spec QUALITY Q2: the height of this kind of land rides along
-    let tall = array<u32, 4>(128u, 0u, 115u, 191u);
+    let tall = array<u32, 4>(128u, 0u, 115u, 191u);   // both foods, lowland, grassland, dry plains: the order of ground_tab
     colour[s] = (colour[s] & 0xFFFFFFu) | (tall[min(ground_tab[s], 3u)] << 24u);
   }
 }
