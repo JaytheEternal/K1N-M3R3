@@ -689,8 +689,9 @@ class Viewer:
         """The picture with a strip under it that holds the guide, the day and the step, for a picture that leaves Kinmere."""
         from PIL import ImageDraw, ImageFont
         font, W, pad = ImageFont.load_default(13), frame.width, 8
-        words = [(c, t) for c, t in self.legend()]
-        words.append((None, "day %.1f, step %s" % (self.step / self.world.p.day_steps, format(self.step, ","))))
+        w, t = self.world, self.step                 # read once: the worker drops the world while another one opens
+        words = list(self.legend())
+        words.append((None, "step %s" % format(t, ",") if w is None else "day %.1f, step %s" % (t / w.p.day_steps, format(t, ","))))
         x, y, line, spots = pad, pad, 20, []
         for c, text in words:
             wide = int(font.getlength(text)) + (16 if c is not None else 0) + 16
@@ -1949,6 +1950,11 @@ def run_gui(v):
             click("View", "Hide creatures"); want("creatures hidden", not v.creatures and mvars["bare"].get() and "hidden" in v.legend()[0][1])
             do_key("a"); want("key a", v.creatures and "hidden" not in v.legend()[0][1])
             shot = v.key_picture(v.current_frame); want("a saved picture carries its key", shot.width == v.current_frame.width and shot.height > v.current_frame.height + 20)
+            kept, v.world = v.world, None
+            try:
+                want("a picture can be saved while another world opens", v.key_picture(v.current_frame).height > v.current_frame.height)
+            finally:
+                v.world = kept
             want("the cost beside the switch", "on " in view_menu.entrycget("Quality look", "accelerator") and "off " in view_menu.entrycget("Quality look", "accelerator"))
         else:
             do_key("w"); want("no world look without a GPU world", v.look == "data")
