@@ -2,7 +2,7 @@
 
 Plain words, newest version first. Add a line in the same commit as each merged change. At release time, the "next" section becomes the release notes.
 
-## 0.3.6 (next, not released)
+## 0.3.6 (12/28/2026)
 
 **The world**
 - Terrain: dark lowlands without sunlight, where waste gathers and feeds the creatures that eat it. The land can have natural, irregular shapes, and grassland and dry plains grow different foods. (12/25 and 12/26)

@@ -7,6 +7,7 @@ message: >-
 title: "Kinmere: a GPU artificial-life evolution sim with exact integer energy and bit-for-bit replays"
 type: software
 version: "0.3.6"
+date-released: "2026-12-28"
 authors:
   - name: "Jay the Eternal"
     orcid: "https://orcid.org/0009-0005-4566-6337"
