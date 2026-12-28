@@ -291,7 +291,7 @@ fn planet(d: vec3<f32>, rim: f32) -> vec3<f32> {
   let h = height(p);
   let up1 = (height(p + e * t1) - h) / e;
   let up2 = (height(p + e * t2) - h) / e;
-  let n = normalize(d - 3.0 * (up1 * t1 + up2 * t2));
+  let n = normalize(d - mix(1.1, 3.0, haze()) * (up1 * t1 + up2 * t2));
   let sun = vec3<f32>(uq.sunx, uq.suny, uq.sunz);
   let up = dot(d, sun);
   let day = smoothstep(-0.12, 0.3, up);
