@@ -7,6 +7,9 @@ import sys
 import time
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import run_log  # the one place that logs local-model runs
+
 BASE = "http://127.0.0.1:8888"
 MAX_UPLOAD = 2000000
 MAX_WEB = 20
@@ -319,7 +322,45 @@ def _fetch(http, sid, name, timeout):
         raise
 
 
+def tally_reply(tally, reply):
+    """Add up what the server says each request used; a number it leaves out stays unknown (None)."""
+    if not isinstance(reply, dict):
+        return
+    usage = reply.get("usage") or {}
+    details = usage.get("prompt_tokens_details") or {}
+    cached = details.get("cached_tokens")
+    fresh = usage.get("prompt_tokens")
+    if fresh is not None and cached:
+        fresh -= cached
+    for name, count in (("in_new", fresh), ("in_cached", cached),
+                        ("out_tokens", usage.get("completion_tokens"))):
+        if count is not None:
+            tally[name] = (tally.get(name) or 0) + count
+    tally["served"] = reply.get("model") or tally.get("served")
+
+
 def main(argv, http=None, web=None, now=None):
+    """Run the job; every job that asked the model something gets one row in the shared run log."""
+    tally = dict(requests=0)
+    code = 1
+    try:
+        code = run_studio(argv, http, web, now, tally)
+        return code
+    finally:
+        # a stand-in server (tests) is only logged when the test names a scratch log folder
+        if tally["requests"] and (http is None or os.environ.get("REVIEW_LOG_DIR")):
+            notes = ["studio_job", "requests=%d" % tally["requests"]]
+            if tally.get("served"):
+                notes.append("served=" + str(tally["served"]))
+            if tally.get("error"):
+                notes.append("error=" + tally["error"])
+            run_log.add_row_safe(
+                tally["label"], "studio", tally["model"], code, time.monotonic() - tally["began"], "; ".join(notes),
+                in_new=tally.get("in_new"), in_cached=tally.get("in_cached"), out_tokens=tally.get("out_tokens"),
+                subtype={0: "success", 5: "missing-output"}.get(code, "error"))
+
+
+def run_studio(argv, http, web, now, tally):
     if http is None:
         http = default_http
     if now is None:
@@ -393,10 +434,15 @@ def main(argv, http=None, web=None, now=None):
             left = deadline - now()
             if left <= 0:
                 raise TimeoutError("time used up")
+            if not tally["requests"]:
+                tally.update(label=label, model=opts["model"], began=time.monotonic())
+            tally["requests"] += 1
             raw = http("POST", "/v1/chat/completions",
                        json.dumps(body).encode("utf-8"),
                        "application/json", left)
-            return json.loads(raw)
+            reply = json.loads(raw)
+            tally_reply(tally, reply)
+            return reply
 
         def make_body(messages):
             return build_body(opts["model"], messages, sid,
@@ -436,6 +482,7 @@ def main(argv, http=None, web=None, now=None):
         print("STUDIO " + label + " DONE exit 0")
         return 0
     except Exception as exc:
+        tally["error"] = type(exc).__name__
         text = str(exc)
         if key and key in text:
             text = text.replace(key, "***")

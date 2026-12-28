@@ -7,10 +7,12 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import book as booklib  # shared booking-file helpers (foreign-line rule lives there)
+import run_log  # the one place that logs local-model runs
 
 # N1: ROOT is the folder the batch file lives in, or the nearest folder above it that holds
 # an entry named '.git' (a file OR a folder). It is set from the batch file path in main(),
@@ -29,6 +31,9 @@ REVIEW_MIN_BYTES = 200
 GPU_WAIT_MAX_MIN = 120
 GPU_POLL_S = 30
 REVIEW_STDERR_CAP = 40
+NO_MODEL_KINDS = ("GATE", "COPY")   # every other kind of step, also a new one, must leave a row in the run log
+JOB_REFUSED = (2, 3, 4, 5)          # run-job-priority.ps1 stopped before it asked the model
+STUDIO_REFUSED = (2, 3, 4, 6)       # studio_job.py did
 STATUS_URL = "http://127.0.0.1:8888/api/inference/status"
 UNLOAD_URL = "http://127.0.0.1:8888/api/inference/unload"
 
@@ -545,12 +550,14 @@ def do_step(step, settings, i, jn, njobs, args, state):
         except ValueError:
             return "bad exit code on done line for %s" % step["label"]
         if n != 0:
+            state["asked"] = n not in JOB_REFUSED
             return "exit %d" % n
         return None
     if kind == "STUDIO":
         script = os.environ.get("KINMERE_STUDIO_JOB") or os.path.join(
             os.path.dirname(os.path.abspath(__file__)), "studio_job.py")
         if not os.path.isfile(script):
+            state["asked"] = False
             return "studio script missing: %s" % script
         keys = step["keys"]
         cmd = [sys.executable, "-B", script,
@@ -576,6 +583,7 @@ def do_step(step, settings, i, jn, njobs, args, state):
         if code in (0, 1, 5):
             state["loaded"] = True
         if code != 0:
+            state["asked"] = code not in STUDIO_REFUSED
             return "studio exit %d" % code
         return None
     if kind == "GATE":
@@ -608,6 +616,7 @@ def do_step(step, settings, i, jn, njobs, args, state):
     try:
         if not os.path.isfile(os.path.join(ROOT, prompt)):
             reason = "missing prompt file"
+            state["asked"] = False
         else:
             rev = subprocess.run(["python", "-B", REVIEW_CALL, "--model", settings["model"],
                                   "--prompt-file", abs_path(prompt),
@@ -618,6 +627,7 @@ def do_step(step, settings, i, jn, njobs, args, state):
                                  capture_output=True, text=True, errors="replace")
             print_review_stderr(rev.stderr)
             if rev.returncode != 0:
+                state["asked"] = rev.returncode != 2   # 2 = no key or bad arguments
                 reason = "review_call exit %d" % rev.returncode
             else:
                 target = abs_path(out)
@@ -678,6 +688,21 @@ def run(settings, steps, args):
     return 7 if state["review_failures"] else 0
 
 
+def check_logged(step, settings, state, before, began, reason):
+    """Every step that asked the model must have left a row; if its tool forgot, write a plain one here."""
+    if step["kind"] in NO_MODEL_KINDS or not state["asked"]:
+        return
+    label = step.get("label") or os.path.basename(step.get("prompt") or "") or step["kind"]
+    try:
+        if run_log.has_row(label, before):
+            return
+    except Exception as err:   # a log that cannot be read must not stop the batch; the write below says what is wrong
+        print("RUN LOG CHECK FAILED: %s: %s" % (type(err).__name__, err))
+    run_log.add_row_safe(label, step["kind"].lower(), settings["model"], "" if reason is None else "stopped",
+                         time.monotonic() - began,
+                         "row by run_batch: the tool left none" + ("" if reason is None else "; " + reason))
+
+
 def run_steps(settings, steps, args, state, njobs, hold):
     """The step loop. Returns an exit code on a stop, None when every step ran."""
     jn = 0
@@ -686,8 +711,11 @@ def run_steps(settings, steps, args, state, njobs, hold):
             jn += 1
         if hold is not None and step["kind"] in ("JOB", "REVIEW", "STUDIO"):
             reassert_booking(hold)
+        state["asked"] = True   # do_step says so when a step ended before it asked the model
+        before, began = run_log.sizes(), time.monotonic()
         try:
             reason = do_step(step, settings, i, jn, njobs, args, state)
+            check_logged(step, settings, state, before, began, reason)
         except Exception as err:
             print("BATCH STOP: step %d %s %s: %s" % (i, step["kind"], type(err).__name__, err))
             return stop_batch(3, settings, state)
