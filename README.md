@@ -7,6 +7,10 @@ globe under a moving sun: they eat the food the sunlight grows, move, split in t
 carries a tiny brain (a small recurrent neural network) that is passed on and mutated at each split, so behaviour
 evolves along with the body. Inspired by Fraser Price's *Neural Kimchi* ([@fraserpricee](https://x.com/fraserpricee)); written from scratch.
 
+![Left: the planet with forests and lowlands. Right: glass creatures close up, some tied by bonds.](PROJECTS/release-0.3.6/kinmere-0.3.6.jpg)
+
+*Both pictures are real steps of one world, drawn by the viewer's Quality look.*
+
 ## What makes it different
 
 - **Whole-number physics.** Energy is integers on the GPU, so it is conserved exactly: food eaten, energy spent and
