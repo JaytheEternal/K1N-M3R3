@@ -1182,6 +1182,7 @@ def run_gui(v):
     except Exception:
         pass
     import tkinter as tk
+    import tkinter.font as tkfont
     from tkinter import messagebox   # spec OPEN O4: the question of a tight card as a yes / no box
     if v.root is None:
         v.root = tk.Tk()
@@ -1218,25 +1219,30 @@ def run_gui(v):
     names = tk.Frame(legend_lbl, bg=BG)
     names.pack(side="left", fill="x")
 
+    small, big = tkfont.Font(root, font=("TkDefaultFont", 8)), tkfont.Font(root, font=("TkDefaultFont", 10))
+
     def show_legend():
-        """Draws the guide again only when it changed; the slider is there when forests can be seen."""
+        """Draws the guide again only when it or the window's width changed; the slider is there when forests can be seen."""
         w = v.world
         if w is None:
             return
         rows = [(c, text, v.sign(text)) for c, text in v.legend()]
-        if rows != show_legend.rows:
-            show_legend.rows = rows
+        there = v.look == "world" and getattr(w, "forest", None) is not None
+        room = max(300, root.winfo_width() - 24 - (fbar.winfo_reqwidth() + 12 if there else 0))
+        if (rows, room) != show_legend.rows:
+            show_legend.rows = (rows, room)
             for old in names.winfo_children():
                 old.destroy()
-            top, below = tk.Frame(names, bg=BG), tk.Frame(names, bg=BG)     # colours above, plain words below
-            top.pack(side="top", anchor="w"); below.pack(side="top", anchor="w")
-            for c, text, sign in rows:
-                line = below if c is None else top
+            for c, text, sign in sorted(rows, key=lambda r: r[0] is None):      # colours above, plain words below
+                wide = small.measure(text) + 14 + (0 if c is None else big.measure(sign) + 6)
+                if not names.winfo_children() or (c is None) != plain or used + wide > room:   # a full line goes on in the next one
+                    line, plain, used = tk.Frame(names, bg=BG), c is None, 0
+                    line.pack(side="top", anchor="w")
+                used += wide
                 if c is not None:
                     tk.Label(line, text=sign, bg=BG, fg="#%02x%02x%02x" % tuple(int(q) for q in c),
                              font=("TkDefaultFont", 10)).pack(side="left")
                 tk.Label(line, text=text, bg=BG, fg=DIM, font=("TkDefaultFont", 8)).pack(side="left", padx=(0, 10))
-        there = v.look == "world" and getattr(w, "forest", None) is not None
         if there and not fbar.winfo_manager():
             fbar.pack(side="right", before=names)
         elif not there and fbar.winfo_manager():
@@ -1797,38 +1803,36 @@ def run_gui(v):
         top.title("Controls")
         top.transient(root)
         controls[0] = top
-        head = ("TkDefaultFont", 10, "bold")
-        row = 0
-        for group in GROUPS:
-            tk.Label(top, text=group, bg=BG, fg="white", font=head, anchor="w").grid(
-                row=row, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 2))
-            row += 1
-            for g, shown, what, codes in KEYS:
-                if g != group:
-                    continue
-                tk.Label(top, text=shown, **CAP).grid(row=row, column=0, sticky="e", padx=(18, 6), pady=1)
-                tk.Label(top, text=what, bg=BG, fg=DIM, anchor="w").grid(
-                    row=row, column=1, sticky="w", padx=(0, 14))
-                row += 1
-        tk.Label(top, text="Glassy creatures (Quality look, close up)", bg=BG, fg="white", font=head, anchor="w").grid(
-            row=row, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 2))
-        row += 1
-        for shown, what in GLASS_KEY:
-            tk.Label(top, text=shown, bg=BG, fg="white", anchor="e").grid(
-                row=row, column=0, sticky="e", padx=(18, 6), pady=1)
-            tk.Label(top, text=what, bg=BG, fg=DIM, anchor="w").grid(
-                row=row, column=1, sticky="w", padx=(0, 14))
-            row += 1
-        tk.Label(top, text="Symbols (data look, when zoomed in)", bg=BG, fg="white", font=head, anchor="w").grid(
-            row=row, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 2))
-        row += 1
-        for shown, what in SYMBOLS:
-            tk.Label(top, text=shown, bg=BG, fg="white", anchor="e").grid(
-                row=row, column=0, sticky="e", padx=(18, 6), pady=1)
-            tk.Label(top, text=what, bg=BG, fg=DIM, anchor="w").grid(
-                row=row, column=1, sticky="w", padx=(0, 14))
-            row += 1
-        tk.Frame(top, bg=BG, height=8).grid(row=row, column=0)
+        blocks = [(group, [(shown, what, True) for g, shown, what, codes in KEYS if g == group]) for group in GROUPS]
+        blocks.append(("Glassy creatures (Quality look, close up)", [(a, b, False) for a, b in GLASS_KEY]))
+        blocks.append(("Symbols (data look, when zoomed in)", [(a, b, False) for a, b in SYMBOLS]))
+        room_x, room = free_screen(root)[2:]
+        room, wrap = room - 60, min(460, max(200, room_x // 2 - 200))      # the title bar comes on top; two columns must fit
+        frames = []
+        for title, lines in blocks:
+            f = tk.Frame(top, bg=BG)
+            tk.Label(f, text=title, bg=BG, fg="white", font=("TkDefaultFont", 10, "bold"), anchor="w").grid(
+                row=0, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 2))
+            for row, (shown, what, key) in enumerate(lines, 1):
+                cap = tk.Label(f, text=shown, **CAP) if key else tk.Label(f, text=shown, bg=BG, fg="white", anchor="e")
+                cap.grid(row=row, column=0, sticky="e", padx=(18, 6), pady=1)
+                tk.Label(f, text=what, bg=BG, fg=DIM, anchor="w", justify="left", wraplength=wrap).grid(row=row, column=1, sticky="w", padx=(0, 14))
+            frames.append(f)
+        top.update_idletasks()
+        left = max(f.grid_bbox(0, 1)[2] for f in frames)
+        for f in frames:
+            f.grid_columnconfigure(0, minsize=left)
+        top.update_idletasks()
+        tall = [f.winfo_reqheight() for f in frames]
+        cols = [frames]
+        if sum(tall) > room:                             # two columns, as even as the groups allow
+            cut = min(range(1, len(tall)), key=lambda i: max(sum(tall[:i]), sum(tall[i:])))
+            cols = [frames[:cut], frames[cut:]]
+        for col, stack in enumerate(cols):
+            high = 0
+            for f in stack:
+                f.grid(row=0, column=col, sticky="nw", pady=(high, 8))
+                high += f.winfo_reqheight()
         top.bind("<F1>", lambda e: open_controls())
         top.bind("<Escape>", lambda e: open_controls())
 
@@ -2099,7 +2103,10 @@ def run_gui(v):
         top = controls[0]
         want("controls window opens", top is not None and top.winfo_exists())
         if top is not None and top.winfo_exists():
-            texts = {w.cget("text") for w in top.winfo_children() if isinstance(w, tk.Label)}
+            texts = {w.cget("text") for f in top.winfo_children() for w in f.winfo_children() if isinstance(w, tk.Label)}
+            top.update_idletasks()
+            space = free_screen(root)[2:]
+            want("controls window fits the screen", top.winfo_reqwidth() <= space[0] and top.winfo_reqheight() <= space[1])
             need = set(GROUPS) | {"Symbols (data look, when zoomed in)"}
             need |= {s for g, s, w, c in KEYS} | {w for g, s, w, c in KEYS}
             need |= {a for a, b in SYMBOLS + GLASS_KEY} | {b for a, b in SYMBOLS + GLASS_KEY}

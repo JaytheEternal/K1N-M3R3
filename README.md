@@ -28,10 +28,21 @@ evolves along with the body. Inspired by Fraser Price's *Neural Kimchi* ([@frase
 5. **Move, pay, die:** creatures move, pay energy to live and move, and die when energy runs out, leaving detritus.
 6. **Split:** creatures with enough energy split in two; the child gets a mutated copy of the brain.
 
-Newer layers: forests (a slow living layer that banks sunlight and drops fruit) and brain v2 (bigger brains with more
-senses). `COMPACT-SUMMARY.md` section 1 (NOW) always says where the work stands.
+Newer layers: forests (a slow living layer that banks sunlight and drops fruit), brain v2 (bigger brains with more
+senses), dark lowlands where waste gathers, body genes, and bonds that can tie a child to its parent. `COMPACT-SUMMARY.md` section 1 (NOW) always says where the work stands.
+
+## Download for Windows
+
+The [releases page](https://github.com/JaytheEternal/K1N-M3R3/releases) has a zip with everything in it, from version 0.3.6 on: unpack it
+and double-click `Kinmere.exe`. Nothing needs to be installed. A small world opens on the turning globe, already running. If your graphics
+card can't run Kinmere, a message says what is missing. The program isn't signed, so Windows may warn you the first time.
+
+Useful keys: `space` pauses, the mouse turns the globe and zooms in, `L` switches the look, `A` hides the creatures, `B` goes back in
+time, `P` saves a picture.
 
 ## Requirements
+
+To run it from source:
 
 - Python with `numpy`, `wgpu` and `pillow` (pictures); `imageio-ffmpeg` too if you want study runs to write films.
 - A graphics card and driver with the features `shader-int64` and `shader-int64-atomic-all-ops` (64-bit whole numbers, also in

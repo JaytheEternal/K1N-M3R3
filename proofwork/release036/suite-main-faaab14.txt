@@ -1,0 +1,148 @@
+PASS test_body_stats 1.4s | BODY STATS OK
+GUARD 2 s, free memory 7.4 GB at the start, lowest 7.2 GB
+PASS test_bond_run 5.9s | BOND RUN OK
+GUARD 6 s, free memory 7.4 GB at the start, lowest 7.0 GB
+PASS test_bonds 25.6s | BONDS OK
+GUARD 26 s, free memory 7.4 GB at the start, lowest 5.2 GB
+PASS test_bp 71.5s | BP PROOF OK
+GUARD 72 s, free memory 7.4 GB at the start, lowest 6.8 GB
+PASS test_bp_terrain 70.2s | BP TERRAIN OK
+GUARD 71 s, free memory 7.5 GB at the start, lowest 6.8 GB
+PASS test_brain_big 13.8s | BRAIN BIG OK
+GUARD 14 s, free memory 7.7 GB at the start, lowest 6.8 GB
+PASS test_brain_fair 13.8s | BRAIN FAIR OK
+GUARD 14 s, free memory 7.7 GB at the start, lowest 6.2 GB
+PASS test_brain_memories 1.5s | BRAIN MEMORIES OK
+GUARD 2 s, free memory 7.6 GB at the start, lowest 7.4 GB
+PASS test_brain_rows 2.7s | BRAIN ROWS OK
+GUARD 3 s, free memory 7.6 GB at the start, lowest 7.0 GB
+PASS test_brain_settings 15.5s | BRAIN SETTINGS OK
+GUARD 16 s, free memory 7.7 GB at the start, lowest 6.9 GB
+PASS test_brains_globe 22.3s | BRAINS GLOBE OK
+GUARD 23 s, free memory 7.6 GB at the start, lowest 7.0 GB
+PASS test_brains_save 61.1s | BRAINS SAVE OK
+GUARD 61 s, free memory 7.6 GB at the start, lowest 5.6 GB
+PASS test_brains_undo 111.2s | BRAINS UNDO OK
+GUARD 111 s, free memory 7.4 GB at the start, lowest 5.6 GB
+PASS test_bv2_ladder 97.6s | BV2 LADDER OK
+GUARD 98 s, free memory 7.4 GB at the start, lowest 5.7 GB
+PASS test_bv2_scramble 2.7s | BV2 SCRAMBLE OK
+GUARD 3 s, free memory 8.2 GB at the start, lowest 7.8 GB
+PASS test_bv2_senseg 5.1s | BV2 SENSEG OK
+GUARD 5 s, free memory 8.2 GB at the start, lowest 6.9 GB
+PASS test_bv2_wire 15.2s | BV2 WIRE OK
+GUARD 16 s, free memory 8.1 GB at the start, lowest 6.2 GB
+PASS test_card_words 0.0s | CARD WORDS OK
+GUARD 0 s, free memory 8.1 GB at the start, lowest 8.0 GB
+PASS test_cf1 9.6s | CF1 OK
+GUARD 10 s, free memory 8.1 GB at the start, lowest 7.5 GB
+PASS test_ch 14.9s | CH PROOF OK
+GUARD 15 s, free memory 8.1 GB at the start, lowest 7.8 GB
+PASS test_closeup 0.6s | CLOSEUP TEST OK
+GUARD 1 s, free memory 8.1 GB at the start, lowest 8.1 GB
+PASS test_cross_globe 1.8s | ALL TESTS PASSED
+GUARD 2 s, free memory 8.1 GB at the start, lowest 7.7 GB
+PASS test_f5_dials 5.2s | F5 DIALS OK
+GUARD 6 s, free memory 8.1 GB at the start, lowest 7.8 GB
+PASS test_family 12.7s | FAMILY OK
+GUARD 13 s, free memory 8.1 GB at the start, lowest 7.6 GB
+PASS test_fc 7.7s | FC PROOF OK
+GUARD 8 s, free memory 8.1 GB at the start, lowest 7.7 GB
+PASS test_field 5.3s | ALL TESTS PASSED
+GUARD 6 s, free memory 8.2 GB at the start, lowest 6.2 GB
+PASS test_field_globe 2.5s | ALL TESTS PASSED
+GUARD 3 s, free memory 8.1 GB at the start, lowest 7.6 GB
+PASS test_film 2.4s | [out#0/mp4 @ 000002046ed75000] Output file is empty, nothing was encoded(check -ss / -t / -frames pa
+GUARD 3 s, free memory 8.1 GB at the start, lowest 8.0 GB
+PASS test_film_draw 2.9s | FILM DRAW OK
+GUARD 3 s, free memory 8.1 GB at the start, lowest 8.0 GB
+PASS test_follow 3.6s | FOLLOW OK
+GUARD 4 s, free memory 8.0 GB at the start, lowest 7.7 GB
+PASS test_forest_gpu 5.4s | FB PROOF OK
+GUARD 6 s, free memory 8.1 GB at the start, lowest 7.8 GB
+PASS test_forest_ref 3.7s | FA PROOF OK
+GUARD 4 s, free memory 8.1 GB at the start, lowest 8.0 GB
+PASS test_fp1e 11.7s | FP1E OK 6/6
+GUARD 12 s, free memory 8.1 GB at the start, lowest 7.6 GB
+PASS test_fp1s 11.8s | FP1S OK 7/7
+GUARD 12 s, free memory 8.2 GB at the start, lowest 7.7 GB
+PASS test_gate1 0.3s | G1 PROOF OK
+GUARD 1 s, free memory 8.1 GB at the start, lowest 8.1 GB
+PASS test_gene_report 50.2s | GENE REPORT OK
+GUARD 51 s, free memory 8.1 GB at the start, lowest 7.4 GB
+PASS test_genes 40.8s | GENES OK
+GUARD 41 s, free memory 8.1 GB at the start, lowest 6.3 GB
+PASS test_glass 5.8s | GLASS OK
+GUARD 6 s, free memory 8.2 GB at the start, lowest 7.4 GB
+PASS test_globe 6.9s | ALL TESTS PASSED
+GUARD 7 s, free memory 8.1 GB at the start, lowest 7.6 GB
+PASS test_globe_geom 2.7s | ALL TESTS PASSED
+GUARD 3 s, free memory 8.0 GB at the start, lowest 7.6 GB
+PASS test_kin_tmp 0.6s | KIN TMP OK
+GUARD 1 s, free memory 7.9 GB at the start, lowest 7.9 GB
+PASS test_launch_check 8.6s | LAUNCH CHECK OK
+GUARD 9 s, free memory 7.9 GB at the start, lowest 7.7 GB
+PASS test_look 24.4s | LOOK OK
+GUARD 25 s, free memory 8.0 GB at the start, lowest 6.6 GB
+PASS test_look_choice 1.1s | LOOK CHOICE OK
+GUARD 2 s, free memory 8.1 GB at the start, lowest 8.0 GB
+PASS test_memory_need 5.4s | MEMORY NEED OK
+GUARD 6 s, free memory 8.1 GB at the start, lowest 7.7 GB
+PASS test_pz 24.2s | PZ PROOF OK
+GUARD 25 s, free memory 8.1 GB at the start, lowest 7.7 GB
+PASS test_quality 12.7s | QUALITY OK
+GUARD 13 s, free memory 8.1 GB at the start, lowest 5.4 GB
+PASS test_readout 0.0s | READOUT OK
+GUARD 1 s, free memory 8.1 GB at the start, lowest 8.0 GB
+PASS test_recipe 20.3s | RECIPE OK
+GUARD 21 s, free memory 8.1 GB at the start, lowest 7.1 GB
+PASS test_recorder_brains 59.9s | RECORDER BRAINS OK
+GUARD 61 s, free memory 8.1 GB at the start, lowest 6.6 GB
+PASS test_recorder_eaten 57.5s | RECORDER EATEN OK
+GUARD 58 s, free memory 8.0 GB at the start, lowest 6.7 GB
+PASS test_rewind_brains 109.1s | REWIND BRAINS OK
+GUARD 109 s, free memory 8.2 GB at the start, lowest 5.9 GB
+PASS test_rewind_full 100.5s | REWIND FULL OK
+GUARD 101 s, free memory 7.8 GB at the start, lowest 7.1 GB
+PASS test_run_habits 41.5s | RUN HABITS OK
+GUARD 42 s, free memory 8.1 GB at the start, lowest 7.3 GB
+PASS test_sa 46.4s | SA PROOF OK
+GUARD 47 s, free memory 8.1 GB at the start, lowest 7.7 GB
+PASS test_senses_s1 7.9s | SENSES S1 OK
+GUARD 8 s, free memory 8.1 GB at the start, lowest 7.5 GB
+PASS test_size 100.2s | SIZE OK
+GUARD 100 s, free memory 8.2 GB at the start, lowest 4.5 GB
+PASS test_spinup_stock 7.4s | SPINUP STOCK OK
+GUARD 8 s, free memory 8.4 GB at the start, lowest 7.9 GB
+PASS test_study_page 7.7s | STUDY PAGE OK
+GUARD 8 s, free memory 8.4 GB at the start, lowest 8.2 GB
+PASS test_terrain 11.6s | TERRAIN OK
+GUARD 12 s, free memory 8.3 GB at the start, lowest 7.3 GB
+PASS test_terrain2 20.2s | TERRAIN2 OK
+GUARD 21 s, free memory 8.3 GB at the start, lowest 7.3 GB
+PASS test_think_living 11.4s | THINK LIVING OK
+GUARD 12 s, free memory 8.3 GB at the start, lowest 7.1 GB
+PASS test_timelapse 9.7s | TIMELAPSE PROOF OK
+GUARD 10 s, free memory 8.3 GB at the start, lowest 7.5 GB
+PASS test_viewer_brains 0.8s | VIEWER BRAINS OK
+GUARD 1 s, free memory 8.2 GB at the start, lowest 8.1 GB
+PASS test_viewer_open 52.3s | VIEWER OPEN OK
+GUARD 53 s, free memory 8.2 GB at the start, lowest 7.4 GB
+PASS test_viewer_speeds 38.6s | VIEWER SPEEDS OK
+GUARD 39 s, free memory 8.2 GB at the start, lowest 7.7 GB
+PASS test_walk 5.0s | WALK OK
+GUARD 5 s, free memory 8.3 GB at the start, lowest 7.9 GB
+PASS test_world 5.5s | ALL TESTS PASSED
+GUARD 6 s, free memory 8.2 GB at the start, lowest 7.1 GB
+PASS brain_selftest 3.8s | BRAIN SELFTEST OK
+GUARD 4 s, free memory 8.3 GB at the start, lowest 7.5 GB
+PASS savegame_selftest 7.5s | SAVEGAME OK exact continue cpu/gpu, cross load gpu<->cpu, bad file refused, brain v2
+GUARD 8 s, free memory 8.3 GB at the start, lowest 7.4 GB
+PASS baseline_selftest 10.3s | BASELINE SELFTEST OK rows=6 alive=20000 clock='day 1 of year 1, 01:40'
+GUARD 11 s, free memory 8.2 GB at the start, lowest 7.6 GB
+PASS headless_gpu 23.5s | HEADLESS OK frames=3 px=2 steps_per_s=0.00 painter=gpu render_ms=17.68
+GUARD 24 s, free memory 8.3 GB at the start, lowest 7.2 GB
+PASS headless_cpu 17.4s | HEADLESS OK frames=3 px=9 steps_per_s=0.00 painter=cpu render_ms=7.64
+GUARD 18 s, free memory 8.1 GB at the start, lowest 8.0 GB
+PASS menutest 8.4s | MENUTEST OK
+GUARD 9 s, free memory 8.1 GB at the start, lowest 7.5 GB
