@@ -20,7 +20,7 @@ def main():
     fast, slow = dict(step=2.0, off=9.6, on=12.0), dict(step=20.0, off=15.0, on=20.1)
     want("fast card: Quality", lc.advice(fast) and lc.advice(dict(fast, on=20.0)))
     want("slow card: Performance", not lc.advice(slow))
-    want("words", lc.words("Test Card 9", 8 * 10**9, fast) == ["Your graphics card is Test Card 9, with 8.0 GB of memory.",
+    want("words", lc.words("Test  Card 9", 8 * 2 ** 30 - 9 * 10 ** 6, fast) == ["Your graphics card is Test Card 9, with 8 GB of memory.",
          "On this PC a picture takes 12 ms in the Quality look and 10 ms in the Performance look.", "Recommended: Quality look."])
     want("words without name and memory", lc.words("", None, slow)[0] == "Your graphics card did not give its name."
          and lc.words("", None, slow)[2] == "Recommended: Performance look.")

@@ -3,8 +3,6 @@ import json
 import os
 import time
 
-import memory_need
-
 WISH = 30          # pictures a second a moving planet needs
 SHARE = 0.6        # at most this much of the time may go into pictures; the rest is for the world
 
@@ -39,8 +37,8 @@ def advice(ms):
 
 def words(card, own, ms):
     """What the window says about this PC."""
-    first = "Your graphics card is %s" % card if card else "Your graphics card did not give its name"
-    first += ", with %s of memory." % memory_need.size_text(own) if own else "."
+    first = "Your graphics card is %s" % " ".join(card.split()) if card else "Your graphics card did not give its name"
+    first += ", with %d GB of memory." % round(own / 2 ** 30) if own else "."
     return [first, "On this PC a picture takes %.0f ms in the Quality look and %.0f ms in the Performance look." % (ms["on"], ms["off"]),
             "Recommended: %s look." % ("Quality" if advice(ms) else "Performance")]
 
