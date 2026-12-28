@@ -21,6 +21,7 @@ import body_stats
 import terrain
 
 NEAR = 8.0                                          # spec LOOK L6: from this width of a square on, creatures are discs
+AIR = 0.94          # spec QUALITY Q4: the globe of the Quality look is a little smaller
 NEAR_QUALITY = 16.0   # spec QUALITY Q5: balls are only told apart from specks when they are larger
 FOREST, BOND = (22, 70, 38), (235, 235, 225)        # spec LOOK L4, L8; the same numbers stand in look.wgsl
 
@@ -240,7 +241,7 @@ class LookPainter:
 
         x0, y0, x1, y1 = (0, 0, W, H) if window is None else window
         if view == "sphere":
-            sq_px = (W / 2.0 - 2.0) * (math.pi / 2.0) / N * W / (x1 - x0)
+            sq_px = (W / 2.0 * AIR if quality else W / 2.0 - 2.0) * (math.pi / 2.0) / N * W / (x1 - x0)
         else:  # net / map
             sq_px = px * W / (x1 - x0)
         self.far = far = sq_px < (NEAR_QUALITY if quality else NEAR)
@@ -264,7 +265,7 @@ class LookPainter:
             cx, cy, cz = (float(x) for x in c)
             rx, ry, rz = (float(x) for x in r)
             ux, uy, uz = (float(x) for x in u)
-            R = float(W) / 2.0 - 2.0
+            R = float(W) / 2.0 * AIR if quality else float(W) / 2.0 - 2.0   # spec QUALITY Q4: room for the air around the globe
         else:
             cx = cy = cz = rx = ry = rz = ux = uy = uz = 0.0
             R = 0.0

@@ -20,6 +20,7 @@ import body_stats
 import bond_run
 import bp_terrain
 import look
+import look_choice
 import painter
 import readout
 import recipe
@@ -43,7 +44,7 @@ KEYS = [
     ("Sim", "n", "new world", ("n",)),
     ("View", "v", "net / map / sphere", ("v",)),
     ("View", "w", "look: the world / the data (film colours or measuring colours)", ("w",)),
-    ("View", "l", "world look: Quality on / off (lit planet, glow, round creatures; hills, soft edges, the blue rim and the light on a creature are only decoration)", ("l",)),
+    ("View", "l", "world look: Quality on / off (solid creatures; hills, soft edges, the air and the light on a creature are only decoration)", ("l",)),
     ("View", "x", "world look: colour by way of life / by body size", ("x",)),
     ("View", "c", "data look: creature symbols on / off", ("c",)),
     ("View", "g", "graphs on / off", ("g",)),
@@ -638,6 +639,8 @@ class Viewer:
         else:
             rows = [(c, "alone" if n == "alone" else "group of two" if n == "pair" else "group of " + n)
                     for c, n in zip(bond_run.SIZE_COLORS, bond_run.SIZE_NAMES)]
+            if self.quality and not lp.far:         # the shapes still tell the way of life
+                rows.append((None, "shape:  " + "   ".join("%s %s" % (self.sign(n), n) for n in bp_terrain.FILM_NAMES)))
         if getattr(w, "bond_on", False):
             if lp.far:
                 rows.append((look.BOND, "bonds: zoom in to see them"))
@@ -648,6 +651,13 @@ class Viewer:
         if getattr(w, "forest", None) is not None and self.forest > 0:
             rows.append((look.FOREST, "forest"))
         return rows
+
+    def sign(self, text):
+        """The sign in front of a name in the guide: in the Quality look, close up, the outline of that creature's body (spec QUALITY Q6)."""
+        lp = self.look_painter
+        if self.look == "world" and self.quality and lp is not None and not lp.far and text in bp_terrain.FILM_NAMES:
+            return "\u25b2\u25cf\u25c6\u25ef\u25a0"[bp_terrain.FILM_NAMES.index(text)]
+        return "\u25cf"
 
     def has_family(self):
         return hasattr(self.world, "family")   # spec CF1 C5: GPU worlds carry family ids (LS1)
@@ -1146,14 +1156,14 @@ def run_gui(v):
         w = v.world
         if w is None:
             return
-        rows = v.legend()
+        rows = [(c, text, v.sign(text)) for c, text in v.legend()]
         if rows != show_legend.rows:
             show_legend.rows = rows
             for old in names.winfo_children():
                 old.destroy()
-            for c, text in rows:
+            for c, text, sign in rows:
                 if c is not None:
-                    tk.Label(names, text="\u25cf", bg=BG, fg="#%02x%02x%02x" % tuple(int(q) for q in c),
+                    tk.Label(names, text=sign, bg=BG, fg="#%02x%02x%02x" % tuple(int(q) for q in c),
                              font=("TkDefaultFont", 10)).pack(side="left")
                 tk.Label(names, text=text, bg=BG, fg=DIM, font=("TkDefaultFont", 8)).pack(side="left", padx=(0, 10))
         there = v.look == "world" and getattr(w, "forest", None) is not None
@@ -2327,6 +2337,26 @@ def run_headless(v, frames):
     return 0
 
 
+def choose_look(v):
+    """spec START D: the remembered look, or the opening window with a recommendation. False when that window was closed."""
+    v.quality = v.look_painter is not None
+    folder = own_folder("saves")
+    known = look_choice.load(folder)
+    if known is None and v.quality:
+        ms = look_choice.measure(v)
+        name = v.device_name() or ""
+        own = [r[1] for r in memory_need.cards() if " ".join(r[0].lower().split()) == " ".join(name.lower().split())]
+        got = look_choice.ask(look_choice.words(name, own[0] if own else None, ms), look_choice.advice(ms))
+        if got is None:
+            return False
+        v.quality = got[0]
+        if got[1]:
+            look_choice.save(folder, "quality" if got[0] else "performance")
+    elif known is not None:
+        v.quality = v.quality and known == "quality"
+    return True
+
+
 def main(argv=None, lowlands=False):
     """lowlands (spec START B): a lowlands world of 64 instead of --N, on the turning globe and already running."""
     ap = argparse.ArgumentParser(description="Kinmere live viewer (Phase A)")
@@ -2383,6 +2413,8 @@ def main(argv=None, lowlands=False):
         v.view, v.paused = "sphere", False
         v.speed_idx = LEVELS.index(100)
         v.rate_cap = LEVELS[v.speed_idx]
+        if not choose_look(v):
+            return 0
     if args.headless:
         return run_headless(v, args.frames)
     run_gui(v)

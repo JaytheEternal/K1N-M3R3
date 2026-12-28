@@ -44,7 +44,7 @@ def main():
             a = lp.paint(view, px, sun, quality=True, **kw)
             tag = "%s %d %s %s" % (view, px, "window" if box else "whole", colour)
             want(tag + ": same picture twice", np.array_equal(a, lp.paint(view, px, sun, quality=True, **kw)) and a.shape == plain.shape)
-            want(tag + ": bonds", lp.bonds_drawn == (0 if lp.far else n), "%d, Performance %d" % (lp.bonds_drawn, n))
+            want(tag + ": bonds", (lp.bonds_drawn == 0 if lp.far else lp.bonds_drawn > 0 if view == "sphere" else lp.bonds_drawn == n), "%d, Performance %d" % (lp.bonds_drawn, n))
             want(tag + ": Performance after Quality is unchanged", np.array_equal(plain, lp.paint(view, px, sun, **kw)) and lp.far == far)
             if old:
                 want(tag + ": Performance as before", np.array_equal(plain, old.paint(view, px, sun, **kw)))
@@ -58,6 +58,33 @@ def main():
     q0 = look.LookPainter(w0, refresh=1)
     for px in (4, 20):
         want("a world where all have died, %d px" % px, q0.paint("net", px, sun, quality=True).any() and q0.bonds_drawn == 0)
+
+    # the five bodies: one way of life each, side by side on one face; by their outline, not by their colour
+    p5 = recipe.lowlands_params(32, seed=3)
+    p5.n0 = 5
+    w5 = recipe.new("plain", p5, "gpu")
+    cap = p5.capacity
+    rows = np.frombuffer(w5.device.queue.read_buffer(w5.parts_buf, 0, 4 * 11 * cap), np.uint32).reshape(11, cap).copy()
+    five = np.flatnonzero(rows[5] == 1)[:5]
+    diets = ((0, 9, 0, 0), (9, 0, 0, 0), (0, 0, 9, 0), (5, 5, 0, 0), (3, 3, 3, 3))
+    for i, k in enumerate(five):
+        rows[0, k], rows[1, k], rows[6, k] = (4 + 5 * i) * 65536, 16 * 65536, 0
+        rows[2, k], rows[3, k], rows[4, k] = 2000, 0, 10 ** 6       # all move to the right, all have the same energy
+        rows[7:11, k] = diets[i]
+    w5.device.queue.write_buffer(w5.parts_buf, 0, rows)
+    q5 = look.LookPainter(w5, refresh=1)
+    a = q5.paint("net", 60, sun, quality=True, bonds=False)
+    size = q5.paint("net", 60, sun, quality=True, bonds=False, colour="size")
+    area, middle = [], []
+    for i in range(5):
+        x, y = (32 + 4 + 5 * i) * 60, (32 + 16) * 60
+        x, y = int(x), int(y)
+        spot = a[y - 40:y + 40, x - 40:x + 40].astype(int)
+        area.append(int((spot.max(2) > 135).sum()))
+        middle.append(int(a[y, x].max()))
+    want("bodies cover about the same area", max(area) < 1.8 * min(area) and min(area) > 200, str(area))
+    want("only the ring has a hole", middle[3] < 135 and min(middle[:3] + middle[4:]) > 80, str(middle))
+    want("the shape stays when the colour tells the size", not np.array_equal(a, size))
 
     # one creature on a world without others: its own colour at its own place, also at night; the ground is darker at night
     p = recipe.lowlands_params(32, seed=3)

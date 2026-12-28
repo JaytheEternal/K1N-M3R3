@@ -175,6 +175,10 @@ fn ground(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
   let s = gid.y * (nwg.x * 256u) + gid.x;
   if (s >= uq.S) { return; }
   colour[s] = pack_rgb(ground_colour(s));
+  if (lp.quality == 1u) {                          // spec QUALITY Q2: the height of this kind of land rides along
+    let tall = array<u32, 4>(128u, 0u, 115u, 191u);
+    colour[s] = (colour[s] & 0xFFFFFFu) | (tall[min(ground_tab[s], 3u)] << 24u);
+  }
 }
 
 // --- spec LOOK L1: the square under each pixel, black outside. ---------------
@@ -216,32 +220,63 @@ fn noise(p: vec3<f32>) -> f32 {
   return mix(mix(x00, x10, w.y), mix(x01, x11, w.y), w.z);
 }
 
-fn hills(p: vec3<f32>) -> f32 {
-  return 0.55 * noise(p * 0.45) + 0.3 * noise(p * 1.1 + 17.0) + 0.15 * noise(p * 2.7 + 41.0);
+// Ridges and valleys: 0 to 1, fixed to the planet, one unit of p is one square.
+fn ridges(p: vec3<f32>) -> f32 {
+  let a = 1.0 - abs(2.0 * noise(p * 0.13 + 3.0) - 1.0);
+  let b = 1.0 - abs(2.0 * noise(p * 0.31 + 17.0) - 1.0);
+  let c = 1.0 - abs(2.0 * noise(p * 0.8 + 41.0) - 1.0);
+  return 0.52 * a * a + 0.29 * b * b * (0.4 + 0.6 * a) + 0.12 * c + 0.07 * noise(p * 2.3 + 71.0);
+}
+
+// The land at p, flowing smoothly from one square's middle to the next: colour, and in w the height of that kind of land.
+fn land(p: vec3<f32>) -> vec4<f32> {
+  let d = normalize(p);
+  let face = dir_to_square(d) / (uq.NN * uq.NN);
+  let Nf = f32(uq.NN);
+  let dn = dot(d, frame_row(face, 0u));
+  let at = (atan(vec2<f32>(dot(d, frame_row(face, 1u)), dot(d, frame_row(face, 2u))) / dn) / (PI / 2.0) + 0.5) * Nf - 0.5;
+  let c = floor(at);
+  let f = at - c;
+  let w = f * f * (3.0 - 2.0 * f);
+  var sum = vec4<f32>(0.0);
+  for (var k = 0u; k < 4u; k = k + 1u) {
+    let o = vec2<f32>(f32(k & 1u), f32(k >> 1u));
+    let a = ((c + o + 0.5) / Nf - 0.5) * PI / 2.0;   // the middle of that square; past the edge it lies on the next face
+    let q = dir_to_square(normalize(frame_row(face, 0u) + tan(a.x) * frame_row(face, 1u) + tan(a.y) * frame_row(face, 2u)));
+    let share = mix(1.0 - w, w, o);
+    sum = sum + unpack4x8unorm(colour[q]) * share.x * share.y;
+  }
+  return sum;
+}
+
+fn height(p: vec3<f32>) -> f32 {
+  let base = land(p).w;                      // lowlands lie low, dry plains high
+  return base + ridges(p) * (0.35 + 0.65 * base);
 }
 
 fn planet(d: vec3<f32>, rim: f32) -> vec3<f32> {
   let sq = PI / 2.0 / f32(uq.NN);                // one square, as an angle
   let p = d / sq;
   let wob = (vec3<f32>(noise(p * 1.3 + 5.0), noise(p * 1.3 + 71.0), noise(p * 1.3 + 133.0)) - 0.5) * 0.32;
-  var col = vec3<f32>(0.0);
-  for (var k = 0u; k < 4u; k = k + 1u) {
-    let s = vec3<f32>(select(-0.1, 0.1, (k & 1u) == 1u), select(-0.1, 0.1, (k & 2u) == 2u), select(0.1, -0.1, k == 1u || k == 2u));
-    let c = colour[dir_to_square(normalize(p + wob + s))];
-    col = col + vec3<f32>(f32(c & 255u), f32((c >> 8u) & 255u), f32((c >> 16u) & 255u)) / 4.0;
-  }
-  let h = hills(p);
-  let e = 0.35;
-  let slope = vec3<f32>(hills(p + vec3<f32>(e, 0.0, 0.0)), hills(p + vec3<f32>(0.0, e, 0.0)), hills(p + vec3<f32>(0.0, 0.0, e))) - h;
-  let n = normalize(d - 1.1 * (slope - d * dot(slope, d)));
+  var col = land(p + wob).xyz * 255.0;
+  let t1 = normalize(cross(d, select(vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(1.0, 0.0, 0.0), abs(d.z) > 0.8)));
+  let t2 = cross(d, t1);
+  let e = 0.7;
+  let h = height(p);
+  let up1 = (height(p + e * t1) - h) / e;
+  let up2 = (height(p + e * t2) - h) / e;
+  let n = normalize(d - 3.0 * (up1 * t1 + up2 * t2));
   let sun = vec3<f32>(uq.sunx, uq.suny, uq.sunz);
   let up = dot(d, sun);
-  let day = smoothstep(-0.12, 0.25, up);
-  let lit = day * (0.35 + 0.95 * max(0.0, dot(n, sun)));
-  col = col * (0.78 + 0.44 * h);
-  var out = col * (lit * vec3<f32>(1.08, 1.02, 0.94) + (1.0 - 0.6 * day) * vec3<f32>(0.27, 0.32, 0.46));
-  let veil = pow(1.0 - rim, 3.0);
-  out = mix(out, vec3<f32>(95.0, 160.0, 255.0), veil * (0.06 + 0.6 * smoothstep(-0.25, 0.4, up)));
+  let day = smoothstep(-0.12, 0.3, up);
+  let lit = day * (0.1 + 1.1 * max(0.0, dot(n, sun)));
+  let sky = 0.75 + 0.5 * dot(n, d) * smoothstep(0.1, 1.1, h);   // valleys see less of the sky
+  col = col * (0.62 + 0.5 * h);
+  col = mix(col, col * 1.12 + 8.0, smoothstep(1.0, 1.5, h));     // high ridges are paler
+  var out = col * (lit * vec3<f32>(1.08, 1.02, 0.94) + (1.0 - 0.6 * day) * sky * vec3<f32>(0.27, 0.32, 0.46));
+  if (lp.view == 2u) { out = out * (0.42 + 0.58 * sqrt(rim)); }     // the ball turns away from us towards its edge
+  let veil = pow(1.0 - rim, 2.5);
+  out = mix(out, vec3<f32>(95.0, 160.0, 255.0), veil * (0.05 + 0.65 * smoothstep(-0.25, 0.4, up)));
   return out * uq.dim;
 }
 
@@ -293,7 +328,16 @@ fn pixels(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
     let D = f32(3u * uq.NN * lp.px);
     let a = (fxw - D / 2.0) / lp.R;
     let b = (D / 2.0 - fyw) / lp.R;
-    if (a * a + b * b > 1.0) { image[i] = 0xFF000000u; return; }
+    if (a * a + b * b > 1.0) {
+      image[i] = 0xFF000000u;
+      if (lp.quality == 1u) {                      // spec QUALITY Q4: air, seen against the black
+        let away = sqrt(a * a + b * b);
+        let edge = (a * vec3(lp.rx, lp.ry, lp.rz) + b * vec3(lp.ux, lp.uy, lp.uz)) / away;
+        let sunny = 0.06 + 0.94 * smoothstep(-0.3, 0.45, dot(edge, vec3<f32>(uq.sunx, uq.suny, uq.sunz)));
+        image[i] = pack_rgb(vec3<f32>(95.0, 160.0, 255.0) * 0.6 * sunny * exp(-(away - 1.0) / 0.018) * uq.dim);
+      }
+      return;
+    }
     let z = sqrt(1.0 - a * a - b * b);
     d = a * vec3(lp.rx, lp.ry, lp.rz) + b * vec3(lp.ux, lp.uy, lp.uz)
       + z * vec3(lp.cx, lp.cy, lp.cz);
@@ -469,6 +513,79 @@ fn radius_of(k: u32) -> f32 {
   return clamp(0.16 * uq.sq_px * (0.6 + 0.4 * t), 1.0, 20.0);
 }
 
+// --- spec QUALITY Q6: the solid of a creature. 0 pyramid (waste eaters), 1 ball (grass), 2 double pyramid (plains),
+// 3 ring (own waste), 4 cube (everything): the shapes of the older key, always by way of life.
+fn grown(shape: u32) -> f32 {                      // so that all five cover about as much of the screen
+  let g = array<f32, 5>(1.4, 1.0, 1.25, 1.05, 1.12);
+  return g[shape];
+}
+
+fn body_radius(k: u32) -> f32 {
+  return min(1.3 * radius_of(k), 24.0) * grown(way_class(k));
+}
+
+// Which way the creature moves on the screen (y up), length 1.
+fn heading(k: u32) -> vec2<f32> {
+  let face = parts[6u * uq.cap + k];
+  let v = vec2<f32>(f32(bitcast<i32>(parts[2u * uq.cap + k])), f32(bitcast<i32>(parts[3u * uq.cap + k])));
+  let l = length(v);
+  if (l < 1.0) { return vec2<f32>(0.0, 1.0); }
+  let step = v / l * 6000.0;                       // a tenth of a square ahead
+  let a = on_screen(slot_pos(k));
+  let b = on_screen(face_pos(face, f32(parts[k]) + step.x, f32(parts[uq.cap + k]) + step.y));
+  let d = vec2<f32>(b.x - a.x, a.y - b.y);
+  let m = length(d);
+  return select(vec2<f32>(0.0, 1.0), d / max(m, 1e-9), m > 1e-6);
+}
+
+// The surface at o (y up, 1 = body radius): normal, and in w how near an edge it is (0 to 1); w = -1 beside the body.
+fn solid(shape: u32, o: vec2<f32>, dir: vec2<f32>) -> vec4<f32> {
+  let miss = vec4<f32>(0.0, 0.0, 0.0, -1.0);
+  let away = length(o);
+  if (away > 1.0) { return miss; }
+  if (shape == 1u) { return vec4<f32>(o, sqrt(1.0 - away * away), 0.0); }
+  if (shape == 3u) {
+    let q = (away - 0.69) / 0.31;
+    if (abs(q) > 1.0) { return miss; }
+    return vec4<f32>(o / away * q, sqrt(1.0 - q * q), 0.0);
+  }
+  // Body axes on the screen: x along the way it moves, leaning towards the viewer, then rolled so that several faces show.
+  let ex = vec3<f32>(dir * 0.88, 0.47);
+  let e0 = vec3<f32>(-dir.y, dir.x, 0.0);
+  let e1 = cross(ex, e0);
+  let ey = e0 * 0.87 + e1 * 0.5;
+  let ez = cross(ex, ey);
+  var near = 9.0;
+  var next = 9.0;
+  var back = -9.0;
+  var n = vec3<f32>(0.0);
+  let faces = select(select(8u, 6u, shape == 4u), 4u, shape == 0u);
+  for (var f = 0u; f < faces; f = f + 1u) {
+    var b = vec3<f32>(0.0);
+    var far_out = 0.577;
+    if (shape == 4u) {
+      b[f / 2u] = select(-1.0, 1.0, (f & 1u) == 1u);
+    } else if (shape == 2u) {
+      b = vec3<f32>(select(-1.0, 1.0, (f & 1u) == 1u), select(-1.0, 1.0, (f & 2u) == 2u), select(-1.0, 1.0, (f & 4u) == 4u)) * 0.57735;
+    } else {
+      far_out = 0.3333;                             // the tip points along x
+      if (f == 0u) { b = vec3<f32>(-1.0, 0.0, 0.0); }
+      else if (f == 1u) { b = vec3<f32>(0.3333, 0.9428, 0.0); }
+      else if (f == 2u) { b = vec3<f32>(0.3333, -0.4714, 0.8165); }
+      else { b = vec3<f32>(0.3333, -0.4714, -0.8165); }
+    }
+    let m = ex * b.x + ey * b.y + ez * b.z;
+    let room = far_out - dot(m.xy, o);
+    if (abs(m.z) < 1e-5) { if (room < 0.0) { return miss; } continue; }
+    let z = room / m.z;
+    if (m.z > 0.0) {
+      if (z < near) { next = near; near = z; n = m; } else if (z < next) { next = z; }
+    } else if (z > back) { back = z; }
+  }
+  if (near < back) { return miss; }
+  return vec4<f32>(n, 1.0 - smoothstep(0.0, 0.16, min(next - near, near - back)));
+}
+
 // --- spec QUALITY Q5, Q6: the light a creature gives off, added up pixel by pixel. ---
 @compute @workgroup_size(256)
 fn shine(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>) {
@@ -478,8 +595,8 @@ fn shine(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups)
   let p = on_screen(slot_pos(k));
   var core = clamp(0.1 * uq.sq_px, 0.55, 1.2);   // far: a speck
   var power = 0.75;
-  if (uq.far == 0u) { core = radius_of(k); power = 0.35; }
-  let reach = 2.0 * core;
+  if (uq.far == 0u) { core = body_radius(k); power = 0.35; }
+  let reach = select(1.6, 2.0, uq.far == 1u) * core;
   let col = cls_colour(cls_of(k)) / 255.0;
   let box = pixel_box(p - reach, p + reach);
   for (var iy = box.y; iy <= box.w; iy = iy + 1) {
@@ -505,7 +622,11 @@ fn finish(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
   let light = vec3<f32>(f32(atomicLoad(&glow[4u * i])), f32(atomicLoad(&glow[4u * i + 1u])), f32(atomicLoad(&glow[4u * i + 2u]))) / 4096.0;
   let top = max(light.x, max(light.y, light.z));
   if (top > 0.0 && !(lp.view == 0u && was == 0xFF000000u)) {   // no light on the empty corners of the net
-    let a = 1.0 - exp(-1.6 * top);
+    var a = 1.0 - exp(-1.6 * top);
+    if (lp.view == 2u && uq.far == 1u) {           // specks fade a little towards the edge of the ball, day and night alike
+      let c = (vec2<f32>(uq.x0 + (f32(i % lp.W) + 0.5) * uq.sx, uq.y0 + (f32(i / lp.W) + 0.5) * uq.sy) - f32(lp.W) / 2.0) / lp.R;
+      a = a * (0.45 + 0.55 * sqrt(sqrt(max(0.0, 1.0 - dot(c, c)))));
+    }
     col = mix(col, light / top * 255.0, 0.85 * a);
   }
   if (uq.far == 0u) {
@@ -515,15 +636,14 @@ fn finish(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
       col = vec3<f32>(235.0, 235.0, 225.0) * (0.5 + 0.5 * sqrt(max(0.0, 1.0 - q * q)));
     } else if (key > 1u) {
       let k = key - 2u;
-      let r = radius_of(k);
+      let r = body_radius(k);
       let o = (vec2<f32>(f32(i % lp.W) + 0.5, f32(i / lp.W) + 0.5) - on_screen(slot_pos(k))) / r;
-      let n = vec3<f32>(o.x, -o.y, sqrt(max(0.0, 1.0 - dot(o, o))));
+      let hit = solid(way_class(k), vec2<f32>(o.x, -o.y), heading(k));
       let sun = normalize(vec3<f32>(-0.5, 0.6, 0.65));
-      let body = cls_colour(cls_of(k));
-      col = body * (0.42 + 0.63 * max(0.0, dot(n, sun)));
-      if (r >= 2.5) {
-        let shine_at = max(0.0, dot(n, normalize(sun + vec3<f32>(0.0, 0.0, 1.0))));
-        col = col + vec3<f32>(150.0) * pow(shine_at, 40.0);
+      col = cls_colour(cls_of(k)) * (0.36 + 0.74 * max(0.0, dot(hit.xyz, sun)));
+      if (r >= 4.0) {
+        let gleam = max(0.0, dot(hit.xyz, normalize(sun + vec3<f32>(0.0, 0.0, 1.0))));
+        col = col + vec3<f32>(120.0) * pow(gleam, 40.0) + vec3<f32>(55.0) * max(0.0, hit.w);
       }
     }
   }
@@ -537,11 +657,16 @@ fn discs(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups)
   if (k >= uq.cap || !alive(k)) { return; }
   if (lp.view == 2u && dot(slot_dir(k), vec3(lp.cx, lp.cy, lp.cz)) <= 0.0) { return; }
   let p = on_screen(slot_pos(k));
-  let r = radius_of(k);
+  let fine = lp.quality == 1u;
+  let r = select(radius_of(k), body_radius(k), fine);
+  let shape = way_class(k);
+  var dir = vec2<f32>(0.0, 1.0);
+  if (fine) { dir = heading(k); }
   let box = pixel_box(p - r, p + r);
   for (var iy = box.y; iy <= box.w; iy = iy + 1) {
     for (var ix = box.x; ix <= box.z; ix = ix + 1) {
-      if (distance(vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5), p) <= r) {
+      let at = vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5);
+      if (distance(at, p) <= r && (!fine || solid(shape, vec2<f32>(at.x - p.x, p.y - at.y) / r, dir).w >= 0.0)) {
         atomicMax(&keybuf[u32(iy) * lp.W + u32(ix)], 2u + k);
       }
     }
