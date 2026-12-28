@@ -387,6 +387,7 @@ def run_main(http, web, now, argv):
 
 # ---- P8 main ----
 os.environ['UNSLOTH_API_KEY'] = KEY
+os.environ['REVIEW_LOG_DIR'] = os.path.join(TD, 'log')   # never the real run log
 
 
 def mkdirs():

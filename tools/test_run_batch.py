@@ -10,6 +10,7 @@ BOOKING = os.path.join(T, 'GPU-BOOKING.md')
 with open(BOOKING, 'wb') as _f:
     _f.write(bytes([0xef,0xbb,0xbf]) + b'# header | test' + bytes([13,10]))
 os.environ['GPU_BOOKING_FILE'] = BOOKING
+os.environ['REVIEW_LOG_DIR'] = os.path.join(T, 'log')   # never the real run log
 
 def write(name, text):
     p = os.path.join(T, name)
