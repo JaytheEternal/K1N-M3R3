@@ -1,0 +1,9 @@
+# batch 12/28: the readout prompt of 12/27 again, same limits, only the KV cache is f16 (context 31,488, the most f16 holds)
+model inkling-f16
+review-tokens 24000
+review-effort medium
+review-timeout 1500
+window KINMERE
+unload yes
+
+REVIEW reviews/viewer-readout-prompt.txt | reviews/viewer-readout-inkling-f16.txt

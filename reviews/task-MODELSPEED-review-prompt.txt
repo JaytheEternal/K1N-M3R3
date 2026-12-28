@@ -1,0 +1,1 @@
+Task check for briefs/task-MODELSPEED.txt (Claude, against proofwork/speedlog/a/spec-MODELSPEED.md and its frozen test).
