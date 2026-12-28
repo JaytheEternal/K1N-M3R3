@@ -646,7 +646,7 @@ class Viewer:
             if self.quality and not lp.far:         # the shapes still tell the way of life
                 rows.append((None, "shape:  " + "   ".join("%s %s" % (self.sign(n), n) for n in bp_terrain.FILM_NAMES)))
         if self.quality and lp.glassy:              # spec GLASS G4, G9
-            if look.brain_units(w.p) > 0:
+            if look.brain_units(w.p) != 0:
                 rows.append((look.NERVE, "threads: brain size"))
             rows.append((look.GOLD, "flecks: nearly starved, then recovered"))
         if getattr(w, "bond_on", False):

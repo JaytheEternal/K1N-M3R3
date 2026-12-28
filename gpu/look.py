@@ -42,10 +42,12 @@ def _groups(n, w=256):
 
 
 def brain_units(p):
-    """spec GLASS: the size of a brain whose own size is not known (yet); 0 = no brains."""
+    """spec GLASS: the size of a brain that has not thought yet; 0 = no brains, -1 = not known, because sizes differ in this world."""
     if not getattr(p, "brains", 0):
         return 0.0
-    return float(p.brain_h0 if getattr(p, "brain_v2", 0) else p.brain_H)
+    if not getattr(p, "brain_v2", 0):
+        return float(p.brain_H)
+    return -1.0 if getattr(p, "brain_grow16", 0) else float(p.brain_h0)
 
 
 class LookPainter:

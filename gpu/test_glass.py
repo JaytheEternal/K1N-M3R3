@@ -114,13 +114,14 @@ def nerves():
     w.device.queue.write_buffer(w.parts_buf, 0, rows)
     lp, real, seen = look.LookPainter(w, refresh=1), look.brain_units, []
     try:
-        for units in (0.0, 16.0, 32.0):
+        for units in (0.0, 16.0, 32.0, -1.0):
             look.brain_units = lambda p, u=units: u
             a = lp.paint("net", 8, SUN, quality=True, bonds=False, dim=0.01, forest=0.0, window=(48 * 8 - 16, 48 * 8 - 12, 48 * 8 + 16, 48 * 8 + 12)).astype(int)
             seen.append(int(((a[..., 2] > a[..., 1] + 40) & (a[..., 0] > a[..., 1])).sum()))
     finally:
         look.brain_units = real
     want("no brain, no violet; a larger brain has more of it", seen[0] == 0 and 0 < 1.3 * seen[1] < seen[2], str(seen))
+    want("a size nobody knows yet is not drawn", seen[3] == 0)
 
 
 if __name__ == "__main__":

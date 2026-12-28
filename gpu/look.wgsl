@@ -720,7 +720,7 @@ fn thread(u: vec2<f32>, id: i32, n: i32, ends: f32) -> f32 {
 }
 
 fn brain_of(k: u32) -> f32 {
-  if (uq.brain <= 0.0) { return 0.0; }             // a world without brains
+  if (uq.brain == 0.0) { return 0.0; }             // a world without brains
   let h = select(0u, width_buf[k % arrayLength(&width_buf)], arrayLength(&width_buf) >= uq.cap);
   return select(f32(h), uq.brain, h == 0u);
 }
