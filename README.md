@@ -46,7 +46,8 @@ pip install numpy wgpu pillow imageio-ffmpeg
 From the `gpu/` folder:
 
 ```
-python viewer.py                     # live viewer, GPU world with brains (default)
+python start.py                      # start here: a small lowlands world with terrain, forests and bonds
+python viewer.py                     # the older plain world: GPU, with brains, no terrain
 python viewer.py --brains 0          # the same world with no brains (the control group)
 python viewer.py --N 64 --seed 7     # a smaller globe (default 128), another seed
 python viewer.py --help              # every setting
