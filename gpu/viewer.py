@@ -68,7 +68,7 @@ KEYS = [
 GROUPS = ["Sim", "View", "Move", "File", "Help"]
 BAR = [("SPACE", "play / pause"), ("+  -", "speed"), ("b", "rewind"), ("n", "new world"),
        ("v", "view"), ("F1", "all controls")]          # the everyday keys under the sim (spec v0.4.1 D3)
-GLASS_KEY = [("nucleus", "its shape and colour: the way of life"), ("body", "size: energy; the long side: where it is heading"),
+GLASS_KEY = [("nucleus", "its shape and colour: the way of life"), ("body", "bigger = more energy"),
              ("arm", "one real bond; wide = more sharing"), ("violet threads", "brain size, one thread for every 4 units; a world without brains has none"),
              ("gold flecks", "it nearly starved and recovered while you watched in this look; they fade within a day"),
              ("bubbles, shine", "only decoration")]      # spec GLASS G4

@@ -13,12 +13,11 @@ Jay chose the look on 12/25: soft joins with a clear glass skin, a glow inside, 
 |---|---|
 | Colour, shape of the core | way of life |
 | Size of the body | energy |
-| Long axis | direction of travel |
 | Arm | one real bond |
 | Width of the arm | how far both valves are open; thin when sharing is off |
 | Violet threads from the core | brain size, one thread for every 4 units; a world without brains has none; in the study world nearly all have 16, so four |
 | Gold flecks along one side | this creature nearly starved and recovered while the viewer was watching (G9) |
-| Bubbles, grains, reflections, wobble of the skin | decoration; the help page says so |
+| Bubbles, reflections, wobble and long side of the skin | decoration (the long side lies along the way it moves, but has no front, so nothing is claimed); the help page says so |
 
 - **G9 Gold.** The painter keeps notes of its own, two numbers a creature, and never writes to the world. Below 3 % of the energy needed to split: nearly starved. Seen climbing after that and back at 25 %: gold for one day, fading over the last third. Another creature in the slot (other genes), a death, or a world that went back in time wipes the note. Limits: only what happened while the Quality look was on the screen counts, and a new window starts without gold. Harm by waste is not used: in the study world waste is harmless.
 - **G10 See-through.** Every pixel knows the creature on top and the one below it; the second shows through the first. A third is not drawn.

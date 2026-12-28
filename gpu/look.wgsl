@@ -782,7 +782,7 @@ fn glass_colour(k: u32, p: vec2<f32>, behind: vec3<f32>) -> vec3<f32> {
     col = mix(lit, soft, limbs.g);
   }
 
-  for (var b = 0; b < 8; b = b + 1) {             // bubbles
+  for (var b = 0; b < 8 && away < 1.0; b = b + 1) {      // bubbles
     let turn = 6.2832 * hash3(vec3<i32>(id, b, 1));
     let c = vec2<f32>(cos(turn), sin(turn)) * (0.55 + 0.28 * hash3(vec3<i32>(id, b, 2)));
     let s = length(u - c) / (0.025 + 0.045 * hash3(vec3<i32>(id, b, 3)));
@@ -914,7 +914,7 @@ fn mark(gid: vec3<u32>, nwg: vec3<u32>, below: bool) {
   }
   for (var e = 0u; e < limbs.n; e = e + 1u) {      // the arms, a row at a time, no wider than they are
     let m = 0.5 * (limbs.at + limbs.to[e]);
-    let w = 2.0 * limbs.w[e] + 3.0;
+    let w = 2.0 * limbs.w[e] + 3.0 + select(0.0, 0.4 * limbs.r, limbs.n > 1u);       // a web hangs between arms that lie close together
     let abox = pixel_box(min(limbs.at, m) - w, max(limbs.at, m) + w);
     for (var iy = abox.y + i32(i % ROWS); iy <= abox.w; iy = iy + i32(ROWS)) {
       let span = row_span(limbs.at, m, w, iy, abox.x, abox.z);
