@@ -31,6 +31,7 @@ LEVELS = [1, 2, 5, 10, 20, 50, 100, None]           # sim speed in steps per sec
 DEFAULT_LEVEL = 5                                   # 50/s
 PICTURES = [60, 30, 15, 5, 1, None]                 # pictures per second, None = after every step (spec SPEEDS S2)
 BEHIND = 0.5                                        # seconds the sim may lag before its clock starts again (S6)
+LOOP_MS = 20                                        # the window looks for a new picture this often
 SNAP_EVERY = 100                                    # rewind snapshot every 100 steps (spec v0.4 D3)
 SNAP_KEEP = 20                                      # keep the last 20 (= 2,000 steps back)
 
@@ -69,7 +70,7 @@ KEYS = [
 ]
 GROUPS = ["Sim", "View", "Move", "File", "Help"]
 BAR = [("SPACE", "play / pause"), ("+  -", "speed"), ("b", "rewind"), ("n", "new world"),
-       ("v", "view"), ("F1", "all controls")]          # the everyday keys under the sim (spec v0.4.1 D3)
+       ("v", "view"), ("r", "rotation on / off"), ("F1", "all controls")]          # the everyday keys under the sim (spec v0.4.1 D3)
 GLASS_KEY = [("nucleus", "its shape and colour: the way of life"), ("body", "bigger = more energy"),
              ("arm", "one real bond; wide = more sharing"), ("violet threads", "brain size, one thread for every 4 units; a world without brains has none"),
              ("gold flecks", "it nearly starved and recovered while you watched in this look; they fade within a day"),
@@ -1563,7 +1564,8 @@ def run_gui(v):
             banner.pack_forget()
         show_legend()
         show_says()                         # the menus are not touched here: Windows rebuilds an open menu that changes, and it flashes
-        root.after(33, loop)
+        spent = (time.monotonic() - now_r) * 1000.0      # the work above counts as waiting, else every second picture is never shown
+        root.after(max(1, int(LOOP_MS - spent)), loop)
 
     loop.t_prev = [time.monotonic()]
     loop.shape = loop.frame = None
@@ -1574,7 +1576,7 @@ def run_gui(v):
         if e.keysym == "Escape":
             on_close()
             return
-        do_key(e.char if e.char else e.keysym)
+        do_key(e.char.lower() if e.char else e.keysym)      # Caps Lock and Shift change nothing
 
     def do_key(k):
         """One action per key; the menu bar calls this too (spec v0.3E D6)."""
