@@ -19,6 +19,7 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 
 **Viewer**
 - A Quality look (key L, or the View menu): a lit planet with hills, valleys, real day and night and a thin layer of air. From far away creatures are glowing specks. Closer in, each way of life has its own solid shape: ball for grass eaters, pyramid for waste eaters, double pyramid for plains eaters, cube for those that eat everything, ring for those that eat their own waste. Forests are tiny moss trees that turn see-through in front of a creature. Hills, tree height, soft edges and air are decoration, the rest is the real world. (12/27)
+- Close up, in the Quality look, creatures turn into glass: see-through bodies with a glowing nucleus in the shape of their way of life, one arm for every real bond, violet threads for brain size, and gold flecks on a creature that nearly starved and recovered while you watched. You can zoom in closer on larger worlds. (12/28)
 - Kinmere times both looks on your PC when it starts, recommends one, and lets you choose. The View menu shows what each look costs. (12/27)
 - Kinmere starts with a double-click now: a folder with Kinmere.exe that brings everything it needs, with nothing to install. A small lowlands world opens on the turning globe, already running. (12/27)
 - When the graphics card can't run Kinmere, a message says in plain words what is missing. (12/27)
