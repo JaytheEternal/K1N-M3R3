@@ -23,6 +23,7 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - From far away, forests are now drawn from above, every tree inside its own square, so a forest looks as large as it is. Come closer and the trees rise to their full height. (12/28)
 - Key A, or the View menu, hides the creatures, so you can see the land alone. The world runs on. (12/28)
 - The guide says in plain words that a bigger creature has more energy, that dark ground is night or lowland, and that hills and tree height are only for looks. A saved picture (key P) carries the guide, the day and the step under it. (12/28)
+- Menus no longer flash or disappear when they stay open for a while. (12/28)
 - Kinmere times both looks on your PC when it starts, recommends one, and lets you choose. The View menu shows what each look costs. (12/27)
 - Kinmere starts with a double-click now: a folder with Kinmere.exe that brings everything it needs, with nothing to install. A small lowlands world opens on the turning globe, already running. (12/27)
 - When the graphics card can't run Kinmere, a message says in plain words what is missing. (12/27)

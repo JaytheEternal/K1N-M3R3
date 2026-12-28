@@ -1562,8 +1562,7 @@ def run_gui(v):
         elif banner.winfo_manager():
             banner.pack_forget()
         show_legend()
-        show_says()
-        sync_menu()
+        show_says()                         # the menus are not touched here: Windows rebuilds an open menu that changes, and it flashes
         root.after(33, loop)
 
     loop.t_prev = [time.monotonic()]
@@ -1894,6 +1893,8 @@ def run_gui(v):
     m = tk.Menu(menubar, tearoff=0)
     m.add_command(label="Controls...", accelerator="F1", command=open_controls)
     menubar.add_cascade(label="Help", menu=m)
+    for i in range(menubar.index("end") + 1):      # brought up to date just before they open, never while they are open
+        root.nametowidget(menubar.entrycget(i, "menu")).configure(postcommand=sync_menu)
     root.config(menu=menubar)
     sync_menu()
 
