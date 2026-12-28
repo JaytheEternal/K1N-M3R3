@@ -4,6 +4,8 @@ Kinmere is an artificial-life evolution sim for one home PC. Small creatures wit
 a moving sun. They eat, move, split, mutate and die, and nobody tells them how to live. This version is about seeing them: a new
 viewer, a download that starts with a double-click, and a world with dark lowlands, body genes and bonds.
 
+![The turning planet, creatures multiplying where old trees fell, and glass creatures close up](kinmere-0.3.6.gif)
+
 **Watch it first:** `kinmere-0.3.6-film.mp4` is 20 seconds from the viewer's own drawing code. The planet turns, the view dives to
 the night side, old trees fall and creatures multiply on what they leave, and then the world is paused for a close look at the glass
 creatures. Every picture is a real step of the world.
