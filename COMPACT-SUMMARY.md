@@ -140,9 +140,9 @@ the Sun 12/20 11 PM weekly reset (12/17 2:40 AM: 5-hour <n>%, weekly <n>%).
 - STUDY RUNS (12/27): bp_terrain.py needs --study PAGE (both bets) or --no-bets "why"; see TOOLS 2b. test_run_habits makes
   real worlds on the card: one GPU test at a time through proofwork/guard_run.py, never with a local model loaded.
 - NEXT (Owner 12/25; order = KINMERE-DOCKET section 0): (1) BONDING (line above); (2) final BOB SPRITES (look picked 12/25: soft joins + glass skin, PROJECTS/bob-trial/NOTES.md);
-  (3) VIEWER (rewind empties the terrain pools: fix there). Mountains and cliffs come later on the lowlands' terrain map.
+  (3) VIEWER 0.3.6: all eight steps built 12/27 and 12/28, release prepared (PROJECTS/release-0.3.6), publishing waits for the Owner's own yes; later polish = docket section 7. Mountains and cliffs come later on the lowlands' terrain map.
   The big design thinking goes before Jan 3.
-- OLDER FAILING CHECKS (same before TR1, and same output before the genes 12/26): test_bp, test_cross_globe (binding 640 vs 656), test_fp1s. For the local team.
+- WHOLE SUITE 12/28 on main faaab14: 74 of 74 pass, test_bp, test_cross_globe and test_fp1s included (repaired in 57b8881). List: proofwork/release036/suite-main-faaab14.txt.
 - HOUSEKEEPING (when quiet): mem_lint SIZE > 40 KB on NK-NOTES, DOCKET, SCORECARD -> archive old parts. Owner 12/17:
   eventually working files (NOW etc.) leave GitHub; for now commit them.
 - OPEN: track proofwork specs in git? (proofwork/ is ignored today)

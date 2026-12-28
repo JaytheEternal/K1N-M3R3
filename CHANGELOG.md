@@ -27,6 +27,7 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - Letter keys work with Caps Lock on too, and the key bar names key R, which stops and starts the turning globe. (12/28)
 - The globe turns more slowly by itself: once around in 90 seconds instead of 40. (12/28)
 - Menus no longer flash or disappear when they stay open for a while. (12/28)
+- Small screens: the guide under the picture goes on in a second line instead of being cut off, and the Controls window (F1) uses two columns when one would be taller than the screen. (12/28)
 - Kinmere times both looks on your PC when it starts, recommends one, and lets you choose. The View menu shows what each look costs. (12/27)
 - Kinmere starts with a double-click now: a folder with Kinmere.exe that brings everything it needs, with nothing to install. A small lowlands world opens on the turning globe, already running. (12/27)
 - When the graphics card can't run Kinmere, a message says in plain words what is missing. (12/27)
