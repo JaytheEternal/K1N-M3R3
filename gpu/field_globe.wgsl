@@ -27,8 +27,16 @@ struct GStep {
     terr_on: u32,   // spec TR1: 1 = the per-square map tm replaces ss16 and adds sinks
     add1: u32,      // spec TR1: what a sink square adds to channel 1
     add3: u32,      // spec TR1: what a sink square adds to channel 3
-    pad2: u32,
+    cloud_on: u32,  // spec CLOUDS A5: 1 = the table ct dims the light
     pad3: u32,
+}
+
+struct CloudWaves {   // spec CLOUDS A4: the 24 waves of clouds.words() and the sun's strength
+    w: array<vec4<i32>, 24>,   // x, y, z = k (turns * 65536 per radius), w = start (0..65535)
+    strength: u32,             // /65536
+    pad0: u32,
+    pad1: u32,
+    pad2: u32,
 }
 
 struct Totals {
@@ -51,6 +59,9 @@ struct Totals {
 @group(0) @binding(10) var<storage, read_write> lt: array<u32>;   // spec FP1 S3: this step's sunlight per square (senses read it)
 @group(0) @binding(11) var<storage, read> lm: array<u32>;         // spec FP1 D9: weather hook, light x lm/65536 (65536 = today)
 @group(0) @binding(12) var<storage, read> tm: array<u32>;         // spec TR1: terrain.pack word per square (split bits 0-16, sink bit 17, kind bits 24-31)
+@group(0) @binding(13) var<storage, read_write> ct: array<u32>;   // spec CLOUDS A2: shade x strength /65536 per square
+@group(0) @binding(14) var<uniform> CW: CloudWaves;               // spec CLOUDS A4: read by cloud_table only
+@group(0) @binding(15) var<storage, read> sine: array<i32>;       // spec CLOUDS A4: clouds.SIN, 1024 entries
 
 const U32_MAX: u64 = 4294967295lu;
 
@@ -86,6 +97,9 @@ fn sun_planet(@builtin(global_invocation_id) gid: vec3<u32>,
             let K = u64(S.k_lo) | (u64(S.k_hi) << 32u);
             light = (K * u64(cb) * u64(aq[sq])) >> 27u;
             light = (light * u64(lm[sq])) >> 16u;   // spec FP1 D9: exact when lm = 65536 (light < 2^48)
+            if (S.cloud_on != 0u) {   // spec CLOUDS A5: before lt, the trees and the food split
+                light = (light * u64(ct[sq])) >> 16u;
+            }
         }
         lt[sq] = u32(min(light, U32_MAX));   // spec FP1 S3 (sense only; the field gets the full value)
         var part: u64 = 0lu;
@@ -134,6 +148,28 @@ fn sun_planet(@builtin(global_invocation_id) gid: vec3<u32>,
     }
     if (li == 0u) {
         atomicAdd(&T.sunin, wsum[0]);
+    }
+}
+
+// spec CLOUDS: the cloud table -- clouds.shade() then clouds.table() in whole numbers, no float, no sin.
+@compute @workgroup_size(256)
+fn cloud_table(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let sq = gid.y * (P.sgx * 256u) + gid.x;
+    if (sq < P.s) {
+        var total: i32 = 0;
+        for (var i = 0u; i < 24u; i = i + 1u) {
+            let kw = CW.w[i];
+            let dot = i64(nq[sq * 3u]) * i64(kw.x)
+                    + i64(nq[sq * 3u + 1u]) * i64(kw.y)
+                    + i64(nq[sq * 3u + 2u]) * i64(kw.z);
+            let turn = (dot >> 15u) + i64(kw.w);
+            total += sine[u32((turn & 65535li) >> 6u)];
+        }
+        let x0 = i32(clamp(total, 0, 28378) << 16) / 28378;
+        var x: u64 = u64(x0);
+        x = (((x * x) >> 16u) * (196608lu - 2lu * x)) >> 16u;   // x reaches 65536: x * x is 2^32, so u64
+        let shade: u64 = 65536lu - ((39322lu * x) >> 16u);      // 39322 = 65536 - clouds.THRU16
+        ct[sq] = u32((shade * u64(CW.strength)) >> 16u);
     }
 }
 
