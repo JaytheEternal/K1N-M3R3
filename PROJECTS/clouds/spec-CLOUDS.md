@@ -56,7 +56,7 @@ Each by way of life and by place, both read before the step. Places, the first t
 
 ## D. Clouds in the picture (job 3, after job 1 passes)
 
-A layer of its own in `look.wgsl`, drawn from the same table as the sim, over ground, trees and creatures. An opacity slider for clouds beside the one for forests, 0 to 100 %; 0 hides them and changes nothing in the world. Readable on black and on white backgrounds, from afar and close up. The key on saved pictures says "clouds: drifting / frozen / off" and, if hidden, "clouds not shown". The World menu shows the switch of A9. Clouds must not hide creatures close up at the starting opacity (the Owner looks at this).
+A layer of its own, drawn last (built 12/29 as `cloud_look.wgsl`, one pass after those of `look.wgsl`). It uses the same 24 waves as the sim (`clouds.words`), worked out for each pixel instead of each square, so that edges are not blocky; small puffs along the edges are only for looks. It lies over ground, trees and creatures. An opacity slider for clouds beside the one for forests, 0 to 100 %; 0 hides them and changes nothing in the world. Readable on black and on white backgrounds, from afar and close up. The key on saved pictures says "clouds: drifting / frozen / off" and, if hidden, "clouds not shown". The World menu shows the switch of A9. Clouds must not hide creatures close up at the starting opacity (the Owner looks at this).
 
 ## E. The first look (after jobs 1 and 2; needs the study page with both bets)
 

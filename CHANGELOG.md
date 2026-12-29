@@ -4,7 +4,11 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 
 ## next
 
+**The world**
+- Drifting clouds, a switch in the World menu: soft patches of shade travel round the globe in four days and change shape on the way. Less light falls under them, so less food grows there. The sun is 1.32 times stronger while clouds are on, so the planet gets as much light as before in the long run. Off is exactly the world as it was. (12/29)
+
 **Viewer**
+- Clouds in the picture, with their own opacity slider beside the one for forests. The slider changes only the picture. The guide and saved pictures say whether clouds are drifting, frozen or off, and whether they are shown. (12/29)
 - With auto-rotate off, the globe now holds its spot: the ground stays where you left it, also while you zoom, and day and night move over it. Before, the camera followed the sun. (12/29)
 - Click "The largest body has ... members" in the readout and the camera flies there. (12/29)
 - Click a creature to see a card about it: way of life, diet, energy, brain size, who it is tied to and which founder it descends from. A ring marks it in the picture. (12/29)

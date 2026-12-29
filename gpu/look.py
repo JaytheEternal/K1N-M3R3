@@ -12,6 +12,7 @@ import os
 
 import numpy as np
 import wgpu
+import clouds as sky
 import globe_cpu as gc
 import globe_geom as gg
 import snap_globe as sg
@@ -26,6 +27,7 @@ GLASS = 130.0       # spec GLASS G5: from this size of a square on, solids turn 
 NEAR_QUALITY = 9.0    # spec QUALITY Q5: from here on the body fades in over the speck (body_share in look.wgsl)
 FULL_QUALITY = 22.0   # spec QUALITY Q5: from here on the body is fully there, as the near case was
 NERVE, GOLD = (178, 96, 255), (255, 214, 110)     # spec GLASS G4, G9; the same numbers stand in look.wgsl
+CLOUD = (225, 230, 238)                             # spec CLOUDS D: the dot in the key
 FOREST, BOND = (22, 70, 38), (235, 235, 225)        # spec LOOK L4, L8; the same numbers stand in look.wgsl
 
 
@@ -106,6 +108,7 @@ class LookPainter:
             self.pipes[name] = d.create_compute_pipeline(
                 layout=pl, compute={"module": module, "entry_point": name})
 
+        self._cloud_pipe = self._cloud_bg = self._cloud_image = None        # spec CLOUDS D: made for the first picture with clouds
         st = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST
         self.lp_buf = d.create_buffer(size=80, usage=(wgpu.BufferUsage.UNIFORM
                                                        | wgpu.BufferUsage.COPY_DST))
@@ -257,9 +260,31 @@ class LookPainter:
         cls = np.where(alive, cls, 0)
         world.device.queue.write_buffer(self.cls_buf, 0, cls.astype(np.uint32))
 
+    def _ready_clouds(self, opacity):
+        """spec CLOUDS D: the sky of the world's current step, from the same waves as the sim. Reads the settings only."""
+        d, p = self.world.device, self.world.p
+        if self._cloud_pipe is None:
+            path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cloud_look.wgsl")
+            with open(path, "r") as f:
+                module = d.create_shader_module(code=f.read())
+            self._cloud_pipe = d.create_compute_pipeline(layout="auto", compute={"module": module, "entry_point": "clouds"})
+            self._sky_buf = d.create_buffer(size=16 * sky.WAVES + 16, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        if self._cloud_image is not self.image_buf:
+            self._cloud_image = self.image_buf
+            self._cloud_bg = d.create_bind_group(layout=self._cloud_pipe.get_bind_group_layout(0), entries=[
+                {"binding": b, "resource": {"buffer": buf, "offset": 0, "size": size}} for b, buf, size in (
+                    (0, self.lp_buf, 80), (1, self.uq_buf, 112), (2, self.frames_buf, self.frames_size), (3, self._sky_buf, self._sky_buf.size),
+                    (4, self.image_buf, self.image_size))])
+        k, start = sky.words(p.cloud_seed, p.clouds, int(self.world.t), p.day_steps)
+        turned = 0.0 if p.clouds == sky.FROZEN else 2 * math.pi * ((int(self.world.t) // sky.TICK * sky.TICK / p.day_steps / sky.TURN_DAYS) % 1.0)
+        full = sky.HI / 100.0 * math.sqrt(sky.WAVES / 2.0)          # where shade is full, in sines of height 1 (LO is 0)
+        words = np.concatenate([np.column_stack([k, start]).ravel() / 65536.0, [full, opacity, math.cos(turned), math.sin(turned)]])
+        d.queue.write_buffer(self._sky_buf, 0, words.astype(np.float32).tobytes())
+
     def paint(self, view, px, sun_dir, dim=1.0, yaw=None, pitch=None, window=None,
-              colour="way", forest=0.5, bonds=True, quality=False, creatures=True):
-        """(H, W, 3) uint8 picture of the world look (spec LOOK L1). creatures False: only the land, no creatures and no bonds."""
+              colour="way", forest=0.5, bonds=True, quality=False, creatures=True, clouds=0.0):
+        """(H, W, 3) uint8 picture of the world look (spec LOOK L1). creatures False: only the land, no creatures and no bonds.
+        clouds (spec CLOUDS D): how strongly the clouds of a world that has them are drawn, 0 to 1."""
         world = self.world
         p = world.p
         N, S, cap = p.N, p.S, p.capacity
@@ -331,6 +356,9 @@ class LookPainter:
         world.device.queue.write_buffer(self.uq_buf, 0,
                                         np.frombuffer(uq_head + uq_tail + uq_end, np.uint8))
 
+        cloudy = clouds > 0 and bool(getattr(p, "clouds", 0))
+        if cloudy:
+            self._ready_clouds(float(clouds))
         enc = world.device.create_command_encoder()
         enc.clear_buffer(self.counts_buf)
         if self.keybuf is not None:
@@ -370,6 +398,10 @@ class LookPainter:
             if sq_px >= 16.0 and world.forest is not None and forest > 0:   # trees still start at 16, as before the blend
                 self._dispatch(enc, cp, "trees", _groups(S * tree_slices(sq_px)))
             self._dispatch(enc, cp, "finish", _groups(W * H))
+        if cloudy:
+            cp.set_pipeline(self._cloud_pipe)
+            cp.set_bind_group(0, self._cloud_bg)
+            cp.dispatch_workgroups(*_groups(W * H), 1)
         cp.end()
         world.device.queue.submit([enc.finish()])
 
