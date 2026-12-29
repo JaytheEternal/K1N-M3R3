@@ -6,11 +6,14 @@
 # through the world's own calls, in the order savegame.load uses.
 
 import copy
+import functools
 import time
 
 import numpy as np
 
 BUDGET = 1_000_000_000   # Owner decision D12: 1 GB of snapshot memory
+READ = 1 << 17           # words a smooth rewind point reads from the card in one go (0.5 MB)
+TRIES = 5                # a piece that cannot be read this many times in a row: the point is given up
 ROWS = 4096              # an array is kept in pieces of this many rows; equal pieces are shared between snapshots
 
 
@@ -69,7 +72,7 @@ class Snap:
         pieces later (Snaps.take_smooth); everything else is read at once, as today."""
         self.t, self.p, self.undo = world.t, world.p, None   # p is never changed in place: every switch makes a new one
         self.arrays, self.plain = {}, {}
-        self.pending = []          # pieces of deferred tables not yet put away
+        self.pending, self.failures = [], 0   # jobs for deferred tables not yet put away; failures in a row
         self.record = copy.deepcopy(getattr(world, "record", None))   # spec RECIPE: the switches as they were written down then
         self.before = before.arrays if before is not None else {}
         if "parts" not in defer:
@@ -109,31 +112,32 @@ class Snap:
     def work(self, budget=0.004):
         """Put away deferred pieces for at most about budget seconds (at least one piece).
         True when the point is finished. A piece that cannot be read yet stays for the
-        next round; nothing is lost or doubled."""
+        next round; after TRIES failures in a row the error is raised (Snaps then drops the point)."""
         t0 = time.perf_counter()
         while self.pending:
             job = self.pending[0]
             try:
-                piece = job()
+                got = job()
             except Exception:
+                self.failures += 1
+                if self.failures >= TRIES:
+                    raise
                 return False
+            self.failures = 0
             self.pending.pop(0)
-            name, axis, index, piece = piece
-            if name not in self.arrays:
-                self.arrays[name] = (axis, [None] * job.count)
-            old = self.before.get(name, (0, None))[1]
-            old = old[index] if old is not None and index < len(old) else None
-            self.arrays[name][1][index] = old if old is not None and np.array_equal(old, piece) else piece.copy()
+            if got is not None:            # None: the job only read a stretch, nothing to put away yet
+                name, axis, index, count, piece = got
+                if name not in self.arrays:
+                    self.arrays[name] = (axis, [None] * count)
+                old = self.before.get(name, (0, ()))[1]
+                old = old[index] if index < len(old) else None
+                same = old is not None and np.array_equal(old, piece)
+                self.arrays[name][1][index] = old if same else piece.copy()
             if time.perf_counter() - t0 >= budget:
                 break
         if not self.pending:
             self.before = None
         return not self.pending
-
-    def finish(self):
-        while not self.work(budget=3600.0):
-            time.sleep(0.001)
-        return True
 
     def _put(self, name, a, axis=0):
         if a is not None:
@@ -205,6 +209,7 @@ class Snaps:
         """Append a snapshot of the world as it is now, then drop the oldest while over the limits."""
         if not self.on:
             return
+        self._settle()
         snap = Snap(world, self.items[-1] if self.items else None)
         if world.brains is not None:
             snap.undo = world.undo = Undo(world.p.capacity)   # the SAME object: every later birth goes into it
@@ -232,6 +237,10 @@ class Snaps:
         return out
 
     def copy_bytes(self, world):
+        """Room on the card a smooth point still needs: 0 once its copy buffers are there. They are the viewer's,
+        not the world's, so memory_need.world_bytes does not count them; the viewer asks for this room instead."""
+        if self.copy_bufs and self.copy_device is world.device:
+            return 0
         large = self._large(world)
         return sum(int(np.prod(shape)) * np.dtype(dt).itemsize
                    for _n, _b, shape, dt, _a in large) if large else 0
@@ -244,12 +253,11 @@ class Snaps:
         this; take() is unchanged for everyone else."""
         if not self.on:
             return
+        self._settle()   # the copy buffers are about to be used again
         large = self._large(world) if room else None
         if large is None:
+            self.free_buffers()
             return self.take(world)
-        # A point not finished counts as existing; the next point finishes it first,
-        # because the copy buffers are about to be reused.
-        self.finish_pending()
         try:
             import wgpu
             device = world.device
@@ -260,7 +268,8 @@ class Snaps:
                 size = int(np.prod(shape)) * np.dtype(dt).itemsize
                 buf = self.copy_bufs.get(name)
                 if buf is None or buf.size < size:
-                    if buf is not None and hasattr(buf, "destroy"):
+                    if buf is not None:
+                        del self.copy_bufs[name]
                         buf.destroy()
                     self.copy_bufs[name] = device.create_buffer(
                         size=size, usage=wgpu.BufferUsage.STORAGE
@@ -271,6 +280,7 @@ class Snaps:
                 enc.copy_buffer_to_buffer(src, 0, self.copy_bufs[name], 0, size)
             device.queue.submit([enc.finish()])
         except Exception:
+            self.free_buffers()
             return self.take(world)
         snap = Snap(world, self.items[-1] if self.items else None,
                     defer=tuple(name for name, *_ in large))
@@ -282,59 +292,76 @@ class Snaps:
         self._trim()
 
     def _pieces(self, world, name, shape, dt, axis):
-        """One job per piece of a deferred table: read that piece of the copy buffer and
-        convert it exactly as the old way converts the whole table."""
-        buf = self.copy_bufs[name]
-        queue = world.device.queue
-        jobs = []
-        count = len(range(0, shape[axis], ROWS))
-        for index, start in enumerate(range(0, shape[axis], ROWS)):
-            stop = min(shape[axis], start + ROWS)
+        """The jobs that put one deferred table away, converted exactly as the old way converts the whole table.
+        A job gives (name, axis, index, count, piece), or None when it only read a stretch. Parts lie row after
+        row on the card, so they are read in long stretches first: a read for each row of each piece would be
+        thousands of waits for the card."""
+        buf, queue = self.copy_bufs[name], world.device.queue
+        words, count = shape[0] * shape[1], len(range(0, shape[axis], ROWS))
+        jobs, whole = [], []
 
-            def job(name=name, shape=shape, dt=dt, axis=axis, index=index,
-                    start=start, stop=stop, buf=buf, queue=queue):
-                if axis == 0:
-                    raw = queue.read_buffer(buf, start * shape[1] * 4,
-                                            (stop - start) * shape[1] * 4)
-                    piece = np.frombuffer(raw, dt).reshape(stop - start, shape[1])
-                else:
-                    rows = []
-                    for r in range(shape[0]):
-                        raw = queue.read_buffer(buf, (r * shape[1] + start) * 4,
-                                                (stop - start) * 4)
-                        rows.append(np.frombuffer(raw, dt))
-                    piece = np.array(rows)
-                if name == "memories":
-                    if np.any((piece < -127) | (piece > 127)):
-                        raise ValueError("a memory value does not fit one byte")
-                    piece = piece.astype(np.int8)
-                return name, axis, index, piece
+        def stretch(start):
+            if not whole:
+                whole.append(np.empty(words, dt))
+            n = min(READ, words - start)
+            whole[0][start:start + n] = np.frombuffer(queue.read_buffer(buf, start * 4, n * 4), dt)
 
-            job.count = count
-            jobs.append(job)
-        return jobs
+        def piece(index):
+            start, stop = index * ROWS, min(shape[axis], (index + 1) * ROWS)
+            if axis == 1:
+                return name, axis, index, count, whole[0].reshape(shape)[:, start:stop]
+            raw = queue.read_buffer(buf, start * shape[1] * 4, (stop - start) * shape[1] * 4)
+            a = np.frombuffer(raw, dt).reshape(stop - start, shape[1])
+            if name == "memories":
+                if np.any((a < -127) | (a > 127)):
+                    raise ValueError("a memory value does not fit one byte")
+                a = a.astype(np.int8)
+            return name, axis, index, count, a
+
+        if axis == 1:
+            jobs += [functools.partial(stretch, start) for start in range(0, words, READ)]
+        return jobs + [functools.partial(piece, index) for index in range(count)]
 
     def work(self, budget=0.004):
-        """Put away pieces of the newest unfinished point, about budget seconds a round."""
-        for snap in self.items:
-            if not snap.done:
-                return snap.work(budget)
-        return True
+        """Put away pieces of the unfinished point, about budget seconds a round. Only the newest can be
+        unfinished. When it is finished the limits are kept; when it cannot be, it is dropped and the error raised."""
+        snap = self.items[-1] if self.items else None
+        if snap is None or snap.done:
+            return True
+        try:
+            done = snap.work(budget)
+        except Exception:
+            self._drop(snap)
+            raise
+        if done:
+            self._trim()
+        return done
 
     def finish_pending(self):
-        for snap in self.items:
-            if not snap.done:
-                snap.finish()
+        while not self.work(3600.0):
+            time.sleep(0.001)
 
-    def drop_pending(self):
-        """Drop unfinished points (a new world, a load, history off): they belong to a
-        world that is going away. Finished points are untouched here."""
-        self.items = [s for s in self.items if s.done]
+    def _settle(self):
+        """Finish the unfinished point before a new one; if it cannot be finished it is gone, and the new one stands alone."""
+        try:
+            self.finish_pending()
+        except Exception:
+            pass
+
+    def _drop(self, snap):
+        """Take one point out. Its log of old brains goes on as the log of the point before it, which must know
+        every brain replaced since; world.undo is that same object."""
+        k = self.items.index(snap)
+        if k and snap.undo is not None and self.items[k - 1].undo is not None:
+            before = self.items[k - 1]
+            snap.undo[:0] = before.undo
+            snap.undo.seen |= before.undo.seen
+            before.undo = snap.undo
+        del self.items[k]
 
     def free_buffers(self):
         for buf in self.copy_bufs.values():
-            if hasattr(buf, "destroy"):
-                buf.destroy()
+            buf.destroy()
         self.copy_bufs = {}
         self.copy_device = None
 
@@ -344,7 +371,7 @@ class Snaps:
 
     def nbytes(self):
         """What the snapshots really hold: every piece once, however many snapshots share it, and the old brains."""
-        pieces = {id(a): a.nbytes for s in self.items for axis, cut in s.arrays.values() for a in cut}
+        pieces = {id(a): a.nbytes for s in self.items for axis, cut in s.arrays.values() for a in cut if a is not None}
         return sum(pieces.values()) + sum(s.undo.nbytes for s in self.items if s.undo is not None)
 
     def reach(self, world):

@@ -116,7 +116,7 @@ class World:
 
     def step(self):
         self.t += 1
-        self.parts[:, ::7] += 1
+        self.parts[:, rewind.ROWS::7] += 1        # the first piece stays as it is, so it must be shared
         self.mem[::5] = (self.mem[::5] + 51) % 100 - 50
         self.bgene[::11] += 1
         self.bond[::13] += 1
@@ -190,8 +190,8 @@ def part1():
         snaps.work(0.001)
     snaps.finish_pending()
     shared = all(snaps.items[i].arrays["parts"][1][0] is snaps.items[i - 1].arrays["parts"][1][0]
-                 for i in range(1, 5) if np.array_equal(
-                     wants[i].arrays["parts"][1][0], wants[i - 1].arrays["parts"][1][0]))
+                 and snaps.items[i].arrays["parts"][1][1] is not snaps.items[i - 1].arrays["parts"][1][1]
+                 for i in range(1, 5))
     check("several points in a row equal Snap's, equal pieces shared",
           all(same_point(a, b) for a, b in zip(snaps.items, wants)) and shared)
 
@@ -217,8 +217,7 @@ def part1():
         check("finished first (%s): the point is whole and right" % stage,
               snap.done and same_point(snap, want))
         w, snaps, snap, want = staged(stage)
-        snaps.drop_pending()                      # new world / load / history off
-        snaps.free_buffers()
+        snaps.clear()                             # new world / load / history off
         check("dropped (%s): no point left, buffers freed" % stage,
               len(snaps.items) == 0 and all(b.destroyed for b in w.device.made))
         w, snaps, snap, want = staged(stage)
@@ -247,6 +246,59 @@ def part1():
     snaps.finish_pending()
     check("a failure half way: retried, one whole point, none missing or doubled",
           not ok and len(snaps.items) == 1 and same_point(snaps.items[-1], want))
+
+    # 3b. The old way, or a failing one, while a point is still half put away.
+    for how in ("no room", "no buffers"):
+        w, snaps, snap, want = staged("half")
+        want2 = rewind.Snap(w, None)
+        if how == "no buffers":
+            w.device.fail_create = True
+            for b in list(snaps.copy_bufs.values()):
+                b.size = 0                        # as if they were too small: new ones are wanted and fail
+        snaps.take_smooth(w, room=how != "no room")
+        check("%s while a point is half done: both points whole, buffers freed" % how,
+              len(snaps.items) == 2 and same_point(snap, want) and same_point(snaps.items[1], want2)
+              and not snaps.copy_bufs)
+    # 3c. A piece that can never be read: no hang, the point goes, the log of old brains stays whole.
+    w = World()
+    snaps = rewind.Snaps()
+    snaps.take_smooth(w)
+    snaps.finish_pending()
+    first = snaps.items[0]
+    first.undo.want([1, 2])
+    first.undo.append((1, np.array([1, 2]), np.ones((2, 5), np.int32)))
+    snaps.take_smooth(w)
+    w.undo.want([3])
+    w.undo.append((2, np.array([3]), np.ones((1, 5), np.int32)))
+    w.device.queue.fail_reads = 10 ** 9
+    try:
+        snaps.finish_pending()
+        raised = False
+    except Exception:
+        raised = True
+    check("a lasting failure: said once, the point is dropped, nothing hangs",
+          raised and snaps.items == [first] and snaps.work() is True)
+    check("the log of old brains goes on in the point before",
+          first.undo is w.undo and [e[0] for e in first.undo] == [1, 2]
+          and list(np.flatnonzero(first.undo.seen)) == [1, 2, 3])
+    w.device.queue.fail_reads = 0
+    snaps.take_smooth(w)
+    snaps.finish_pending()
+    check("the next point after it is fine", len(snaps.items) == 2 and same_point(snaps.items[1], rewind.Snap(w, None)))
+    # 3d. The 1 GB limit counts the pieces that came later.
+    w = World()
+    snaps = rewind.Snaps()
+    for i in range(3):
+        snaps.take_smooth(w)
+        snaps.finish_pending()
+        w.step()
+    snaps.budget = snaps.nbytes() + 1000
+    w.parts += 1
+    w.mem[:] = 1
+    w._sync()
+    snaps.take_smooth(w)
+    snaps.finish_pending()
+    check("finishing a point drops the oldest when it goes over the limit", snaps.nbytes() <= snaps.budget and len(snaps.items) < 4)
 
     # 4. 200 points: the same buffers, the ring keeps to its limits.
     w = World()

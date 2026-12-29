@@ -1,12 +1,14 @@
 # test_session_tokens.py -- every rule of the session token counter, on transcripts
 # made up here. No real transcript is looked for or opened.
 # Run: python -B test_session_tokens.py -> SESSION TOKENS OK
+import hashlib
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(HERE, "session_tokens.py")
@@ -20,9 +22,16 @@ def check(name, ok, note=""):
 
 
 def line(mid, total, kind="assistant"):
+    """One answer of `total` tokens, spread over all four kinds."""
+    a, b, c = total // 10, total // 5, total // 2
     return json.dumps({"type": kind, "message": {"id": mid, "usage": {
-        "input_tokens": total, "cache_creation_input_tokens": 0,
-        "cache_read_input_tokens": 0, "output_tokens": 0}}}) + "\n"
+        "input_tokens": a, "cache_creation_input_tokens": b,
+        "cache_read_input_tokens": c, "output_tokens": total - a - b - c}}}) + "\n"
+
+
+def memory(state, session):
+    name = "session_tokens-%s.json" % hashlib.sha256(session.encode()).hexdigest()[:16]
+    return os.path.join(state, name)
 
 
 def run(args, stdin="", env=None):
@@ -45,18 +54,20 @@ def main():
 
         # ids repeat over several lines: counted once, with the last usage.
         with open(path, "w") as f:
-            f.write(line("a", 100))
-            f.write(line("a", 100))
-            f.write(line("a", 250))
-            f.write(line("b", 50))
-            f.write(line("c", 999999, kind="user"))
+            f.write(line("a", 1_000_000))
+            f.write(line("a", 1_000_000))
+            f.write(line("a", 2_500_000))
+            f.write(line("b", 500_000))
+            f.write(line("c", 9_000_000, kind="user"))
             f.write("not json\n")
+            f.write('{"type": "assistant", "message": {"id": "n", "usage": {"input_tokens": NaN, '
+                    '"output_tokens": -5, "cache_read_input_tokens": Infinity}}}\n')
             f.write(json.dumps({"type": "assistant", "message": {
                 "id": "d", "usage": {"input_tokens": None}}}) + "\n")
             f.write('{"type": "assistant", "message": {"id": "e", "usage": {')
         r = run([path])
         check("FILE prints the total in millions, ids once with last usage",
-              r.stdout.strip() == "0.00 million" and r.returncode == 0, r.stdout.strip())
+              r.stdout.strip() == "3.00 million" and r.returncode == 0, r.stdout.strip())
 
         # 12 and 15 million, each said once; read in portions, half-written last line.
         with open(path, "w") as f:
@@ -86,11 +97,15 @@ def main():
 
         # A shorter file starts again.
         with open(path, "w") as f:
-            f.write(line("x", 10))
+            f.write(line("x", 1_000_000))
         r = hook(path, "s2", state)
         check("a shorter file starts again, quietly", r.stdout == "" and r.returncode == 0)
         r = run([path])
-        check("the shorter file's total is its own", r.stdout.strip() == "0.00 million")
+        check("the shorter file's total is its own", r.stdout.strip() == "1.00 million")
+        with open(path, "a") as f:
+            f.write(line("y", 12_000_000))
+        r = hook(path, "s2", state)
+        check("after the new start 12 million is said again", "12 million" in r.stdout)
 
         # Missing file, bad stdin: exit 0, nothing on stdout.
         r = hook(os.path.join(tmp, "missing.jsonl"), "s3", state)
@@ -121,17 +136,29 @@ def main():
             th.start()
         for th in threads:
             th.join()
-        with open(os.path.join(state, "session_tokens.json")) as f:
+        with open(memory(state, "s5")) as f:
             saved = json.load(f)
         check("two calls at once do not spoil the memory file",
               all(r.returncode == 0 for r in results)
-              and sum(saved["s5"]["counted"].values()) == 200_000)
+              and sum(saved["counted"].values()) == 200_000)
 
         # Nothing from the transcript is stored but numbers and the session id.
-        with open(os.path.join(state, "session_tokens.json")) as f:
+        with open(memory(state, "s5")) as f:
             text = f.read()
         check("the memory holds no transcript words or message ids",
               "input_tokens" not in text and '"m0"' not in text and "s5" in text)
+
+        # A lock left behind by a killed call, and one that is really held.
+        with open(path, "w") as f:
+            f.write(line("a", 13_000_000))
+        lock = memory(state, "s6") + ".lock"
+        os.mkdir(lock)
+        r = hook(path, "s6", state)
+        check("a held lock: quiet, exit 0, nothing written",
+              r.returncode == 0 and r.stdout == "" and not os.path.exists(memory(state, "s6")))
+        os.utime(lock, (time.time() - 3600,) * 2)
+        r = hook(path, "s6", state)
+        check("a lock left behind is removed", "12 million" in r.stdout and not os.path.exists(lock))
 
     print("SESSION TOKENS FAILED", len(BAD)) if BAD else print("SESSION TOKENS OK")
     return 1 if BAD else 0

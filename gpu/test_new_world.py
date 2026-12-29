@@ -24,6 +24,7 @@ def check(name, ok, note=""):
 def stub(world=None, **kw):
     v = viewer.Viewer.__new__(viewer.Viewer)
     v.world = world
+    v.snaps = None
     v.params = recipe.lowlands_params(124)
     v.first_params = v.params
     v.args = types.SimpleNamespace(world="cpu", px=2)

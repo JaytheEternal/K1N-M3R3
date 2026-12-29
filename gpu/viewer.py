@@ -789,8 +789,7 @@ class Viewer:
         buffers on the card are freed."""
         import gc as pygc
         if self.snaps is not None:
-            self.snaps.drop_pending()
-            self.snaps.free_buffers()
+            self.snaps.clear()
         self.world, self.painter, self.look_painter, self.snaps = None, None, None, None
         pygc.collect()
 
@@ -850,6 +849,8 @@ class Viewer:
         built = self.build(self.first_params)
         if built is None:
             return False
+        if self.snaps is not None:
+            self.snaps.clear()             # its copy buffers on the card go with the old world
         self.world, self.painter, self.look_painter, self.snaps = built
         self.paint_ms = {}
         self.params = self.first_params
@@ -877,6 +878,8 @@ class Viewer:
                     self.rebuild_error = err   # not even that: say why the world asked for failed
             self.open_failure = (err, small)   # the caller says it plainly, once
             return False
+        if self.snaps is not None:
+            self.snaps.clear()             # its copy buffers on the card go with the old world
         self.world, self.painter, self.look_painter, self.snaps = built
         self.paint_ms = {}
         self.params = p
@@ -886,10 +889,8 @@ class Viewer:
 
     def save_world(self, path):
         """Worker thread only. Save the world + graph history to path (spec v0.4 V4B).
-        An unfinished rewind point is finished first, so nothing is lost or mixed up."""
+        A save reads the world itself, never a rewind point, so an unfinished one simply goes on."""
         import savegame
-        if self.snaps is not None:
-            self.snaps.finish_pending()
         try:
             savegame.save(self.world, path, list(self.HISTORY))
             self.status_msg = f"saved {os.path.basename(path)}"
@@ -961,7 +962,7 @@ class Viewer:
         if not self.rewind_on:
             return
         room = True
-        need = self.snaps.copy_bytes(self.world)
+        need = self.snaps.copy_bytes(self.world)   # 0 once the copy buffers are there
         if need:
             free, _name = memory_need.card_room(self.device_name())
             room = free is None or need + memory_need.SPARE <= free
