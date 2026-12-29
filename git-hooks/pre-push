@@ -5,6 +5,7 @@
 # 2. (Owner 12/21) a commit new to the remote is unsigned or its signature is bad.
 # 3. (Owner 12/21) a version tag of 1.0 or higher: versions stay below 1.0 until the viewer is ready for users.
 # 4. (12/26) a branch or tag that contains the old, pre-public history (a first commit that origin/main does not have).
+# 5. (12/29) a version tag that is not signed with the SSH key: releases are made from these tags (tools/release_tag.py).
 # Install: cp git-hooks/pre-push .git/hooks/pre-push   (bypass in an emergency: git push --no-verify)
 refs=$(cat)   # git lists the pushed refs on stdin; read them before anything else can
 top=$(git rev-parse --show-toplevel) || exit 1
@@ -27,6 +28,12 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     if echo "$version" | grep -qE '^[^0-9]*0*[1-9]'; then
       echo "PUSH BLOCKED: tag ${remote_ref#refs/tags/} is version 1.0 or higher; versions stay below 1.0 for now." >&2
       bad=1
+    fi
+    if [ -n "$version" ]; then
+      why=$(python -B tools/release_tag.py --local "$local_sha" </dev/null) || {
+        echo "PUSH BLOCKED: ${remote_ref#refs/tags/}: ${why:-tools/release_tag.py did not run}" >&2
+        bad=1
+      }
     fi ;;
   esac
 

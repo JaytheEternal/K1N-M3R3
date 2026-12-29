@@ -79,6 +79,7 @@ Rule: one right answer every time = a script; needs judgment = a habit. Nothing 
 | after-run check, gpu/run_check.py | end of every bp_terrain.py run | valid, all days, files and films there, inside runs/; says what the study page still needs. Again by hand: `python -B gpu/run_check.py FOLDER/NAME`; `--unfiled` lists studies without a result |
 | bets first, gpu/study_page.py | gene_report.py | the numbers of a run with a study page stay closed until both bets and "What Jay saw" are written, and when a bet changed after the start; `--open-anyway "why"` is kept with the run |
 | release due, change list, tidy-up, tools/push_notes.py | every push of main (git-hooks/pre-push) | notes only, never a block or a delete. By hand: `--release`, `--tidy` |
+| signed release tag, tools/release_tag.py | a push of a version tag (git-hooks/pre-push), and the local guard before a release is published | refuses a tag without a good SSH signature, or one that differs on GitHub. By hand: `python -B tools/release_tag.py TAG` |
 | **pointer** | a new study | start its page with `python -B gpu/study_page.py --template` |
 | **pointer** | a new script that reads a run's numbers | first line: `study_page.require_open(["FOLDER/NAME"])`. The csv files themselves are not locked |
 Hooks: `git config core.hooksPath git-hooks` once per checkout; then the hooks are always the repo's own, no copying.
