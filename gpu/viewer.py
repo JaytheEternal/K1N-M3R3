@@ -38,6 +38,9 @@ LOOP_MS = 20                                        # the window looks for a new
 SNAP_EVERY = 100                                    # rewind snapshot every 100 steps (spec v0.4 D3)
 SNAP_KEEP = 20                                      # keep the last 20 (= 2,000 steps back)
 FLY_SECONDS = 1.0                                   # a click on the largest-body sentence flies the camera there in about this long
+CLICK_COPIES = 4                                    # picture copies kept for clicks: the one shown, one under the mouse, one a waiting click needs, and a spare
+COPY_LOCK = threading.Lock()                         # the window pins a copy while the worker picks one to write over
+FOLLOW_TAU = 0.1                                    # following settles in about 0.3 s (three of these), by the clock, not by steps
 
 # ONE key table (spec v0.4.1 D2): the Controls window and --menutest read it. Add a row for every new key.
 # (group, key as shown, what it does, the do_key codes it covers)
@@ -64,7 +67,8 @@ KEYS = [
     ("Move", "[  ]", "zoom out / in (also Page Down / Page Up)",
      ("[", "]", "PageUp", "PageDown", "Prior", "Next")),
     ("Move", "drag", "pan the map / rotate the sphere", ()),
-    ("Move", "click", "a card about the creature clicked, easiest while paused (Esc, the x, or clicking nothing closes it)", ()),
+    ("Move", "click", "a card about the creature clicked (Esc, the x, or clicking nothing closes it)", ()),
+    ("Move", "f", "follow the card's creature / stop following (also the follow button on the card)", ("f",)),
     ("Move", "arrows", "pan", ("Left", "Right", "Up", "Down")),
     ("Move", "0", "reset zoom and sphere", ("0",)),
     ("File", "Ctrl+S", "save world", ()),
@@ -581,6 +585,13 @@ class Viewer:
         self.card = None             # the open creature card's data, else None
         self.card_watch = None       # worker only: the creature an open card stays with
         self.next_card_t = 0.0       # when the card may next be read again
+        self.follow = False          # the camera follows the card's creature (key f); off for each new card
+        self.follow_dir = None       # smoothed ground direction the following camera points at
+        self.follow_t = None         # clock time of the last following aim, for smoothing by time
+        self.click_copies = []       # viewer-owned copies of rows 0..6, one for each recent picture
+        self.click_epoch = 0         # a rewind or a new world makes older copies gone
+        self.shown_frame = None      # the picture on screen, and the camera it is shown with
+        self.shown_cam = None
         self.rewind_on = True        # spec OPEN O7: the Sim menu check mark, True at the start
         self.question = None         # spec OPEN O4: dict(text=..., yes=<request>) of a yes / no box
         self.close_first = False     # spec OPEN O5: the open world may be dropped before the new one is built
@@ -776,6 +787,7 @@ class Viewer:
         self.paused = True                 # a new world starts paused at step 0
         self.step_once = False
         self.forget_readings()
+        self.free_click_copies()            # its capacity may differ: the buffers go
         self.close_card()                   # opening another world closes the card
         self.reset_view()
         self.next_snap = self.world.t + SNAP_EVERY   # its first snapshot was taken while it was built
@@ -913,6 +925,8 @@ class Viewer:
             self.status_msg = "rewind is off (Sim menu)"
             return False
         t = self.snaps.rewind(self.world)
+        if t is not None:
+            self.free_click_copies()        # copies of pictures from before the rewind are gone
         if t is None:
             self.status_msg = "nothing older to rewind to"
             return False
@@ -980,7 +994,8 @@ class Viewer:
 
     def request_fly(self):
         """Window thread: leave a request to fly to the largest body. Only the worker may read the
-        world, so nothing is looked up here."""
+        world, so nothing is looked up here. A flight stops following."""
+        self.stop_follow()
         self.fly_gen = getattr(self, "fly_gen", 0) + 1
         self.pending_fly = True
 
@@ -1009,6 +1024,7 @@ class Viewer:
         middle at that moment; on stops any flight, lets go of the hold, and starts turning
         from the yaw as it is, with the sun as before."""
         if on:
+            self.stop_follow()              # auto-rotate on stops following
             self.cancel_fly()
             self.auto_rotate = True
             self.hold_dir = None
@@ -1035,14 +1051,23 @@ class Viewer:
 
     def request_card(self, request):
         """Window thread: leave a click for the worker to answer, as request_fly does. Only the
-        worker may read the world, so nothing is looked up here."""
+        worker may read the world, so nothing is looked up here. A click on another creature
+        stops following, and following starts off for each new card."""
+        self.stop_follow()
+        old = getattr(self, "pending_card", None)
+        if old is not None:
+            self._unpin_copy(old.get("copy"))   # superseded before the worker got to it
         self.card_gen = getattr(self, "card_gen", 0) + 1
         self.pending_card = dict(request, gen=self.card_gen)
         return self.card_gen
 
     def close_card(self):
         """Close the card and drop any answer still on its way. With no card open and no click
-        waiting, the card feature reads nothing from the world."""
+        waiting, the card feature reads nothing from the world. Closing stops following."""
+        self.stop_follow()
+        old = getattr(self, "pending_card", None)
+        if old is not None:
+            self._unpin_copy(old.get("copy"))
         self.card_gen = getattr(self, "card_gen", 0) + 1
         self.pending_card = None
         self.card_found = None
@@ -1059,38 +1084,239 @@ class Viewer:
         if found[0] != getattr(self, "card_gen", 0):
             return False                    # an old answer, dropped
         self.card = found[1]
+        if not self.card or self.card.get("dead"):
+            self.stop_follow()              # it has died: following stops, the camera holds
         return True
 
-    def click_card(self, fx, fy, shown_wh):
-        """Window thread: a click at fractions fx, fy of the shown picture. Turn it into a
-        direction on the globe with the camera and sun of the picture being shown, and leave
-        the rest to the worker. Beside the globe finds nothing and closes the card; hidden
-        creatures (key a) mean a click does nothing at all."""
-        if not getattr(self, "creatures", True):
+    # ------------------------------------------------------------ picture copies for clicks
+
+    def _unpin_copy(self, entry):
+        if entry is not None:
+            with COPY_LOCK:
+                entry["refs"] = max(0, entry.get("refs", 0) - 1)
+
+    def free_click_copies(self):
+        """Drop the viewer-owned picture copies and their buffers: another world opens (its
+        capacity may differ), or a rewind makes the copies' places wrong. A copy a waiting
+        click holds is then gone, and that click searches the present world instead."""
+        for entry in getattr(self, "click_copies", []):
+            with COPY_LOCK:
+                entry["gone"] = True
+            buf = entry.get("buf")
+            if buf is not None and hasattr(buf, "destroy"):
+                buf.destroy()
+        self.click_copies = []
+        self.click_epoch = getattr(self, "click_epoch", 0) + 1
+
+    def make_click_copy(self):
+        """Worker thread only, right after a picture is painted and before the next step: copy
+        rows 0 to 6 (pu, pv, vu, vv, energy, alive, face) so a click can search the places the
+        creatures had in that picture. On a graphics-card world the copy stays on the card, in
+        a viewer-owned buffer, and is read back only when a click needs it; on a processor
+        world it is a normal array copy. No copies while the creatures or the picture are
+        hidden. Each picture has its own entry, and the oldest copy gives up its buffer for the
+        new one, never the copy of the picture on screen or one a press or a waiting click holds
+        (refs). If all are taken, this picture gets none and a click on it searches the present
+        world."""
+        if not getattr(self, "creatures", True) or getattr(self, "hidden", False) \
+                or getattr(self, "minimized", False) or self.world is None:
+            return None
+        w, cap = self.world, self.params.capacity
+        pool = getattr(self, "click_copies", None)
+        if pool is None:
+            pool = self.click_copies = []
+        entry = dict(buf=None, array=None, cap=cap, refs=0, gone=False)
+        if len(pool) >= CLICK_COPIES:
+            with COPY_LOCK:                 # the window may be pinning one at this moment
+                frame = getattr(self, "shown_frame", None)
+                on_screen = frame.info.get("click_copy") if frame is not None else None
+                old = next((i for i, e in enumerate(pool) if e["refs"] == 0 and e is not on_screen), None)
+                if old is None:
+                    return None             # every copy is held by a waiting click or press
+                old = pool.pop(old)
+                old["gone"] = True          # its picture has no copy from here on
+            if old["cap"] == cap:
+                entry["buf"], entry["array"] = old["buf"], old["array"]
+        pool.append(entry)                  # the oldest comes first
+        if getattr(w, "parts_buf", None) is not None and getattr(w, "device", None) is not None:
+            if entry.get("buf") is None:
+                import wgpu
+                entry["buf"] = w.device.create_buffer(
+                    size=7 * cap * 4,
+                    usage=wgpu.BufferUsage.COPY_DST | wgpu.BufferUsage.COPY_SRC)
+            enc = w.device.create_command_encoder()
+            enc.copy_buffer_to_buffer(w.parts_buf, 0, entry["buf"], 0, 7 * cap * 4)
+            w.device.queue.submit([enc.finish()])   # reads parts_buf; never writes to it
+        else:
+            P = w.get_parts()
+            if entry.get("array") is None or entry["array"].shape != (7, cap):
+                entry["array"] = np.empty((7, cap), np.uint32)
+            np.copyto(entry["array"], P[:7])
+        entry.update(step=int(w.t), epoch=getattr(self, "click_epoch", 0), world=id(w))
+        return entry
+
+    def read_click_copy(self, entry):
+        """Worker thread only: the copied rows 0 to 6 as an array, or None if the copy is gone
+        (freed for a new world or a rewind, or from another world)."""
+        if entry is None or entry.get("gone") or entry.get("epoch") != getattr(self, "click_epoch", 0) \
+                or self.world is None or entry.get("world") != id(self.world):
+            return None
+        if entry.get("buf") is not None:
+            raw = self.world.device.queue.read_buffer(entry["buf"], 0, 7 * entry["cap"] * 4)
+            return np.frombuffer(raw, np.uint32).reshape(7, entry["cap"]).copy()
+        if entry.get("array") is not None:
+            return entry["array"].copy()
+        return None
+
+    def shown_snapshot(self):
+        """Window thread: the picture on screen when the mouse button goes down, with the
+        camera and sun it is shown with, and its copy pinned so newer pictures cannot
+        overwrite it while the button is held or the click waits."""
+        frame, cam = getattr(self, "shown_frame", None), getattr(self, "shown_cam", None)
+        if frame is None or cam is None:
+            return None
+        copy = frame.info.get("click_copy")
+        with COPY_LOCK:
+            if copy is not None and copy["gone"]:
+                copy = None                 # written over already: the present world is searched
+            if copy is not None:
+                copy["refs"] += 1
+        return dict(cam, copy=copy, shown_wh=self.shown_wh)
+
+    # ------------------------------------------------------------ following
+
+    def stop_follow(self):
+        """Stop following; the camera stays where it is, holding that ground on the sphere."""
+        if getattr(self, "follow", False) and getattr(self, "follow_dir", None) is not None \
+                and getattr(self, "view", None) == "sphere":
+            self.hold_dir = self.follow_dir
+        self.follow = False
+        self.follow_t = None
+
+    def toggle_follow(self):
+        """Key f and the card's follow button: follow the card's creature, or stop. Following
+        turns auto-rotate off and stops any flight; with no living card it does nothing."""
+        if getattr(self, "follow", False):
+            self.stop_follow()
             return False
+        card = getattr(self, "card", None)
+        if not card or card.get("dead"):
+            return False
+        self.cancel_fly()
+        self.auto_rotate = False
         N, px = self.params.N, self.px
         W, H = frame_size(self.view, N, px)
-        box = self.crop_box(W, H)
+        centre = picture_direction(self.view, 0.5, 0.5, self.cx, self.cy, self.zoom,
+                                   self.yaw, self.pitch, getattr(self, "picture_sun", None),
+                                   W, H, N, self.look == "world" and self.quality,
+                                   self.crop_box(W, H))
+        self.follow_dir = _unit(centre) if centre is not None else _unit(card["dir"])
+        self.follow, self.follow_t = True, None
+        self.draw_now = True
+        return True
+
+    def aim_follow(self, place, sun, now=None):
+        """Worker thread only, before painting: aim the camera at the card creature's place in
+        the very picture being painted, smoothed by clock time so jitter settles in about
+        0.3 seconds. The smoothed direction is never allowed to lag so far behind that the
+        creature leaves the picture, however fast the world runs. The map's left/right edge
+        is crossed the short way, because the smoothing is over directions on the globe; on
+        the net a jump between faces is fine. Death stops following and holds the ground."""
+        if not getattr(self, "follow", False):
+            return False
+        if place is None or place.get("dead") or place.get("dir") is None:
+            self.stop_follow()
+            return False
+        now = time.monotonic() if now is None else float(now)
+        target = _unit(place["dir"])
+        if getattr(self, "follow_dir", None) is None or getattr(self, "follow_t", None) is None:
+            self.follow_dir = target if self.follow_dir is None else self.follow_dir
+        else:
+            dt = max(0.0, now - self.follow_t)
+            alpha = 1.0 - math.exp(-dt / FOLLOW_TAU)
+            self.follow_dir = _unit((1.0 - alpha) * self.follow_dir + alpha * target)
+        self.follow_t = now
+        aim, camera, at = self.follow_dir, None, None
+        best_camera, best = self.follow_camera(target, target, sun)
+        for t in (0.0, 0.25, 0.5, 0.75):    # the least pull that keeps it near the middle
+            aim = _unit((1.0 - t) * self.follow_dir + t * target)
+            camera, at = self.follow_camera(aim, target, sun)
+            if best is None or (at is not None and abs(at[0] - best[0]) <= 0.25
+                                and abs(at[1] - best[1]) <= 0.25):
+                break
+        else:
+            aim, camera = target, best_camera
+        self.follow_dir = aim               # set once, at the end: the window reads these too
+        if self.view == "sphere":
+            self.yaw, self.pitch = camera
+            self.hold_dir = aim
+        else:
+            self.cx, self.cy = camera
+        return True
+
+    def follow_camera(self, aim, target, sun):
+        """The camera that puts the ground direction aim in the middle, (yaw, pitch) on the sphere
+        and else (cx, cy), kept inside the frame, and where target then falls in the picture as
+        fractions, or None when it is outside. Changes nothing."""
+        W, H = frame_size(self.view, self.params.N, self.px)
         quality = self.look == "world" and self.quality
-        sun = getattr(self, "picture_sun", None)
-        direction = picture_direction(self.view, fx, fy, self.cx, self.cy, self.zoom,
-                                      self.yaw, self.pitch, sun, W, H, N, quality, box)
+        yaw, pitch, cx, cy = self.yaw, self.pitch, self.cx, self.cy
+        if self.view == "sphere":
+            yaw, pitch = sphere_angles(aim, sun)
+            pitch = max(-89.0, min(89.0, pitch))
+        else:
+            half = 0.5 / self.zoom
+            whole = direction_picture(self.view, aim, 0.5, 0.5, 1.0, yaw, pitch, sun, W, H, self.params.N)
+            if whole is not None:           # None only by rounding, on the very edge of the frame
+                cx, cy = (max(half, min(1.0 - half, c)) for c in whole)
+        at = direction_picture(self.view, target, cx, cy, self.zoom, yaw, pitch, sun, W, H,
+                               self.params.N, quality)
+        return ((yaw, pitch) if self.view == "sphere" else (cx, cy)), at
+
+    def click_card(self, fx, fy, shown_wh, shown=None):
+        """Window thread: a click at fractions fx, fy of the shown picture. The picture that
+        counts is the one on screen when the mouse button went down (shown, from
+        shown_snapshot): its camera and sun turn the click into a direction, and its copy of
+        rows 0 to 6 is what the worker searches, however far the world and camera have moved
+        since. Beside the globe finds nothing and closes the card; hidden creatures (key a)
+        mean a click does nothing at all."""
+        if not getattr(self, "creatures", True):
+            if shown is not None:
+                self._unpin_copy(shown.get("copy"))
+            return False
+        cam = shown or {}
+        view = cam.get("view", self.view)
+        cx, cy, zoom = cam.get("cx", self.cx), cam.get("cy", self.cy), cam.get("zoom", self.zoom)
+        yaw, pitch = cam.get("yaw", self.yaw), cam.get("pitch", self.pitch)
+        look_name = cam.get("look", self.look)
+        quality = look_name == "world" and cam.get("quality", self.quality)
+        shapes = cam.get("shapes", self.shapes)
+        N, px = self.params.N, cam.get("px", self.px)
+        W, H = frame_size(view, N, px)
+        box = cam.get("box", self.crop_box(W, H) if shown is None else None)
+        sun = cam.get("sun", getattr(self, "picture_sun", None))
+        direction = picture_direction(view, fx, fy, cx, cy, zoom, yaw, pitch, sun, W, H, N,
+                                      quality, box)
         if direction is None:
+            if shown is not None:
+                self._unpin_copy(shown.get("copy"))
             self.close_card()
             return True
         shown_w, shown_h = max(1, shown_wh[0]), max(1, shown_wh[1])
         steps = []
         for dfx, dfy in ((1.0 / shown_w, 0.0), (0.0, 1.0 / shown_h)):
-            near = picture_direction(self.view, fx + dfx, fy + dfy, self.cx, self.cy, self.zoom,
-                                     self.yaw, self.pitch, sun, W, H, N, quality, box)
+            near = picture_direction(view, fx + dfx, fy + dfy, cx, cy, zoom, yaw, pitch, sun,
+                                     W, H, N, quality, box)
             if near is not None:
                 steps.append(math.acos(max(-1.0, min(1.0, float(direction @ near)))))
         tol_per_px = max(steps) if steps else 1.0 / shown_w
-        sq_px = square_pixels(self.view, W, H, self.zoom, px, N, quality) * shown_w / W
+        sq_px = square_pixels(view, W, H, zoom, px, N, quality) * shown_w / W
+        copy = cam.get("copy")
         self.request_card(dict(direction=direction, tol_per_px=tol_per_px, sq_px=sq_px,
-                               look_name=self.look, quality=quality, shapes=self.shapes,
-                               camera_dir=sphere_direction(self.yaw, self.pitch, sun)
-                               if self.view == "sphere" and sun is not None else None))
+                               look_name=look_name, quality=quality, shapes=shapes,
+                               copy=copy,
+                               camera_dir=sphere_direction(yaw, pitch, sun)
+                               if view == "sphere" and sun is not None else None))
         return True
 
     def card_place(self):
@@ -1218,26 +1444,52 @@ class Viewer:
         return data
 
     def run_card_request(self, request):
-        """Worker thread only: answer a click, unless it was superseded while looking."""
+        """Worker thread only: answer a click, unless it was superseded while looking. The
+        search is over the copy of the picture that was on screen when the button went down;
+        if that copy is gone, the present world is searched as before. A slot found in the
+        copy must still be the same creature now (alive, and not farther away than it could
+        have moved since that picture), or the card says it has died."""
         t0 = time.perf_counter()
-        w = self.world
-        if w is None:
-            if request["gen"] == getattr(self, "card_gen", 0):
-                self.card_watch, self.card_found = None, (request["gen"], None)
-            return
-        P = w.get_parts()
-        ways = bp_terrain.ways(P[gc.ROW_A:gc.ROW_A + 4]) \
-            if getattr(self.params, "bp_on", 0) == 1 and self.params.F == 4 else None
-        slot = pick_creature(P, request["direction"], request["tol_per_px"], request["sq_px"],
-                             request["look_name"], self.params.N, request["quality"],
-                             request["shapes"], request["camera_dir"], ways)
-        data = None if slot is None else self.read_card(P, slot)
-        if request["gen"] != getattr(self, "card_gen", 0):
-            return                          # a newer click or a close came first: drop this answer
-        self.card_watch = None if data is None or data["dead"] else dict(
-            gen=request["gen"], slot=slot, family=data["family"], dir=data["dir"], step=data["step"])
-        self.card_found = (request["gen"], data)
-        self.next_card_t = time.perf_counter() + max(1.0, 50.0 * (time.perf_counter() - t0))
+        try:
+            w = self.world
+            if w is None:
+                if request["gen"] == getattr(self, "card_gen", 0):
+                    self.card_watch, self.card_found = None, (request["gen"], None)
+                return
+            copied = self.read_click_copy(request.get("copy"))
+            P = w.get_parts()
+            if copied is not None:
+                slot = pick_creature(copied, request["direction"], request["tol_per_px"],
+                                     request["sq_px"], request["look_name"], self.params.N,
+                                     request["quality"], request["shapes"],
+                                     request["camera_dir"], None)
+                if slot is None:
+                    data = None
+                else:
+                    was = gg.pos_to_dir(copied[gc.ROW_FACE, slot],
+                                        float(copied[gc.ROW_PU, slot]) - 0.5,
+                                        float(copied[gc.ROW_PV, slot]) - 0.5,
+                                        self.params.N * 65536)
+                    prev = dict(slot=slot, family=None, dir=was,
+                                step=int(request["copy"]["step"]))
+                    data = self.read_card(P, slot, prev=prev)
+            else:
+                ways = bp_terrain.ways(P[gc.ROW_A:gc.ROW_A + 4]) \
+                    if getattr(self.params, "bp_on", 0) == 1 and self.params.F == 4 else None
+                slot = pick_creature(P, request["direction"], request["tol_per_px"],
+                                     request["sq_px"], request["look_name"], self.params.N,
+                                     request["quality"], request["shapes"],
+                                     request["camera_dir"], ways)
+                data = None if slot is None else self.read_card(P, slot)
+            if request["gen"] != getattr(self, "card_gen", 0):
+                return                      # a newer click or a close came first: drop this answer
+            self.card_watch = None if data is None or data["dead"] else dict(
+                gen=request["gen"], slot=slot, family=data["family"], dir=data["dir"],
+                step=data["step"])
+            self.card_found = (request["gen"], data)
+            self.next_card_t = time.perf_counter() + max(1.0, 50.0 * (time.perf_counter() - t0))
+        finally:
+            self._unpin_copy(request.get("copy"))
 
     def refresh_card(self):
         """Worker thread only: keep an open card with its creature, about once a second and
@@ -1336,6 +1588,7 @@ class Viewer:
     def turn(self, dx, dy):
         """Drag the sphere by dx, dy screen pixels (spec LOOK L12): it always turns, more slowly the closer you look.
         Dragging stops a flight, and the camera then holds wherever the user leaves it."""
+        self.stop_follow()
         self.cancel_fly()
         self.yaw -= dx * 0.3 / self.zoom
         self.pitch = max(-89.0, min(89.0, self.pitch + dy * 0.3 / self.zoom))
@@ -1480,7 +1733,16 @@ class Viewer:
         if n > 0.0:
             sun = sun / n
         self.picture_sun = sun
-        self.advance_fly(time.monotonic(), sun, draw=False)
+        place = self.card_place()           # one reading, before painting: camera and ring alike
+        if getattr(self, "follow", False):
+            self.aim_follow(place, sun)
+        else:
+            self.advance_fly(time.monotonic(), sun, draw=False)
+        box = None
+        cam = dict(view=self.view, cx=self.cx, cy=self.cy, zoom=self.zoom, yaw=self.yaw, pitch=self.pitch,
+                   look=self.look, quality=getattr(self, "quality", False),
+                   shapes=getattr(self, "shapes", True), px=self.px, sun=sun,
+                   step=int(self.world.t))          # read before painting: the window may move the camera meanwhile
         if self.painter_name == "gpu":
             N = self.world.p.N
             px = self.px
@@ -1513,6 +1775,12 @@ class Viewer:
                                self.hue, yaw=self.yaw, pitch=self.pitch,
                                dim=self.dim)
         self.last_render_ms = (time.perf_counter() - t0) * 1000.0
+        if hasattr(frame, "info"):
+            frame.info["card_place"] = place    # handed over together with its picture
+            frame.info["sun"] = sun
+            frame.info["step"] = int(self.world.t)
+            cam["box"] = box if frame.info.get("windowed") else None
+            frame.info["cam"] = cam
         return frame
 
     def tick(self):
@@ -1544,7 +1812,7 @@ class Viewer:
         self.draw_now = False                       # before drawing: a wish that comes in while drawing stays
         self.pic_t = now
         frame = self.render_frame()
-        frame.info["card_place"] = self.card_place()   # handed over together with its picture
+        frame.info["click_copy"] = self.make_click_copy()   # right after painting, before the next step
         self.pic_d = time.perf_counter() - now
         self.count_picture(now)
         self.current_frame = frame
@@ -1735,7 +2003,9 @@ class Viewer:
         self._clamp()
 
     def pan(self, dx, dy):
-        """Move the view centre by dx, dy (fractions of the frame), then clamp."""
+        """Move the view centre by dx, dy (fractions of the frame), then clamp. Panning (a
+        drag, or an arrow key) stops following."""
+        self.stop_follow()
         self.cancel_fly()
         self.cx += dx / self.zoom
         self.cy += dy / self.zoom
@@ -1749,7 +2019,8 @@ class Viewer:
 
     def reset_camera(self, sun=None):
         """Key 0: the usual starting view for the sun at that moment, then hold there if
-        auto-rotate is off."""
+        auto-rotate is off. It stops following."""
+        self.stop_follow()
         self.reset_view()
         self.yaw = sg.SPHERE_YAW
         self.pitch = sg.SPHERE_PITCH
@@ -1762,6 +2033,7 @@ class Viewer:
         """Begin the flight to a body the worker found, from the camera as it is now. On the sphere
         the flight is over the ground, from the direction in the middle now to the body's centre;
         sun is the sun of the picture being drawn, for working out that starting direction."""
+        self.stop_follow()                  # a flight stops following
         centre, radius, found_sun = found
         if sun is None:
             sun = found_sun
@@ -2123,8 +2395,13 @@ def run_gui(v):
     card_text = tk.Label(card_panel, text="", anchor="nw", justify="left", bg=BG, fg="white",
                          font=("TkDefaultFont", 10), padx=8, pady=6)
     card_text.pack(side="left", anchor="n")
-    tk.Button(card_panel, text="x", command=v.close_card, bg=BG, fg="white", bd=0,
-              activebackground=BG, activeforeground="white", padx=4).pack(side="right", anchor="n")
+    card_side = tk.Frame(card_panel, bg=BG)
+    card_side.pack(side="right", anchor="n")
+    tk.Button(card_side, text="x", command=v.close_card, bg=BG, fg="white", bd=0,
+              activebackground=BG, activeforeground="white", padx=4).pack(anchor="e")
+    follow_btn = tk.Button(card_side, text="follow: off", command=v.toggle_follow, bg=BG,
+                           fg="white", bd=0, activebackground=BG, activeforeground="white", padx=4)
+    follow_btn.pack(anchor="e")
     card_panel.place_forget()
 
     def refresh_graphs():
@@ -2337,22 +2614,37 @@ def run_gui(v):
         fy = (e.y - (lh - sh) / 2) / sh
         fx = max(0.0, min(1.0, fx))
         fy = max(0.0, min(1.0, fy))
+        if getattr(v, "follow", False):
+            fx, fy = 0.5, 0.5               # the wheel zooms around the creature, and keeps following
         if e.delta > 0:
             v.zoom_at(1.25, fx, fy)
         elif e.delta < 0:
             v.zoom_at(0.8, fx, fy)
 
-    press = [0, 0]
+    press = [0, 0]                          # two items only: --menutest sets press[:] = [0, 0]
     dragging = [False]                      # whether the press has become a drag
+    press_shown = [None]                    # the picture on screen when the button went down
 
     def on_press(e):
         v.cancel_fly()                      # grabbing the picture stops a flight
         press[0], press[1], dragging[0] = e.x, e.y, False
-        v.set_auto_rotate(False)            # and holds the ground wherever the user leaves it
+        if press_shown[0] is not None and press_shown[0][0] is not None:
+            v._unpin_copy(press_shown[0][0].get("copy"))
+        press_shown[0] = v.shown_snapshot()   # that picture counts, however late the release
+        sw, sh = v.shown_wh
+        lw, lh = pic.winfo_width() or 1, pic.winfo_height() or 1
+        press_shown[0] = (press_shown[0], (e.x - (lw - sw) / 2) / sw,
+                          (e.y - (lh - sh) / 2) / sh, v.shown_wh)
+        if not getattr(v, "follow", False):
+            v.set_auto_rotate(False)        # and holds the ground wherever the user leaves it
 
     def on_drag(e):
         if not dragging[0] and is_click(e.x - press[0], e.y - press[1]):
             return                          # not yet a drag: it may still be a click
+        if not dragging[0] and press_shown[0] is not None and press_shown[0][0] is not None:
+            v._unpin_copy(press_shown[0][0].get("copy"))
+            press_shown[0] = None
+        v.stop_follow()                     # a drag stops following
         v.cancel_fly()                      # dragging stops a flight and the user has the camera
         dx, dy = e.x - press[0], e.y - press[1]
         press[0], press[1], dragging[0] = e.x, e.y, True
@@ -2365,11 +2657,16 @@ def run_gui(v):
     def on_release(e):
         if dragging[0] or not is_click(e.x - press[0], e.y - press[1]):
             return                          # it was a drag, exactly as now
-        sw, sh = v.shown_wh
-        lw, lh = pic.winfo_width() or 1, pic.winfo_height() or 1
-        fx, fy = (e.x - (lw - sw) / 2) / sw, (e.y - (lh - sh) / 2) / sh
+        shown, fx, fy, shown_wh = press_shown[0] or (None, None, None, v.shown_wh)
+        press_shown[0] = None
+        if fx is None:
+            sw, sh = v.shown_wh
+            lw, lh = pic.winfo_width() or 1, pic.winfo_height() or 1
+            fx, fy = (e.x - (lw - sw) / 2) / sw, (e.y - (lh - sh) / 2) / sh
         if 0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0:
-            v.click_card(fx, fy, v.shown_wh)
+            v.click_card(fx, fy, shown_wh, shown)
+        elif shown is not None:
+            v._unpin_copy(shown.get("copy"))
 
     pic.bind("<MouseWheel>", on_wheel)
     pic.bind("<ButtonPress-1>", on_press)
@@ -2407,6 +2704,13 @@ def run_gui(v):
             shown = shown.resize((max(1, int(fw * sc)), max(1, int(fh * sc))),
                                   Image.NEAREST)
             v.shown_wh = (shown.width, shown.height)
+            v.shown_frame = frame           # the picture on screen, for a click's press
+            if frame.info.get("windowed") and frame.info.get("cam"):
+                v.shown_cam = frame.info["cam"]   # painted with that camera already
+            else:
+                # painted whole, then cropped here with the centre and zoom of this moment
+                v.shown_cam = dict(frame.info.get("cam") or {}, cx=v.cx, cy=v.cy, zoom=v.zoom,
+                                   box=v.crop_box(*frame.size))
             ring = v.card_ring(v.shown_wh, (lw, lh), frame.info.get("card_place"))
             if ring is not None:
                 from PIL import ImageDraw
@@ -2425,6 +2729,9 @@ def run_gui(v):
             text = "\n".join(v.card.get("lines") or [])
             if card_text.cget("text") != text:
                 card_text.configure(text=text)
+            follow_text = "follow: on" if getattr(v, "follow", False) else "follow: off"
+            if follow_btn.cget("text") != follow_text:
+                follow_btn.configure(text=follow_text)
             card_panel.place(in_=pic, x=max(0, (lw - v.shown_wh[0]) // 2 + 8),
                              y=max(0, (lh - v.shown_wh[1]) // 2 + 8))
             card_panel.lift()
@@ -2517,6 +2824,8 @@ def run_gui(v):
             v.reset_camera()
         elif k == "r":
             v.set_auto_rotate(not v.auto_rotate)
+        elif k == "f":
+            v.toggle_follow()
         elif k == "d":
             v.dim = {1.0: 0.5, 0.5: 0.25, 0.25: 1.0}[v.dim]
         elif k == "w":
@@ -2975,6 +3284,7 @@ def run_gui(v):
         def state():
             return (v.paused, v.speed_idx, v.hidden, v.step_once, v.step, v.view, v.hue, v.show_graphs, v.dim, v.look, v.quality, v.creatures, v.colour,
                     v.auto_rotate, v.shapes, v.show_readout, v.zoom, v.cx, v.cy, v.yaw, v.pending_rewind, v.status_msg,
+                    getattr(v, "follow", False),
                     panel[0] is not None and panel[0].winfo_exists(),
                     controls[0] is not None and controls[0].winfo_exists())
         for g, shown, what, codes in KEYS:
@@ -2984,6 +3294,9 @@ def run_gui(v):
                 if code in ("p", "q", "Escape"):
                     continue
                 v.paused = True
+                if code == "f":             # following needs a living card to turn on
+                    v.card = dict(slot=0, dead=False, dir=np.array([1.0, 0.0, 0.0]), lines=[])
+                    v.follow = False
                 v.zoom, v.cx, v.cy = 4.0, 0.5, 0.5
                 v.speed_idx = DEFAULT_LEVEL           # room to go faster and slower
                 time.sleep(0.15)                      # let the worker settle
