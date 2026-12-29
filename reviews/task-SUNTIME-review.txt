@@ -1,0 +1,3 @@
+TASKS OK (Claude check, 12/28/2026; no separate model review)
+briefs/task-SUNTIME.txt was read against spec-SUNTIME.md and test_sun_time.py: every rule the test checks is written in the spec, the frozen test
+passes with a separate answer written by Claude and fails on the empty stubs. That answer is kept outside the job folder.

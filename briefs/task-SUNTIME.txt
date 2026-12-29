@@ -1,0 +1,9 @@
+Read spec-SUNTIME.md first; its rules U1 to U7 are this job.
+GOAL: sun_time.py keeps count, for every creature of a simulated world, of how long it has been in the light.
+The file holds one class and one function as empty stubs. Write them, with a small helper for closing slots. Keep COLS.
+1. SunTime.__init__, births, look, finish: U1 to U6.
+2. top(values, share): U7.
+numpy and math only. Lines under 160 characters. One short comment where a rule is not obvious, naming it (U1 to U7).
+
+TEST: test_sun_time.py is frozen. If it fails, read the FAIL lines, fix the code, never the test. If you are sure the test is wrong, say why in the final message.
+ONLY this command runs in your terminal: python -B test_sun_time.py     Any other command is refused, and three refusals end the job.
