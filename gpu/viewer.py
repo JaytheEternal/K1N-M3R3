@@ -3178,6 +3178,15 @@ def run_gui(v):
             do_key("w"); want("no world look without a GPU world", v.look == "data")
         woods.invoke(4); want("forests 100%", v.forest == 1.0 and fvar.get() == 100); woods.invoke(2); want("forests 50%", v.forest == 0.5)
         skies.invoke(0); want("clouds hidden", v.clouds == 0.0 and cvar.get() == 0); skies.invoke(2); want("clouds 50%", v.clouds == 0.5)
+        if v.painter_name == "gpu" and hasattr(v.world, "set_clouds"):       # spec CLOUDS D: the key and the slider follow the world
+            kept_look, kept_sky, v.look = v.look, v.world.p.clouds, "world"
+            for sky_, word in enumerate(("off", "drifting", "frozen")):
+                v.world.set_clouds(sky_, 1); show_legend()
+                says_ = [text for _, text in v.legend() if text.startswith("clouds")]
+                want("key: clouds " + word, says_ == (["clouds: " + word] if sky_ else []) and v.cloud_words(v.world) == "clouds: " + word
+                     and bool(cbar.winfo_manager()) == bool(sky_))
+            v.clouds = 0.0; want("key: clouds not shown", any(text == "clouds: frozen, clouds not shown" for _, text in v.legend())); v.clouds = 0.5
+            v.world.set_clouds(kept_sky, 1); v.look = kept_look; show_legend()
         v.view, v.zoom, y0, c0 = "sphere", 10.0, v.yaw, v.cx
         press[:] = [0, 0]; on_drag(argparse.Namespace(x=20, y=0))
         want("a zoomed sphere turns", abs(v.yaw - y0 + 0.6) < 1e-9 and v.cx == c0)
