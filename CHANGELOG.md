@@ -2,6 +2,13 @@
 
 Plain words, newest version first. Add a line in the same commit as each merged change. At release time, the "next" section becomes the release notes.
 
+## next
+
+**Viewer**
+- With auto-rotate off, the globe now holds its spot: the ground stays where you left it, also while you zoom, and day and night move over it. Before, the camera followed the sun. (12/29)
+- Click "The largest body has ... members" in the readout and the camera flies there. (12/29)
+- Click a creature to see a card about it: way of life, diet, energy, brain size, who it is tied to and which founder it descends from. A ring marks it in the picture. Easiest while paused, because creatures move fast. (12/29)
+
 ## 0.3.6 (12/28/2026)
 
 **The world**
