@@ -220,7 +220,7 @@ def settle(out, tries=20000):
 
         def older(h):
             a = np.array([tail(units[k].sum(0))[1] for k in (h, ~h)])
-            gaps[0] += np.isnan(a).any()
+            gaps[0] += h is not first and np.isnan(a).any()
             a[np.isnan(a)] = 2.0            # more than a tenth outlived the two days: the age is at least the whole run
             return np.log(a[0] / a[1])
 

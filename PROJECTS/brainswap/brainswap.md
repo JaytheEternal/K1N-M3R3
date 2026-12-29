@@ -126,6 +126,8 @@ Late against early brains, waste eaters, the four new runs only. In brackets: on
 
 **The bet, Claude (this thread):** descendants yes, though the +95 % is just above my range; oldest ages yes, inside it.
 
+Review: Gemini, on both follow-up commits after the runs (it was over its limit before them). The shuffle test, the bookkeeping and the handling of the gap were found sound; one small slip in the count of gaps was fixed, it changes no number here.
+
 **Closed.** Same limit as before: two histories of evolution.
 
 Run it again: `python -B proofwork/brainswap/swap_run.py unpack <temp>`, then `run <name> <folder> <temp>` for each run, one at a time, then `read <folder>`. The follow-up runs are named `mixed-early-2` and so on; `settle <folder>` applies their rule. Needs 6 GB of disk and about 4 GB of free memory.
