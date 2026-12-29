@@ -7,7 +7,9 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 **Viewer**
 - With auto-rotate off, the globe now holds its spot: the ground stays where you left it, also while you zoom, and day and night move over it. Before, the camera followed the sun. (12/29)
 - Click "The largest body has ... members" in the readout and the camera flies there. (12/29)
-- Click a creature to see a card about it: way of life, diet, energy, brain size, who it is tied to and which founder it descends from. A ring marks it in the picture. Easiest while paused, because creatures move fast. (12/29)
+- Click a creature to see a card about it: way of life, diet, energy, brain size, who it is tied to and which founder it descends from. A ring marks it in the picture. (12/29)
+- A click finds the creature you saw, also at full speed: it searches the picture that was on screen, not the world a few steps later. (12/29)
+- Key f, or the follow button on the card, keeps the camera on that creature until it dies or you move away. (12/29)
 
 ## 0.3.6 (12/28/2026)
 
