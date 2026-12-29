@@ -24,7 +24,8 @@ import terrain
 NEAR = 8.0                                          # spec LOOK L6: from this width of a square on, creatures are discs
 AIR = 0.94          # spec QUALITY Q4: the globe of the Quality look is a little smaller
 GLASS = 130.0       # spec GLASS G5: from this size of a square on, solids turn into glass (the same number in look.wgsl)
-NEAR_QUALITY = 16.0   # spec QUALITY Q5: balls are only told apart from specks when they are larger
+NEAR_QUALITY = 9.0    # spec QUALITY Q5: from here on the body fades in over the speck (body_share in look.wgsl)
+FULL_QUALITY = 22.0   # spec QUALITY Q5: from here on the body is fully there, as the near case was
 NERVE, GOLD = (178, 96, 255), (255, 214, 110)     # spec GLASS G4, G9; the same numbers stand in look.wgsl
 CLOUD = (225, 230, 238)                             # spec CLOUDS D: the dot in the key
 FOREST, BOND = (22, 70, 38), (235, 235, 225)        # spec LOOK L4, L8; the same numbers stand in look.wgsl
@@ -394,7 +395,7 @@ class LookPainter:
                 self._dispatch(enc, cp, "shine_shown")
             elif creatures:
                 self._dispatch(enc, cp, "shine", _groups(cap))
-            if not far and world.forest is not None and forest > 0:
+            if sq_px >= 16.0 and world.forest is not None and forest > 0:   # trees still start at 16, as before the blend
                 self._dispatch(enc, cp, "trees", _groups(S * tree_slices(sq_px)))
             self._dispatch(enc, cp, "finish", _groups(W * H))
         if cloudy:

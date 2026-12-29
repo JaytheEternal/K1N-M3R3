@@ -14,6 +14,7 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - Click a creature to see a card about it: way of life, diet, energy, brain size, who it is tied to and which founder it descends from. A ring marks it in the picture. (12/29)
 - A click finds the creature you saw, also at full speed: it searches the picture that was on screen, not the world a few steps later. (12/29)
 - Key f, or the follow button on the card, keeps the camera on that creature until it dies or you move away. (12/29)
+- Zooming in on the Quality look, the glowing specks now turn into solid shapes little by little. Before, they all changed at once. (12/29)
 
 ## 0.3.6 (12/28/2026)
 
