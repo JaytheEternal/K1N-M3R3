@@ -4,6 +4,7 @@
 import argparse
 import collections
 import dataclasses
+import math
 import os
 import sys
 import threading
@@ -13,6 +14,7 @@ import numpy as np
 from PIL import Image, ImageTk
 
 import globe_cpu as gc
+import globe_geom as gg
 import memory_need
 import rewind as rw
 import snap_globe as sg
@@ -35,6 +37,7 @@ TURN = 4.0                                          # degrees a second the globe
 LOOP_MS = 20                                        # the window looks for a new picture this often
 SNAP_EVERY = 100                                    # rewind snapshot every 100 steps (spec v0.4 D3)
 SNAP_KEEP = 20                                      # keep the last 20 (= 2,000 steps back)
+FLY_SECONDS = 1.0                                   # a click on the largest-body sentence flies the camera there in about this long
 
 # ONE key table (spec v0.4.1 D2): the Controls window and --menutest read it. Add a row for every new key.
 # (group, key as shown, what it does, the do_key codes it covers)
@@ -61,12 +64,13 @@ KEYS = [
     ("Move", "[  ]", "zoom out / in (also Page Down / Page Up)",
      ("[", "]", "PageUp", "PageDown", "Prior", "Next")),
     ("Move", "drag", "pan the map / rotate the sphere", ()),
+    ("Move", "click", "a card about the creature clicked, easiest while paused (Esc, the x, or clicking nothing closes it)", ()),
     ("Move", "arrows", "pan", ("Left", "Right", "Up", "Down")),
     ("Move", "0", "reset zoom and sphere", ("0",)),
     ("File", "Ctrl+S", "save world", ()),
     ("File", "Ctrl+O", "open world", ()),
     ("File", "p", "save picture (to snapshots/)", ("p",)),
-    ("File", "q  Esc", "quit", ("q", "Escape")),
+    ("File", "q  Esc", "quit (Esc closes the creature card first, while one is open)", ("q", "Escape")),
     ("Help", "F1", "this Controls window (F1 again or Esc closes it)", ("F1",)),
 ]
 GROUPS = ["Sim", "View", "Move", "File", "Help"]
@@ -118,6 +122,374 @@ def free_screen(root):
     except (ImportError, AttributeError, OSError):
         pass
     return 0, 0, root.winfo_screenwidth(), root.winfo_screenheight()
+
+
+def split_readout(sentences):
+    """(before, largest, after) texts that join to the readout exactly as shown; largest is "" when that
+    sentence is absent. Only the largest-body sentence is clickable, so the window needs it apart."""
+    for i, text in enumerate(sentences):
+        if text.startswith("The largest body has "):
+            before, after = " ".join(sentences[:i]), " ".join(sentences[i + 1:])
+            return (before + " " if before else "", text, " " + after if after else "")
+    return " ".join(sentences), "", ""
+
+
+def largest_body(body, size):
+    """Lowest slot of a largest body of two or more, from body_stats.bodies(), or None. The first slot with
+    the greatest size is in a largest body, and its root is that body's lowest slot, so a tie goes to the
+    body with the lowest creature slot."""
+    size = np.asarray(size)
+    if size.size == 0 or int(size.max()) < 2:
+        return None
+    root = int(np.asarray(body)[int(np.argmax(size))])
+    return root if root >= 0 else None
+
+
+def body_centre(directions):
+    """(centre, radius): the unit mean direction of the members and the greatest angle (radians) from it
+    to a member, or None for no members. Directions, not x and y, so a body across a cube-face edge or
+    the map's left/right edge centres on that edge. A body spread all round the globe has no mean
+    direction; then its first member is the centre."""
+    d = np.asarray(directions, dtype=np.float64)
+    if d.ndim != 2 or d.shape[0] == 0 or d.shape[1] != 3:
+        return None
+    norms = np.linalg.norm(d, axis=1)
+    d = d[norms > 0] / norms[norms > 0, None]
+    if d.shape[0] == 0:
+        return None
+    mean = d.mean(axis=0)
+    norm = float(np.linalg.norm(mean))
+    centre = mean / norm if norm > 1e-12 else d[0].copy()
+    radius = float(np.arccos(np.clip(d @ centre, -1.0, 1.0)).max())
+    return centre, radius
+
+
+NET_PLACE = {3: (0, 1), 0: (1, 1), 1: (2, 1), 2: (3, 1), 4: (1, 0), 5: (1, 2)}   # face -> (column, row) in the net, as snap_globe draws it
+
+
+def _unit(d):
+    d = np.asarray(d, dtype=np.float64)
+    norm = float(np.linalg.norm(d))
+    return d / norm if norm > 0 else np.array([1.0, 0.0, 0.0])
+
+
+def net_centre(d):
+    """(cx, cy) frame fractions of a direction in the net view: the face it lies on, placed as drawn."""
+    d = _unit(d)
+    face = int(np.argmax(gg.FRAMES[:, 0] @ d))
+    n, eu, ev = gg.FRAMES[face]
+    u = (math.atan2(float(d @ eu), float(d @ n)) + math.pi / 4) / (math.pi / 2)
+    v = (math.atan2(float(d @ ev), float(d @ n)) + math.pi / 4) / (math.pi / 2)
+    col, row = NET_PLACE[face]
+    return (col + u) / 4, (row + 1 - v) / 3
+
+
+def map_centre(d):
+    """(cx, cy) frame fractions of a direction in the map view (longitude across, latitude down)."""
+    d = _unit(d)
+    lon, lat = math.atan2(float(d[1]), float(d[0])), math.asin(max(-1.0, min(1.0, float(d[2]))))
+    return (lon + math.pi) / (2 * math.pi), (math.pi / 2 - lat) / math.pi
+
+
+def sphere_angles(d, sun):
+    """(yaw, pitch) in degrees that put a direction in the middle of the sphere. Yaw is measured from
+    the sun, as sphere_camera in snap_globe measures it, so it is aimed with the sun as it is now."""
+    d, sun = _unit(d), np.asarray(sun, dtype=np.float64)
+    sun_az = math.atan2(float(sun[1]), float(sun[0])) if float(np.linalg.norm(sun)) > 0 else 0.0
+    yaw = math.degrees(math.atan2(float(d[1]), float(d[0])) - sun_az)
+    pitch = math.degrees(math.asin(max(-1.0, min(1.0, float(d[2])))))
+    return (yaw + 180.0) % 360.0 - 180.0, pitch
+
+
+def sphere_direction(yaw, pitch, sun):
+    """The ground direction in the middle of the sphere at this yaw and pitch (degrees), with the
+    sun as it is now: the inverse of sphere_angles."""
+    sun = np.asarray(sun, dtype=np.float64)
+    sun_az = math.atan2(float(sun[1]), float(sun[0])) if float(np.linalg.norm(sun)) > 0 else 0.0
+    az, el = sun_az + math.radians(float(yaw)), math.radians(float(pitch))
+    return np.array([math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)])
+
+
+def fly_ease(t):
+    """Smoothstep easing of a flight, t from 0 to 1: still at both ends."""
+    t = min(1.0, max(0.0, float(t)))
+    return t * t * (3 - 2 * t)
+
+
+def fly_direction(start, centre, s):
+    """The ground direction s of the way (0 to 1, already eased) from start to centre, along the
+    great circle between them. A flight on the sphere follows this, so the spot it is over does not
+    depend on where the sun has got to; the yaw for the picture being drawn is worked out from it
+    and that picture's sun. Opposite ends of the globe take any great circle, the same one each time."""
+    a, b = _unit(start), _unit(centre)
+    s = min(1.0, max(0.0, float(s)))
+    dot = max(-1.0, min(1.0, float(a @ b)))
+    angle = math.acos(dot)
+    if angle < 1e-12:
+        return a
+    side = b - dot * a
+    norm = float(np.linalg.norm(side))
+    if norm < 1e-12:                        # centre opposite the start: pick a side to go round
+        side = np.cross(a, [0.0, 0.0, 1.0] if abs(float(a[2])) < 0.9 else [1.0, 0.0, 0.0])
+        norm = float(np.linalg.norm(side))
+    return a * math.cos(s * angle) + (side / norm) * math.sin(s * angle)
+
+
+def fly_zoom(view, radius, zoom_max):
+    """The zoom that fits a body of this angular radius (radians) in the view, with a little room round
+    it: never past zoom_max, never below 1. A tiny body is seen as close as zoom_max allows."""
+    top, want = max(1.0, float(zoom_max)), 1.25 * max(0.0, float(radius))
+    if want <= 0:
+        return top
+    if view == "sphere":        # the crop's half-height on the disk is asin(1 / zoom)
+        zoom = 1.0 / math.sin(min(want, math.pi / 2))
+    elif view == "map":         # the crop's half-height is pi / (2 * zoom) of latitude
+        zoom = math.pi / (2 * want)
+    else:                       # net: the crop is 3 faces tall, so its half-height is 3 * pi / (4 * zoom)
+        zoom = 3 * math.pi / (4 * want)
+    return min(top, max(1.0, zoom))
+
+
+def fly_target(view, centre, radius, zoom_max, sun):
+    """The camera a flight ends at, as dict(cx, cy, zoom, yaw, pitch); a field the view does not use is
+    None. On the sphere the body goes in the middle of the disk (cx = cy = 1/2) by turning yaw and pitch,
+    pitch within the drag limit of 89 degrees. In the net and map, _clamp may keep an edge body off the
+    exact middle, as it keeps every crop inside the frame."""
+    zoom = fly_zoom(view, radius, zoom_max)
+    if view == "sphere":
+        yaw, pitch = sphere_angles(centre, sun)
+        return dict(cx=0.5, cy=0.5, zoom=zoom, yaw=yaw, pitch=max(-89.0, min(89.0, pitch)))
+    cx, cy = map_centre(centre) if view == "map" else net_centre(centre)
+    return dict(cx=cx, cy=cy, zoom=zoom, yaw=None, pitch=None)
+
+
+def fly_step(start, target, t, view):
+    """The camera t of the way (0 to 1) from start to target, eased at both ends. Start and target are
+    dicts as fly_target makes, with None meaning keep the start value. Zoom moves by ratio, and the
+    sphere yaw and the map cx take the short way round."""
+    t = min(1.0, max(0.0, float(t)))
+    s = fly_ease(t)
+
+    def keep(name):
+        return start[name] if target[name] is None else target[name]
+
+    yaw0, yaw1 = float(start["yaw"]), float(keep("yaw"))
+    dyaw = (yaw1 - yaw0 + 180.0) % 360.0 - 180.0
+    cx0, cx1 = float(start["cx"]), float(keep("cx"))
+    dcx = (cx1 - cx0 + 0.5) % 1.0 - 0.5 if view == "map" else cx1 - cx0
+    cx = cx0 + dcx * s
+    if view == "map" and t < 1:
+        cx %= 1.0
+    zoom0, zoom1 = max(1.0, float(start["zoom"])), max(1.0, float(keep("zoom")))
+    out = dict(cx=cx, cy=float(start["cy"]) + (float(keep("cy")) - float(start["cy"])) * s,
+               zoom=math.exp((1 - s) * math.log(zoom0) + s * math.log(zoom1)),
+               yaw=yaw0 + dyaw * s, pitch=float(start["pitch"]) + (float(keep("pitch")) - float(start["pitch"])) * s)
+    if t >= 1:
+        out.update(cx=cx1, cy=float(keep("cy")), zoom=zoom1, yaw=yaw0 + dyaw, pitch=float(keep("pitch")))
+    elif t <= 0:
+        out.update(cx=cx0, cy=float(start["cy"]), zoom=zoom0, yaw=yaw0, pitch=float(start["pitch"]))
+    return out
+
+
+# ------------------------------------------------------------ the creature card
+
+WAY_ONE = ["Waste eater", "Grass eater", "Plains eater",
+           "Creature that eats its own waste", "Creature that eats everything"]
+# The foods of a lowlands (bp_on) world, in channel order: grass and its waste, plains and its waste.
+LOWLAND_FOODS = ["grass", "grass waste", "plains", "plains waste"]
+NET_PLACE = {3: (0, 1), 0: (1, 1), 1: (2, 1), 2: (3, 1), 4: (1, 0), 5: (1, 2)}   # face -> (column, row) in the net
+
+
+def is_click(dx, dy):
+    """A click is a press and release less than 4 pixels apart; anything else is a drag."""
+    return dx * dx + dy * dy < 16.0
+
+
+def frame_size(view, N, px):
+    """The full frame a view is drawn in, before the zoom crop: (width, height) in frame pixels."""
+    if view == "net":
+        return 4 * N * px, 3 * N * px
+    if view == "map":
+        return 4 * N * px, 2 * N * px
+    return 3 * N * px, 3 * N * px
+
+
+def globe_radius(W, quality):
+    """The radius the globe is drawn with in a sphere frame W pixels wide. The Quality look
+    draws it smaller, to leave room for the air (look.AIR); the other looks use W/2 - 2."""
+    return W / 2.0 * look.AIR if quality else W / 2.0 - 2.0
+
+
+def _frame_point(fx, fy, cx, cy, zoom, W, H, box):
+    """A point of the shown picture (fractions fx, fy) as fractions of the full frame."""
+    if box is not None:
+        x0, y0, x1, y1 = box
+        return (x0 + fx * (x1 - x0)) / W, (y0 + fy * (y1 - y0)) / H
+    return cx + (fx - 0.5) / zoom, cy + (fy - 0.5) / zoom
+
+
+def _shown_point(u, v, cx, cy, zoom, W, H, box):
+    """A point of the full frame (fractions u, v) as fractions of the shown picture."""
+    if box is not None:
+        x0, y0, x1, y1 = box
+        return (u * W - x0) / (x1 - x0), (v * H - y0) / (y1 - y0)
+    return 0.5 + (u - cx) * zoom, 0.5 + (v - cy) * zoom
+
+
+def picture_direction(view, fx, fy, cx, cy, zoom, yaw, pitch, sun, W, H, N, quality=False, box=None):
+    """The ground direction under a point of the shown picture, or None beside the globe or in
+    an empty corner of the net. The camera and sun are those of the picture being shown."""
+    u, v = _frame_point(fx, fy, cx, cy, zoom, W, H, box)
+    if view == "map":
+        lon, lat = -math.pi + u * 2 * math.pi, math.pi / 2 - v * math.pi
+        return np.array([math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat)])
+    if view == "net":
+        col, row = int(math.floor(u * 4)), int(math.floor(v * 3))
+        face = [f for f, place in NET_PLACE.items() if place == (col, row)]
+        if not face or not (0.0 <= u < 1.0 and 0.0 <= v < 1.0):
+            return None
+        a = (u * 4 - col) * N * 65536 - 0.5
+        b = (1.0 - (v * 3 - row)) * N * 65536 - 0.5
+        return gg.pos_to_dir(face[0], a, b, N * 65536)
+    # sphere
+    if sun is None:
+        return None
+    R = globe_radius(W, quality)
+    X, Y = (u - 0.5) * W / R, (0.5 - v) * H / R
+    if X * X + Y * Y > 1.0:
+        return None
+    c = sphere_direction(yaw, pitch, sun)
+    sun = np.asarray(sun, dtype=np.float64)
+    az = math.atan2(float(sun[1]), float(sun[0])) + math.radians(float(yaw))
+    r = np.array([-math.sin(az), math.cos(az), 0.0])
+    up = np.cross(c, r)
+    return _unit(X * r + Y * up + math.sqrt(max(0.0, 1.0 - X * X - Y * Y)) * c)
+
+
+def direction_picture(view, direction, cx, cy, zoom, yaw, pitch, sun, W, H, N, quality=False, box=None):
+    """Where a ground direction falls in the shown picture: (fx, fy) fractions, or None when it
+    is on the far side of the globe or outside the picture. The inverse of picture_direction."""
+    d = _unit(direction)
+    if view == "map":
+        u = (math.atan2(float(d[1]), float(d[0])) + math.pi) / (2 * math.pi)
+        v = 0.5 - math.asin(max(-1.0, min(1.0, float(d[2])))) / math.pi
+    elif view == "net":
+        face = int(np.argmax(gg.FRAMES[:, 0] @ d))
+        n, eu, ev = (gg.FRAMES[face][i].astype(np.float64) for i in range(3))
+        dn = float(d @ n)
+        if dn <= 0:
+            return None
+        u_face = (math.atan2(float(d @ eu), dn) + math.pi / 4) / (math.pi / 2)
+        v_bottom = (math.atan2(float(d @ ev), dn) + math.pi / 4) / (math.pi / 2)
+        col, row = NET_PLACE[face]
+        u, v = (col + u_face) / 4, (row + 1.0 - v_bottom) / 3
+    else:
+        if sun is None:
+            return None
+        c = sphere_direction(yaw, pitch, sun)
+        if float(d @ c) <= 0:
+            return None
+        sun = np.asarray(sun, dtype=np.float64)
+        az = math.atan2(float(sun[1]), float(sun[0])) + math.radians(float(yaw))
+        r = np.array([-math.sin(az), math.cos(az), 0.0])
+        up = np.cross(c, r)
+        R = globe_radius(W, quality)
+        u, v = 0.5 + float(d @ r) * R / W, 0.5 - float(d @ up) * R / H
+    fx, fy = _shown_point(u, v, cx, cy, zoom, W, H, box)
+    return (fx, fy) if 0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0 else None
+
+
+def square_pixels(view, W, H, zoom, px, N, quality=False):
+    """Screen pixels one ground square is drawn with, in the shown picture's own scale before
+    it is fitted into the window: as sq_px in the painters."""
+    if view == "sphere":
+        return globe_radius(W, quality) * (math.pi / 2.0) / N * zoom
+    return px * zoom
+
+
+def drawn_radius(energy, elo, ehi, sq_px, look_name, quality=False, shapes=True, way=None):
+    """How large a creature is drawn, as a radius in the same pixels sq_px is measured in:
+    the painters' own rules (look.wgsl radius_of/body_radius, paint_globe.wgsl symbols/dots)."""
+    le = math.log(1.0 + max(0.0, float(energy)))
+    t = min(1.0, max(0.0, (le - elo) / (ehi - elo))) if ehi > elo else 0.5
+    if look_name == "world":
+        if sq_px < (look.NEAR_QUALITY if quality else look.NEAR):
+            return 1.0                      # far off, creatures are specks in the ground colour
+        r = min(max(0.16 * sq_px * (0.6 + 0.4 * t), 1.0), 1e6 if quality else 20.0)
+        if quality:
+            grown = (1.4, 1.0, 1.25, 1.05, 1.12)[way] if way is not None and 0 <= way < 5 else 1.0
+            r = 1.3 * r * grown
+        return r
+    if shapes and sq_px >= 12.0:
+        return min(24.0, sq_px * 0.20 * (0.5 + 0.5 * t))
+    return 0.5                              # a 1x1 dot
+
+
+def pick_creature(P, direction, tol_per_px, sq_px, look_name, N, quality=False, shapes=True,
+                  camera_dir=None, ways=None):
+    """The living creature nearest a ground direction, counting only one within its drawn size
+    or 8 screen pixels of the click, whichever is larger. tol_per_px is the angle one screen
+    pixel spans at the click, and sq_px the drawn size of a square in screen pixels, so the
+    tolerance is an angle per creature. On the sphere only the half that can be seen counts
+    (camera_dir). A tie goes to the lowest slot. None when nothing counts."""
+    alive = np.flatnonzero(np.asarray(P[gc.ROW_ALIVE]) == 1)
+    if alive.size == 0 or direction is None:
+        return None
+    dirs = gg.pos_to_dir(P[gc.ROW_FACE][alive], P[gc.ROW_PU][alive].astype(np.float64) - 0.5,
+                         P[gc.ROW_PV][alive].astype(np.float64) - 0.5, N * 65536)
+    d = _unit(direction)
+    angles = np.arccos(np.clip(dirs @ d, -1.0, 1.0))
+    if camera_dir is not None:
+        angles = np.where(dirs @ _unit(camera_dir) > 0, angles, np.inf)
+    energy = np.asarray(P[gc.ROW_E][alive], dtype=np.float64)
+    le = np.log(1.0 + np.maximum(energy, 0.0))
+    elo, ehi = (float(np.percentile(le, 5.0)), float(np.percentile(le, 99.0))) if le.size else (0.0, 0.0)
+    # Sizes only for creatures close enough to matter: nobody is drawn larger than this, so
+    # nobody farther away can count, and the result is the same as sizing everyone.
+    if look_name == "world":
+        largest = 1.0 if sq_px < (look.NEAR_QUALITY if quality else look.NEAR) else \
+            1.3 * 1.4 * max(1.0, 0.16 * sq_px) if quality else min(20.0, max(1.0, 0.16 * sq_px))
+    else:
+        largest = 24.0 if shapes and sq_px >= 12.0 else 0.5
+    near = np.flatnonzero(angles <= max(8.0, largest) * tol_per_px)
+    if near.size == 0:
+        return None
+    radii = np.array([drawn_radius(energy[i], elo, ehi, sq_px, look_name, quality, shapes,
+                                   None if ways is None else int(ways[alive[i]])) for i in near])
+    counts = near[angles[near] <= np.maximum(8.0, radii) * tol_per_px]
+    if counts.size == 0:
+        return None
+    return int(alive[counts[int(np.argmin(angles[counts]))]])   # first, so a tie is the lowest slot
+
+
+def _percent(x):
+    text = f"{x:.1f}"
+    return text[:-2] if text.endswith(".0") else text
+
+
+def card_lines(data):
+    """The card's lines, in plain words, leaving out any line this world has no numbers for."""
+    if data.get("dead"):
+        return ["It has died."]
+    lines = []
+    if data.get("way") is not None:
+        lines.append(WAY_ONE[data["way"]])
+    if data.get("diet"):
+        lines.append("Diet: " + ", ".join(f"{name} {_percent(share)} %" for name, share in data["diet"]))
+    if data.get("energy_pct") is not None:
+        lines.append(f"Energy: {_percent(data['energy_pct'])} % of what it needs to split")
+    if data.get("brain") is not None:
+        lines.append(f"Brain: {data['brain']} unit" + ("" if data["brain"] == 1 else "s"))
+    if data.get("ties") is not None:
+        direct, body = data["ties"]
+        if direct == 0:
+            lines.append("Tied to nobody")
+        else:
+            lines.append(f"Tied to {direct} creature" + ("" if direct == 1 else "s")
+                         + f" directly; {body} in its whole body")
+    if data.get("family") is not None:
+        lines.append(f"Family: founder {data['family']}")
+    return lines
 
 
 class Viewer:
@@ -196,6 +568,18 @@ class Viewer:
         self.snaps = rw.Snaps(keep=SNAP_KEEP)   # (t, parts, field, mem, undo) rewind snapshots
         self.pending_rewind = False  # set by key b; the worker rewinds
         self.pending_history = None  # spec OPEN O7: True / False the worker switches rewind history to (None: none)
+        self.pending_fly = False     # a click on the largest-body sentence: the worker finds that body
+        self.fly_found = None        # (generation, centre, radius, sun) the worker found, for the window to take up
+        self.fly = None              # the flight in progress: dict(start, target, view, t0, centre, start_dir), else None
+        self.hold_dir = None         # ground direction the sphere camera points at, held while auto-rotate is off
+        self.picture_sun = None      # sun of the picture being drawn, passed by the worker to the camera
+        self.fly_gen = 0             # a cancel or a newer click makes an older find stale
+        self.card_gen = 0            # a newer click or a close makes an older card answer stale
+        self.pending_card = None     # a click on the picture: the worker finds the creature
+        self.card_found = None       # (generation, card data or None) the worker found, for the window
+        self.card = None             # the open creature card's data, else None
+        self.card_watch = None       # worker only: the creature an open card stays with
+        self.next_card_t = 0.0       # when the card may next be read again
         self.rewind_on = True        # spec OPEN O7: the Sim menu check mark, True at the start
         self.question = None         # spec OPEN O4: dict(text=..., yes=<request>) of a yes / no box
         self.close_first = False     # spec OPEN O5: the open world may be dropped before the new one is built
@@ -391,6 +775,7 @@ class Viewer:
         self.paused = True                 # a new world starts paused at step 0
         self.step_once = False
         self.forget_readings()
+        self.close_card()                   # opening another world closes the card
         self.reset_view()
         self.next_snap = self.world.t + SNAP_EVERY   # its first snapshot was taken while it was built
         self.rebuild_error = None
@@ -539,6 +924,8 @@ class Viewer:
         self.next_reading = 0.0
         self.next_snap = t + SNAP_EVERY
         self.paused = True
+        self.cancel_fly()                   # the flight was aimed at the world before the rewind
+        self.close_card()                   # and a rewind closes the creature card
         self.refresh_headroom(force=True)
         self.status_msg = f"rewound to step {t}"
         return True
@@ -590,12 +977,326 @@ class Viewer:
         t1 = time.perf_counter()
         self.next_reading = t1 + max(2.0, 50.0 * (t1 - t0))
 
+    def request_fly(self):
+        """Window thread: leave a request to fly to the largest body. Only the worker may read the
+        world, so nothing is looked up here."""
+        self.fly_gen = getattr(self, "fly_gen", 0) + 1
+        self.pending_fly = True
+
+    def hold_ground(self, sun=None):
+        """Hold the ground the sphere camera points at now. Yaw and pitch are correct for the
+        picture being shown, so they are read with that picture's sun; with no picture yet, the
+        ground is taken from yaw and pitch at the next picture. Zoom, cx and cy are not part of
+        the hold, so zooming towards the mouse keeps working."""
+        if sun is None:
+            sun = getattr(self, "picture_sun", None)
+        self.hold_dir = sphere_direction(self.yaw, self.pitch, sun) if sun is not None else None
+        return self.hold_dir
+
+    def aim_hold(self, sun):
+        """Sphere, auto-rotate off: point yaw and pitch at the held ground, aimed with this
+        picture's sun, so the ground does not slide as the sun moves."""
+        if self.view != "sphere" or getattr(self, "auto_rotate", False) or sun is None:
+            return
+        if getattr(self, "hold_dir", None) is None:
+            self.hold_ground(sun)
+        yaw, pitch = sphere_angles(self.hold_dir, sun)
+        self.yaw, self.pitch = yaw, max(-89.0, min(89.0, pitch))
+
+    def set_auto_rotate(self, on, sun=None):
+        """Turn auto-rotate on or off without the picture jumping. Off holds the ground in the
+        middle at that moment; on stops any flight, lets go of the hold, and starts turning
+        from the yaw as it is, with the sun as before."""
+        if on:
+            self.cancel_fly()
+            self.auto_rotate = True
+            self.hold_dir = None
+        else:
+            self.auto_rotate = False
+            if getattr(self, "fly", None) is None:
+                self.hold_ground(sun)
+
+    def cancel_fly(self):
+        """Stop a flight, a request not yet answered and a find not yet taken up: the user has
+        the camera. The ground hold stays, and stopping a flight holds wherever the camera was
+        left, so dragging, zooming, panning, changing view or rewinding do not let the ground
+        slide afterwards."""
+        flying = getattr(self, "fly", None) is not None
+        self.fly_gen = getattr(self, "fly_gen", 0) + 1
+        self.pending_fly = False
+        self.fly_found = None
+        self.fly = None
+        if flying and not getattr(self, "auto_rotate", False) \
+                and getattr(self, "picture_sun", None) is not None:
+            self.hold_ground()
+
+    # ------------------------------------------------------------ the creature card
+
+    def request_card(self, request):
+        """Window thread: leave a click for the worker to answer, as request_fly does. Only the
+        worker may read the world, so nothing is looked up here."""
+        self.card_gen = getattr(self, "card_gen", 0) + 1
+        self.pending_card = dict(request, gen=self.card_gen)
+        return self.card_gen
+
+    def close_card(self):
+        """Close the card and drop any answer still on its way. With no card open and no click
+        waiting, the card feature reads nothing from the world."""
+        self.card_gen = getattr(self, "card_gen", 0) + 1
+        self.pending_card = None
+        self.card_found = None
+        self.card = None
+        self.card_watch = None
+
+    def take_card(self):
+        """Window thread: take up the worker's answer, unless a newer click or a close has made
+        it stale. An answer of None is a click that found nothing, and closes the card."""
+        found = getattr(self, "card_found", None)
+        if found is None:
+            return False
+        self.card_found = None
+        if found[0] != getattr(self, "card_gen", 0):
+            return False                    # an old answer, dropped
+        self.card = found[1]
+        return True
+
+    def click_card(self, fx, fy, shown_wh):
+        """Window thread: a click at fractions fx, fy of the shown picture. Turn it into a
+        direction on the globe with the camera and sun of the picture being shown, and leave
+        the rest to the worker. Beside the globe finds nothing and closes the card; hidden
+        creatures (key a) mean a click does nothing at all."""
+        if not getattr(self, "creatures", True):
+            return False
+        N, px = self.params.N, self.px
+        W, H = frame_size(self.view, N, px)
+        box = self.crop_box(W, H)
+        quality = self.look == "world" and self.quality
+        sun = getattr(self, "picture_sun", None)
+        direction = picture_direction(self.view, fx, fy, self.cx, self.cy, self.zoom,
+                                      self.yaw, self.pitch, sun, W, H, N, quality, box)
+        if direction is None:
+            self.close_card()
+            return True
+        shown_w, shown_h = max(1, shown_wh[0]), max(1, shown_wh[1])
+        steps = []
+        for dfx, dfy in ((1.0 / shown_w, 0.0), (0.0, 1.0 / shown_h)):
+            near = picture_direction(self.view, fx + dfx, fy + dfy, self.cx, self.cy, self.zoom,
+                                     self.yaw, self.pitch, sun, W, H, N, quality, box)
+            if near is not None:
+                steps.append(math.acos(max(-1.0, min(1.0, float(direction @ near)))))
+        tol_per_px = max(steps) if steps else 1.0 / shown_w
+        sq_px = square_pixels(self.view, W, H, self.zoom, px, N, quality) * shown_w / W
+        self.request_card(dict(direction=direction, tol_per_px=tol_per_px, sq_px=sq_px,
+                               look_name=self.look, quality=quality, shapes=self.shapes,
+                               camera_dir=sphere_direction(self.yaw, self.pitch, sun)
+                               if self.view == "sphere" and sun is not None else None))
+        return True
+
+    def card_place(self):
+        """Worker thread only: where the card's creature is for the picture being drawn, or None
+        with no card open. Only that one creature's face, pu, pv and alive words are read: from
+        parts_buf on a graphics-card world, never get_parts; on a processor world, from what
+        get_parts gives. A dead creature's place says so, so the ring drops at once."""
+        watch = getattr(self, "card_watch", None)
+        if watch is None:
+            return None
+        if watch.get("gen") != getattr(self, "card_gen", 0):
+            self.card_watch = None          # left over from a closed card: read nothing
+            return None
+        w, slot = self.world, int(watch["slot"])
+        if w is None:
+            return None
+        if getattr(w, "parts_buf", None) is not None and getattr(w, "device", None) is not None:
+            cap = self.params.capacity
+            word = {}
+            for row in (gc.ROW_FACE, gc.ROW_PU, gc.ROW_PV, gc.ROW_ALIVE):
+                raw = w.device.queue.read_buffer(w.parts_buf, (row * cap + slot) * 4, 4)
+                word[row] = int(np.frombuffer(raw, np.uint32)[0])
+            face, pu, pv, alive = word[gc.ROW_FACE], word[gc.ROW_PU], word[gc.ROW_PV], word[gc.ROW_ALIVE]
+        else:
+            P = w.get_parts()
+            face, pu, pv, alive = (int(P[gc.ROW_FACE, slot]), int(P[gc.ROW_PU, slot]),
+                                   int(P[gc.ROW_PV, slot]), int(P[gc.ROW_ALIVE, slot]))
+        if alive != 1:
+            return dict(gen=watch["gen"], slot=slot, dead=True, dir=None, step=int(w.t))
+        return dict(gen=watch["gen"], slot=slot, dead=False, step=int(w.t),
+                    dir=gg.pos_to_dir(face, pu - 0.5, pv - 0.5, self.params.N * 65536))
+
+    def card_ring(self, shown_wh, label_wh, place=None):
+        """Where the ring round the card's creature goes in the picture label: (x, y, radius)
+        in label pixels, or None while it is dead, on the far side, or outside the picture.
+        place is the creature's place handed over with the shown picture, so the ring is never
+        drawn from one step on a picture from another. The window draws it over the finished
+        picture; the painters never see it."""
+        card = getattr(self, "card", None)
+        if not card or card.get("dead") or not getattr(self, "creatures", True) \
+                or place is None or place.get("dead") or place.get("dir") is None \
+                or place.get("gen") != getattr(self, "card_gen", 0) \
+                or place.get("slot") != card.get("slot"):
+            return None
+        N, px = self.params.N, self.px
+        W, H = frame_size(self.view, N, px)
+        quality = self.look == "world" and self.quality
+        at = direction_picture(self.view, place["dir"], self.cx, self.cy, self.zoom,
+                               self.yaw, self.pitch, getattr(self, "picture_sun", None),
+                               W, H, N, quality, self.crop_box(W, H))
+        if at is None:
+            return None
+        shown_w, shown_h = shown_wh
+        sq_px = square_pixels(self.view, W, H, self.zoom, px, N, quality) * shown_w / W
+        radius = drawn_radius(card.get("energy", 0), card.get("elo", 0.0), card.get("ehi", 0.0),
+                              sq_px, self.look, quality, self.shapes, card.get("way"))
+        return ((label_wh[0] - shown_w) / 2 + at[0] * shown_w,
+                (label_wh[1] - shown_h) / 2 + at[1] * shown_h,
+                max(9.0, radius + 6.0))
+
+    def read_card(self, P, slot, prev=None):
+        """Worker thread only: what the world records about one creature, read off the parts P
+        and the world's own tables. Changes nothing in the world. prev is the last reading of
+        the same card, for telling whether the slot is still the same creature."""
+        w, p = self.world, self.params
+        slot = int(slot)
+        if slot < 0 or slot >= P.shape[1] or P[gc.ROW_ALIVE, slot] != 1:
+            return dict(slot=slot, dead=True, dir=None if prev is None else prev.get("dir"),
+                        family=None if prev is None else prev.get("family"), step=int(w.t),
+                        lines=card_lines(dict(dead=True)))
+        direction = gg.pos_to_dir(P[gc.ROW_FACE, slot], float(P[gc.ROW_PU, slot]) - 0.5,
+                                  float(P[gc.ROW_PV, slot]) - 0.5, p.N * 65536)
+        family = None
+        if hasattr(w, "family"):
+            fam = int(w.family()[slot])
+            family = None if fam == 0xFFFFFFFF else fam
+        if prev is not None:
+            steps = int(w.t) - int(prev.get("step", w.t))
+            moved = math.acos(max(-1.0, min(1.0, float(direction @ _unit(prev["dir"]))))) \
+                if prev.get("dir") is not None else 0.0
+            if (family is not None and prev.get("family") is not None and family != prev["family"]) \
+                    or (steps > 0 and moved > p.vmax * math.sqrt(4.0 / 3.0) * (math.pi / 2.0) / p.N * steps + 1e-12):
+                # A square near a face's corner is up to sqrt(4/3) times (pi/2)/N long on the
+                # globe, measured diagonally, so full speed there covers that much more angle.
+                # The slot is alive again, but it is not the same creature: its family changed,
+                # or it is farther away than it could have moved between the two readings.
+                return dict(slot=slot, dead=True, dir=prev.get("dir"), family=prev.get("family"),
+                            step=int(w.t), lines=card_lines(dict(dead=True)))
+        data = dict(slot=slot, dead=False, dir=direction, family=family, step=int(w.t),
+                    way=None, diet=None, energy=int(P[gc.ROW_E, slot]), energy_pct=None,
+                    brain=None, ties=None)
+        if getattr(p, "bp_on", 0) == 1 and p.F == 4:
+            data["way"] = int(bp_terrain.ways(P[gc.ROW_A:gc.ROW_A + 4, slot:slot + 1])[0])
+        diet = np.asarray(P[gc.ROW_A:gc.ROW_A + p.F, slot], dtype=np.float64)
+        if diet.size and diet.sum() > 0:
+            names = LOWLAND_FOODS if getattr(p, "bp_on", 0) == 1 and p.F == 4 \
+                else [f"food {i + 1}" for i in range(p.F)]
+            order = sorted(range(p.F), key=lambda i: (-diet[i], i))
+            data["diet"] = [(names[i], 100.0 * diet[i] / diet.sum()) for i in order]
+        if getattr(p, "split_q", 0):
+            data["energy_pct"] = 100.0 * data["energy"] / p.split_q
+        if getattr(p, "brains", 0):
+            if getattr(p, "brain_v2", 0):
+                brains = getattr(w, "brains", None)
+                if brains is not None and hasattr(brains, "get_rows_fast"):
+                    try:
+                        rows, _ = brains.get_rows_fast([slot])   # one row, not get_sizes' big tables
+                        data["brain"] = int(rows[0][brains.L["OFF_H"]])
+                    except Exception:
+                        data["brain"] = None
+            else:
+                data["brain"] = int(p.brain_H)
+        if getattr(w, "bond_on", False):
+            bond = w.bonds()
+            alive = np.asarray(P[gc.ROW_ALIVE]) == 1
+            direct = {int(j) for j in bond[slot] if int(j) != body_stats.NONE
+                      and int(j) != slot and int(j) < alive.size and alive[int(j)]}
+            _, size = body_stats.bodies(bond, P[gc.ROW_ALIVE])
+            data["ties"] = (len(direct), int(size[slot]))
+        le = np.log(1.0 + np.maximum(np.asarray(P[gc.ROW_E][np.asarray(P[gc.ROW_ALIVE]) == 1],
+                                               dtype=np.float64), 0.0))
+        data["elo"], data["ehi"] = (float(np.percentile(le, 5.0)), float(np.percentile(le, 99.0))) \
+            if le.size else (0.0, 0.0)
+        data["lines"] = card_lines(data)
+        return data
+
+    def run_card_request(self, request):
+        """Worker thread only: answer a click, unless it was superseded while looking."""
+        t0 = time.perf_counter()
+        w = self.world
+        if w is None:
+            if request["gen"] == getattr(self, "card_gen", 0):
+                self.card_watch, self.card_found = None, (request["gen"], None)
+            return
+        P = w.get_parts()
+        ways = bp_terrain.ways(P[gc.ROW_A:gc.ROW_A + 4]) \
+            if getattr(self.params, "bp_on", 0) == 1 and self.params.F == 4 else None
+        slot = pick_creature(P, request["direction"], request["tol_per_px"], request["sq_px"],
+                             request["look_name"], self.params.N, request["quality"],
+                             request["shapes"], request["camera_dir"], ways)
+        data = None if slot is None else self.read_card(P, slot)
+        if request["gen"] != getattr(self, "card_gen", 0):
+            return                          # a newer click or a close came first: drop this answer
+        self.card_watch = None if data is None or data["dead"] else dict(
+            gen=request["gen"], slot=slot, family=data["family"], dir=data["dir"], step=data["step"])
+        self.card_found = (request["gen"], data)
+        self.next_card_t = time.perf_counter() + max(1.0, 50.0 * (time.perf_counter() - t0))
+
+    def refresh_card(self):
+        """Worker thread only: keep an open card with its creature, about once a second and
+        slower when a reading is costly, as refresh_readout slows down. No card, no reading."""
+        watch = getattr(self, "card_watch", None)
+        if watch is not None and watch.get("gen") != getattr(self, "card_gen", 0):
+            self.card_watch = None          # left over from a card that closed while it was stored
+            return
+        if watch is None or getattr(self, "pending_card", None) is not None or self.world is None:
+            return
+        now = time.perf_counter()
+        if now < getattr(self, "next_card_t", 0.0):
+            return
+        if int(self.world.t) == int(watch["step"]):
+            self.next_card_t = now + 0.5    # a paused world: nothing new to read
+            return
+        t0 = now
+        data = self.read_card(self.world.get_parts(), watch["slot"], prev=watch)
+        if watch["gen"] != getattr(self, "card_gen", 0):
+            return                          # closed or replaced while reading
+        if data["dead"]:
+            self.card_watch = None          # it has died: the card says so and stops updating
+        else:
+            self.card_watch = dict(watch, family=data["family"], dir=data["dir"], step=data["step"])
+        self.card_found = (watch["gen"], data)
+        self.next_card_t = time.perf_counter() + max(1.0, 50.0 * (time.perf_counter() - t0))
+
+    def find_largest_body(self):
+        """Worker thread only: (centre, radius, sun) of the largest body as it is now, or None if no body
+        has two or more members. It reads the world as read_world does and changes nothing in it."""
+        w = self.world
+        if w is None or not getattr(w, "bond_on", False):
+            return None
+        P, bond = w.get_parts(), w.bonds()
+        body, size = body_stats.bodies(bond, P[gc.ROW_ALIVE])
+        slot = largest_body(body, size)
+        if slot is None:
+            return None
+        members = np.flatnonzero(body == slot)
+        dirs = gg.pos_to_dir(P[gc.ROW_FACE][members], P[gc.ROW_PU][members], P[gc.ROW_PV][members],
+                             w.p.N * 65536)
+        found = body_centre(dirs)
+        if found is None:
+            return None
+        centre, radius = found
+        return centre, radius, np.array(gc.sun_vector(w.p, w.t), dtype=np.float64)
+
+    def run_fly_request(self, generation):
+        """Worker thread only: answer a click, unless it was cancelled or superseded while looking."""
+        found = self.find_largest_body()
+        if found is not None and generation == getattr(self, "fly_gen", 0):
+            self.fly_found = (generation,) + found
+
     def alive_text(self):
         """The number alive for the status line: the last step's, or for a world that has not run yet the last reading's."""
         L, seen = self.ledger, self.readings
         return "%d" % L["n_alive"] if L else "%d" % seen[-1]["alive"] if seen else "?"
 
     def toggle_view(self):
+        self.cancel_fly()                   # changing view stops a flight; the held ground is kept for the return
         order = ["net", "map", "sphere"]
         self.view = order[(order.index(self.view) + 1) % len(order)]
 
@@ -632,9 +1333,13 @@ class Viewer:
         self.draw_now = True
 
     def turn(self, dx, dy):
-        """Drag the sphere by dx, dy screen pixels (spec LOOK L12): it always turns, more slowly the closer you look."""
+        """Drag the sphere by dx, dy screen pixels (spec LOOK L12): it always turns, more slowly the closer you look.
+        Dragging stops a flight, and the camera then holds wherever the user leaves it."""
+        self.cancel_fly()
         self.yaw -= dx * 0.3 / self.zoom
         self.pitch = max(-89.0, min(89.0, self.pitch + dy * 0.3 / self.zoom))
+        if not getattr(self, "auto_rotate", False):
+            self.hold_ground()
 
     def look_text(self):
         """The look for the status line."""
@@ -755,13 +1460,18 @@ class Viewer:
         self.show_graphs = not self.show_graphs
 
     def render_frame(self):
-        """Render one frame; gpu uses painter.GpuPainter, cpu uses sg.render."""
+        """Render one frame; gpu uses painter.GpuPainter, cpu uses sg.render. Worker thread only:
+        on both painter paths it passes this picture's sun to the camera first, so a flight on
+        the sphere, and the ground hold with auto-rotate off, aim with the sun of the picture
+        being drawn, not the sun at the click."""
         t0 = time.perf_counter()
+        sun = np.array(gc.sun_vector(self.world.p, self.world.t), float)
+        n = float(np.linalg.norm(sun))
+        if n > 0.0:
+            sun = sun / n
+        self.picture_sun = sun
+        self.advance_fly(time.monotonic(), sun, draw=False)
         if self.painter_name == "gpu":
-            sun = np.array(gc.sun_vector(self.world.p, self.world.t), float)
-            n = float(np.linalg.norm(sun))
-            if n > 0.0:
-                sun = sun / n
             N = self.world.p.N
             px = self.px
             if self.view == "net":
@@ -824,6 +1534,7 @@ class Viewer:
         self.draw_now = False                       # before drawing: a wish that comes in while drawing stays
         self.pic_t = now
         frame = self.render_frame()
+        frame.info["card_place"] = self.card_place()   # handed over together with its picture
         self.pic_d = time.perf_counter() - now
         self.count_picture(now)
         self.current_frame = frame
@@ -885,6 +1596,12 @@ class Viewer:
     def run_pending(self):
         """Worker thread only: the window's commands, each in its own try (spec OPEN O3), in the order they
         are set."""
+        if getattr(self, "pending_fly", False):   # answered on the world it was clicked in; a new world or a rewind after it cancels the flight
+            self.pending_fly = False
+            self.guard(self.run_fly_request, getattr(self, "fly_gen", 0))
+        if getattr(self, "pending_card", None) is not None:
+            request, self.pending_card = self.pending_card, None
+            self.guard(self.run_card_request, request)
         if self.pending is not None:
             wish, self.pending = self.pending, None
             p, kind = wish
@@ -938,6 +1655,7 @@ class Viewer:
                     self.single_step()
                 frame = self.tick()
                 self.refresh_readout()
+                self.refresh_card()
                 if frame is not None or not self.paused:
                     self.last_error = ""
                 if frame is not None:
@@ -988,6 +1706,7 @@ class Viewer:
     def zoom_at(self, factor, fx=None, fy=None):
         """Zoom by factor (clamped to 1..zoom_max). With fx, fy (fraction 0..1 of the
         shown picture) keep the point under the mouse fixed."""
+        self.cancel_fly()
         old = self.zoom
         new = max(1.0, min(self.zoom_max(), old * factor))
         if fx is not None and fy is not None and new != old \
@@ -1007,14 +1726,85 @@ class Viewer:
 
     def pan(self, dx, dy):
         """Move the view centre by dx, dy (fractions of the frame), then clamp."""
+        self.cancel_fly()
         self.cx += dx / self.zoom
         self.cy += dy / self.zoom
         self._clamp()
 
     def reset_view(self):
+        self.cancel_fly()
         self.zoom = 1.0
         self.cx = 0.5
         self.cy = 0.5
+
+    def reset_camera(self, sun=None):
+        """Key 0: the usual starting view for the sun at that moment, then hold there if
+        auto-rotate is off."""
+        self.reset_view()
+        self.yaw = sg.SPHERE_YAW
+        self.pitch = sg.SPHERE_PITCH
+        if getattr(self, "auto_rotate", False):
+            self.hold_dir = None
+        else:
+            self.hold_ground(sun)
+
+    def start_fly(self, found, now, sun=None):
+        """Begin the flight to a body the worker found, from the camera as it is now. On the sphere
+        the flight is over the ground, from the direction in the middle now to the body's centre;
+        sun is the sun of the picture being drawn, for working out that starting direction."""
+        centre, radius, found_sun = found
+        if sun is None:
+            sun = found_sun
+        self._clamp()
+        start = dict(cx=self.cx, cy=self.cy, zoom=max(1.0, self.zoom), yaw=self.yaw,
+                     pitch=max(-89.0, min(89.0, self.pitch)))
+        self.fly = dict(start=start, target=fly_target(self.view, centre, radius, self.zoom_max(), sun),
+                        view=self.view, t0=float(now), centre=_unit(centre),
+                        start_dir=sphere_direction(start["yaw"], start["pitch"], sun))
+        if self.view == "sphere":
+            self.hold_dir = _unit(centre)   # the spot the flight lands on, held from then on
+        self.auto_rotate = False            # else the sphere keeps turning away after the flight lands
+        self.draw_now = True
+        return True
+
+    def advance_fly(self, now, sun=None, draw=True):
+        """Move the camera along its flight, or hold its ground in the sphere with auto-rotate
+        off. Called by the window loop with the last picture's sun, and by the worker before
+        drawing a picture with that picture's sun, so the drawn picture is aimed with its own
+        sun all through a flight and while holding, and v.yaw and v.pitch stay correct for the
+        picture being shown. True while flying. It works while paused: it only moves the camera
+        and asks for a picture. With auto-rotate on it does not aim the camera at all, so the
+        sphere turns exactly as before."""
+        found = getattr(self, "fly_found", None)
+        if found is not None:
+            self.fly_found = None
+            if found[0] == getattr(self, "fly_gen", 0):
+                self.start_fly(found[1:], now, sun)
+        fly = getattr(self, "fly", None)
+        if fly is None:
+            self.aim_hold(sun)
+            return False
+        if self.view != fly["view"] or getattr(self, "auto_rotate", False):
+            # the view changed under the flight (the menu sets it directly), or auto-rotate was
+            # turned back on: the user has the camera
+            self.cancel_fly()
+            if getattr(self, "auto_rotate", False):
+                self.hold_dir = None
+            return False
+        t = (float(now) - fly["t0"]) / FLY_SECONDS
+        cam = fly_step(fly["start"], fly["target"], t, fly["view"])
+        self.cx, self.cy, self.zoom = cam["cx"], cam["cy"], cam["zoom"]
+        self.yaw, self.pitch = cam["yaw"], cam["pitch"]
+        if fly["view"] == "sphere" and sun is not None:
+            spot = fly_direction(fly["start_dir"], fly["centre"], fly_ease(t))
+            yaw, pitch = sphere_angles(spot, sun)
+            self.yaw, self.pitch = yaw, max(-89.0, min(89.0, pitch))
+        self._clamp()                       # an edge body as central as the crop allows; never past zoom_max
+        if draw:
+            self.draw_now = True
+        if t >= 1:
+            self.fly = None                 # hold_dir already holds the landing spot on the sphere
+        return True
 
 
 # ---------------------------------------------------------------- new world panel values
@@ -1251,25 +2041,71 @@ def run_gui(v):
 
     main = tk.Frame(root)
     main.pack(side="top", fill="both", expand=True)
-    says = tk.Label(root, text="", anchor="w", justify="left", bg=BG, fg="white", padx=12, pady=6, font=("TkDefaultFont", 11))
+    # The readout is a Text, not a Label, so that one sentence of it can be a link: only the
+    # largest-body sentence is underlined, shows a hand and answers a click. The words are unchanged.
+    says = tk.Text(root, height=1, wrap="word", bg=BG, fg="white", padx=12, pady=6, relief="flat",
+                   borderwidth=0, highlightthickness=0, takefocus=0, cursor="arrow",
+                   font=("TkDefaultFont", 11), insertwidth=0, selectbackground=BG,
+                   selectforeground="white", inactiveselectbackground=BG)
+    says.tag_configure("largest", underline=True)
+
+    def on_largest(e):
+        v.request_fly()                     # the worker finds the body; the window only leaves the request
+        return "break"
+
+    def on_says_wheel(e):
+        v.cancel_fly()                      # the wheel stops a flight; only over the picture does it zoom
+        return "break"
+
+    says.tag_bind("largest", "<Button-1>", on_largest)
+    says.tag_bind("largest", "<Enter>", lambda e: says.configure(cursor="hand2"))
+    says.tag_bind("largest", "<Leave>", lambda e: says.configure(cursor="arrow"))
+    says.bind("<MouseWheel>", on_says_wheel)
+    says.configure(state="disabled")
 
     def show_says():
         """The readout above the picture (spec RECIPE B7)."""
-        text = " ".join(v.readout) if v.show_readout else ""
-        if says.cget("text") != text:
-            says.configure(text=text)
-        wide = max(200, root.winfo_width() - 30)
-        if says.cget("wraplength") != wide:
-            says.configure(wraplength=wide)
+        before, link, after = split_readout(v.readout) if v.show_readout else ("", "", "")
+        text = before + link + after
         if text and not says.winfo_manager():
             says.pack(side="top", fill="x", before=main)
-        elif not text and says.winfo_manager():
+        if (text, root.winfo_width()) != show_says.shown:
+            changed = text != show_says.shown[0]
+            show_says.shown = (text, root.winfo_width())
+            if changed:
+                says.configure(state="normal")
+                says.delete("1.0", "end")
+                if before:
+                    says.insert("end", before)
+                if link:
+                    says.insert("end", link, "largest")
+                if after:
+                    says.insert("end", after)
+                says.configure(state="disabled", cursor="arrow")
+            if text:
+                says.update_idletasks()     # the wrap must settle before the lines can be counted
+                try:
+                    lines = says.count("1.0", "end-1c", "displaylines")
+                except tk.TclError:
+                    lines = 0
+                if isinstance(lines, tuple):
+                    lines = lines[0] if lines else 0
+                says.configure(height=max(1, (lines or 0) + 1))
+        if not text and says.winfo_manager():
             says.pack_forget()
+    show_says.shown = ("", 0)
     banner = tk.Label(root, text="", anchor="w", bg="#b00000", fg="white", padx=12, pady=4,
                       font=("TkDefaultFont", 10, "bold"))   # spec CF1 G3 (packed only after an overflow)
 
     gcanvas = tk.Canvas(main, background="black", highlightthickness=0)
     pic = tk.Label(main, background="black")
+    card_panel = tk.Frame(main, bg=BG, bd=1, relief="solid")   # placed over a corner of the picture; not inside it, or each new picture paints over it
+    card_text = tk.Label(card_panel, text="", anchor="nw", justify="left", bg=BG, fg="white",
+                         font=("TkDefaultFont", 10), padx=8, pady=6)
+    card_text.pack(side="left", anchor="n")
+    tk.Button(card_panel, text="x", command=v.close_card, bg=BG, fg="white", bd=0,
+              activebackground=BG, activeforeground="white", padx=4).pack(side="right", anchor="n")
+    card_panel.place_forget()
 
     def refresh_graphs():
         draw_graphs(gcanvas, v)
@@ -1473,6 +2309,7 @@ def run_gui(v):
         root.destroy()
 
     def on_wheel(e):
+        v.cancel_fly()                      # the wheel stops a flight and the user has the camera
         sw, sh = v.shown_wh
         lw = pic.winfo_width() or 1
         lh = pic.winfo_height() or 1
@@ -1486,41 +2323,59 @@ def run_gui(v):
             v.zoom_at(0.8, fx, fy)
 
     press = [0, 0]
+    dragging = [False]                      # whether the press has become a drag
 
     def on_press(e):
-        press[0] = e.x
-        press[1] = e.y
-        v.auto_rotate = False
+        v.cancel_fly()                      # grabbing the picture stops a flight
+        press[0], press[1], dragging[0] = e.x, e.y, False
+        v.set_auto_rotate(False)            # and holds the ground wherever the user leaves it
 
     def on_drag(e):
-        dx = e.x - press[0]
-        dy = e.y - press[1]
-        press[0] = e.x
-        press[1] = e.y
+        if not dragging[0] and is_click(e.x - press[0], e.y - press[1]):
+            return                          # not yet a drag: it may still be a click
+        v.cancel_fly()                      # dragging stops a flight and the user has the camera
+        dx, dy = e.x - press[0], e.y - press[1]
+        press[0], press[1], dragging[0] = e.x, e.y, True
         if v.view == "sphere":
             v.turn(dx, dy)
             return
         sw, sh = v.shown_wh
         v.pan(-dx / sw, -dy / sh)
 
+    def on_release(e):
+        if dragging[0] or not is_click(e.x - press[0], e.y - press[1]):
+            return                          # it was a drag, exactly as now
+        sw, sh = v.shown_wh
+        lw, lh = pic.winfo_width() or 1, pic.winfo_height() or 1
+        fx, fy = (e.x - (lw - sw) / 2) / sw, (e.y - (lh - sh) / 2) / sh
+        if 0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0:
+            v.click_card(fx, fy, v.shown_wh)
+
     pic.bind("<MouseWheel>", on_wheel)
     pic.bind("<ButtonPress-1>", on_press)
     pic.bind("<B1-Motion>", on_drag)
+    pic.bind("<ButtonRelease-1>", on_release)
 
     v.last_draw = time.monotonic()
 
     def loop():
         now_r = time.monotonic()
-        if v.view == "sphere" and v.auto_rotate:
+        flying = v.advance_fly(now_r, v.picture_sun)   # a click on the largest-body sentence, landing in about a second
+        if v.view == "sphere" and v.auto_rotate and not flying:
             # turn by the clock (gaps capped at 0.1 s)
             v.yaw = (v.yaw + TURN * min(0.1, now_r - loop.t_prev[0])) % 360
         loop.t_prev[0] = now_r
+        v.take_card()                       # the worker's answer to a click, or a card update
         with v.lock:
             frame = v.latest
         v.minimized = root.state() == "iconic"
         lw = max(pic.winfo_width(), 1)
         lh = max(pic.winfo_height(), 1)
-        shape = (v.hidden, lw, lh, v.zoom, v.cx, v.cy)
+        card = v.card
+        card_key = None if not card else (card.get("slot"), card.get("dead"), card.get("step"),
+                                          None if card.get("dir") is None else tuple(card["dir"]))
+        shape = (v.hidden, lw, lh, v.zoom, v.cx, v.cy, v.view, v.look, v.quality,
+                 v.shapes, v.creatures, card_key)
         if v.hidden:
             if shape != loop.shape:
                 pic.configure(image="", text="Picture hidden. The world runs on.", fg=DIM)
@@ -1532,6 +2387,13 @@ def run_gui(v):
             shown = shown.resize((max(1, int(fw * sc)), max(1, int(fh * sc))),
                                   Image.NEAREST)
             v.shown_wh = (shown.width, shown.height)
+            ring = v.card_ring(v.shown_wh, (lw, lh), frame.info.get("card_place"))
+            if ring is not None:
+                from PIL import ImageDraw
+                x, y, r = ring[0] - (lw - shown.width) / 2, ring[1] - (lh - shown.height) / 2, ring[2]
+                pen = ImageDraw.Draw(shown)       # cyan between black edges: bonds and rims are white already
+                for grow, colour, width in ((2, "black", 6), (0, "#00e5ff", 2)):
+                    pen.ellipse((x - r - grow, y - r - grow, x + r + grow, y + r + grow), outline=colour, width=width)
             if v.photo is None or v.photo.width() != shown.width or \
                     v.photo.height() != shown.height:
                 v.photo = ImageTk.PhotoImage(shown)
@@ -1539,6 +2401,15 @@ def run_gui(v):
                 v.photo.paste(shown)
             pic.configure(image=v.photo, text="")
         loop.shape = shape
+        if v.card and not v.hidden:
+            text = "\n".join(v.card.get("lines") or [])
+            if card_text.cget("text") != text:
+                card_text.configure(text=text)
+            card_panel.place(in_=pic, x=max(0, (lw - v.shown_wh[0]) // 2 + 8),
+                             y=max(0, (lh - v.shown_wh[1]) // 2 + 8))
+            card_panel.lift()
+        else:
+            card_panel.place_forget()
         L = v.ledger or {"n_alive": 0, "births": 0, "deaths": 0, "error": 0.0}
         pause = " | PAUSED" if v.paused else ""
         extra = f" | ground x{v.dim:g}" if v.dim != 1.0 else ""
@@ -1582,7 +2453,10 @@ def run_gui(v):
         if e.widget.winfo_toplevel() is not root:
             return
         if e.keysym == "Escape":
-            on_close()
+            if v.card or v.pending_card is not None:
+                v.close_card()              # Escape closes the card; without one it still quits
+            else:
+                on_close()
             return
         do_key(e.char.lower() if e.char else e.keysym)      # Caps Lock and Shift change nothing
 
@@ -1620,11 +2494,9 @@ def run_gui(v):
         elif k == "Down":
             v.pan(0.0, 0.1)
         elif k == "0":
-            v.reset_view()
-            v.yaw = sg.SPHERE_YAW
-            v.pitch = sg.SPHERE_PITCH
+            v.reset_camera()
         elif k == "r":
-            v.auto_rotate = not v.auto_rotate
+            v.set_auto_rotate(not v.auto_rotate)
         elif k == "d":
             v.dim = {1.0: 0.5, 0.5: 0.25, 0.25: 1.0}[v.dim]
         elif k == "w":
@@ -1648,6 +2520,8 @@ def run_gui(v):
             v.pending_rewind = True
         elif k == "F1":
             open_controls()
+        elif k == "Escape" and (v.card or v.pending_card is not None):
+            v.close_card()
         elif k in ("q", "Escape"):
             on_close()
 
@@ -1765,6 +2639,8 @@ def run_gui(v):
         set_forest(fvar.get())
 
     def set_view():
+        if mvars["view"].get() != v.view:
+            v.cancel_fly()                  # changing view stops a flight; the held ground is kept for the return
         v.view = mvars["view"].get()
 
     def set_dim():
@@ -2123,6 +2999,7 @@ def run_gui(v):
         order = root.pack_slaves()
         want("bars back in order", keybar.winfo_manager() == "pack" and legend_lbl.winfo_manager() == "pack"
              and order.index(stats) < order.index(keybar) < order.index(legend_lbl) < order.index(main))
+        want("the creature card lies on the picture, not inside it", card_panel.master is main)
         v.menutest_ok = not fails
         print("MENUTEST OK" if not fails else f"MENUTEST FAIL {fails}")
         on_close()
