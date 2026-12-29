@@ -530,6 +530,7 @@ class Viewer:
         self.look = "world" if self.look_painter else "data"   # spec LOOK L11: the world look needs a GPU world
         self.colour = "way"                         # of the world look: "way" of life or body "size"
         self.forest = 0.5                           # how strongly forests cover the ground, 0 to 1
+        self.clouds = 0.5                           # spec CLOUDS D: how strongly clouds are drawn, 0 to 1; only the picture
         self.last_render_ms = 0.0
         self.step = 0
         self.paused = True       # Owner 12/9: start paused (SPACE starts the sim)
@@ -1376,6 +1377,8 @@ class Viewer:
             rows += list(zip(bp_terrain.FILM_LAND["colors"], bp_terrain.FILM_LAND["names"]))
         if getattr(w, "forest", None) is not None and self.forest > 0:
             rows.append((look.FOREST, "forest"))
+        if getattr(w.p, "clouds", 0):
+            rows.append((look.CLOUD, self.cloud_words(w)))
         if self.creatures and not lp.far:
             rows.append((None, "bigger creature = more energy"))
         low = getattr(w, "terrain", None) is not None and self.lowlands_here(w)
@@ -1383,6 +1386,11 @@ class Viewer:
         if self.quality:
             rows.append((None, "hills and tree height are only for looks"))
         return rows
+
+    def cloud_words(self, w):
+        """spec CLOUDS D: the sky of a world, and whether this picture shows it."""
+        words = "clouds: " + ("off", "drifting", "frozen")[w.p.clouds]
+        return words + ", clouds not shown" if w.p.clouds and not (self.clouds > 0 and self.look == "world") else words
 
     def lowlands_here(self, w):
         """Has this world any lowlands? Looked up once for each map."""
@@ -1396,6 +1404,8 @@ class Viewer:
         font, W, pad = ImageFont.load_default(13), frame.width, 8
         w, t = self.world, self.step                 # read once: the worker drops the world while another one opens
         words = list(self.legend())
+        if w is not None and hasattr(w, "set_clouds") and not any(text.startswith("clouds:") for _, text in words):
+            words.append((None, self.cloud_words(w)))
         words.append((None, "step %s" % format(t, ",") if w is None else "day %.1f, step %s" % (t / w.p.day_steps, format(t, ","))))
         x, y, line, spots = pad, pad, 20, []
         for c, text in words:
@@ -1486,7 +1496,7 @@ class Viewer:
                 fine = self.quality
                 t1 = time.perf_counter()
                 arr = self.look_painter.paint(self.view, px, sun, dim=self.dims["world"], yaw=self.yaw, pitch=self.pitch, window=box,
-                                              colour=self.colour, forest=self.forest, quality=fine, creatures=self.creatures)
+                                              colour=self.colour, forest=self.forest, quality=fine, creatures=self.creatures, clouds=self.clouds)
                 took = (time.perf_counter() - t1) * 1000.0
                 self.paint_ms[fine] = 0.9 * self.paint_ms.get(fine, took) + 0.1 * took
             else:
@@ -2006,6 +2016,15 @@ def run_gui(v):
         v.draw_now = True
     tk.Scale(fbar, from_=0, to=100, orient="horizontal", showvalue=0, length=140, variable=fvar, bg=BG, highlightthickness=0,
              command=set_forest).pack(side="left", padx=(6, 0))
+    cbar = tk.Frame(legend_lbl, bg=BG)               # the same for clouds (spec CLOUDS D)
+    tk.Label(cbar, text="Clouds", bg=BG, fg="white", font=("TkDefaultFont", 8)).pack(side="left")
+    cvar = tk.IntVar(root, value=round(100 * v.clouds))
+
+    def set_clouds(x):
+        v.clouds = float(x) / 100.0
+        v.draw_now = True
+    tk.Scale(cbar, from_=0, to=100, orient="horizontal", showvalue=0, length=140, variable=cvar, bg=BG, highlightthickness=0,
+             command=set_clouds).pack(side="left", padx=(6, 0))
     names = tk.Frame(legend_lbl, bg=BG)
     names.pack(side="left", fill="x")
 
@@ -2017,8 +2036,8 @@ def run_gui(v):
         if w is None:
             return
         rows = [(c, text, v.sign(text)) for c, text in v.legend()]
-        there = v.look == "world" and getattr(w, "forest", None) is not None
-        room = max(300, root.winfo_width() - 24 - (fbar.winfo_reqwidth() + 12 if there else 0))
+        bars = ((fbar, v.look == "world" and getattr(w, "forest", None) is not None), (cbar, v.look == "world" and bool(getattr(w.p, "clouds", 0))))
+        room = max(300, root.winfo_width() - 24 - sum(bar.winfo_reqwidth() + 12 for bar, there in bars if there))
         if (rows, room) != show_legend.rows:
             show_legend.rows = (rows, room)
             for old in names.winfo_children():
@@ -2033,10 +2052,11 @@ def run_gui(v):
                     tk.Label(line, text=sign, bg=BG, fg="#%02x%02x%02x" % tuple(int(q) for q in c),
                              font=("TkDefaultFont", 10)).pack(side="left")
                 tk.Label(line, text=text, bg=BG, fg=DIM, font=("TkDefaultFont", 8)).pack(side="left", padx=(0, 10))
-        if there and not fbar.winfo_manager():
-            fbar.pack(side="right", before=names)
-        elif not there and fbar.winfo_manager():
-            fbar.pack_forget()
+        for bar, there in bars:
+            if there and not bar.winfo_manager():
+                bar.pack(side="right", before=names)
+            elif not there and bar.winfo_manager():
+                bar.pack_forget()
     show_legend.rows = None
 
     main = tk.Frame(root)
@@ -2557,7 +2577,7 @@ def run_gui(v):
     mvars = {"paused": tk.BooleanVar(), "speed": tk.IntVar(), "view": tk.StringVar(),
              "shapes": tk.BooleanVar(), "graphs": tk.BooleanVar(), "rotate": tk.BooleanVar(),
              "hue": tk.StringVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True),
-             "quality": tk.BooleanVar(), "bare": tk.BooleanVar(), "look": tk.StringVar(), "colour": tk.StringVar(), "forest": tk.IntVar(),
+             "quality": tk.BooleanVar(), "bare": tk.BooleanVar(), "look": tk.StringVar(), "colour": tk.StringVar(), "forest": tk.IntVar(), "clouds": tk.IntVar(),
              "readout": tk.BooleanVar(), "hidden": tk.BooleanVar(), "pictures": tk.IntVar(),
              "rewind": tk.BooleanVar()}   # spec OPEN O7: the Keep rewind history check mark
 
@@ -2601,6 +2621,7 @@ def run_gui(v):
             view_menu.entryconfigure("Quality look", accelerator=cost)
         mvars["colour"].set(v.colour)
         mvars["forest"].set(round(100 * v.forest))
+        mvars["clouds"].set(round(100 * v.clouds))
         gpu_ok = "normal" if v.painter_name == "gpu" else "disabled"
         for name in ("World look", "Quality look", "Hide creatures"):
             if view_menu.entrycget(name, "state") != gpu_ok:
@@ -2637,6 +2658,10 @@ def run_gui(v):
     def menu_forest():
         fvar.set(mvars["forest"].get())
         set_forest(fvar.get())
+
+    def menu_clouds():
+        cvar.set(mvars["clouds"].get())
+        set_clouds(cvar.get())
 
     def set_view():
         if mvars["view"].get() != v.view:
@@ -2749,6 +2774,10 @@ def run_gui(v):
     for k_ in (0, 25, 50, 75, 100):
         woods.add_radiobutton(label=f"{k_}%", variable=mvars["forest"], value=k_, command=menu_forest)
     m.add_cascade(label="Forests", menu=woods)
+    skies = tk.Menu(m, tearoff=0)                     # how clouds are drawn; the World menu switches the clouds themselves
+    for k_ in (0, 25, 50, 75, 100):
+        skies.add_radiobutton(label=f"{k_}%", variable=mvars["clouds"], value=k_, command=menu_clouds)
+    m.add_cascade(label="Clouds in the picture", menu=skies)
     m.add_separator()
     m.add_checkbutton(label="Creature symbols", accelerator="C", variable=mvars["shapes"],
                       command=lambda: act("c"))
@@ -2839,6 +2868,7 @@ def run_gui(v):
         else:
             do_key("w"); want("no world look without a GPU world", v.look == "data")
         woods.invoke(4); want("forests 100%", v.forest == 1.0 and fvar.get() == 100); woods.invoke(2); want("forests 50%", v.forest == 0.5)
+        skies.invoke(0); want("clouds hidden", v.clouds == 0.0 and cvar.get() == 0); skies.invoke(2); want("clouds 50%", v.clouds == 0.5)
         v.view, v.zoom, y0, c0 = "sphere", 10.0, v.yaw, v.cx
         press[:] = [0, 0]; on_drag(argparse.Namespace(x=20, y=0))
         want("a zoomed sphere turns", abs(v.yaw - y0 + 0.6) < 1e-9 and v.cx == c0)
