@@ -339,19 +339,22 @@ def part2():
             t0 = time.perf_counter()
             smooth.work(0.004)
             rounds["smooth"].append(time.perf_counter() - t0)
+            w.step()                              # the world goes on while the point is put away
         check("points made both ways at step %d are equal" % w.t,
               same_point(smooth.items[-1], old.items[-1]))
     for name, times in rounds.items():
         times = sorted(times)
         print("%s: longest round %.1f ms, median %.1f ms"
               % (name, times[-1] * 1000, times[len(times) // 2] * 1000))
-    remembered = w.get_parts()
-    t = w.t
-    for _ in range(50):
+    want = old.items[-1]
+    while w.t < want.t + 60:
         w.step()
+    later = rewind.Snap(w, None)
     back = smooth.rewind(w)
-    check("rewinding lands exactly on the remembered state",
-          back == t and w.t == t and np.array_equal(w.get_parts(), remembered))
+    check("rewinding lands exactly on that step, every table", back == want.t and same_point(rewind.Snap(w, None), want))
+    while w.t < later.t:
+        w.step()
+    check("run on from there, everything comes out the same again (old brains too)", same_point(rewind.Snap(w, None), later))
     a, b = world(), world()
     sa = rewind.Snaps()
     for i in range(300):
@@ -366,6 +369,8 @@ def part2():
 
 
 def main():
+    if "--gpu" in sys.argv:
+        import wgpu  # noqa: F401  the real one first: part 1 only puts its stand-in where there is none
     part1()
     if "--gpu" in sys.argv:
         part2()
