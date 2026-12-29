@@ -28,6 +28,19 @@ Written 12/28/2026, before any run. Design: Claude-Null, `reviews/39-sun-time-an
 
 **Limits, known before.** Two histories, not four: the early and the late run of one start share their brains. Late brains grew up with late bodies and bonds, early ones without bonds, so a brain can do worse just for being away from home; that is why both worlds are run. Late waste eaters' donors live more often in the lowlands than early ones.
 
+## The check run, and one change it forced (12/28, before any of the four runs)
+
+Both halves got brains from the same world. The counting repeats exactly, and births, deaths and family lines agree with the world's own books.
+
+- **Length of life:** no diet differs (largest z 1.5). One run can show a difference of about 8 % for grass and plains eaters and 15 % for waste eaters (3 standard errors). Smaller ones stay unseen.
+- **Descendants after two days are nearly useless here.** A few lucky families own most of the world by then: two halves with the *same* brains differed by 35 % (plains) and 93 % (grass) by chance, z under 1. Standard error after 0.1 day about 2 %, after 0.25 day 5 to 7 %, after two days 50 to 100 %.
+- **So, fixed now:** descendants are read at **0.25 day** (about three and a half typical lives), with 0.1 day beside it. The two-day count is still shown, but cannot decide anything. Everything else in the reading stays.
+- The row with all diets together mixes very different lives and is noisier than its standard error says (z up to 3.1 with the same brains). It is not read.
+- "Eat own waste" in mixed-late reuses some donors up to 8 times, because the start world has few of them.
+- Found and fixed: the first try counted all land founders as standing in the dark.
+
+Review: Gemini, on the code before the runs. The counting and the standard error were found sound; guards for diets without donors were added.
+
 ## Bets, before the run
 
 | Who | Bet |

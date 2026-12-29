@@ -18,6 +18,8 @@ WORLDS = {"mixed": (os.path.join(ROOT, "runs/natural/nat-mixed-s1-world.npz"), S
 SEEDS = {"mixed-early": 101, "mixed-late": 102, "spec-early": 103, "spec-late": 104, "mixed-same": 105}
 WAYS = ("waste", "grass", "plains", "own waste", "everything")
 LOOK, DAY = 20, 4300
+HALF = DAY // 2           # the books are kept per half day
+SNAPS = (420, 1080, 2140, 4300, 8600)      # steps at which every line's living members are counted: 0.1, 0.25, 0.5, 1, 2 days
 
 
 def raw(tmp, path):
@@ -58,6 +60,7 @@ def draw(way, low, other_way, own, g):
         for h in (0, 1):
             m = np.flatnonzero((way == w) & (half == h))
             pool = np.flatnonzero((way if h == own or own == 2 else other_way) == w)
+            assert len(pool) > 1 and way[m].size, "a diet without donors"
             d = g.choice(pool, len(m), replace=len(pool) < len(m))
             if h == own or own == 2:
                 same = np.flatnonzero(d == m)
@@ -71,7 +74,8 @@ class Mixed:
 
     def __init__(self, mine, other, donor, foreign):
         self.src, self.donor, self.foreign = (mine, other), donor, foreign
-        self.shape, self.ndim, self.dtype = (len(donor), mine.shape[1]), 2, mine.dtype
+        head = [np.load(p, mmap_mode="r") for p in self.src]
+        self.rows, self.shape, self.ndim, self.dtype = [len(h) for h in head], (len(donor), head[0].shape[1]), 2, head[0].dtype
 
     def astype(self, dtype, *a, **k):
         assert dtype == self.dtype
@@ -83,7 +87,7 @@ class Mixed:
             at = np.flatnonzero(self.foreign[i] == f)
             at = at[np.argsort(self.donor[i[at]])]          # in file order
             for a in range(0, len(at), 8192):
-                out[at[a:a + 8192]] = self.src[f][self.donor[i[at[a:a + 8192]]]]
+                out[at[a:a + 8192]] = np.load(self.src[f], mmap_mode="r")[self.donor[i[at[a:a + 8192]]]]     # opened anew: a map that stays open keeps every page it touched in memory
         return out
 
 
@@ -109,11 +113,13 @@ def run(name, out, tmp, days):
     early, late, gene_seed = WORLDS[kind]
     own = dict(early=0, late=1, same=2)[where]
     here, away = (late, early) if own == 1 else (early, late)
+    assert days >= 1 and DAY % LOOK == 0
     slots, way, low0 = who(here)
     _, way2, low2 = who(away)
     half, donor, foreign = draw(way, low0, way2, own, np.random.default_rng(SEEDS[name]))
-    table = Mixed(np.load(raw(tmp, here), mmap_mode="r"), np.load(raw(tmp, away), mmap_mode="r"), donor, foreign)
-    assert table.src[0].shape[0] == len(way) and table.src[1].shape[0] == len(way2)
+    table = Mixed(raw(tmp, here), raw(tmp, away), donor, foreign)
+    assert table.rows == [len(way), len(way2)]
+    print(name, "| most copies of one donor, by diet:", [int(np.bincount(donor[way == g] + foreign[way == g] * len(way)).max()) for g in range(5)], flush=True)
     w = load(here, table)
     w.set_bp_dials(bp_hz16=0, mut_sigma=bp_ladder.MUT)      # as bp_terrain.run does
     w.set_brain_size(0, 0)
@@ -125,7 +131,8 @@ def run(name, out, tmp, days):
     W, H = w.brains.get_rows_fast(slots[pick])
     assert np.array_equal(W, table[pick]) and not H.any() and w.bond_on and not w.bond_shut, "the swap did not arrive"
     cap, N = w.p.capacity, int(w.p.N)
-    low, dark0 = w.light_mult() == 0, w.light() == 0
+    low = w.light_mult() == 0
+    dark0 = np.asarray(w.geom["nq"], float) @ np.array(gc.sun_vector(w.p, int(w.t)), float) <= 0       # w.light() is still empty before the first step
     group = np.zeros(cap, np.int64)
     group[slots] = way * 2 + half
 
@@ -137,7 +144,7 @@ def run(name, out, tmp, days):
     P, alive, place = see()
     assert np.array_equal(place[slots], low0)
     night = dark0[squares(P[:, slots], N)] & ~low0
-    L = sc.Lines(alive, place, group, 10, DAY, days)
+    L, living = sc.Lines(alive, place, group, 10, HALF, 2 * days), []
     births = 0
     for t in range(1, DAY * days + 1):
         r = w.step()
@@ -150,11 +157,13 @@ def run(name, out, tmp, days):
         if t % LOOK == 0:
             _, alive, place = see()
             L.look(alive, place, t)
+            if t in SNAPS:
+                living.append(np.bincount(L.root[alive], minlength=cap)[slots])
     end = L.finish(t)
     assert np.array_equal(w.line()[alive], L.root[alive]), "the family lines differ from the world's own"
     assert births == L.births_.sum() == L.deaths.sum() + alive.sum() - len(slots), "births and deaths do not add up"
     np.savez_compressed(os.path.join(out, name + "-swap.npz"), way=way, half=half, low=low0, night=night, donor=donor, donor_low=np.where(foreign, low2[donor % len(low2)], low0[donor % len(low0)]),
-                        time=L.time[slots], deaths=L.deaths[slots], births=L.births_[slots], end=end[slots], ages=L.ages, soon=L.soon, splits=L.splits, days=days)
+                        time=L.time[slots], deaths=L.deaths[slots], births=L.births_[slots], end=end[slots], living=np.array(living, np.int32).T, ages=L.ages, soon=L.soon, splits=L.splits, days=days)
     print(name, "| creatures at the start", len(slots), "and end", int(alive.sum()), "| births", births, flush=True)
 
 
@@ -167,7 +176,7 @@ def tail(ages, shares=(0.5, 0.1, 0.01)):
 
 
 def read(out):
-    show = lambda c: "%6.3f > %6.3f %+6.1f %% (z %+5.1f)" % (*c[:3], c[2] / c[3])
+    show = lambda c: "%6.3f > %6.3f %+6.1f %% (z %+5.1f)" % (*c[:3], c[2] / c[3] if c[3] else np.nan)
     for path in sorted(glob.glob(os.path.join(out, "*-swap.npz"))):
         with np.load(path) as f:
             z = {k: f[k] for k in f.files}
@@ -179,7 +188,8 @@ def read(out):
             A, B = T.sum((1, 2)), D.sum((1, 2))
             print("%-10s founders %6d | life, days %s | descendants %s" % ((WAYS + ("ALL",))[g], m.sum(), cut(A, B), cut(z["end"], one)))
             print("     life while on land %s | in lowlands %s" % (cut(T[:, :, 0].sum(1), D[:, :, 0].sum(1)), cut(T[:, :, 1].sum(1), D[:, :, 1].sum(1))))
-            print("     share of time in lowlands %s | life day 1 %s, last day %s" % (cut(T[:, :, 1].sum(1), A), cut(T[:, 0].sum(1), D[:, 0].sum(1)), cut(T[:, -1].sum(1), D[:, -1].sum(1))))
+            print("     share of time in lowlands %s | life by half day: %s" % (cut(T[:, :, 1].sum(1), A), ", ".join(cut(T[:, i].sum(1), D[:, i].sum(1)) for i in range(T.shape[1]))))
+            print("     living after 0.1, 0.25, 0.5, 1, 2 days:", ", ".join(cut(z["living"][:, i], one) for i in range(z["living"].shape[1])))
             for tag, k in (("founders on land", m & ~z["low"]), ("founders in lowlands", m & z["low"]), ("founders in the dark on land", m & z["night"])):
                 if k.sum() > 500:
                     print("     %-28s %6d | life %s | descendants %s | time in lowlands %s" % (tag, k.sum(), cut(A, B, k), cut(z["end"], one, k), cut(T[:, :, 1].sum(1), A, k)))
