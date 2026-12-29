@@ -50,7 +50,7 @@ def follow(w, sky_seed, looks=215, every=20):
             raise RuntimeError("step %d: %d deaths counted, the world says %d" % (t, more.sum(), r["deaths"]))
         dead += more
         speed += cc.speed_sums(A, B, children, way, place)
-    ratio = float(speed[0, 1] / speed[0, 0] / (speed[1, 1] / speed[1, 0])) if speed.all() else None
+    ratio = float(speed[0, 1] / speed[0, 0] / (speed[1, 1] / speed[1, 0])) if speed[0, 0] and speed[1].all() else None
     return dict(t0=t0, looks=looks, every=every, clouds=int(p.clouds), sky_seed=int(seed), luck=int(p.luck), deaths=int(dead.sum()), dead=dead.tolist(),
                 ways=list(bp_terrain.WAYS), places=cc.PLACES, kinds=cc.KINDS, speed=speed.tolist(), shade_over_sun=ratio)
 

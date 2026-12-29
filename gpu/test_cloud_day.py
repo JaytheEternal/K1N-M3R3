@@ -54,7 +54,7 @@ def g_day():
     import cloud_day
     for mode, name in ((0, "clear"), (1, "drifting"), (2, "frozen")):
         got = []
-        for how in (cloud_day.follow, by_hand):
+        for how in (cloud_day.follow, by_hand, lambda w, seed, looks, every: fw.run(w, looks * every)):   # the last one reads nothing
             w = fw.world()
             if mode:
                 w.set_clouds(mode, seed=2)
@@ -62,7 +62,7 @@ def g_day():
             got.append(how(w, 1, 4, 5))
             got.append(fw.state(w))
             del w
-        doc, s1, (dead, speed, deaths), s2 = got
+        doc, s1, (dead, speed, deaths), _, _, s2 = got
         want(name + ": the world is not touched", s1.keys() == s2.keys() and all(np.array_equal(s1[k], s2[k]) for k in s1), "a table differs after the day")
         want(name + ": creatures died, some in shade or sun", deaths > 20 and dead[:, 2:].sum() > 0, "%d" % deaths)
         want(name + ": the table of deaths", np.array_equal(np.asarray(doc["dead"]), dead), "way, place, kind: %s" % np.argwhere(np.asarray(doc["dead"]) != dead).tolist()[:9])

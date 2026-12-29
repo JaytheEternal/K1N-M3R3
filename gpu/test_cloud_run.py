@@ -10,6 +10,7 @@ import numpy as np
 
 import bp_detect as bd
 import bp_terrain
+import cloud_count
 import full_world as fw
 import run_check
 import savegame
@@ -61,7 +62,12 @@ for name, kw in (("same", {}), ("luck", dict(luck=1)), ("drift", dict(sky="drift
                 r = w.step()
                 s += [r["sun_in"], int(w.light()[ground == 2].astype(np.uint64).sum()), int(w.light()[ground == 3].astype(np.uint64).sum()), w.forest.read_totals()["dumped"]]
             assert [int(row[c]) for c in bp_terrain.LIGHT_COLS] == [int(v) for v in s], (row, s)
+            assert 0 <= int(row["light_dumped"]) < int(row["light"]), row
             assert 0 < int(row["light_grass"]) < int(row["light"]) and int(row["light_plains"]) > 0, row
+        # the film's days are counted from the first run's day 0: a row every EVERY steps, the first look belongs to the end of day 2
+        path = os.path.join(two, name + "-film.bin")
+        n = [cloud_count.film_swarm(path, w.p, w.geom, w.K, w.light_mult(), d, d)[1] for d in (1, 2, 3, 4, 5)]
+        assert n == [0, 1, 2, 2, 0], n
     del w
     problems = [p for p in run_check.check(two, name, films=name == "drift") if "outside runs/" not in p]
     assert problems == [], problems
