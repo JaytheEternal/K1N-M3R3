@@ -90,4 +90,22 @@ All four runs finished, about two and a half minutes each, 5.4 to 6.1 million bi
 
 **Limits.** Two histories of evolution, not four. One random draw of the halves per run. A difference in life under about 8 % (sun eaters) or 15 % (waste eaters; more in spec-late) cannot be seen. Evolution is measured here over 16 days, from worlds 28 and 44 days old, not from the beginning.
 
-Run it again: `python -B proofwork/brainswap/swap_run.py unpack <temp>`, then `run <name> <folder> <temp>` for each run, one at a time, then `read <folder>`. Needs 6 GB of disk and about 4 GB of free memory.
+## Follow-up: the waste eaters, once more (written 12/29/2026, before any of these runs)
+
+Jay's go: 12/29, "one more small test". Four new runs, two per start: the same four worlds as above with a new draw of halves and donors (seeds 106 to 109), two days each. Nothing else changes, and only waste eaters are read. The question ends here whichever way it comes out.
+
+**1. Descendants, the question.** Living members of waste eaters' family lines after **two days**, late against early.
+**2. Oldest ages, beside it.** The age that only a tenth of the newborns in those lines reach, late against early.
+
+**Reading, fixed now, the same for both.** The four runs are averaged (mean of the log ratios). The noise comes from shuffling: the labels "late" and "early" are dealt out again at random 20,000 times, for (1) among founders within lowland and land, for (2) among 20 random blocks of founders per half.
+- **Yes** = higher with late brains in all four new runs, *and* luck alone does as well as the four-run average in fewer than 1 in 1,000 shuffles.
+- **No** = anything else; it is then written down as "not shown" and dropped.
+- The two are answered apart: more descendants without higher ages is a yes for (1) only. The first four runs gave the idea, so they do not count towards the answer.
+
+**Can it see the effect?** Shuffling the first four runs, luck moves one run by 10 to 18 % and the average of four by about 7 %. The first runs showed about +67 % on average, so an effect even half that size would be seen.
+
+**Limit, known before.** Still the same two histories of evolution. A yes says that these late brains are better for waste eaters, not that every world would evolve them.
+
+**Bet, Claude (this thread):** yes for descendants, +40 to +90 % on average. Yes for the oldest ages too, +10 to +40 %. Jay and the coordinator made no new bet.
+
+Run it again: `python -B proofwork/brainswap/swap_run.py unpack <temp>`, then `run <name> <folder> <temp>` for each run, one at a time, then `read <folder>`. The follow-up runs are named `mixed-early-2` and so on; `settle <folder>` applies their rule. Needs 6 GB of disk and about 4 GB of free memory.
