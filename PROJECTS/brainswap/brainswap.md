@@ -48,3 +48,46 @@ Review: Gemini, on the code before the runs. The counting and the standard error
 | Jay | Agrees with the coordinator's bet, and goes further: "it certainly benefits our lowlands livers, and potentially the night dwellers that make it to cover (currently thats the lowlands). For day time creatures, potentially it helps the longest lived ones already." (12/28, 10:25 PM ET) |
 | Coordinator (Claude) | Waste eaters with late brains live clearly longer than with early ones. For grass and plains eaters the difference is small, under 10 %. Late brains leave more descendants in all of them. |
 | Claude (this thread) | Late brains leave more descendants in all three diets, in all four runs, by 10 to 40 %. Life: waste eaters 10 to 30 % longer, by staying in the lowlands; grass and plains eaters within 5 %, and not the same direction in all four. |
+
+## Result (12/28/2026)
+
+All four runs finished, about two and a half minutes each, 5.4 to 6.1 million births apiece. The books agree with the world's own in every run. Numbers are late against early brains; z is the difference in standard errors.
+
+**Length of life**
+
+| Diet | mixed-early | mixed-late | spec-early | spec-late | By the rule |
+|---|---|---|---|---|---|
+| Waste | +4 % (z 0.7) | +4 % (0.4) | +13 % (2.8) | -11 % (-0.9) | not shown |
+| Grass | +2 % (0.6) | +2 % (0.5) | +5 % (1.7) | +9 % (3.6) | not shown (same direction, too small) |
+| Plains | -6 % (-2.3) | -1 % (-0.5) | -3 % (-1.3) | -4 % (-1.8) | not shown (same direction, too small) |
+| Own waste | +17 % (1.2) | +19 % (2.7) | +12 % (2.3) | +12 % (2.1) | not shown (same direction, too small) |
+| Everything | +13 % (0.9) | +10 % (1.1) | +17 % (2.1) | +21 % (1.4) | not shown (same direction, too small) |
+
+**Descendants after a quarter day** (the count fixed before the runs)
+
+| Diet | mixed-early | mixed-late | spec-early | spec-late | By the rule |
+|---|---|---|---|---|---|
+| Waste | -1 % (z -0.2) | +3 % (0.4) | +10 % (2.0) | +4 % (1.3) | not shown |
+| Grass | +33 % (3.7) | +47 % (3.8) | +41 % (6.3) | +55 % (4.9) | **more** |
+| Plains | +30 % (5.5) | +56 % (8.7) | +29 % (4.8) | +35 % (6.8) | **more** |
+| Own waste | +112 % (1.2) | +71 % (2.9) | -6 % (-0.4) | +36 % (2.7) | not shown |
+| Everything | -8 % (-1.5) | +9 % (1.8) | +5 % (0.6) | -8 % (-1.4) | not shown |
+
+- **Brains did evolve, and it pays.** Late brains win in the late world *and* in the early one, so it is not a home advantage.
+- **What they evolved is not a longer life.** The length of life of grass and plains eaters moved by less than 10 % in every run, in opposite directions for the two.
+- **Within one place the picture is the same.** On land: grass +3 to +7 %, plains -4 to +3 %, none at 3 standard errors.
+
+**Seen after the results, not covered by the rule. Leads, not findings**
+- *Plains eaters breed faster:* 10 to 18 % more births per creature and day in the first half day, in all four runs (z 3.9 to 9.5). Grass eaters 4 to 15 % (z 1.1 to 4.6).
+- *Waste eaters need longer than a quarter day to show anything,* since many outlive it. After two days late brains have +98, +79, +57 and +41 % (z 3.9, 4.7, 1.9, 3.2); identical brains gave -10 % (z -0.8). It is not only that more of their donors came from the lowlands (83 against 62 %): with lowland donors alone it is +74, +67, +79 and +46 % (z 2.8, 4.2, 2.2, 2.9). The quarter day was chosen for the short-lived sun eaters, so for waste eaters it was a poor choice. A test with two days fixed beforehand would settle it.
+- *The longest-lived waste eaters:* the age that only a tenth of newborns reach is 16 to 53 % higher with late brains in all four runs (identical brains: -6 %). No standard error for this one.
+- *Late plains eaters spend less time in the lowlands* where they came from "spec" (-21 %, z -5.7 and -8.7); barely in "mixed" (-2 and -4 %).
+
+## The bets
+- **Coordinator:** small difference for grass and plains eaters: right. More descendants: right for grass and plains, not shown for the others by the rule. Waste eaters clearly longer-lived: not shown.
+- **Jay:** the lowland dwellers benefit: not shown for average life, but the two leads above point that way. Creatures caught in the dark reaching the lowlands: no sign, late and early brains get there about equally (waste eaters -3 to +12 %, all z under 1). The longest-lived day creatures: no, the longest hundredth of grass and plains lives begins within 5 % of the same age.
+- **Claude (this thread):** more descendants, 10 to 40 %: right for grass and plains, though up to 56 %; not shown for waste eaters. Life within 5 % and not in one direction: roughly right in size (up to 9 %), wrong on direction. Waste eaters 10 to 30 % longer-lived: not shown.
+
+**Limits.** Two histories of evolution, not four. One random draw of the halves per run. A difference in life under about 8 % (sun eaters) or 15 % (waste eaters; more in spec-late) cannot be seen. Evolution is measured here over 16 days, from worlds 28 and 44 days old, not from the beginning.
+
+Run it again: `python -B proofwork/brainswap/swap_run.py unpack <temp>`, then `run <name> <folder> <temp>` for each run, one at a time, then `read <folder>`. Needs 6 GB of disk and about 4 GB of free memory.

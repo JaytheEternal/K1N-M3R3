@@ -193,6 +193,9 @@ def read(out):
             for tag, k in (("founders on land", m & ~z["low"]), ("founders in lowlands", m & z["low"]), ("founders in the dark on land", m & z["night"])):
                 if k.sum() > 500:
                     print("     %-28s %6d | life %s | descendants %s | time in lowlands %s" % (tag, k.sum(), cut(A, B, k), cut(z["end"], one, k), cut(T[:, :, 1].sum(1), A, k)))
+            home, B1 = m & z["donor_low"], z["births"]                  # looked at after the results: marked so in the report
+            print("     first half day: births per creature and day %s | only donors from lowlands, %d: life %s, living after 1 day %s, 2 days %s" % (
+                cut(B1[:, 0].sum(1), T[:, 0].sum(1)), home.sum(), cut(A, B, home), cut(z["living"][:, 3], one, home), cut(z["living"][:, 4], one, home)))
             a = [z["ages"][:, [g * 2 + h] if g < 5 else slice(h, None, 2)].sum(1) for h in (0, 1)]
             print("     born in the run: half / tenth / hundredth left at, days: early %s, late %s | donors from lowlands %.0f, %.0f %%" % (
                 *(" ".join("%.3f" % x for x in tail(x)) for x in a), *(100 * z["donor_low"][m & (half == h)].mean() for h in (0, 1))))
