@@ -5,6 +5,8 @@ import copy
 import dataclasses
 import json
 
+import clouds
+
 RULES = "0.3.6"       # the version whose beginnings and switches this file describes
 STUDY_MUT = 0.005     # how much diets change from parent to child in the study worlds
 KINDS = ("plain", "lowlands")
@@ -58,6 +60,8 @@ def switches(w):
         out.append(dict(key="sharing", name="Sharing energy through bonds", on=not w.bond_shut))
     if getattr(w.p, "bp_on", 0) and hasattr(w, "set_bp_dials"):
         out.append(dict(key="diets", name="Diets can change from parent to child", on=w.p.mut_sigma > 0))
+    if hasattr(w, "family") and w.p.clouds != clouds.FROZEN:   # spec CLOUDS A9: a frozen sky is for studies only
+        out.append(dict(key="clouds", name="Drifting clouds", on=w.p.clouds == clouds.DRIFT))
     return out
 
 
@@ -66,6 +70,11 @@ def _apply(w, key, value):
         w.set_bonds(shut=not value)
     elif key == "diets":
         w.set_bp_dials(mut_sigma=value)
+    elif key == "clouds":
+        if value is False:
+            w.set_clouds(clouds.OFF)
+        else:
+            w.set_clouds(clouds.DRIFT, seed=value[0], strength16=value[1])
     else:
         raise ValueError("this version does not know the switch %r" % (key,))
 
@@ -85,6 +94,8 @@ def flip(w, key, on):
         value = (_diets(w) or STUDY_MUT) if on else 0.0
         if not on:
             w.record["diets"] = w.p.mut_sigma
+    if key == "clouds" and on:   # spec CLOUDS A9: the sky itself is written down; on again means the sky this world had
+        value = [w.p.cloud_seed, w.p.cloud_strength16] if w.p.cloud_strength16 else [w.p.seed, clouds.STRENGTH16]
     _apply(w, key, value)
     w.record["changes"].append([int(w.t), key, value])
     return True
@@ -96,12 +107,20 @@ def _diets(w):
 
 # ---------------------------------------------------------------- the record
 
+def _good_value(key, value):
+    """spec CLOUDS A9: clouds are off (False) or [seed, strength16]; every other switch is one plain value."""
+    if key != "clouds":
+        return type(value) in (bool, float, int)
+    return value is False or (type(value) is list and len(value) == 2 and all(type(x) is int for x in value)
+                              and 0 <= value[0] < 2 ** 32 and 0 <= value[1] <= 16 * 65536)
+
+
 def check(record):
     """A record read from a file: returned as it is, or ValueError with a plain sentence."""
     try:
         start, changes = record["start"], record["changes"]
         good = isinstance(record["rules"], str) and (start is None or (start["kind"] in KINDS and isinstance(start["settings"], dict)))
-        good = good and all(len(c) == 3 and type(c[0]) is int and c[0] >= 0 and isinstance(c[1], str) and type(c[2]) in (bool, float, int)
+        good = good and all(len(c) == 3 and type(c[0]) is int and c[0] >= 0 and isinstance(c[1], str) and _good_value(c[1], c[2])
                             for c in changes)
         good = good and all(a[0] <= b[0] for a, b in zip(changes, changes[1:]))
     except (KeyError, TypeError, IndexError):

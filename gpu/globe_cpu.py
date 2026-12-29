@@ -2,6 +2,7 @@
 # numpy + math only. Hash/energy math in np.uint64; velocity/position/gauss/sun in np.int64.
 # Creatures: ONE uint32 array, shape (NROWS, capacity). Field: uint32, shape (F, S).
 import math
+import dataclasses
 from dataclasses import dataclass
 
 import numpy as np
@@ -10,6 +11,7 @@ import field_cpu as fc
 import world_cpu as wc
 import globe_geom as gg
 import brain
+import clouds
 
 M = 0xFFFFFFFF
 BRAIN_KEY = 0x0B4A1E5   # randomness key for the first creatures' brains (spec v0.5 D5)
@@ -98,6 +100,10 @@ class GlobeParams:
     bp_link: int = 1           # spec BP-1 B1: 1 = linked; 0 = UNLINKED (write shares from the write recipe)
     bp_hz16: int = 0           # spec BP-1 B3: harm strength /65536 (0 = harmless)
     bp_noimm: int = 0          # spec BP-1 NO-IMMUN arm: 1 = immunity forced 0
+    clouds: int = 0            # spec CLOUDS: 0 = off (today's world), 1 = drifting, 2 = frozen
+    cloud_seed: int = 0        # spec CLOUDS: the dice of the cloud table (0..2**32-1)
+    cloud_strength16: int = 0  # spec CLOUDS: the sun's strength with clouds /65536 (0..16*65536)
+    luck: int = 0              # spec CLOUDS: extra dice key for everything after the decay (0..2**32-1)
 
     def __post_init__(self):
         assert self.brain_senses in (0, 1, 2), "brain_senses must be 0, 1 or 2"
@@ -159,6 +165,10 @@ class GlobeParams:
             assert self.F == 4 and self.poison_f16 == 0, "tox_on needs F == 4 and poison_f16 0"
         assert 0 <= self.sun_split16 <= 65536 and 0 <= self.bp_hz16 <= 65536
         assert self.bp_on in (0, 1) and self.bp_link in (0, 1) and self.bp_noimm in (0, 1)
+        assert self.clouds in (0, 1, 2), "clouds must be 0, 1 or 2"
+        assert 0 <= self.cloud_seed < 2 ** 32, "cloud_seed must be 0..2**32-1"
+        assert 0 <= self.luck < 2 ** 32, "luck must be 0..2**32-1"
+        assert 0 <= self.cloud_strength16 <= 16 * 65536, "cloud_strength16 must be 0..16*65536"
         if self.sun_split16:
             assert self.F == 4, "sun_split16 needs F == 4"
         if self.bp_on:
@@ -312,6 +322,23 @@ def make_initial_parts(p):
 
 # ---------------------------------------------------------------- section 5: CpuGlobe
 
+def clouds_settings(w, mode, seed, strength16):
+    """spec CLOUDS: the settings object for w.set_clouds; mode 0 turns the clouds off, the others fill in the defaults"""
+    if mode not in (0, 1, 2):
+        raise ValueError("mode must be 0, 1 or 2")
+    p = w.p
+    if mode == 0:
+        return dataclasses.replace(p, clouds=0)
+    if seed is None:
+        seed = p.seed
+    if strength16 is None:
+        if mode == 1:
+            strength16 = clouds.STRENGTH16
+        else:
+            strength16 = clouds.strength_frozen(p, w.geom, w.K, w.light_mult(), seed)
+    return dataclasses.replace(p, clouds=mode, cloud_seed=seed, cloud_strength16=strength16)
+
+
 class CpuGlobe:
     def __init__(self, p, geom=None):
         if (p.brain_senses != 0 or p.brain_noise != 127 or p.brain_round != 0 or p.brain_const != 0
@@ -384,6 +411,16 @@ class CpuGlobe:
     def n_alive(self):
         return int(np.count_nonzero(self.parts[ROW_ALIVE] == 1))
 
+    def light_mult(self):
+        return np.full(self.p.S, 65536, np.uint32)   # spec CLOUDS: the base light of each square, /65536
+
+    def set_clouds(self, mode, seed=None, strength16=None):
+        self.p = clouds_settings(self, mode, seed, strength16)   # spec CLOUDS: swap the cloud settings, keep the world
+
+    def cloud_table(self):
+        p = self.p
+        return clouds.table(self.geom["nq"], p.cloud_seed, p.clouds, self.t, p.day_steps, p.cloud_strength16)
+
     def step(self):
         p = self.p
         F, N, S, L = p.F, p.N, p.S, p.L
@@ -396,8 +433,11 @@ class CpuGlobe:
         # ---- step 1: SUN
         sv = sun_vector(p, t)
         light = sun_light(p, self.geom, self.K, sv)
+        if p.clouds:   # spec CLOUDS: the sky of waves dims the sunlight of each square
+            table = self.cloud_table().astype(np.uint64)
+            light = (light.astype(np.uint64) * table) >> np.uint64(16)
         sun_in = int(light.sum())
-        key = fc.step_key(p.seed, t)
+        key = fc.step_key(p.seed, t)   # spec CLOUDS A10: the ground's decay keeps today's key
         self.t = t + 1
         overflow = False
         ff = self.field.astype(np.uint64).ravel()  # index c*S + sq
@@ -426,6 +466,7 @@ class CpuGlobe:
         out = (new * np.uint64(p.dk) + r) >> np.uint64(32)
         ff = (new - out).ravel()
         decay_out = int(out.sum())
+        key = fc.step_key(p.seed ^ p.luck, t)   # spec CLOUDS A10: everything after the decay uses the luck key
 
         alive = self.parts[ROW_ALIVE] == 1
         idx = np.flatnonzero(alive)  # ascending, alive slots only

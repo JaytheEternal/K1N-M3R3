@@ -131,6 +131,9 @@ class FieldRig:
         self.mult_buf = device.create_buffer_with_data(data=np.full(S, 65536, np.uint32),
                                                        usage=wgpu.BufferUsage.STORAGE)
 
+        # spec CLOUDS: the cloud table (never read, cloud_on = 0)
+        self.cloud_buf = device.create_buffer(size=4 * S, usage=wgpu.BufferUsage.STORAGE)
+
         # Pipelines --------------------------------------------------------
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "field_globe.wgsl")
         with open(path, "r") as f:
@@ -166,6 +169,7 @@ class FieldRig:
                     e(10, self.light_buf, 4 * S),
                     e(11, self.mult_buf, 4 * S),
                     e(12, self.terr_buf, 4 * S),   # spec TR1: the map (never read, terr_on = 0)
+                    e(13, self.cloud_buf, 4 * S),   # spec CLOUDS (never read, cloud_on = 0)
                 ]))
             self.bg_diff.append(device.create_bind_group(
                 layout=self.pipe_diff.get_bind_group_layout(0), entries=[

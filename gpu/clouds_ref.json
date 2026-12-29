@@ -1,0 +1,33 @@
+{
+ "bonds": "23dd2bfaa896ee29030556905d16a620",
+ "bonds_on": true,
+ "carry": 32768,
+ "cover": "e878b860accad328f5f3638a6fe85b5b",
+ "cpu": "6f1950efd651b6b3e93db2c23f913f03",
+ "fam": "64162bd815dd3cd2ac1a7752446f2146",
+ "field": "f3a89d29d6ea5a630ea905f468992563",
+ "gdials": [
+  5,
+  3277,
+  0
+ ],
+ "genes": "25cf1ec3dace96873548c51fcab83837",
+ "genes_on": true,
+ "land": true,
+ "light": "f056339e3e852068b7655b13585766ef",
+ "line": "471a86a4f01fd2bfd9f303914e85723e",
+ "living_weights": "d89869099bdc22493cb56bcbca5b1c1f",
+ "map": "baa1f7ce6c4957b793ac4d4c1d0d166f",
+ "memories": "c8c53ba2c2de76d2e02da1446eebc748",
+ "parts": "eb249b4422f3d3ed75f7060c96c077df",
+ "pool1": 29730492,
+ "pool3": 32596061,
+ "shut": false,
+ "soil": "4d7119db75177d75b1f49b6fa63e2cee",
+ "store": "da4ad8aaa3272a6ed4fa5bbb7b1071ec",
+ "sun": "eb604328e6ce664aae1438014154b562",
+ "t": 150,
+ "tick": 3004,
+ "total": 21696537368,
+ "weights": "13916d0de3a76c3ab7637d0803313449"
+}

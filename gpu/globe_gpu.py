@@ -17,6 +17,7 @@ import brain_v2   # spec BV2 v2
 import senses   # spec FP1 S1
 import forest_world as fw   # spec FC
 import chem_world as cw   # spec CH1
+import clouds   # spec CLOUDS
 import terrain   # spec TR1 (pack only; terrain never imports globe_gpu)
 
 NO_FAMILY = 0xFFFFFFFF   # spec LS1 F1: family ID of an empty slot
@@ -141,6 +142,19 @@ class FieldRig:
             usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST,
         )
 
+        # spec CLOUDS A2, A4: the cloud table per square, the waves it is made from and the sine table
+        self.cloud_buf = device.create_buffer(
+            size=4 * S,
+            usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST,
+        )
+        self.waves_size = 16 * clouds.WAVES + 16
+        self.waves_buf = device.create_buffer(
+            size=self.waves_size,
+            usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST,
+        )
+        self.sine_buf = device.create_buffer_with_data(data=clouds.SIN.astype(np.int32), usage=wgpu.BufferUsage.STORAGE)
+        self.cloud_on = 0   # spec CLOUDS A3: the world sets it; self.p goes stale after put_settings
+
         # Pipelines --------------------------------------------------------
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "field_globe.wgsl")
         with open(path, "r") as f:
@@ -155,11 +169,23 @@ class FieldRig:
             layout="auto", compute={"module": module, "entry_point": "hash_check"}
         )
 
+        self.pipe_cloud = device.create_compute_pipeline(   # spec CLOUDS A4
+            layout="auto", compute={"module": module, "entry_point": "cloud_table"}
+        )
+
         # Bind groups: EXACTLY the bindings each entry point uses,
         # one set per "which buffer is current" (A or B).
         def e(binding, buf, size):
             return {"binding": binding, "resource": {"buffer": buf, "offset": 0, "size": size}}
 
+        self.bg_cloud = device.create_bind_group(
+            layout=self.pipe_cloud.get_bind_group_layout(0), entries=[
+                e(0, self.params_buf, self.params_size),
+                e(7, self.nq_buf, nq_size),
+                e(13, self.cloud_buf, 4 * S),
+                e(14, self.waves_buf, self.waves_size),
+                e(15, self.sine_buf, self.sine_buf.size),
+            ])
         self.bg_sun = []
         self.bg_diff = []
         self.bg_hash = []
@@ -176,6 +202,7 @@ class FieldRig:
                     e(10, self.light_buf, self.light_size),
                     e(11, self.mult_buf, self.light_size),
                     e(12, self.terr_buf, 4 * S),   # spec TR1: the map, read only when terr_on != 0
+                    e(13, self.cloud_buf, 4 * S),   # spec CLOUDS A5: read only when cloud_on != 0
                 ]))
             self.bg_diff.append(device.create_bind_group(
                 layout=self.pipe_diff.get_bind_group_layout(0), entries=[
@@ -221,12 +248,28 @@ class FieldRig:
         self.queue.write_buffer(self.terr_buf, 0, np.ascontiguousarray(packed, np.uint32))
         self.terr_on = 1
 
+    def make_clouds(self, kq, start, strength16):
+        """spec CLOUDS A4: work the cloud table out on the card from clouds.words() and the sun's strength."""
+        w = np.concatenate([kq, start[:, None]], axis=1).astype(np.int32)   # (24, 4): k, start
+        self.queue.write_buffer(self.waves_buf, 0, w.tobytes() + np.array([strength16, 0, 0, 0], np.uint32).tobytes())
+        enc = self.device.create_command_encoder()
+        cp = enc.begin_compute_pass()
+        cp.set_pipeline(self.pipe_cloud)
+        cp.set_bind_group(0, self.bg_cloud)
+        cp.dispatch_workgroups(self.sgx, self.sgy, 1)
+        cp.end()
+        self.queue.submit([enc.finish()])
+
+    def get_clouds(self):
+        """spec CLOUDS A8: the table on the card, uint32 (S,)."""
+        return np.frombuffer(self.queue.read_buffer(self.cloud_buf), np.uint32).copy()
+
     def _step_bytes(self, sx, sy, sz, key, K, add1=0, add3=0):
         # 48 bytes = 3 int32 then 9 uint32; K can exceed 32 bits in general.
-        # word 6 = sun_split16 (spec BP-1 B0), word 7 = terr_on, words 8-9 = add1, add3 (spec TR1).
+        # word 6 = sun_split16 (spec BP-1 B0), word 7 = terr_on, words 8-9 = add1, add3 (spec TR1), word 10 = cloud_on.
         return (np.array([sx, sy, sz], np.int32).tobytes()
                 + np.array([key, K & 0xFFFFFFFF, K >> 32, getattr(self.p, "sun_split16", 0),
-                            self.terr_on, add1 & 0xFFFFFFFF, add3 & 0xFFFFFFFF, 0, 0],
+                            self.terr_on, add1 & 0xFFFFFFFF, add3 & 0xFFFFFFFF, self.cloud_on, 0],
                            np.uint32).tobytes())
 
     def step(self, t, K, add1=0, add3=0):
@@ -297,6 +340,7 @@ class GpuGlobe:
 
         # ONE device for everything (never request a second adapter or device).
         self.fld = FieldRig(p, self.geom)
+        self._cloud_key = None   # spec CLOUDS A3: what the table on the card was made for
         self.device = self.fld.device
         self.queue = self.fld.queue
         self.device_name = self.fld.device_name
@@ -811,6 +855,30 @@ class GpuGlobe:
         assert int(a.min()) >= 0 and int(a.max()) <= 16 * 65536, "light multiplier must be 0..16x (0..1048576)"
         self.queue.write_buffer(self.fld.mult_buf, 0, np.ascontiguousarray(a, np.uint32))
 
+    def _fresh_clouds(self):
+        """spec CLOUDS A3: the table on the card belongs to the settings and the update of the current step. Asked before every
+        step and every read, so a switch, a load or a rewind needs no code of its own."""
+        p = self.p
+        self.fld.cloud_on = 1 if p.clouds else 0
+        if not p.clouds:
+            return
+        tick = 0 if p.clouds == clouds.FROZEN else self.t // clouds.TICK
+        key = (p.clouds, p.cloud_seed, p.cloud_strength16, tick)
+        if key != self._cloud_key:
+            self.fld.make_clouds(*clouds.words(p.cloud_seed, p.clouds, self.t, p.day_steps), p.cloud_strength16)
+            self._cloud_key = key
+
+    def set_clouds(self, mode, seed=None, strength16=None):
+        """spec CLOUDS A8: 0 off, 1 drifting, 2 frozen, from the next step on. Off keeps the seed and the strength."""
+        self.p = gc.clouds_settings(self, mode, seed, strength16)
+
+    def cloud_table(self):
+        """spec CLOUDS A8: what the light of each square is multiplied by at the current step, /65536, uint32 (S,)."""
+        if not self.p.clouds:
+            return np.full(self.p.S, 65536, np.uint32)
+        self._fresh_clouds()
+        return self.fld.get_clouds()
+
     def set_terrain(self, terr, carry16):
         """Spec TR1: switch a RUNNING world onto the per-square map, like set_bp_dials. terr = a dict of
         terrain.build / terrain.flat (kind, light, split, sink). It changes no creature and no field value:
@@ -862,7 +930,8 @@ class GpuGlobe:
         if p is self.p:
             return
         allowed = {"bp_link", "bp_hz16", "bp_noimm", "mut_sigma", "brain_scramble", "brain_pull",
-                   "brain_nogate", "brain_grow16", "brain_bc16", "brain_walk", "brain_walk_q"}
+                   "brain_nogate", "brain_grow16", "brain_bc16", "brain_walk", "brain_walk_q",
+                   "clouds", "cloud_seed", "cloud_strength16"}   # spec CLOUDS A1: luck is not a switch
         for f in dataclasses.fields(self.p):
             if f.init and getattr(self.p, f.name) != getattr(p, f.name) and f.name not in allowed:
                 raise ValueError("put_settings: " + f.name + " differs; it is not a switch (spec REWIND R3)")
@@ -1049,7 +1118,7 @@ class GpuGlobe:
             raise ValueError("read_senses needs brains switched on (X is the brains' input buffer)")
         if scrambled and not self.scr_ok:
             raise ValueError("read_senses(scrambled=True) needs a brain_v2 world (spec BV2 v2 V6)")
-        self._write_pstep(fc.step_key(self.p.seed, self.t), self.t)   # spec BV2 v2 V6: t of the current world
+        self._write_pstep(fc.step_key(self.p.seed ^ self.p.luck, self.t), self.t)   # spec BV2 v2 V6: t of the current world
         enc = self.device.create_command_encoder()
         bg = self.bg[self.fld.cur]
         if self.use_crowd:
@@ -1111,9 +1180,10 @@ class GpuGlobe:
                 raise OverflowError("spec TR1: a pool add of this size does not fit one u32")
             self.pool1 -= add1 * self.n_sink
             self.pool3 -= add3 * self.n_sink
+        self._fresh_clouds()   # spec CLOUDS A3
         Lf = self.fld.step(t, self.K, add1, add3)
         Fo = self.forest.read_totals() if self.forest is not None else None   # spec FC
-        key = fc.step_key(self.p.seed, t)
+        key = fc.step_key(self.p.seed ^ self.p.luck, t)   # spec CLOUDS A10: luck = other dice for the creatures only
         self._write_pstep(key, t)
         if self.brains is not None:
             if self.think_living:
