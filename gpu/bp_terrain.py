@@ -2,6 +2,7 @@
 import argparse
 import ctypes
 import csv
+import dataclasses
 import gc as garbage
 import json
 import os
@@ -12,6 +13,7 @@ import bp_detect as bd
 import bp_ladder
 import bond_run
 import closeup
+import clouds
 import film
 import globe_cpu as gc
 import globe_gpu as gg
@@ -28,6 +30,8 @@ FILM_COLORS = [[255, 45, 45], [70, 255, 40], [255, 225, 0], [255, 60, 235], [0, 
 FILM_LAND = dict(names=["land", "lowland (dark, waste)", "grassland (first food)", "dry plains (second food)"],
                  colors=[[86, 92, 56], [62, 50, 58], [52, 92, 44], [140, 114, 74]])
 CLOSE_STEPS = 240
+SKIES = dict(off=clouds.OFF, drift=clouds.DRIFT, frozen=clouds.FROZEN)   # spec CLOUDS B1
+LIGHT_COLS = ["light", "light_grass", "light_plains", "light_dumped"]   # spec CLOUDS B2: energy that reached the ground that day
 FAM_COLS = ["day", "idkind", "side", "rank", "fam", "count", "share"]
 
 
@@ -200,6 +204,26 @@ def day_row(w, terr, old_of_new, day):
     return row, famrows
 
 
+class DayLight:
+    """spec CLOUDS B2: the light of a day, added up over its steps: the planet, the grass land, the plains, and what the
+    trees could not store. Reads only."""
+
+    def __init__(self, w, terr):
+        ground = film_ground(terr)
+        self.w, self.grass, self.plains = w, ground == 2, ground == 3   # as FILM_LAND names them
+        self.sum = dict.fromkeys(LIGHT_COLS, 0)
+
+    def add(self, r):
+        x = self.w.light()
+        for name, more in zip(LIGHT_COLS, (r["sun_in"], x[self.grass].sum(dtype=np.uint64), x[self.plains].sum(dtype=np.uint64),
+                                           self.w.forest.read_totals()["dumped"] if self.w.forest is not None else 0)):
+            self.sum[name] += int(more)
+
+    def take(self):
+        out, self.sum = self.sum, dict.fromkeys(LIGHT_COLS, 0)
+        return out
+
+
 def slot_ways(P, alive):
     """spec FILM: the way of life of every slot (dead slots: broad, never drawn)."""
     cls = np.full(P.shape[1], 4, dtype=np.int64)
@@ -334,11 +358,11 @@ def _watch(w, terr, out, name, start_day, films):
     return bond_run.Watch(w, terr, out, name, ways, films, film_ground(terr), FILM_LAND, int(w.t) - int(start_day) * bd.DAY)
 
 
-def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial, films=None, watch=None, clock=None):
+def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial, films=None, watch=None, clock=None, light=None):
     os.makedirs(out, exist_ok=True)
     fh = open(os.path.join(out, track_name + "-days.csv"), "w", newline="")
     ffh = open(os.path.join(out, track_name + "-fams.csv"), "w", newline="")
-    wr = csv.DictWriter(fh, DAY_COLS)
+    wr = csv.DictWriter(fh, DAY_COLS + (LIGHT_COLS if light is not None else []))
     fwr = csv.DictWriter(ffh, FAM_COLS)
     wr.writeheader()
     fwr.writeheader()
@@ -370,8 +394,12 @@ def _drive(w, terr, old_of_new, days, out, track_name, start_day, write_initial,
         count[0] += 1
         if watch is not None:
             watch.after(r)
+        if light is not None:
+            light.add(r)
         if count[0] % bd.DAY == 0:
             row, famrows = day_row(w, terr, old_of_new, next_day[0])
+            if light is not None:
+                row.update(light.take())
             wr.writerow(row)
             for fr in famrows:
                 fwr.writerow(fr)
@@ -477,8 +505,19 @@ def run(start, arm, days, out, name, films=True, closeups=(), genes=None, test16
     return doc
 
 
-def extend(out, name, days_more, films=True, closeups=(), clock=None, extra=None, info=None):
-    os.makedirs(out, exist_ok=True)
+def carry_on(source, name, days, out, sky="off", cloud_seed=1, luck=0, **kw):
+    """spec CLOUDS B1: a finished run (source = its folder and name) goes on under a new name, with a sky and a luck of its own.
+    The days are counted on from the finished run."""
+    if sky not in SKIES:
+        raise ValueError("sky must be one of %s, not %r" % (", ".join(SKIES), sky))
+    folder, first = os.path.split(source)
+    return extend(folder, first, days, new=dict(out=out, name=name, sky=sky, cloud_seed=int(cloud_seed), luck=int(luck)), **kw)
+
+
+def extend(out, name, days_more, films=True, closeups=(), clock=None, extra=None, info=None, new=None):
+    """new (spec CLOUDS B1, from carry_on): where to write, the new name, the sky, its seed and the luck."""
+    if new is None:
+        os.makedirs(out, exist_ok=True)
     world_path = os.path.join(out, name + "-world.npz")
     with open(os.path.join(out, name + ".json")) as fh:
         base = json.load(fh)
@@ -487,6 +526,9 @@ def extend(out, name, days_more, films=True, closeups=(), clock=None, extra=None
         raise ValueError("unknown arm %r" % (arm,))
     regions, sham = ARMS[arm]
     w = bd.load(world_path)
+    if new is not None:
+        w.p = dataclasses.replace(w.p, luck=new["luck"])
+        w.set_clouds(SKIES[new["sky"]], seed=new["cloud_seed"])
     with np.load(os.path.join(out, name + "-fam.npz")) as z:
         old_of_new = np.array(z["old_of_new"])
     terr = terrain.build(w.p, w.geom, w.K, regions=regions, sham=sham,
@@ -512,16 +554,27 @@ def extend(out, name, days_more, films=True, closeups=(), clock=None, extra=None
         if rows:
             start_day = int(rows[-1]["day"])
     track_name = name + "-x"
+    light = None
+    if new is not None:
+        out, track_name = new["out"], new["name"]
+        os.makedirs(out, exist_ok=True)
+        np.savez_compressed(os.path.join(out, track_name + "-fam.npz"), old_of_new=old_of_new)   # so that it can be extended itself
+        light = DayLight(w, terr)
     fl = Films(w, terr, out, track_name, start_day, closeups, days_more) if films else None
     wt = _watch(w, terr, out, track_name, start_day, films)
     result = _drive(w, terr, old_of_new, days_more, out, track_name,
-                    start_day, False, fl, wt, clock)
+                    start_day, False, fl, wt, clock, light)
     savegame.save(w, os.path.join(out, track_name + "-world.npz"))
     doc = dict(name=track_name, arm=arm, start=os.path.basename(world_path),
                days=days_more, invalid=int(bool(result["invalid"])),
                n_max=int(result["n_max"]))
     if w.bond_on:   # spec BONDS: taken from the save
         doc["bonds"] = "shut" if w.bond_shut else "free"
+    if new is not None:
+        doc.update(start_day=start_day, clouds=new["sky"], cloud_seed=new["cloud_seed"], cloud_strength16=int(w.p.cloud_strength16),
+                   luck=new["luck"])
+        if w.bgene_seed is not None:
+            doc["gene_seed"] = int(w.bgene_seed)
     _note(w, doc, clock, extra, info)
     with open(os.path.join(out, track_name + ".json"), "w") as fh:
         json.dump(doc, fh, indent=1)
@@ -548,6 +601,10 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--name", default=None)
     ap.add_argument("--extend", default=None)
+    ap.add_argument("--from", dest="source", default=None, metavar="FOLDER/RUN", help="spec CLOUDS: go on from a finished run under a new --name")
+    ap.add_argument("--clouds", default=None, choices=list(SKIES), help="spec CLOUDS: the sky of a --from run (absent = off)")
+    ap.add_argument("--cloud-seed", type=int, default=None, help="spec CLOUDS: which sky (absent = 1)")
+    ap.add_argument("--luck", type=int, default=None, help="spec CLOUDS: other dice for the creatures of a --from run (absent = 0)")
     ap.add_argument("--no-film", action="store_true")
     ap.add_argument("--closeups", default="", help="days with a close-up film, such as 1,8,16 (0 = the start)")
     ap.add_argument("--genes", type=int, default=None, help="spec GENES: the seed of the body genes (absent = off)")
@@ -575,6 +632,20 @@ def main():
         kw["bonds"] = a.bonds
     if os.name == "nt":
         ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(0x80000001))
+    if a.source is None and (a.clouds is not None or a.cloud_seed is not None or a.luck is not None):
+        ap.error("--clouds, --cloud-seed and --luck need --from")
+    if a.source is not None:
+        if a.start or a.arm or a.extend or a.bonds or a.genes is not None or a.test_gene != 0.0 or not a.name:
+            ap.error("--from takes the world as it is: it needs --name, and no --start, --arm, --extend, --bonds, --genes or --test-gene")
+        for seed in (a.cloud_seed, a.luck):
+            if seed is not None and not 0 <= seed < 2 ** 32:
+                ap.error("--cloud-seed and --luck must be 0..2**32-1")
+        if os.path.exists(os.path.join(a.out, a.name + ".json")):
+            print("SKIP", a.name, flush=True)
+            return
+        _checked(a, a.name, kw, lambda kw: carry_on(a.source, a.name, a.days if a.days is not None else 16, a.out, sky=a.clouds or "off",
+                                                    cloud_seed=1 if a.cloud_seed is None else a.cloud_seed, luck=a.luck or 0, **kw))
+        return
     if a.extend is not None:
         if a.genes is not None or a.test_gene != 0.0:   # spec GENES: an extending world takes its genes from the save
             ap.error("--extend takes the genes from the save: no --genes and no --test-gene")
@@ -602,16 +673,17 @@ def _checked(a, name, kw, go):
     root = study_page.REPO
     kin_tmp.use()   # temp files go where this PC wants them
     bonds, arm = a.bonds or "off", a.arm
-    if a.extend is not None:   # both stand in the first run's .json
+    first = a.source if a.source is not None else a.extend and os.path.join(a.out, a.extend)
+    if first:   # both stand in the first run's .json
         try:
-            with open(os.path.join(a.out, a.extend + ".json"), encoding="utf-8") as fh:
+            with open(first + ".json", encoding="utf-8") as fh:
                 base = json.load(fh)
         except OSError:
-            raise SystemExit("--extend %s: no %s.json in %s" % (a.extend, a.extend, a.out))
+            raise SystemExit("no %s.json to go on from" % first)
         except ValueError:
-            raise SystemExit("--extend %s: %s.json can't be read" % (a.extend, a.extend))
+            raise SystemExit("%s.json can't be read" % first)
         bonds, arm = base.get("bonds", "off"), base.get("arm")
-        if a.study is None and a.no_bets is None:   # a longer run belongs to the same study
+        if a.extend and a.study is None and a.no_bets is None:   # a longer run belongs to the same study
             a.study, a.no_bets = base.get("study"), base.get("no_bets")
             a.study = a.study and os.path.join(root, a.study)
     study = os.path.abspath(a.study) if a.study else None

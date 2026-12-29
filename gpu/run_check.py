@@ -101,6 +101,7 @@ def _check(out, name, films, closeups, problems):
         problems.append("%s.json says the run is invalid" % name)
     films = films and doc.get("films") is not False
     extended = name.endswith("-x")
+    start_day = doc.get("start_day")   # spec CLOUDS B1: a run that went on from another one under its own name
     base = name[:-2] if extended else name
     genes, bonds = "gene_seed" in doc, bool(doc.get("bonds"))
     if extended:   # an extension's json names no gene seed: the run it goes on from does
@@ -122,7 +123,7 @@ def _check(out, name, films, closeups, problems):
         except Exception:
             problems.append("can't be read: %s.csv" % name)
 
-    want = None if extended else list(range(days + 1))
+    want = None if extended else list(range(days + 1)) if start_day is None else list(range(int(start_day) + 1, int(start_day) + days + 1))
     if _file(out, name + "-days.csv", problems):
         try:
             got = [int(row["day"]) for row in _table(os.path.join(out, name + "-days.csv"))]
