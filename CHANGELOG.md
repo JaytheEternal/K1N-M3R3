@@ -17,6 +17,8 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - Zooming in on the Quality look, the glowing specks now turn into solid shapes little by little. Before, they all changed at once. (12/29)
 - With auto-rotate on, the globe turns evenly, at one speed whatever the world does. Before, it stuttered, most of all just after the start, because the camera also followed the sun. Daylight now moves over the ground by itself. (12/29)
 - A new world that can't be opened no longer costs you the open one when it is too big for the brain tables. A box says what went wrong and which world is open, and a new world says when it is ready and paused. (12/29)
+- The picture no longer hitches every 100 steps, when the viewer keeps a point to rewind to: the point is copied on the graphics card at once and put away a little at a time. (12/29)
+- For developers: `tools/session_tokens.py` counts the tokens of a Claude Code session and can say when it is time for a fresh one. (12/29)
 
 ## 0.3.6 (12/28/2026)
 

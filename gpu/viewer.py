@@ -784,8 +784,12 @@ class Viewer:
         return False
 
     def drop_world(self):
-        """spec OPEN O5: the open world, its picture and its snapshots are dropped and gc frees the memory."""
+        """spec OPEN O5: the open world, its picture and its snapshots are dropped and gc frees the memory.
+        An unfinished rewind point belongs to that world and is dropped with it; its copy
+        buffers on the card are freed."""
         import gc as pygc
+        if self.snaps is not None:
+            self.snaps.clear()
         self.world, self.painter, self.look_painter, self.snaps = None, None, None, None
         pygc.collect()
 
@@ -845,6 +849,8 @@ class Viewer:
         built = self.build(self.first_params)
         if built is None:
             return False
+        if self.snaps is not None:
+            self.snaps.clear()             # its copy buffers on the card go with the old world
         self.world, self.painter, self.look_painter, self.snaps = built
         self.paint_ms = {}
         self.params = self.first_params
@@ -872,6 +878,8 @@ class Viewer:
                     self.rebuild_error = err   # not even that: say why the world asked for failed
             self.open_failure = (err, small)   # the caller says it plainly, once
             return False
+        if self.snaps is not None:
+            self.snaps.clear()             # its copy buffers on the card go with the old world
         self.world, self.painter, self.look_painter, self.snaps = built
         self.paint_ms = {}
         self.params = p
@@ -880,7 +888,8 @@ class Viewer:
         return True
 
     def save_world(self, path):
-        """Worker thread only. Save the world + graph history to path (spec v0.4 V4B)."""
+        """Worker thread only. Save the world + graph history to path (spec v0.4 V4B).
+        A save reads the world itself, never a rewind point, so an unfinished one simply goes on."""
         import savegame
         try:
             savegame.save(self.world, path, list(self.HISTORY))
@@ -946,11 +955,18 @@ class Viewer:
         return True
 
     def take_snap(self):
-        """Keep a rewind snapshot of the world as it is now.
+        """Keep a rewind point of the world as it is now, taken at this moment and put away
+        over the next rounds of the worker, so the picture does not hitch every 100 steps.
+        Without room on the card for the copy buffers, the point is taken the old way.
         spec OPEN O7: with the rewind history off no snapshot is taken and no old brains are read."""
         if not self.rewind_on:
             return
-        self.snaps.take(self.world)
+        room = True
+        need = self.snaps.copy_bytes(self.world)   # 0 once the copy buffers are there
+        if need:
+            free, _name = memory_need.card_room(self.device_name())
+            room = free is None or need + memory_need.SPARE <= free
+        self.snaps.take_smooth(self.world, room=room)
         self.next_snap = self.world.t + SNAP_EVERY
 
     def toggle_rewind(self):
@@ -2042,6 +2058,8 @@ class Viewer:
         """Background render loop: the GUI thread never calls world methods."""
         while self.running:
             self.guard(self.run_pending)
+            if self.snaps is not None:
+                self.guard(self.snaps.work, 0.004)   # put away a piece of the newest point
             if self.world is None:            # not even a small world could be opened: the message stays, a new try is possible
                 time.sleep(0.05)
                 continue
