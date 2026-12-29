@@ -88,7 +88,7 @@ function Invoke-Gemini([string]$Method, [string]$Url, [string]$Json) {
         $e.Data['code'] = $code
         $e.Data['daily'] = ($code -eq 429 -and $detail -match 'PerDay')
         $e.Data['wait'] = 0
-        if ($detail -match '"retryDelay":\s*"(\d+)') { $e.Data['wait'] = [int]$Matches[1] + 1 }
+        if ($detail -match '"retryDelay":\s*"(\d+)') { $e.Data['wait'] = [int][math]::Min(90.0, [double]$Matches[1] + 1) }
         throw $e
     }
 }

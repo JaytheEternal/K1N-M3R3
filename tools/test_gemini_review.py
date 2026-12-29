@@ -41,7 +41,8 @@ class Pretend(http.server.BaseHTTPRequestHandler):
         code, body = {"ok": (200, {"modelVersion": model, "usageMetadata": {}, "candidates": [
             {"finishReason": "STOP", "content": {"parts": [{"text": "REVIEW BY " + model}]}}]}),
             "busy": (503, {"error": {"code": 503}}), "gone": (404, {"error": {"code": 404}}),
-            "bad": (400, {"error": {"code": 400}}), "day": limit("PerDay", 30), "minute": limit("PerMinute", 37)}[what]
+            "bad": (400, {"error": {"code": 400}}), "day": limit("PerDay", 30), "minute": limit("PerMinute", 37),
+            "long": limit("PerMinute", 9999999999)}[what]
         data = json.dumps(body).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
@@ -106,14 +107,18 @@ def main():
     code, calls, waits, text, log = review(port, a=["minute", "ok"])
     check("the minute limit: waits as long as Gemini asks", (code, calls, waits) == (0, [A, A], [38]), log)
 
+    code, calls, waits, text, log = review(port, a=["minute"], b=["long", "day"])
+    check("the minute limit again and again: the next; never over 90 s", (code, calls, waits) == (0, [A] * 3 + [B] * 2 + [C], [38, 45, 90]), log)
+
     code, calls, waits, text, log = review(port, a=["gone"], b=["hangup"])
-    check("a removed model and a dropped line: one try each", code == 0 and calls[-1] == C and waits == [], (calls, log))
+    check("a removed model and a dropped line: one try each", (code, calls, waits) == (0, [A, B, C], []), (calls, log))
 
     code, calls, waits, text, log = review(port, a=["bad"])
     check("a faulty request stops: no other model is asked", code != 0 and calls == [A] and not text, log)
 
     code, calls, waits, text, log = review(port, a=["day"], b=["day"], c=["day"])
-    check("nobody left: an error that lists all three", code != 0 and not text and all(m in log for m in (A, B, C)), log)
+    check("nobody left: an error that lists all three", code != 0 and not text and calls == [A, B, C]
+          and all(m + " (used up" in " ".join(log.split("No Gemini model answered:")[1].split()) for m in (A, B, C)), log)
 
     code, calls, waits, text, log = review(port, extra="-Fallback @()", a=["day"])
     check("-Fallback @() asks only the one model", code != 0 and calls == [A], log)
