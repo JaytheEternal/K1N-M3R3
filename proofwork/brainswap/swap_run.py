@@ -1,5 +1,5 @@
 # swap_run.py -- early against late brains in one world (PROJECTS/brainswap/brainswap.md). The world's rules are untouched; only who holds which brain changes.
-# Usage: python -B proofwork/brainswap/swap_run.py unpack TMP | run RUN OUT TMP [DAYS] | read OUT        RUN = mixed-early, mixed-late, spec-early, spec-late, mixed-same
+# Usage: python -B proofwork/brainswap/swap_run.py unpack TMP | run RUN OUT TMP [DAYS] | read OUT | settle OUT        RUN = mixed-early, mixed-late, spec-early, spec-late, mixed-same; the first four also with -2 (the waste eater follow-up)
 import glob
 import os
 import shutil
@@ -15,10 +15,11 @@ import swap_count as sc
 STAGE = "F:/Kinmere-data/bonding/stage1/"
 WORLDS = {"mixed": (os.path.join(ROOT, "runs/natural/nat-mixed-s1-world.npz"), STAGE + "s1-mixed-free-world.npz", 21),
           "spec": (os.path.join(ROOT, "runs/natural/nat-spec-s7-world.npz"), STAGE + "s1-spec-free-world.npz", 27)}
-SEEDS = {"mixed-early": 101, "mixed-late": 102, "spec-early": 103, "spec-late": 104, "mixed-same": 105}
+SEEDS = {"mixed-early": 101, "mixed-late": 102, "spec-early": 103, "spec-late": 104, "mixed-same": 105, "mixed-early-2": 106, "mixed-late-2": 107, "spec-early-2": 108, "spec-late-2": 109}
 WAYS = ("waste", "grass", "plains", "own waste", "everything")
 LOOK, DAY = 20, 4300
 HALF = DAY // 2           # the books are kept per half day
+BLOCKS = 20               # founders of each half in random blocks, for the noise of the oldest ages
 SNAPS = (420, 1080, 2140, 4300, 8600)      # steps at which every line's living members are counted: 0.1, 0.25, 0.5, 1, 2 days
 
 
@@ -109,7 +110,7 @@ def load(path, table):
 def run(name, out, tmp, days):
     import bp_ladder
     import globe_cpu as gc
-    kind, where = name.split("-")
+    kind, where = name.split("-")[:2]
     early, late, gene_seed = WORLDS[kind]
     own = dict(early=0, late=1, same=2)[where]
     here, away = (late, early) if own == 1 else (early, late)
@@ -134,7 +135,7 @@ def run(name, out, tmp, days):
     low = w.light_mult() == 0
     dark0 = np.asarray(w.geom["nq"], float) @ np.array(gc.sun_vector(w.p, int(w.t)), float) <= 0       # w.light() is still empty before the first step
     group = np.zeros(cap, np.int64)
-    group[slots] = way * 2 + half
+    group[slots] = way * 2 + half + 10 * np.random.default_rng(2).integers(BLOCKS, size=len(slots))
 
     def see():
         P = w.get_parts()
@@ -144,7 +145,7 @@ def run(name, out, tmp, days):
     P, alive, place = see()
     assert np.array_equal(place[slots], low0)
     night = dark0[squares(P[:, slots], N)] & ~low0
-    L, living = sc.Lines(alive, place, group, 10, HALF, 2 * days), []
+    L, living = sc.Lines(alive, place, group, 10 * BLOCKS, HALF, 2 * days), []
     births = 0
     for t in range(1, DAY * days + 1):
         r = w.step()
@@ -162,8 +163,9 @@ def run(name, out, tmp, days):
     end = L.finish(t)
     assert np.array_equal(w.line()[alive], L.root[alive]), "the family lines differ from the world's own"
     assert births == L.births_.sum() == L.deaths.sum() + alive.sum() - len(slots), "births and deaths do not add up"
+    blocks = L.ages.reshape(2, BLOCKS, 10, -1)
     np.savez_compressed(os.path.join(out, name + "-swap.npz"), way=way, half=half, low=low0, night=night, donor=donor, donor_low=np.where(foreign, low2[donor % len(low2)], low0[donor % len(low0)]),
-                        time=L.time[slots], deaths=L.deaths[slots], births=L.births_[slots], end=end[slots], living=np.array(living, np.int32).T, ages=L.ages, soon=L.soon, splits=L.splits, days=days)
+                        time=L.time[slots], deaths=L.deaths[slots], births=L.births_[slots], end=end[slots], living=np.array(living, np.int32).T, ages=blocks.sum(1), waste_ages=blocks[:, :, :2], soon=L.soon, splits=L.splits, days=days)
     print(name, "| creatures at the start", len(slots), "and end", int(alive.sum()), "| births", births, flush=True)
 
 
@@ -201,12 +203,53 @@ def read(out):
                 *(" ".join("%.3f" % x for x in tail(x)) for x in a), *(100 * z["donor_low"][m & (half == h)].mean() for h in (0, 1))))
 
 
+def settle(out, tries=20000):
+    """The follow-up on waste eaters, by the rule in brainswap.md: descendants after two days, and the age only a tenth of newborns reach."""
+    g, kept = np.random.default_rng(9), {"descendants": [], "oldest tenth": []}
+    paths = sorted(glob.glob(os.path.join(out, "*-2-swap.npz")))
+    assert len(paths) == 4, "the rule needs all four runs"
+    for path in paths:
+        with np.load(path) as z:
+            m = z["way"] == 0
+            y, late, low, ages = z["living"][m, 4].astype(float), z["half"][m] == 1, z["low"][m], z["waste_ages"]
+        places = [np.flatnonzero(low == p) for p in (False, True)]
+        units = ages.transpose(2, 1, 0, 3).reshape(2 * BLOCKS, 2, -1)               # early blocks, then late blocks
+
+        def more(h):
+            return np.log(y[h].mean() / y[~h].mean())
+
+        def older(h):
+            a = np.array([tail(units[k].sum(0))[1] for k in (h, ~h)])
+            gaps[0] += h is not first and np.isnan(a).any()
+            a[np.isnan(a)] = 2.0            # more than a tenth outlived the two days: the age is at least the whole run
+            return np.log(a[0] / a[1])
+
+        def shuffled():
+            h = late.copy()
+            for k in places:
+                h[k] = h[g.permutation(k)]
+            return h
+        first, gaps = np.arange(2 * BLOCKS) >= BLOCKS, [0]
+        for what, real, luck in (("descendants", more(late), [more(shuffled()) for _ in range(tries)]), ("oldest tenth", older(first), [older(g.permutation(first)) for _ in range(tries)])):
+            kept[what].append((real, luck))
+            print("%-14s %-12s late against early %+6.1f %% | luck alone, one standard deviation %.1f %%" % (os.path.basename(path)[:-9], what, 100 * np.expm1(real), 100 * np.std(luck)))
+        print("%-14s oldest tenth: %d shuffles where a half outlived the run (set to the run's length)" % (os.path.basename(path)[:-9], gaps[0]))
+    for what, rows in kept.items():
+        real, luck = np.array([a for a, _ in rows]), np.mean([b for _, b in rows], 0)
+        p = (1 + (luck >= real.mean()).sum()) / (1 + tries)
+        print("ALL FOUR %-12s %+6.1f %% | up in %d of 4 | luck does as well in %.3f %% of shuffles | %s" % (what, 100 * np.expm1(real.mean()), (real > 0).sum(), 100 * p, "YES" if (real > 0).all() and p < 0.001 else "NO"))
+        three = np.mean([b for _, b in rows[:3]], 0) >= real[:3].mean()         # files in order of name: the last one is spec-late, the only one with such gaps
+        print("     without the last run: %+.1f %%, luck does as well in %.3f %%" % (100 * np.expm1(real[:3].mean()), 100 * (1 + three.sum()) / (1 + tries)))
+
+
 if __name__ == "__main__":
     t0 = time.time()
     if sys.argv[1] == "unpack":
         unpack(sys.argv[2])
     elif sys.argv[1] == "read":
         read(sys.argv[2])
+    elif sys.argv[1] == "settle":
+        settle(sys.argv[2])
     else:
         os.makedirs(sys.argv[3], exist_ok=True)
         run(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]) if len(sys.argv) > 5 else 2)
