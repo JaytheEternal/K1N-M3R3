@@ -594,6 +594,10 @@ class Viewer:
         self.shown_cam = None
         self.rewind_on = True        # spec OPEN O7: the Sim menu check mark, True at the start
         self.question = None         # spec OPEN O4: dict(text=..., yes=<request>) of a yes / no box
+        self.error_box = None        # a failure the window must show once, as messagebox.showerror
+        self.turn_t = None           # clock time and sun azimuth of the last picture, for the even turn
+        self.turn_sun_az = None
+        self.cam_lock = threading.Lock()   # yaw is written by the window's drag and the worker's turn
         self.close_first = False     # spec OPEN O5: the open world may be dropped before the new one is built
         self.pending_flips = []      # spec RECIPE B4: (switch, on) the worker throws, in this order
         self.quality = False         # spec QUALITY Q7: key l
@@ -683,8 +687,45 @@ class Viewer:
         return None
 
     def request_new_world(self, p, kind="plain"):
-        """Ask the worker thread to replace the world with one built from p (safe from the GUI)."""
+        """Ask the worker thread to replace the world with one built from p (safe from the GUI).
+        The status line says so at once, before the work starts."""
+        self.status_msg = f"opening a new world of size {p.N}..."
         self.pending = (p, kind)
+
+    def brain_room(self, p):
+        """Most places a world with these settings may have, or None when the brain tables
+        set no limit: it counts for settings with brains and brain_v2 only. The open world's
+        device limits are used when there is a device."""
+        if not (getattr(p, "brains", 0) and getattr(p, "brain_v2", 0)):
+            return None
+        device = getattr(self.world, "device", None) if self.world is not None else None
+        limits = getattr(device, "limits", None)
+        if limits:
+            try:
+                limit = min(limits["max-buffer-size"], limits["max-storage-buffer-binding-size"])
+                return memory_need.brain_places(limit)
+            except (KeyError, TypeError, ValueError):
+                pass
+        return memory_need.brain_places()
+
+    def world_now_text(self, small=False):
+        if small:
+            return "A small new world is open instead."
+        if self.world is not None:
+            return "The world that was open is still open."
+        return "No world is open now."
+
+    def open_failed(self, headline, reason, prefix, small=False):
+        """A new world or a load failed: one plain status line, and one message box the
+        window shows (error_box, as question does it; the worker never opens it)."""
+        reason = plain_sentence(reason)
+        now = self.world_now_text(small)
+        self.status_msg = f"{prefix}: {reason}. {now}" if not reason.endswith(".") \
+            else f"{prefix}: {reason} {now}"
+        self.error_box = dict(text=f"{headline}\n\n{reason}.\n\n{now}" if not reason.endswith(".")
+                              else f"{headline}\n\n{reason}\n\n{now}")
+        self.rebuild_error = None
+        return False
 
     def device_name(self):
         """spec OPEN O4: the adapter this world draws on, so the room is read from the right card."""
@@ -723,6 +764,8 @@ class Viewer:
         changes nothing."""
         q = self.question
         self.question = None
+        if q and not yes:
+            self.status_msg = "the open world stays open"   # no longer "opening..." or "loading..."
         if not q or not yes:
             return
         kind, what = q["yes"]
@@ -790,6 +833,7 @@ class Viewer:
         self.free_click_copies()            # its capacity may differ: the buffers go
         self.close_card()                   # opening another world closes the card
         self.reset_view()
+        self.new_view()
         self.next_snap = self.world.t + SNAP_EVERY   # its first snapshot was taken while it was built
         self.rebuild_error = None
         self.rebuilds += 1
@@ -814,15 +858,19 @@ class Viewer:
         spec OPEN O2: on any error the open world stays the same object, unchanged, and the message goes to
         self.rebuild_error."""
         import gc as pygc
+        self.open_failure = (None, False)
         if close_first:
             self.drop_world()              # spec OPEN O5: closed first, so its memory comes back
         built = self.build(p, world, kind)
         if built is None:
             pygc.collect()                 # spec OPEN O5b: nothing half built stays referenced
+            err = self.rebuild_error
+            small = False
             if close_first:
-                err = self.rebuild_error
-                if not self.open_small(err):   # spec OPEN O5: the old world is gone, so a small one opens
+                small = self.open_small(err)   # spec OPEN O5: the old world is gone, so a small one opens
+                if not small:
                     self.rebuild_error = err   # not even that: say why the world asked for failed
+            self.open_failure = (err, small)   # the caller says it plainly, once
             return False
         self.world, self.painter, self.look_painter, self.snaps = built
         self.paint_ms = {}
@@ -848,10 +896,8 @@ class Viewer:
         import gc as pygc
         self.rebuild_error = err
         pygc.collect()                     # spec OPEN O5b: nothing half built stays referenced
-        if close_first and self.open_small(err):
-            return
-        self.status_msg = f"LOAD FAILED: {err}"
-        self.rebuild_error = None
+        small = bool(close_first and self.open_small(err))
+        self.open_failed("That world could not be loaded.", err, "LOAD FAILED", small=small)
 
     def load_world(self, path, close_first=False):
         """Worker thread only. Load a saved world: check the file, check the room, close the old world,
@@ -861,16 +907,23 @@ class Viewer:
         try:
             info = savegame.peek(path)     # spec OPEN O5: settings and format, never the big tables
         except Exception as e:
-            self.status_msg = f"LOAD FAILED: {os.path.basename(path)} is not a saved Kinmere world"
-            return False
+            return self.open_failed("That world could not be loaded.",
+                                    f"{os.path.basename(path)} is not a saved Kinmere world",
+                                    "LOAD FAILED")
+        room_limit = self.brain_room(info["p"])
+        if room_limit is not None and info["p"].capacity > room_limit:
+            return self.open_failed(
+                "That world could not be loaded.",
+                f"it has room for {info['p'].capacity:,} creatures, and the brain tables "
+                f"hold at most {room_limit:,} places", "LOAD FAILED")
         verdict, need, room = self.check_room(info["p"], info["genes"], info["bonds"], close_first)
         if verdict == "after closing":     # spec OPEN O4: the window shows it as a yes / no box
             self.ask("Both worlds do not fit together on this card: this world needs %s. Close the open "
                      "world first? Everything since its last save is lost." % need_text(need), ("load", path))
             return False
         if verdict == "too big":           # spec OPEN O4: nothing starts, the line says how much of each
-            self.status_msg = self.too_big_text(need, room)
-            return False
+            return self.open_failed("That world could not be loaded.",
+                                    self.too_big_text(need, room).split(": ", 1)[1], "LOAD FAILED")
         if close_first:
             self.drop_world()              # spec OPEN O5: the old world is gone before anything else starts
         try:
@@ -881,13 +934,14 @@ class Viewer:
         if not self.rebuild(world.p, world, close_first):
             del world                      # spec OPEN O5b: the last reference to what was half built
             pygc.collect()
-            if self.rebuild_error:         # spec OPEN O5: a small world already said so in its own line
-                self.status_msg = f"LOAD FAILED: {self.rebuild_error}"
-                self.rebuild_error = None
-            return False
+            err, small = getattr(self, "open_failure", (self.rebuild_error, False))
+            return self.open_failed("That world could not be loaded.", err, "LOAD FAILED",
+                                    small=small)
         self.step = world.t
         self.HISTORY.extend(hist)
         self.refresh_headroom(force=True)
+        self.last_error = ""               # old failure messages are gone
+        self.rebuild_error = None
         self.status_msg = f"loaded {os.path.basename(path)} at step {world.t}"
         return True
 
@@ -927,6 +981,7 @@ class Viewer:
         t = self.snaps.rewind(self.world)
         if t is not None:
             self.free_click_copies()        # copies of pictures from before the rewind are gone
+            self.turn_t = None              # the sun jumped: the turn goes on from here
         if t is None:
             self.status_msg = "nothing older to rewind to"
             return False
@@ -1019,6 +1074,48 @@ class Viewer:
         yaw, pitch = sphere_angles(self.hold_dir, sun)
         self.yaw, self.pitch = yaw, max(-89.0, min(89.0, pitch))
 
+    def _cam_lock(self):
+        lock = getattr(self, "cam_lock", None)
+        if lock is None:
+            lock = self.cam_lock = threading.Lock()
+        return lock
+
+    def aim_turn(self, now, sun):
+        """Sphere, auto-rotate on: the ground in the middle turns at exactly TURN degrees a
+        second by the clock, whatever the world's speed, paused or not. Yaw is measured from
+        the sun and the sun moves with every step, so the yaw for this picture is worked out
+        from the last picture's ground azimuth (its sun, and the yaw as it is now, so a drag
+        in between counts) less TURN times the clock time since that picture (at most 0.25 s),
+        and this picture's sun. The azimuth goes down, as it mostly did before. Pitch is kept.
+        Worker thread only, where a picture is painted. The drag and this both hold cam_lock
+        while they read and write yaw, so no drag is lost to a yaw worked out from an older
+        value: a drag that lands while the worker is working waits, then counts in full."""
+        if sun is None:
+            return
+        sun = np.asarray(sun, dtype=np.float64)
+        sun_az = math.degrees(math.atan2(float(sun[1]), float(sun[0]))) \
+            if float(np.linalg.norm(sun)) > 0 else 0.0
+        with self._cam_lock():
+            if self.view == "sphere" and getattr(self, "auto_rotate", False) \
+                    and getattr(self, "fly", None) is None and not getattr(self, "follow", False) \
+                    and getattr(self, "turn_sun_az", None) is not None:
+                # turn_t None: the turn (re)starts here, so no time is taken off yet, but the
+                # ground still holds where it was under the last picture's sun: no jump.
+                dt = 0.0 if getattr(self, "turn_t", None) is None \
+                    else min(0.25, max(0.0, float(now) - self.turn_t))
+                ground_az = self.turn_sun_az + self.yaw - TURN * dt
+                self.yaw = (ground_az - sun_az + 180.0) % 360.0 - 180.0
+            self.turn_t = float(now)
+            self.turn_sun_az = sun_az
+
+    def new_view(self):
+        """Another world is open: with auto-rotate on the globe starts at the usual view for that world's own sun.
+        Going on from the old world's ground could open it on its night side."""
+        with self._cam_lock():
+            self.turn_t = self.turn_sun_az = None
+            if getattr(self, "auto_rotate", False):
+                self.yaw, self.pitch = sg.SPHERE_YAW, sg.SPHERE_PITCH
+
     def set_auto_rotate(self, on, sun=None):
         """Turn auto-rotate on or off without the picture jumping. Off holds the ground in the
         middle at that moment; on stops any flight, lets go of the hold, and starts turning
@@ -1028,6 +1125,7 @@ class Viewer:
             self.cancel_fly()
             self.auto_rotate = True
             self.hold_dir = None
+            self.turn_t = None       # the turn goes on from where the globe is, with no jump
         else:
             self.auto_rotate = False
             if getattr(self, "fly", None) is None:
@@ -1590,8 +1688,9 @@ class Viewer:
         Dragging stops a flight, and the camera then holds wherever the user leaves it."""
         self.stop_follow()
         self.cancel_fly()
-        self.yaw -= dx * 0.3 / self.zoom
-        self.pitch = max(-89.0, min(89.0, self.pitch + dy * 0.3 / self.zoom))
+        with self._cam_lock():       # the worker's even turn must not write over this drag
+            self.yaw -= dx * 0.3 / self.zoom
+            self.pitch = max(-89.0, min(89.0, self.pitch + dy * 0.3 / self.zoom))
         if not getattr(self, "auto_rotate", False):
             self.hold_ground()
 
@@ -1735,9 +1834,10 @@ class Viewer:
         self.picture_sun = sun
         place = self.card_place()           # one reading, before painting: camera and ring alike
         if getattr(self, "follow", False):
+            self.aim_turn(time.monotonic(), sun)   # no turn while following; keep the baseline fresh
             self.aim_follow(place, sun)
         else:
-            self.advance_fly(time.monotonic(), sun, draw=False)
+            self.advance_fly(time.monotonic(), sun, draw=False, paint=True)
         box = None
         cam = dict(view=self.view, cx=self.cx, cy=self.cy, zoom=self.zoom, yaw=self.yaw, pitch=self.pitch,
                    look=self.look, quality=getattr(self, "quality", False),
@@ -1884,6 +1984,13 @@ class Viewer:
             wish, self.pending = self.pending, None
             p, kind = wish
             close = self.take_close(wish)
+            room_limit = self.brain_room(p)    # checked before anything is asked or closed:
+            if room_limit is not None and p.capacity > room_limit:   # it never costs the open world
+                self.open_failed(
+                    "The new world could not be opened.",
+                    f"it has room for {p.capacity:,} creatures, and the brain tables "
+                    f"hold at most {room_limit:,} places", "NEW WORLD FAILED")
+                return
             has = recipe.LOWLANDS if kind == "lowlands" else dict(genes=False, bonds=False)
             verdict, need, room = self.check_room(p, close_first=close, **has)
             if verdict == "after closing":     # spec OPEN O4: a new world may close the old one first
@@ -1892,9 +1999,22 @@ class Viewer:
                          ("new", wish))
                 return
             if verdict == "too big":
-                self.status_msg = self.too_big_text(need, room).replace("LOAD FAILED", "NEW WORLD FAILED")
+                self.open_failed("The new world could not be opened.",
+                                 self.too_big_text(need, room).split(": ", 1)[1],
+                                 "NEW WORLD FAILED")
                 return
-            self.guard(lambda: self.rebuild(p, close_first=close, kind=kind))
+            self.status_msg = f"opening a new world of size {p.N}..."
+            if self.guard(lambda: self.rebuild(p, close_first=close, kind=kind)):
+                self.last_error = ""           # old failure messages are gone
+                self.rebuild_error = None
+                self.status_msg = (f"new world of size {p.N} is ready and paused; "
+                                   "press SPACE to start it")
+            else:
+                err, small = getattr(self, "open_failure", (None, False))
+                err = err or self.last_error.replace("STOPPED: ", "", 1)   # an error outside build(): guard kept it
+                if err:
+                    self.open_failed("The new world could not be opened.", err,
+                                     "NEW WORLD FAILED", small=small)
         if self.pending_save is not None:
             path, self.pending_save = self.pending_save, None
             self.guard(self.save_world, path)
@@ -1913,9 +2033,10 @@ class Viewer:
     def guard(self, fn, *a):
         """Worker thread only: one command under a try, so an error never ends the thread (spec OPEN O3)."""
         try:
-            fn(*a)
+            return fn(*a)
         except Exception as e:
             self.stopped(e)
+            return None
 
     def worker(self):
         """Background render loop: the GUI thread never calls world methods."""
@@ -2049,14 +2170,14 @@ class Viewer:
         self.draw_now = True
         return True
 
-    def advance_fly(self, now, sun=None, draw=True):
+    def advance_fly(self, now, sun=None, draw=True, paint=False):
         """Move the camera along its flight, or hold its ground in the sphere with auto-rotate
         off. Called by the window loop with the last picture's sun, and by the worker before
         drawing a picture with that picture's sun, so the drawn picture is aimed with its own
         sun all through a flight and while holding, and v.yaw and v.pitch stay correct for the
         picture being shown. True while flying. It works while paused: it only moves the camera
-        and asks for a picture. With auto-rotate on it does not aim the camera at all, so the
-        sphere turns exactly as before."""
+        and asks for a picture. With auto-rotate on, the worker's call (paint=True) aims the
+        even turn with this picture's sun; the window's call does not turn the globe."""
         found = getattr(self, "fly_found", None)
         if found is not None:
             self.fly_found = None
@@ -2064,6 +2185,8 @@ class Viewer:
                 self.start_fly(found[1:], now, sun)
         fly = getattr(self, "fly", None)
         if fly is None:
+            if paint:
+                self.aim_turn(now, sun)     # the even turn, aimed with this picture's sun
             self.aim_hold(sun)
             return False
         if self.view != fly["view"] or getattr(self, "auto_rotate", False):
@@ -2159,6 +2282,10 @@ def params_from_text(v, N, start, cap, sun, seed, smell=None, kind="plain"):
     err = v.validate(p)
     if err:
         return None, err
+    room_limit = v.brain_room(p) if hasattr(v, "brain_room") else None
+    if room_limit is not None and p.capacity > room_limit:
+        return None, (f"cap is more than {room_limit:,} places, "
+                      "the most the brain tables hold")
     return p, None
 
 
@@ -2170,6 +2297,25 @@ def need_text(n):
 def plain_error(e):
     """An error as one line. The sim's own ValueErrors are plain sentences already; others get their kind in front."""
     return str(e) if type(e) is ValueError else f"{type(e).__name__}: {e}"
+
+
+def plain_sentence(text):
+    """An error as a plain sentence for the user: no "AssertionError:" in front of it."""
+    text = str(text).strip()
+    for kind in ("AssertionError: ", "ValueError: ", "RuntimeError: ", "MemoryError: "):
+        if text.startswith(kind):
+            text = text[len(kind):]
+            break
+    return text[:1].upper() + text[1:] if text else "It could not be opened"
+
+
+def capped_params(v, q):
+    """The settings with the room filled in no more than the brain tables hold, and whether
+    it had to be lowered. Plain worlds without brains are not touched."""
+    room_limit = v.brain_room(q) if hasattr(v, "brain_room") else None
+    if room_limit is None or q.capacity <= room_limit:
+        return q, False
+    return dataclasses.replace(q, capacity=room_limit), True
 
 
 def need_line(q, v, kind="plain"):
@@ -2532,7 +2678,11 @@ def run_gui(v):
 
         def update_info(*_):
             q, err = params_from_text(v, *[ent.get() for ent in ents], kind=kind.get())
-            info.configure(text=err if err else need_line(q, v, kind.get()) + "\n" + (LOWLANDS_HINT if kind.get() == "lowlands" else
+            hint = ""
+            if not err and lowered[0]:
+                hint = ("\nroom lowered to {:,} places: the brain tables hold at most "
+                        "that many".format(q.capacity))
+            info.configure(text=err if err else need_line(q, v, kind.get()) + hint + "\n" + (LOWLANDS_HINT if kind.get() == "lowlands" else
                                                                            smell_text(q.taxis_gain, q.brains)),
                            fg="red" if err else "black")
 
@@ -2547,9 +2697,11 @@ def run_gui(v):
             return "break"
 
         filled = [p.N]
+        lowered = [False]                  # the room filled in had to come down to the brain limit
 
         def fill(q):
             filled[0] = q.N
+            q, lowered[0] = capped_params(v, q)
             for ent, text in zip(ents, (q.N, q.n0, q.capacity, f"{q.sun_total:g}", ents[4].get())):
                 ent.delete(0, "end")
                 ent.insert(0, str(text))
@@ -2678,10 +2830,7 @@ def run_gui(v):
     def loop():
         now_r = time.monotonic()
         flying = v.advance_fly(now_r, v.picture_sun)   # a click on the largest-body sentence, landing in about a second
-        if v.view == "sphere" and v.auto_rotate and not flying:
-            # turn by the clock (gaps capped at 0.1 s)
-            v.yaw = (v.yaw + TURN * min(0.1, now_r - loop.t_prev[0])) % 360
-        loop.t_prev[0] = now_r
+        # the globe's even turn is aimed by the worker where a picture is painted, not here
         v.take_card()                       # the worker's answer to a click, or a card update
         with v.lock:
             frame = v.latest
@@ -2760,6 +2909,10 @@ def run_gui(v):
         if q:
             yes = messagebox.askyesno("Kinmere", q.get("text", ""), parent=root)
             v.answer(yes)
+        box = getattr(v, "error_box", None)    # a failure, shown once per failure, from here
+        if box:
+            v.error_box = None
+            messagebox.showerror("Kinmere", box.get("text", ""), parent=root)
         btxt = v.overflow_banner()          # spec CF1 G3: red banner while the world has overflowed
         if btxt:
             if banner.cget("text") != btxt:
@@ -2773,7 +2926,6 @@ def run_gui(v):
         spent = (time.monotonic() - now_r) * 1000.0      # the work above counts as waiting, else every second picture is never shown
         root.after(max(1, int(LOOP_MS - spent)), loop)
 
-    loop.t_prev = [time.monotonic()]
     loop.shape = loop.frame = None
 
     def on_key(e):
@@ -3584,6 +3736,30 @@ def run_headless(v, frames):
     if "GB" not in need_line(p0, v):
         print("HEADLESS FAIL memory text")
         return 1
+    # new worlds speak plainly: the brain-table room limit, the opening line, one error box
+    if memory_need.brain_places() != 2001380:
+        print("HEADLESS FAIL brain-table limit")
+        return 1
+    q, err = params_from_text(v, "200", "1000", "2,441,406", "6000", "7", kind="lowlands")
+    if q is not None or not err or "2,001,380" not in err:
+        print(f"HEADLESS FAIL panel accepted too much room {err}")
+        return 1
+    capped, lowered = capped_params(v, recipe.lowlands_params(200))
+    if not lowered or capped.capacity != 2001380:
+        print("HEADLESS FAIL room filled in not lowered to the brain limit")
+        return 1
+    v.request_new_world(capped, "lowlands")
+    if v.status_msg != "opening a new world of size 200...":
+        print(f"HEADLESS FAIL opening line {v.status_msg}")
+        return 1
+    v.pending = None
+    v.open_failed("The new world could not be opened.",
+                  "AssertionError: brain table needs more than 4 blocks", "NEW WORLD FAILED")
+    if not v.error_box or "AssertionError" in v.error_box["text"] or "AssertionError" in v.status_msg:
+        print("HEADLESS FAIL failure not said plainly once")
+        return 1
+    v.error_box = None
+    v.status_msg = ""
     # save / load check (spec v0.4 V4B): through the worker thread, exact state back, bad file refused
     import tempfile
     import kin_tmp; kin_tmp.use()

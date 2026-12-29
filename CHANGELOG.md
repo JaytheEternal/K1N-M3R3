@@ -15,6 +15,8 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - A click finds the creature you saw, also at full speed: it searches the picture that was on screen, not the world a few steps later. (12/29)
 - Key f, or the follow button on the card, keeps the camera on that creature until it dies or you move away. (12/29)
 - Zooming in on the Quality look, the glowing specks now turn into solid shapes little by little. Before, they all changed at once. (12/29)
+- With auto-rotate on, the globe turns evenly, at one speed whatever the world does. Before, it stuttered, most of all just after the start, because the camera also followed the sun. Daylight now moves over the ground by itself. (12/29)
+- A new world that can't be opened no longer costs you the open one when it is too big for the brain tables. A box says what went wrong and which world is open, and a new world says when it is ready and paused. (12/29)
 
 ## 0.3.6 (12/28/2026)
 
