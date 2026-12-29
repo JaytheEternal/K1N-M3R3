@@ -50,6 +50,7 @@ fn looks_at(X: u32, Y: u32) -> vec4<f32> {
   let fy = uq.y0 + (f32(Y) + 0.5) * uq.sy;
   let none = vec4<f32>(0.0, 0.0, 0.0, -1.0);
   if (lp.view == 0u) {
+    if (fx < 0.0 || fy < 0.0) { return none; }       // left of or above the net
     let np = lp.N * lp.px;
     let col = u32(floor(fx)) / np;
     let row = u32(floor(fy)) / np;

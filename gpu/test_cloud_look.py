@@ -43,6 +43,25 @@ def part_same_sky():
                 tl.check((moved[~on] == 0).all(), "nothing drawn beside the world: " + name)
 
 
+def part_edges():
+    """The Quality globe, a picture that grows, and a window that reaches past the net."""
+    w = sky_world(clouds.DRIFT)
+    lp = look.LookPainter(w)
+    shade = (1 - clouds.shade(w.geom["nq"], *clouds.words(SKY, clouds.DRIFT, 0, w.p.day_steps)) / 65536.0) / 0.6
+    c, r, u = tl.sg.sphere_camera(w, 0.3, 0.2)
+    for px in (4, 10):                               # the second one needs a larger buffer
+        D = 3 * tl.N * px
+        k = (np.arange(D) + 0.5 - D / 2) / (D / 2 * look.AIR)
+        a, b = np.meshgrid(k, -k)
+        z2 = 1 - a * a - b * b
+        s = np.where(z2 < 0, -1, shade[tl.sg.dir_to_square(a[..., None] * r + b[..., None] * u + np.sqrt(np.maximum(z2, 0))[..., None] * c, tl.N)])
+        x, y = shown(w, lp, "sphere", px, opacity=1.0, quality=True, yaw=0.3, pitch=0.2)
+        moved = np.abs(y - x).max(-1)
+        tl.check((moved[z2 < 0] == 0).all() and (moved[s > 0.9] > 8).mean() > 0.97 and (moved[s == 0] > 8).mean() < 0.03, "Quality globe, %d wide" % D)
+    x, y = shown(w, lp, "net", 8, opacity=1.0, quality=True, window=(-128.0, -96.0, 384.0, 288.0))
+    tl.check(np.array_equal(x[:, :255], y[:, :255]) and np.array_equal(x[:191], y[:191]), "nothing left of or above the net")
+
+
 def part_only_picture():
     """0 hides them, and no opacity changes the world."""
     rows = [(0, 5.5 + i, 9.5, 5000, tl.DIETS[i % 5]) for i in range(20)]
@@ -86,7 +105,7 @@ def part_creatures():
 
 
 def main():
-    for part in (part_same_sky, part_only_picture, part_creatures):
+    for part in (part_same_sky, part_edges, part_only_picture, part_creatures):
         try:
             part()
         except Exception as e:
