@@ -51,9 +51,19 @@ for name, command, want in [
     ("api read", "gh api repos/o/r/rel" + "eases", []),
     ("api write with a tag", "gh api repos/o/r/rel" + "eases -f tag_name=v0.3.7", ["v0.3.7"]),
     ("no gh at all", "git status", []),
+    ("Windows paths", ".\\gh.exe rel" + "ease create v0.3.7; & C:\\tools\\gh.exe rel" + "ease create v0.3.8", ["v0.3.7", "v0.3.8"]),
+    ("folder that ends in a backslash", 'cd "C:\\repo\\" && ' + REL + "create v0.3.7", ["v0.3.7"]),
+    ("quotes inside quotes", REL + 'create v0.3.7 -n "say `"hi`" there" ; ' + REL + 'create v0.3.8 -n "say \\"hi\\" there"', ["v0.3.7", "v0.3.8"]),
+    ("comment line", "# " + REL + "create\ngit status", []),
+    ("help", REL + "create --help", []),
+    ("CRLF line that goes on", REL + "create `\r\n v0.3.7", ["v0.3.7"]),
+    ("other flags", REL + "create --target main --notes-start-tag v0.3.6 -R o/r v0.3.7", ["v0.3.7"]),
+    ("api read with fields", "gh api -X GET repos/o/r/rel" + "eases -f per_page=10", []),
+    ("api file of a release", "gh api -X PATCH repos/o/r/rel" + "eases/assets/5 -f name=a.zip", []),
 ]:
     check("command: " + name, tags(command) == want, tags(command))
 for name, command in [("no tag", REL + "create --generate-notes"), ("api write, no tag", "gh api -X PATCH repos/o/r/rel" + "eases/1 -F draft=false"),
+                      ("graphql, no tag", "gh api graphql -f query='mutation { createRel" + "ease(input: {}) { id } }'"),
                       ("open quote", REL + "create v0.3.7 -t 'oops")]:
     check("command refused: " + name, str(tags(command)).startswith("refused"), tags(command))
 
@@ -92,7 +102,8 @@ check("signed and pushed passes", rt.released("good") is None, rt.released("good
 for tag, word in [("plain", "plain tag"), ("note", "not signed"), ("stranger", "does not check out"), ("forged", "does not check out"),
                   ("missing", "does not exist"), ("unpushed", "not on GitHub"), ("moved", "different"), ("$TAG", "write the tag out")]:
     check("refused: " + tag, word in (rt.released(tag) or ""), rt.released(tag))
-check("local: a signed tag that is not pushed yet passes", rt.signed(run("git", "rev-parse", "unpushed").strip()) is None)
+check("local: a signed tag that is not pushed yet passes", rt.signed(run("git", "rev-parse", "unpushed").strip(), "unpushed") is None)
+check("local: a signed tag under another name is refused", "another name" in (rt.signed("refs/tags/good", "v0.3.7") or ""))
 run("git", "remote", "set-url", "origin", os.path.join(T, "gone"))
 check("refused when the remote cannot be asked", "could not be compared" in (rt.released("good") or ""))
 
@@ -107,6 +118,25 @@ check("program: good command", program("--command", text=REL + "create good") ==
 code, out = program("--command", text=REL + "create plain")
 check("program: plain tag refused, says how", code == 1 and "NO SIGNED TAG: plain" in out and "tag -s plain" in out, out)
 check("program: no arguments is a refusal", program()[0] == 1)
+
+# ---- the push hook itself, in the throwaway repo (its other checks get a stand-in that passes) ----
+os.makedirs("PROJECTS"), os.makedirs("tools")
+for path in ("PROJECTS/public-scrub.py", "tools/push_notes.py"):
+    open(path, "w").close()
+with open(os.path.join(HERE, "release_tag.py"), encoding="utf-8") as f, open("tools/release_tag.py", "w", encoding="utf-8") as g:
+    g.write(f.read())
+run("git", "tag", "-s", "v0.9.1", "-m", "signed version")
+run("git", "tag", "v0.9.2")
+run("git", "tag", "-s", "v1.0", "-m", "too high")
+run("git", "push", "-q", "origin", "HEAD:refs/heads/main")
+run("git", "fetch", "-q", "origin")
+for name, src, dst, passes in [("signed version", "v0.9.1", "v0.9.1", True), ("plain version", "v0.9.2", "v0.9.2", False),
+                               ("signed under another name", "v0.9.1", "v0.9.3", False), ("1.0", "v1.0", "v1.0", False),
+                               ("plain tag that is no version", "plain", "plain2", True), ("deleting a tag", None, "v0.9.2", True)]:
+    sha = run("git", "rev-parse", "refs/tags/" + src).strip() if src else "0" * 40
+    line = "refs/tags/x %s refs/tags/%s %s\n" % (sha, dst, "0" * 40)
+    r = subprocess.run(["sh", os.path.join(ROOT, "git-hooks", "pre-push"), "origin", remote], input=line.encode(), capture_output=True)
+    check("push hook: " + name, (r.returncode == 0) == passes, r.stderr.decode())
 
 print("FAILED: %d" % len(failures) if failures else "ALL OK")
 os.chdir(ROOT)

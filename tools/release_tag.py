@@ -1,7 +1,7 @@
 # release_tag.py - a release needs a tag that is signed with the SSH key. Refuses when it cannot tell.
 # Why: publishing a release without a tag of our own lets GitHub make a plain, unsigned one, and Zenodo keeps it for good.
 #   python -B tools/release_tag.py TAG            is this tag signed, and the same on GitHub?
-#   python -B tools/release_tag.py --local SHA    signed? (pre-push hook: GitHub does not have it yet)
+#   python -B tools/release_tag.py --local SHA NAME   signed, under this name? (pre-push hook: GitHub does not have it yet)
 #   python -B tools/release_tag.py --command      reads a shell command; refuses it if it publishes without such a tag
 # Exit 0 = fine, 1 = refused, with the reason. git-hooks/pre-push and the local release guard call it.
 import re
@@ -20,14 +20,17 @@ def git(*args):
     return r.returncode, r.stdout.strip()
 
 
-def signed(name):
-    """None when the tag object `name` (a tag or its sha) carries a good SSH signature, else the reason."""
+def signed(name, tag):
+    """None when the tag object `name` (a ref or its sha) carries a good SSH signature for the tag `tag`, else the reason."""
     code, kind = git("cat-file", "-t", name)
     if code:
         return "does not exist in this repo"
     if kind != "tag":
         return "is a plain tag, which cannot hold a signature"
-    if "-----BEGIN SSH SIGNATURE-----" not in git("cat-file", "tag", name)[1]:
+    text = git("cat-file", "tag", name)[1]
+    if "\ntag %s\n" % tag not in text.split("\n\n")[0] + "\n":
+        return "was made under another name"
+    if "-----BEGIN SSH SIGNATURE-----" not in text:
         return "is not signed with an SSH key"
     if git("verify-tag", name)[0]:
         return "has a signature that does not check out (or its key is not in the allowed signers file)"
@@ -39,7 +42,7 @@ def released(tag):
     if not re.fullmatch(r"[A-Za-z0-9][\w.+-]*", tag):
         return "is not a plain tag name; write the tag out in the command"
     ref = "refs/tags/" + tag
-    why = signed(ref)
+    why = signed(ref, tag)
     if why:
         return why
     code, out = git("ls-remote", "origin", ref)
@@ -54,8 +57,11 @@ def tags_of(command):
     """The tags a shell command would publish under. ValueError when it publishes but the tag cannot be read."""
     if not PUBLISHES.search(command):
         return []
+    text = re.sub(r"[`\\]\r?\n", " ", command)                  # a line that goes on
+    text = re.sub(r"(?m)^\s*#.*$", "", text)                    # comment lines
+    text = text.replace('`"', "").replace("\\", "/")            # PowerShell's quote inside a quote; Windows paths
     try:
-        lex = shlex.shlex(re.sub(r"[`\\]\r?\n", " ", command).replace("\n", " ; "), posix=True, punctuation_chars=True)
+        lex = shlex.shlex(text.replace("\n", " ; "), posix=True, punctuation_chars=True)
         lex.whitespace_split, lex.commenters = True, ""
         words = list(lex)
     except ValueError:
@@ -86,8 +92,12 @@ def _tags(args):
         else:
             plain.append(a)
         k += 1
+    if "--help" in flags or "-h" in flags:
+        return []
     if plain[:1] == ["api"]:
         text = " ".join(args)
+        if re.search(r"(?:^|\s)(?:-X|--method)[ =]?GET\b", text, re.I) or re.search(r"releases/\d+/assets|releases/assets/", text):
+            return []
         writes = re.search(r"(?:^|\s)(?:-X|--method)[ =]?\"?(?:POST|PATCH|PUT)\b|(?:^|\s)(?:-f|-F|--field|--raw-field|--input)\b|(?:create|update)Release", text, re.I)
         if not writes or not re.search(r"releases\b|(?:create|update)Release", text):
             return []
@@ -111,12 +121,12 @@ def main(argv):
     try:
         if argv == ["--command"]:
             tags, test = tags_of(sys.stdin.buffer.read().decode("utf-8", "replace")), released
-        elif len(argv) == 2 and argv[0] == "--local":
-            tags, test = [argv[1]], signed
+        elif len(argv) == 3 and argv[0] == "--local":
+            tags, test = [argv[2]], lambda tag: signed(argv[1], tag)
         elif len(argv) == 1 and not argv[0].startswith("-"):
             tags, test = argv, released
         else:
-            print("usage: release_tag.py TAG | --local SHA | --command")
+            print("usage: release_tag.py TAG | --local SHA NAME | --command")
             return 1
         bad = [(t, why) for t in tags for why in [test(t)] if why]
     except (ValueError, OSError, subprocess.TimeoutExpired) as err:

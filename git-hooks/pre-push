@@ -30,8 +30,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       bad=1
     fi
     if [ -n "$version" ]; then
-      why=$(python -B tools/release_tag.py --local "$local_sha" </dev/null) || {
-        echo "PUSH BLOCKED: ${remote_ref#refs/tags/}: ${why:-tools/release_tag.py did not run}" >&2
+      why=$(python -B tools/release_tag.py --local "$local_sha" "${remote_ref#refs/tags/}" </dev/null) || {
+        echo "PUSH BLOCKED: ${why:-tools/release_tag.py did not run, so tag ${remote_ref#refs/tags/} is not checked.}" >&2
         bad=1
       }
     fi ;;
