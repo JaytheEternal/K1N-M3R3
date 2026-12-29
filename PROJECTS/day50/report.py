@@ -34,7 +34,10 @@ def main(folder):
         z = dict(np.load(f))
         z["g"], z["tied"], z["day"] = z["genes"] / 65536.0, z["size"] > 1, int(z["t"]) / 4300
         S.append(z)
-    print("STAY AGAINST THE IDLE GENES: average stay | gap | standard errors | rank among 9 (1 = highest)")
+    print("THE SAVES: day | alive | tied | largest body")
+    for z in S:
+        print("  %4.1f | %d | %.1f %% | %d" % (z["day"], z["way"].size, 100 * z["tied"].mean(), z["size"].max()))
+    print("\nSTAY AGAINST THE IDLE GENES: average stay | gap | standard errors | rank among 9 (1 = highest)")
     M = np.full((6, len(S), 10), np.nan)
     for i, z in enumerate(S):
         for w in range(6):
@@ -74,12 +77,17 @@ def main(folder):
             z["day"], 100 * tot, 100 * ways, 100 * gene, 100 * (tot - ways - gene)))
     print("\nTIED SHARE IF STAY WERE SPREAD LIKE AN IDLE GENE (same ways, same tie rate per stay): lowest, mean, highest of 8")
     for z in S:
-        r1, _ = tie_rate(z)
+        r1, n1 = tie_rate(z)
+        b = bins(z["g"][:, 0])   # an empty cell takes the rate of all ways together at that stay
+        r1 = np.where(n1 > 0, r1, np.tile(np.bincount(b, weights=z["tied"], minlength=20) / np.bincount(b, minlength=20), 5))
+        empty = (n1 == 0)
         out, per = [], []
         for g in IDLE:
             e = r1[z["way"].astype(int) * 20 + bins(z["g"][:, g])]
             out.append(e.mean())
             per.append([e[z["way"] == w].mean() for w in range(5)])
+        used = np.mean([empty[z["way"].astype(int) * 20 + bins(z["g"][:, g])].mean() for g in IDLE])
+        print("  (%d empty cells, holding %.2f %% of the idle genes)" % (empty.sum(), 100 * used))
         print("  day %4.1f real %.3f | %.3f %.3f %.3f" % (z["day"], z["tied"].mean(), min(out), np.mean(out), max(out)),
               " per way real/idle:", " ".join("%.2f/%.2f" % (z["tied"][z["way"] == w].mean(), np.mean(per, 0)[w]) for w in range(5)))
     print("\nLOWLANDS: share of the creatures there, and (number)")
@@ -90,8 +98,14 @@ def main(folder):
     for z in S:
         print("  day %4.1f " % z["day"], [round(100 * z["low"][z["way"] == w].mean()) for w in range(5)])
     print("\nFOUNDER FAMILIES ALIVE", [(round(z["day"]), np.unique(z["fam"]).size) for z in S])
-    last = S[-1]["fam"][S[-1]["way"] == 4]
-    print("Everything eaters by founder, last day:", [(int(k), round(float((last == k).mean()), 2)) for k in np.unique(last)])
+    print("\nWHO THE EVERYTHING EATERS DESCEND FROM: % by the founder's only food (founder slot % 4, as recipe.new sets them)")
+    for z in S:
+        assert z["fam"].max() < 938, "a family that is not a founder's"
+        for lab, m in (("lowlands", z["low"]), ("whole world", np.ones(z["low"].size, bool))):
+            f = z["fam"][m & (z["way"] == 4)] % 4
+            c = 100 * np.bincount(f, minlength=4) / f.size
+            print("  day %4.1f %-11s sun 1: %.0f, waste 1: %.0f, sun 2: %.0f, waste 2: %.0f, both wastes: %.1f" % (
+                (z["day"], lab) + tuple(c) + (c[1] + c[3],)))
 
 
 if __name__ == "__main__":
