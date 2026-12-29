@@ -1,5 +1,5 @@
 # Second round (12/29/2026): one fixed sun strength, swings of the totals, and a test of the largest-swarm measure on make-believe creatures.
-# CPU only, about 50 s. Needs numpy and scipy.
+# CPU only, about 50 s. Needs numpy.
 # Numbers behind the drifting clouds design (12/29/2026). CPU only, no creatures, about 85 s.
 # Run from a folder beside K1N-M3R3/ or set the path in the list below.
 import sys, types
@@ -8,7 +8,7 @@ sys.modules.setdefault('wgpu', types.ModuleType('wgpu'))   # terrain.py's import
 import sys, math, time, glob, os
 import numpy as np
 sys.dont_write_bytecode=True
-g=[d for d in ("project/K1N-M3R3/gpu","../K1N-M3R3/gpu","/home/user/K1N-M3R3/gpu") if os.path.isdir(d)][0]; sys.path.insert(0,g)
+g=[d for d in (os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..","gpu"),"project/K1N-M3R3/gpu","../K1N-M3R3/gpu","/home/user/K1N-M3R3/gpu") if os.path.isdir(d)][0]; sys.path.insert(0,g)
 import globe_cpu as gc, globe_geom as gg, terrain
 N=128;S=6*N*N;DAY=4300
 p=gc.GlobeParams(N=N,F=4,n0=1000,capacity=450000,seed=1,sun_total=6000.0,bp_on=1,sun_split16=32768) if 'sun_split16' in gc.GlobeParams.__dataclass_fields__ else gc.GlobeParams(N=N)
@@ -73,15 +73,19 @@ def blocks(k): return f*(N//k)**2+(a//k)*(N//k)+b//k
 def largest(cnt_sq,lit,k,mult):
     B=blocks(k); nB=B.max()+1
     use=np.bincount(B,(lit&(land>0)).astype(float),minlength=nB); c=np.bincount(B,cnt_sq*(lit&(land>0)),minlength=nB)
-    ok=use>=k*k/4; d=np.where(ok,c/np.maximum(use,1),0); thr=mult*c[ok].sum()/use[ok].sum(); hi=ok&(d>thr)
-    par=np.arange(nB)
+    ok=use>=k*k/4
+    if c[ok].sum()==0: return 0.0,0,0.0
+    d=np.where(ok,c/np.maximum(use,1),0); thr=mult*c[ok].sum()/use[ok].sum(); hi=ok&(d>thr)
     u=np.repeat(B,4); v=B[nb_.reshape(-1)]; e=(u!=v)&hi[u]&hi[v]; E=np.unique(np.stack([u[e],v[e]],1),axis=0)
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import connected_components
-    n,l=connected_components(coo_matrix((np.ones(len(E)),(E[:,0],E[:,1])),shape=(nB,nB)),directed=False)
+    l=np.arange(nB)   # every full block takes the lowest number among its full neighbours until nothing changes
+    while True:
+        m=l.copy(); np.minimum.at(m,E[:,0],l[E[:,1]]); m=m[m]
+        if (m==l).all(): break
+        l=m
     w=np.bincount(l[hi],c[hi]); w=w[w>0]
     cv=np.sqrt(np.average((d[ok]-np.average(d[ok],weights=use[ok]))**2,weights=use[ok]))/np.average(d[ok],weights=use[ok])
-    return w.max()/c.sum(), int((w>.05*c.sum()).sum()), cv
+    a=c[ok].sum()   # creatures on counting blocks (Gemini's review 12/29: this was c.sum(), all blocks)
+    return (w.max()/a if len(w) else 0.0), int((w>.05*a).sum()), cv
 rg=np.random.default_rng(9)
 for k in (4,8):
   for mult in (1.0,):

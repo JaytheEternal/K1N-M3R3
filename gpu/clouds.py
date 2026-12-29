@@ -74,4 +74,4 @@ def strength_frozen(p, geom, K, light_map, seed):
     for t in range(0, p.day_steps, TICK):
         x = (gc.sun_light(p, geom, K, gc.sun_vector(p, t)) * light_map.astype(np.uint64)) >> np.uint64(16)
         a, b = a + int(x.sum()), b + int(((x * m) >> np.uint64(16)).sum())
-    return (2 * a * 65536 + b) // (2 * b)
+    return 65536 if b == 0 else (2 * a * 65536 + b) // (2 * b)      # no light at all: nothing to make up for
