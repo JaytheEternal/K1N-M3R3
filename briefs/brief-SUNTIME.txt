@@ -1,0 +1,19 @@
+SIM code job SUNTIME. Edit ONLY these files in this folder: sun_time.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+Read spec-SUNTIME.md first; its rules U1 to U7 are this job.
+GOAL: sun_time.py keeps count, for every creature of a simulated world, of how long it has been in the light.
+The file holds one class and one function as empty stubs. Write them, with a small helper for closing slots. Keep COLS.
+1. SunTime.__init__, births, look, finish: U1 to U6.
+2. top(values, share): U7.
+numpy and math only. Lines under 160 characters. One short comment where a rule is not obvious, naming it (U1 to U7).
+
+TEST: test_sun_time.py is frozen. If it fails, read the FAIL lines, fix the code, never the test. If you are sure the test is wrong, say why in the final message.
+ONLY this command runs in your terminal: python -B test_sun_time.py     Any other command is refused, and three refusals end the job.
+
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_sun_time.py
+Done = it prints SUN TIME OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints SUN TIME OK: one line.

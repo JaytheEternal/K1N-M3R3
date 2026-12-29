@@ -1,0 +1,14 @@
+# batch 12/28: the counting of time in light (proofwork/suntime/spec-SUNTIME.md)
+model qwen4-xs-64k
+window KINMERE
+unload yes
+
+JOB kinmere-suntime
+brief briefs/brief-SUNTIME.txt
+task briefs/task-SUNTIME.txt
+review reviews/task-SUNTIME-review.txt
+workdir proofwork/suntime
+test python -B test_sun_time.py
+turns 30
+minutes 25
+note SUNTIME: sun_time.py from the spec
