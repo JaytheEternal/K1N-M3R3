@@ -9,36 +9,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "gpu")]
 import numpy as np
 import sun_time as st
+from lean_load import lean_loading
 
 LOOK = 20       # steps between looks: 215 a day
 A_DAY = 215.0
 WAYS = ("waste", "grass", "plains", "own waste", "everything")
 C = {k: i for i, k in enumerate(st.COLS)}
-
-
-class NoCopy(np.ndarray):
-    """astype to the type it already has gives the array itself, not a second 1.5 GB"""
-    def astype(self, dtype, *a, **k):
-        return self if self.dtype == dtype else super().astype(dtype, *a, **k)
-
-
-def lean_loading():
-    """The same bytes go to the card, but each piece of the brains is sent off before the next is made: otherwise all of them wait in memory at once."""
-    import brain_v2
-    todo = brain_v2.GpuBrainsV2._pieces
-    if getattr(todo, "lean", False):
-        return
-
-    def pieces(self):
-        for x in todo(self):
-            yield x
-            self.device.queue.submit([])
-            self.device.queue.read_buffer(self.HSb, 0, 4)      # waits until the piece has arrived
-    pieces.lean = True
-    brain_v2.GpuBrainsV2._pieces = pieces
-    box = np.lib.npyio.NpzFile
-    take = box.__getitem__
-    box.__getitem__ = lambda self, key: take(self, key).view(NoCopy) if key == "bw2" else take(self, key)
 
 
 def follow(run, out, days):

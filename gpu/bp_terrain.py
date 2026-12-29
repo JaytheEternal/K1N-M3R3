@@ -643,6 +643,8 @@ def main():
         if os.path.exists(os.path.join(a.out, a.name + ".json")):
             print("SKIP", a.name, flush=True)
             return
+        import lean_load
+        lean_load.lean_loading()   # a study world needs 5 GB of memory without it
         _checked(a, a.name, kw, lambda kw: carry_on(a.source, a.name, a.days if a.days is not None else 16, a.out, sky=a.clouds or "off",
                                                     cloud_seed=1 if a.cloud_seed is None else a.cloud_seed, luck=a.luck or 0, **kw))
         return
