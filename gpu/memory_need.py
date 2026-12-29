@@ -10,6 +10,15 @@ SPARE = 400_000_000   # room for the picture, for reading tables back and for th
 FOREST_WORDS = 11     # numbers per square: cover and soil twice, seeds, light, four neighbours, the store
 
 
+def brain_places(limit=2147483644):
+    """Most places a brain_v2 world may have: its tables take at most 4 blocks, and one
+    block holds floor(limit / (4 * BW)) places, where limit is the smaller of the card's
+    max-buffer-size and max-storage-buffer-binding-size (see BrainV2 in brain_v2.py).
+    The default limit gives 2,001,380 places."""
+    import brain_v2 as b2
+    return 4 * (int(limit) // (4 * b2.layout_v2()["BW"]))
+
+
 def world_bytes(p, genes=False, bonds=False):
     """Bytes on the graphics card for a world with these settings (GlobeParams), the picture's own tables included."""
     import chem_world as cw
