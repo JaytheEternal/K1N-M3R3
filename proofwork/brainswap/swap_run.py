@@ -219,21 +219,27 @@ def settle(out, tries=20000):
             return np.log(y[h].mean() / y[~h].mean())
 
         def older(h):
-            return np.log(tail(units[h].sum(0))[1] / tail(units[~h].sum(0))[1])
+            a = np.array([tail(units[k].sum(0))[1] for k in (h, ~h)])
+            gaps[0] += np.isnan(a).any()
+            a[np.isnan(a)] = 2.0            # more than a tenth outlived the two days: the age is at least the whole run
+            return np.log(a[0] / a[1])
 
         def shuffled():
             h = late.copy()
             for k in places:
                 h[k] = h[g.permutation(k)]
             return h
-        first = np.arange(2 * BLOCKS) >= BLOCKS
+        first, gaps = np.arange(2 * BLOCKS) >= BLOCKS, [0]
         for what, real, luck in (("descendants", more(late), [more(shuffled()) for _ in range(tries)]), ("oldest tenth", older(first), [older(g.permutation(first)) for _ in range(tries)])):
             kept[what].append((real, luck))
             print("%-14s %-12s late against early %+6.1f %% | luck alone, one standard deviation %.1f %%" % (os.path.basename(path)[:-9], what, 100 * np.expm1(real), 100 * np.std(luck)))
+        print("%-14s oldest tenth: %d shuffles where a half outlived the run (set to the run's length)" % (os.path.basename(path)[:-9], gaps[0]))
     for what, rows in kept.items():
         real, luck = np.array([a for a, _ in rows]), np.mean([b for _, b in rows], 0)
         p = (1 + (luck >= real.mean()).sum()) / (1 + tries)
         print("ALL FOUR %-12s %+6.1f %% | up in %d of 4 | luck does as well in %.3f %% of shuffles | %s" % (what, 100 * np.expm1(real.mean()), (real > 0).sum(), 100 * p, "YES" if (real > 0).all() and p < 0.001 else "NO"))
+        three = np.mean([b for _, b in rows[:3]], 0) >= real[:3].mean()         # files in order of name: the last one is spec-late, the only one with such gaps
+        print("     without the last run: %+.1f %%, luck does as well in %.3f %%" % (100 * np.expm1(real[:3].mean()), 100 * (1 + three.sum()) / (1 + tries)))
 
 
 if __name__ == "__main__":
