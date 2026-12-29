@@ -19,6 +19,22 @@ def brain_places(limit=2147483644):
     return 4 * (int(limit) // (4 * b2.layout_v2()["BW"]))
 
 
+def snap_copy_bytes(p, genes=False, bonds=False):
+    """Bytes of the card buffers a smooth rewind point copies the large tables into:
+    parts, brain memories, and body genes and bonds when they are on. These are the
+    viewer's, kept for the next point and freed with the world, so they are counted
+    here and not in world_bytes, which counts the world's own tables."""
+    cap = int(p.capacity)
+    total = 4 * p.NROWS * cap
+    if p.brains and p.brain_v2:
+        total += 4 * 32 * cap          # brain memories, HMAX words a place
+    if genes:
+        total += 40 * cap
+    if bonds:
+        total += 24 * cap
+    return total
+
+
 def world_bytes(p, genes=False, bonds=False):
     """Bytes on the graphics card for a world with these settings (GlobeParams), the picture's own tables included."""
     import chem_world as cw

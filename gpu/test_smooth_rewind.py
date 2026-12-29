@@ -1,0 +1,325 @@
+# test_smooth_rewind.py -- rewind points taken at one moment and put away in pieces,
+# so the picture does not hitch every 100 steps.
+#   python -B test_smooth_rewind.py          part 1: no graphics card, a stand-in card
+#   python -B test_smooth_rewind.py --gpu    part 2: a real lowlands world (for Jay)
+import sys
+import time
+import types
+
+import numpy as np
+
+import rewind
+
+BAD = []
+CAP = 9000
+
+
+def check(name, ok, note=""):
+    print("OK  " if ok else "FAIL", name, note, flush=True)
+    if not ok:
+        BAD.append(name)
+
+
+class Buf:
+    def __init__(self, size):
+        self.size = size
+        self.data = bytearray(size)
+        self.destroyed = False
+
+    def destroy(self):
+        self.destroyed = True
+
+
+class Queue:
+    def __init__(self):
+        self.fail_reads = 0
+
+    def submit(self, batches):
+        for cmds in batches:
+            for src, dst, size in cmds:
+                dst.data[:size] = src.data[:size]
+
+    def read_buffer(self, buf, offset=0, size=None):
+        if self.fail_reads:
+            self.fail_reads -= 1
+            raise RuntimeError("read failed")
+        size = buf.size - offset if size is None else size
+        return bytes(buf.data[offset:offset + size])
+
+
+class Enc:
+    def __init__(self):
+        self.cmds = []
+
+    def copy_buffer_to_buffer(self, src, _so, dst, _do, size):
+        self.cmds.append((src, dst, size))
+
+    def finish(self):
+        return self.cmds
+
+
+class Device:
+    def __init__(self):
+        self.queue = Queue()
+        self.fail_create = False
+        self.made = []
+
+    def create_buffer(self, size, usage):
+        if self.fail_create:
+            raise RuntimeError("no room")
+        buf = Buf(size)
+        self.made.append(buf)
+        return buf
+
+    def create_command_encoder(self):
+        return Enc()
+
+
+class World:
+    """A stand-in GPU world whose buffers are numpy arrays that go on changing."""
+
+    def __init__(self, cap=CAP):
+        self.p = types.SimpleNamespace(NROWS=11, capacity=cap, N=32)
+        self.t = 0
+        self.device = Device()
+        self.record = None
+        rng = np.random.default_rng(3)
+        self.parts = rng.integers(0, 1000, (11, cap), dtype=np.uint32)
+        self.field = rng.integers(0, 1000, (4, 100), dtype=np.uint32)
+        self.mem = rng.integers(-50, 50, (cap, 32), dtype=np.int32)
+        self.bgene = rng.integers(0, 1000, (cap, 10), dtype=np.uint32)
+        self.bond = rng.integers(0, 1000, (cap, 6), dtype=np.uint32)
+        self.parts_buf = self._buf(self.parts)
+        self.bgene_buf = self._buf(self.bgene)
+        self.bond_buf = self._buf(self.bond)
+        self.brains = types.SimpleNamespace(HSb=self._buf(self.mem),
+                                            get_memories=lambda: self.mem.astype(np.int8))
+        self.forest = None
+        self.terrain = None
+        self.chem_on = False
+        self.bgene_seed = 7
+        self.bond_on = True
+        self.undo = None
+        for name in ("carry16", "pool1", "pool3", "bgene_ms16", "bgene_test16",
+                     "bond_shut", "glog", "follow", "overflow_at"):
+            setattr(self, name, 0)
+        self._sync()
+
+    def _buf(self, a):
+        buf = Buf(a.nbytes)
+        return buf
+
+    def _sync(self):
+        for buf, a in ((self.parts_buf, self.parts), (self.bgene_buf, self.bgene),
+                       (self.bond_buf, self.bond), (self.brains.HSb, self.mem)):
+            buf.data[:] = np.ascontiguousarray(a).tobytes()
+
+    def step(self):
+        self.t += 1
+        self.parts[:, ::7] += 1
+        self.mem[::5] = (self.mem[::5] + 51) % 100 - 50
+        self.bgene[::11] += 1
+        self.bond[::13] += 1
+        self.field += 1
+        self._sync()
+
+    def get_parts(self):
+        return self.parts.copy()
+
+    def get_field(self):
+        return self.field.copy()
+
+    def family(self):
+        return np.arange(self.p.capacity, dtype=np.uint32)
+
+    def light_mult(self):
+        return np.ones(100, dtype=np.uint32)
+
+    def slot_words(self):
+        return np.zeros(self.p.capacity, dtype=np.uint32)
+
+    def bgenes(self):
+        return self.bgene.copy()
+
+    def line(self):
+        return np.arange(self.p.capacity, dtype=np.uint32)
+
+    def bonds(self):
+        return self.bond.copy()
+
+
+def same_point(a, b):
+    if a.t != b.t or a.plain != b.plain or set(a.arrays) != set(b.arrays):
+        return False
+    for name in a.arrays:
+        axis_a, pieces_a = a.arrays[name]
+        axis_b, pieces_b = b.arrays[name]
+        if axis_a != axis_b or len(pieces_a) != len(pieces_b):
+            return False
+        for x, y in zip(pieces_a, pieces_b):
+            if x.shape != y.shape or x.dtype != y.dtype or not np.array_equal(x, y):
+                return False
+    return True
+
+
+def part1():
+    wgpu = types.SimpleNamespace(BufferUsage=types.SimpleNamespace(
+        STORAGE=1, COPY_SRC=2, COPY_DST=4))
+    sys.modules.setdefault("wgpu", wgpu)
+
+    # 1. The point made in pieces equals Snap's at the same moment, world run on.
+    for steps in (1, 17, 60):
+        w = World()
+        snaps = rewind.Snaps()
+        snaps.take_smooth(w)
+        want = rewind.Snap(w, None)
+        for _ in range(steps):
+            w.step()
+        snaps.finish_pending()
+        check("the point in pieces equals Snap's, world run on %d steps" % steps,
+              same_point(snaps.items[-1], want))
+    # Several points in a row, sharing of equal pieces checked.
+    w = World()
+    snaps = rewind.Snaps()
+    wants = []
+    for i in range(5):
+        snaps.take_smooth(w)
+        wants.append(rewind.Snap(w, wants[-1] if wants else None))
+        for _ in range(10):
+            w.step()
+        snaps.work(0.001)
+    snaps.finish_pending()
+    shared = all(snaps.items[i].arrays["parts"][1][0] is snaps.items[i - 1].arrays["parts"][1][0]
+                 for i in range(1, 5) if np.array_equal(
+                     wants[i].arrays["parts"][1][0], wants[i - 1].arrays["parts"][1][0]))
+    check("several points in a row equal Snap's, equal pieces shared",
+          all(same_point(a, b) for a, b in zip(snaps.items, wants)) and shared)
+
+    # 2. Every case of A4, at every stage.
+    def staged(stage):
+        w = World()
+        snaps = rewind.Snaps()
+        snaps.take_smooth(w)
+        want = rewind.Snap(w, None)
+        snap = snaps.items[-1]
+        if stage == "half":
+            while len(snap.pending) > 4:
+                snap.work(0.0)
+        elif stage == "one":
+            while len(snap.pending) > 1:
+                snap.work(0.0)
+        w.step()
+        return w, snaps, snap, want
+
+    for stage in ("just started", "half", "one"):
+        w, snaps, snap, want = staged(stage)
+        snaps.finish_pending()                    # rewind / save finish it first
+        check("finished first (%s): the point is whole and right" % stage,
+              snap.done and same_point(snap, want))
+        w, snaps, snap, want = staged(stage)
+        snaps.drop_pending()                      # new world / load / history off
+        snaps.free_buffers()
+        check("dropped (%s): no point left, buffers freed" % stage,
+              len(snaps.items) == 0 and all(b.destroyed for b in w.device.made))
+        w, snaps, snap, want = staged(stage)
+        snaps.take_smooth(w)                      # the next point finishes it first
+        check("the next point (%s) finishes it first, nothing doubled" % stage,
+              snap.done and same_point(snap, want) and len(snaps.items) == 2)
+
+    # 3. No room, and a failure half way: the old way, no point missing or doubled.
+    w = World()
+    snaps = rewind.Snaps()
+    snaps.take_smooth(w, room=False)
+    check("no room on the card: the old way takes the point",
+          len(snaps.items) == 1 and snaps.items[-1].done)
+    w = World()
+    w.device.fail_create = True
+    snaps = rewind.Snaps()
+    snaps.take_smooth(w)
+    check("making the buffers fails: the old way takes the point",
+          len(snaps.items) == 1 and snaps.items[-1].done)
+    w = World()
+    snaps = rewind.Snaps()
+    snaps.take_smooth(w)
+    want = rewind.Snap(w, None)
+    w.device.queue.fail_reads = 1
+    ok = snaps.work(1.0)
+    snaps.finish_pending()
+    check("a failure half way: retried, one whole point, none missing or doubled",
+          not ok and len(snaps.items) == 1 and same_point(snaps.items[-1], want))
+
+    # 4. 200 points: the same buffers, the ring keeps to its limits.
+    w = World()
+    snaps = rewind.Snaps()
+    for i in range(200):
+        snaps.take_smooth(w)
+        snaps.finish_pending()
+        w.step()
+    check("200 points: the buffers are the same ones",
+          len(w.device.made) == 4 and len(snaps.copy_bufs) == 4)
+    check("200 points: the ring keeps to 20 points and 1 GB",
+          len(snaps.items) <= 20 and snaps.nbytes() <= rewind.BUDGET,
+          "%d points, %.1f MB" % (len(snaps.items), snaps.nbytes() / 1e6))
+
+
+def part2():
+    import recipe
+    import savegame
+
+    def world():
+        return savegame.make("gpu", recipe.lowlands_params(32, seed=3))
+
+    w = world()
+    for _ in range(150):
+        w.step()
+    smooth, old = rewind.Snaps(), rewind.Snaps()
+    rounds = {"smooth": [], "old": []}
+    for i in range(10):
+        for _ in range(20):
+            w.step()
+        t0 = time.perf_counter()
+        old.take(w)
+        rounds["old"].append(time.perf_counter() - t0)
+        t0 = time.perf_counter()
+        smooth.take_smooth(w)
+        rounds["smooth"].append(time.perf_counter() - t0)
+        while not smooth.items[-1].done:
+            t0 = time.perf_counter()
+            smooth.work(0.004)
+            rounds["smooth"].append(time.perf_counter() - t0)
+        check("points made both ways at step %d are equal" % w.t,
+              same_point(smooth.items[-1], old.items[-1]))
+    for name, times in rounds.items():
+        times = sorted(times)
+        print("%s: longest round %.1f ms, median %.1f ms"
+              % (name, times[-1] * 1000, times[len(times) // 2] * 1000))
+    remembered = w.get_parts()
+    t = w.t
+    for _ in range(50):
+        w.step()
+    back = smooth.rewind(w)
+    check("rewinding lands exactly on the remembered state",
+          back == t and w.t == t and np.array_equal(w.get_parts(), remembered))
+    a, b = world(), world()
+    sa = rewind.Snaps()
+    for i in range(300):
+        a.step()
+        b.step()
+        if i % 100 == 99:
+            sa.take_smooth(a)
+            sa.finish_pending()
+    check("the world ends identical with and without points",
+          np.array_equal(a.get_parts(), b.get_parts())
+          and np.array_equal(a.get_field(), b.get_field()))
+
+
+def main():
+    part1()
+    if "--gpu" in sys.argv:
+        part2()
+    print("SMOOTH REWIND FAILED", len(BAD)) if BAD else print("SMOOTH REWIND OK")
+    return 1 if BAD else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
