@@ -23,7 +23,16 @@
   Optional pathspecs to limit the diff, e.g. gpu\ or sim\brain.py.
 
 .PARAMETER Model
-  Gemini model id. Default: $env:GEMINI_REVIEW_MODEL, else gemini-4-hydrogen (free tier; -ListModels shows others).
+  Gemini model id to ask first. Default: $env:GEMINI_REVIEW_MODEL, else gemini-4-hydrogen (free tier; -ListModels shows others).
+
+.PARAMETER Fallback
+  Models to ask next, in order, when the one before is overloaded, used up for the day, gone or does not answer in time.
+  Each model has its own free limit (12/29/2026: 5 requests a minute, 20 a day). -Fallback @() asks only -Model.
+  An overloaded model gets 3 tries, 15 and 45 seconds apart; one that is used up for the day is left at once.
+  The saved review names the model that answered and the ones that did not.
+
+.PARAMETER OutDir
+  Folder for the saved review. Default: PROJECTS\reviews.
 
 .PARAMETER Focus
   Optional extra instruction for this review (e.g. "check the RNG stream split").
@@ -42,6 +51,8 @@ param(
     [string[]]$Spec = @(),
     [string[]]$Paths = @(),
     [string]$Model = $(if ($env:GEMINI_REVIEW_MODEL) { $env:GEMINI_REVIEW_MODEL } else { 'gemini-4-hydrogen' }),
+    [string[]]$Fallback = @('gemini-3.8-flash', 'gemini-helium'),
+    [string]$OutDir = '',
     [string]$Focus = '',
     [int]$MaxDiffChars = 600000,
     [double]$Temperature = 0.2,
@@ -50,7 +61,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Repo = Split-Path -Parent $PSScriptRoot
-$OutDir = Join-Path $PSScriptRoot 'reviews'
+if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot 'reviews' }
 $Api = 'https://generativelanguage.googleapis.com/v1beta'
 
 function Get-ApiKey {
@@ -60,28 +71,58 @@ function Get-ApiKey {
     return $k.Trim()
 }
 
+# One call. A failure throws an exception whose Data holds: code (0 = no answer), daily (the day's requests are gone), wait.
 function Invoke-Gemini([string]$Method, [string]$Url, [string]$Json) {
-    $headers = @{ 'x-goog-api-key' = (Get-ApiKey) }
-    $delay = 10
-    for ($try = 1; $try -le 5; $try++) {
-        try {
-            if ($Json) {
-                $bytes = [Text.Encoding]::UTF8.GetBytes($Json)
-                return Invoke-RestMethod -Method $Method -Uri $Url -Headers $headers -Body $bytes `
-                    -ContentType 'application/json; charset=utf-8' -TimeoutSec 600
+    $ask = @{ Method = $Method; Uri = $Url; Headers = @{ 'x-goog-api-key' = (Get-ApiKey) }; TimeoutSec = 120 }
+    if ($Json) {
+        $ask.Body = [Text.Encoding]::UTF8.GetBytes($Json)
+        $ask.ContentType = 'application/json; charset=utf-8'
+        $ask.TimeoutSec = 600
+    }
+    try { return Invoke-RestMethod @ask } catch {
+        $code = 0
+        if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
+        $detail = "$($_.ErrorDetails.Message)"
+        if (-not $detail) { $detail = $_.Exception.Message }
+        $e = New-Object Exception "Gemini call failed (HTTP $code): $detail"
+        $e.Data['code'] = $code
+        $e.Data['daily'] = ($code -eq 429 -and $detail -match 'PerDay')
+        $e.Data['wait'] = 0
+        if ($detail -match '"retryDelay":\s*"(\d+)') { $e.Data['wait'] = [int]$Matches[1] + 1 }
+        throw $e
+    }
+}
+
+# Asks the models in order. Returns the answer, the model that gave it, and one line for each model that did not.
+function Invoke-Models([string[]]$Names, [string]$Json) {
+    $waits = 15, 45   # seconds before try 2 and try 3; every try counts against the model's daily limit
+    $gone = @()
+    foreach ($name in $Names) {
+        for ($try = 0; ; $try++) {
+            try {
+                $answer = Invoke-Gemini 'POST' "$Api/models/${name}:generateContent" $Json
+                return @{ answer = $answer; model = $name; gone = $gone }
+            } catch {
+                $code = $_.Exception.Data['code']
+                if ($null -eq $code) { throw }                        # not a Gemini failure
+                if ($code -in 400, 401, 403) { throw }                # our request or key: no other model helps
+                $why = "HTTP $code"
+                if ($code -eq 0) { $why = 'no answer' }
+                if ($_.Exception.Data['daily']) { $why = 'used up for today' }
+                $again = ($code -eq 429 -and -not $_.Exception.Data['daily']) -or $code -ge 500
+                if ($again -and $try -lt $waits.Count) {
+                    $wait = [math]::Min(90, [math]::Max($waits[$try], $_.Exception.Data['wait']))
+                    Write-Warning "${name}: $why, try $($try + 2) in ${wait}s"
+                    Start-Sleep -Seconds $wait
+                    continue
+                }
+                $gone += "$name ($why, tries: $($try + 1))"
+                Write-Warning "${name}: $why, giving up on it"
+                break
             }
-            return Invoke-RestMethod -Method $Method -Uri $Url -Headers $headers -TimeoutSec 120
-        } catch {
-            $code = $null
-            if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
-            $detail = $_.ErrorDetails.Message
-            if (($code -eq 429 -or $code -ge 500) -and $try -lt 5) {
-                Write-Warning "HTTP $code from Gemini, retry $try in ${delay}s"
-                Start-Sleep -Seconds $delay; $delay *= 2; continue
-            }
-            throw "Gemini call failed (HTTP $code): $detail"
         }
     }
+    throw "No Gemini model answered: $($gone -join '; ')"
 }
 
 function Get-Git([string[]]$GitArgs) {
@@ -194,9 +235,11 @@ $body = @{
 } | ConvertTo-Json -Depth 10
 
 # ---- call ------------------------------------------------------------------
-Write-Host "Reviewing $label with $Model ($([math]::Round($user.Length/1024)) KB prompt)..."
+$models = @(@($Model) + $Fallback | Where-Object { $_ } | Select-Object -Unique)
+Write-Host "Reviewing $label with $($models -join ', then ') ($([math]::Round($user.Length/1024)) KB prompt)..."
 $sw = [Diagnostics.Stopwatch]::StartNew()
-$r = Invoke-Gemini 'POST' "$Api/models/${Model}:generateContent" $body
+$got = Invoke-Models $models $body
+$r = $got.answer
 $sw.Stop()
 
 $cand = $r.candidates | Select-Object -First 1
@@ -212,7 +255,7 @@ $out = Join-Path $OutDir "gemini-$safe-$stamp.md"
 $md = @"
 # Gemini adversarial review: $label
 
-- Model: $Model ($($r.modelVersion))
+- Model: $($got.model) ($($r.modelVersion))$(if ($got.gone) { "`n- Did not answer: $($got.gone -join '; ')" })
 - Range: ``$Range``$(if ($Paths.Count) { " paths: $($Paths -join ', ')" })
 - Specs: $(if ($Spec.Count) { $Spec -join ', ' } else { 'none' })
 - Tokens: prompt $($u.promptTokenCount), output $($u.candidatesTokenCount), thinking $($u.thoughtsTokenCount), total $($u.totalTokenCount)
@@ -224,5 +267,5 @@ $md = @"
 $text
 "@
 [IO.File]::WriteAllText($out, $md, (New-Object Text.UTF8Encoding $false))
-Write-Host "Saved $out"
+Write-Host "Saved $out (answered by $($got.model))"
 Write-Host "Tokens: prompt $($u.promptTokenCount), output $($u.candidatesTokenCount), thinking $($u.thoughtsTokenCount)"
