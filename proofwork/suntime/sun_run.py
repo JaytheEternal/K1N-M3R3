@@ -52,7 +52,7 @@ def follow(run, out, days):
     garbage.collect()
     N, cap = int(w.p.N), w.p.capacity
     assert bd.DAY == LOOK * A_DAY == w.p.day_steps
-    t, home, new, before = st.SunTime(cap), np.zeros(cap, np.int64), np.ones(cap, bool), np.zeros(cap, bool)
+    t, home, new = st.SunTime(cap), np.zeros(cap, np.int64), np.ones(cap, bool)
     looks = int(round(days * A_DAY))
     low, face = w.light_mult() == 0, np.asarray(w.geom["nq"], float) / 32768.0      # lowlands get no light, but have day and night all the same
     land = np.zeros((4, 5, 2, 2), np.int64)      # LAND: creatures seen, newborns, crossings, summed age; by way, lowland, daytime
@@ -158,6 +158,8 @@ if __name__ == "__main__":
         for p in sorted(glob.glob(os.path.join(sys.argv[2], "*-sun.npz"))):
             read(p)
     else:
+        if float(sys.argv[3]) < 2:
+            raise SystemExit("DAYS must be 2 or more: the first day only lets the family lines build up")
         os.makedirs(sys.argv[2], exist_ok=True)
         for run in sys.argv[4:]:
             t0 = time.time()
