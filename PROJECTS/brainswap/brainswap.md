@@ -75,7 +75,7 @@ All four runs finished, about two and a half minutes each, 5.4 to 6.1 million bi
 
 - **Brains did evolve, and it pays.** Late brains win in the late world *and* in the early one, so it is not a home advantage.
 - **What they evolved is not a longer life.** The length of life of grass and plains eaters moved by less than 10 % in every run, in opposite directions for the two.
-- **Within one place the picture is the same.** On land: grass +3 to +7 %, plains -4 to +3 %, none at 3 standard errors.
+- **Within one place:** on land, no difference reaches 3 standard errors (grass +3 to +7 %, plains -4 to +3 %). In the lowlands, late plains eaters die sooner in all four runs (-11 to -26 %, z -2.1 to -7.5; three of the four pass the bar).
 
 **Seen after the results, not covered by the rule. Leads, not findings**
 - *Plains eaters breed faster:* 10 to 18 % more births per creature and day in the first half day, in all four runs (z 3.9 to 9.5). Grass eaters 4 to 15 % (z 1.1 to 4.6).
