@@ -130,6 +130,9 @@ def g_table():
     w.t = 100
     w.set_clouds(1)
     want("defaults: the world's seed and STRENGTH16", (w.p.clouds, w.p.cloud_seed, w.p.cloud_strength16) == (1, 3, clouds.STRENGTH16))
+    for k in (0, 16 * 65536):
+        w.set_clouds(1, seed=9, strength16=k)
+        want("strength %d" % k, np.array_equal(w.cloud_table(), clouds.table(w.geom["nq"], 9, 1, 100, w.p.day_steps, k)))
     w.set_clouds(1, seed=9, strength16=70000)
     want("right straight after set_clouds", np.array_equal(w.cloud_table(), clouds.table(w.geom["nq"], 9, 1, 100, w.p.day_steps, 70000)))
     w.set_clouds(0)
@@ -204,6 +207,8 @@ def g_save():
         del w, snaps
         w, _ = savegame.load(path)
         want("luck %d: right straight after a load" % luck, w.p.luck == luck and np.array_equal(w.cloud_table(), table60))
+        del w
+        w, _ = savegame.load(path)          # again, and now a step comes first: nobody has read the table
         fw.run(w, 50)
         d = savegame.differences(a, savegame.pack(w))
         want("luck %d: rewound = loaded, 50 steps on" % luck, d == [], str(d))
