@@ -123,8 +123,12 @@ Order: brains -> bonds B1-B7 -> eating B8 -> stealing B9. Option: test bonds BEF
   Owner's own screens: 2K primary (2560x1440) + 1080p secondary.
 - 12/9 viewer live test, 3D globe view, rotation, GPU painter: DONE (history in archive/KINMERE-DOCKET-history.md).
 - VIEWER POLISH, AFTER 0.3.6 (Owner 12/28; none of it holds up 0.3.6): (a) zooming in, the change from specks to shaped
-  creatures is a little jarring: make it gradual; (b) every 100 steps the picture hitches 45 to 80 ms while a rewind point is saved;
-  (c) very close views of crowded big worlds draw slowly (33 ms at x100).
+  creatures is a little jarring: make it gradual (DONE 12/29, Muse's job 6); (b) every 100 steps the picture hitches 45 to 80 ms while a rewind point is saved;
+  (c) very close views of crowded big worlds draw slowly (33 ms at x100);
+  (d) with auto-rotate on the globe turns unevenly (Owner 12/29): the camera also follows the sun, which moves with each step, and a
+  picture covers 1 to 4 steps (measured 12/29: three quarters of the unevenness); (e) New world (Owner 12/29): the room filled in from
+  size 184 on is more than the brain tables hold (2,001,380 places), the open world is closed before that shows, and the old LOAD FAILED
+  line stays on screen after a later world opened well.
 - Viewer lag when moving the window: sim + drawing + window share ONE thread -> move the sim to a background
   thread in the responsive-layout job (V3A-2).
 - OPEN QUESTION (12/9): bright white square blocks = PROVEN crowds (235-518 creatures on one square, every channel

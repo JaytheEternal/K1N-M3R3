@@ -1089,12 +1089,28 @@ fn shine_shown(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workg
   give_light(atomicLoad(&shown[4u + i / ROWS]), i32(i % ROWS), i32(ROWS));
 }
 
+// The share of the body in the picture, 0 for a speck and 1 for a solid body
+// (spec QUALITY Q5): smoothstep between the same two numbers as NEAR_QUALITY
+// and FULL_QUALITY in look.py. The Performance look is always the body case.
+fn body_share() -> f32 {
+  return select(1.0, smoothstep(9.0, 22.0, uq.sq_px), lp.quality == 1u);
+}
+
 fn give_light(k: u32, first: i32, every: i32) {
   let p = on_screen(slot_pos(k));
-  var core = clamp(0.1 * uq.sq_px, 0.55, 1.2);   // far: a speck
+  let m = body_share();
+  let speck = clamp(0.1 * uq.sq_px, 0.55, 1.2);   // far: a speck
+  var core = speck;
   var power = 0.75;
-  if (uq.far == 0u) { core = body_radius(k); power = 0.15; }
-  let reach = select(1.6, 2.0, uq.far == 1u) * core;
+  var reach = 2.0 * speck;
+  if (m >= 1.0) {                                  // today's near path, exactly
+    core = body_radius(k); power = 0.15; reach = 1.6 * core;
+  } else if (m > 0.0) {                            // between: reach and power go over with m
+    let body = body_radius(k);
+    core = mix(speck, body, m);
+    power = mix(0.75, 0.15, m);
+    reach = mix(2.0 * speck, 1.6 * body, m);
+  }
   let col = cls_colour(cls_of(k)) / 255.0;
   let box = pixel_box(p - reach, p + reach);
   for (var iy = box.y + first; iy <= box.w; iy = iy + every) {
@@ -1118,20 +1134,26 @@ fn finish(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
   let was = image[i];
   var col = vec3<f32>(f32(was & 255u), f32((was >> 8u) & 255u), f32((was >> 16u) & 255u));
   let light = vec3<f32>(f32(atomicLoad(&glow[5u * i])), f32(atomicLoad(&glow[5u * i + 1u])), f32(atomicLoad(&glow[5u * i + 2u]))) / 4096.0;
+  let m = body_share();
   let top = max(light.x, max(light.y, light.z));
   if (top > 0.0 && !(lp.view == 0u && was == 0xFF000000u)) {   // no light on the empty corners of the net
     var a = 1.0 - exp(-1.6 * top);
-    if (lp.view == 2u && uq.far == 1u) {           // specks fade a little towards the edge of the ball, day and night alike
+    if (lp.view == 2u && m < 1.0) {                // specks fade a little towards the edge of the ball, day and night alike; less as the body comes in
       let c = (vec2<f32>(uq.x0 + (f32(i % lp.W) + 0.5) * uq.sx, uq.y0 + (f32(i / lp.W) + 0.5) * uq.sy) - f32(lp.W) / 2.0) / lp.R;
-      a = a * (0.45 + 0.55 * sqrt(sqrt(max(0.0, 1.0 - dot(c, c)))));
+      let fade = 0.45 + 0.55 * sqrt(sqrt(max(0.0, 1.0 - dot(c, c))));
+      a = a * select(fade, mix(fade, 1.0, m), m > 0.0);
     }
-    col = mix(col, light / top * 255.0, select(0.7, 0.78, uq.far == 1u) * a);
+    let strength = select(select(0.78, mix(0.78, 0.7, m), m > 0.0), 0.7, m >= 1.0);
+    col = mix(col, light / top * 255.0, strength * a);
   }
   if (uq.far == 0u) {
     let key = atomicLoad(&keybuf[i]);
+    var over = col;
+    var has_over = false;
     if (key == 1u) {
       let q = 1.0 - f32(atomicLoad(&glow[5u * i + 3u])) / 1000.0;
-      col = vec3<f32>(235.0, 235.0, 225.0) * (0.5 + 0.5 * sqrt(max(0.0, 1.0 - q * q)));
+      over = vec3<f32>(235.0, 235.0, 225.0) * (0.5 + 0.5 * sqrt(max(0.0, 1.0 - q * q)));
+      has_over = true;
     } else if (key > 1u && glassy() > 0.0) {
       let here = vec2<f32>(f32(i % lp.W) + 0.5, f32(i / lp.W) + 0.5);
       let under = atomicLoad(&keybuf[lp.W * lp.H + i]);
@@ -1149,17 +1171,23 @@ fn finish(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
       let o = (vec2<f32>(f32(i % lp.W) + 0.5, f32(i / lp.W) + 0.5) - on_screen(slot_pos(k))) / r;
       let hit = solid(way_class(k), vec2<f32>(o.x, -o.y), heading(k));
       let sun = normalize(vec3<f32>(-0.5, 0.6, 0.65));
-      col = cls_colour(cls_of(k)) * (0.3 + 0.66 * max(0.0, dot(hit.xyz, sun)));
+      over = cls_colour(cls_of(k)) * (0.3 + 0.66 * max(0.0, dot(hit.xyz, sun)));
       if (r >= 4.0) {
         let gleam = max(0.0, dot(hit.xyz, normalize(sun + vec3<f32>(0.0, 0.0, 1.0))));
-        col = col + vec3<f32>(120.0) * pow(gleam, 40.0) + vec3<f32>(38.0) * max(0.0, hit.w);
+        over = over + vec3<f32>(120.0) * pow(gleam, 40.0) + vec3<f32>(38.0) * max(0.0, hit.w);
       }
+      has_over = true;
+    }
+    if (has_over) {                                // a bond or a body over the light, with strength m
+      col = select(mix(col, over, m), over, m >= 1.0);
     }
     let who = atomicLoad(&glow[5u * i + 4u]);
     if (who > 0u && !(lp.view == 0u && was == 0xFF000000u)) {
       let t = tree(who & 0x7FFFFu);
       let here = vec2<f32>(f32(i % lp.W) + 0.5, f32(i / lp.W) + 0.5);
-      let hides = select(0.92, 0.18, key > 0u);      // see-through where it would hide a creature or a bond
+      // See-through where it would hide a creature or a bond, only as far as that is
+      // visible: 0.92 while it is still a speck, 0.18 once the body is fully there.
+      let hides = select(0.92, select(mix(0.92, 0.18, m), 0.18, m >= 1.0), key > 0u);
       if (tree_part(t, tree_at(t, here)) > 0u) {
         col = mix(col, tree_colour(t, here) * uq.dim, hides * min(1.0, 2.0 * uq.forest));
       } else {
