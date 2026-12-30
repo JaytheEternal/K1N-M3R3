@@ -80,4 +80,4 @@ Note 40 and the answer are in `reviews/inbox/40-first-cloud-study.md` and `revie
 
 Claude repeated the swarm control, the death rates and the reliability of the luck measure from the saved files (`null-40-checks.py`): all agree. Null's other calculations were not repeated.
 
-Suggested before more is built on it: one-day runs with clouds switched on in the clear worlds and off in the drifting ones, then two more cloud patterns. Not started; Jay decides.
+Suggested before more is built on it: one-day runs with clouds switched on in the clear worlds and off in the drifting ones, then two more cloud patterns. The one-day runs are done: `switch-day.md`, the faster speed is a ready-made reaction. The new cloud patterns wait for Jay.
