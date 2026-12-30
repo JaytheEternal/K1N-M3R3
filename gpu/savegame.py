@@ -234,7 +234,8 @@ def load(path, kind="gpu"):
     if fmt == FORMAT_BRAINS:
         world.brains.load_rows(bslots, W, bmem.astype(np.int32))
     elif fmt == FORMAT_BRAINS_V2:
-        world.brains.load_rows(bslots, bw2.astype(np.uint32), bmem.astype(np.int32))
+        world.brains.load_rows(bslots, bw2.astype(np.uint32, copy=False), bmem.astype(np.int32))
+        del bw2   # 4 GB in a world of a million creatures
     if hasattr(world, "family"):   # spec LS1 F2 (CPU worlds have no family IDs: the key is ignored)
         import globe_gpu
         alive = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)

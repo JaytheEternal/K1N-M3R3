@@ -370,6 +370,8 @@ class GpuBrainsV2:
             if i1 > i0:
                 piece[ss[i0:i1] - first] = W[idx[i0:i1]]
             q.write_buffer(self.blocks[b], a * BW * 4, piece)
+            q.submit([])                      # a write waits in PC memory until a submit: without this and the wait,
+            q.on_submitted_work_done_sync()   # the whole table (8.6 GB in a world of 2 million places) waits at once
         hs = np.zeros((self.capacity, HMAX), np.int32)
         hs[s] = HS
         q.write_buffer(self.HSb, 0, hs)
