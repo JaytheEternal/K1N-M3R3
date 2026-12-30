@@ -104,8 +104,31 @@ def part_creatures():
         tl.check(d1[body].mean() > 0.5 * d0[body].mean(), "a creature under a cloud stays visible, quality %d: %.0f of %.0f" % (fine, d1[body].mean(), d0[body].mean()))
 
 
+def part_glide():
+    """JOB-010: sky_step glides between ticks; None is the world's own step."""
+    k = 3
+    w = sky_world(clouds.DRIFT, t=43 * k)
+    lp = look.LookPainter(w)
+    at_tick = lp.paint("net", 8, tl.SUN, clouds=1.0)
+    # the old numbers at that tick, through the same uniform
+    old = lp.paint("net", 8, tl.SUN, clouds=1.0, sky_step=43 * k)
+    tl.check(np.abs(at_tick.astype(int) - old.astype(int)).max() <= 1,
+             "a picture at step 43*k equals the old numbers within 1 of 255")
+    tl.check(np.array_equal(old, lp.paint("net", 8, tl.SUN, clouds=1.0, sky_step=None)),
+             "sky_step as the world's own step equals None")
+    between = lp.paint("net", 8, tl.SUN, clouds=1.0, sky_step=43 * k + 20)
+    tl.check(not np.array_equal(between, at_tick) and np.abs(between.astype(int) - at_tick.astype(int)).max() > 1,
+             "a picture at 43*k+20 differs from the tick")
+    frozen = sky_world(clouds.FROZEN, t=100)
+    lf = look.LookPainter(frozen)
+    a = lf.paint("net", 8, tl.SUN, clouds=1.0)
+    frozen.t = 9000
+    tl.check(np.array_equal(a, lf.paint("net", 8, tl.SUN, clouds=1.0)),
+             "a frozen world gives the same picture at two steps")
+
+
 def main():
-    for part in (part_same_sky, part_edges, part_only_picture, part_creatures):
+    for part in (part_same_sky, part_edges, part_only_picture, part_creatures, part_glide):
         try:
             part()
         except Exception as e:
