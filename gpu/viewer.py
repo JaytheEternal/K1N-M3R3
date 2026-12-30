@@ -1137,6 +1137,8 @@ class Viewer:
     def new_view(self):
         """Another world is open: with auto-rotate on the globe starts at the usual view for that world's own sun.
         Going on from the old world's ground could open it on its night side."""
+        if getattr(self, "sky_clock", None) is not None:
+            self.sky_clock.reset()                  # and its sky at its own step
         with self._cam_lock():
             self.turn_t = self.turn_sun_az = None
             if getattr(self, "auto_rotate", False):
@@ -1860,10 +1862,9 @@ class Viewer:
         self.picture_sun = sun
         place = self.card_place()           # one reading, before painting: camera and ring alike
         p = self.world.p
-        sky_step = getattr(self, 'sky_clock', None) or look.SkyClock()
-        self.sky_clock = sky_step
-        sky_step = sky_step.advance(time.monotonic(), self.world.t, paused=self.paused,
-                                          key=(id(self.world), getattr(p, "cloud_seed", None), getattr(p, "clouds", 0)))
+        clock = self.sky_clock = getattr(self, "sky_clock", None) or look.SkyClock()     # stand-in viewers of the tests have none
+        sky_step = clock.advance(time.monotonic(), self.world.t, paused=self.paused,
+                                 key=(id(self.world), getattr(p, "cloud_seed", None), getattr(p, "clouds", 0)))
         if getattr(self, "follow", False):
             self.aim_turn(time.monotonic(), sun)   # no turn while following; keep the baseline fresh
             self.aim_follow(place, sun)
@@ -1936,7 +1937,7 @@ class Viewer:
         self.was_paused = paused                    # as it was before the step: an overflow pauses the world in it
         if self.hidden or self.minimized:
             self.draw_now, self.pic_t0, self.last_pps = True, None, 0.0
-            if getattr(self, 'sky_clock', None) is not None:
+            if getattr(self, "sky_clock", None) is not None:
                 self.sky_clock.reset()                  # shown again: the sky takes the world's step at once
             return None
         now = time.perf_counter()

@@ -9,6 +9,8 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 
 **Viewer**
 - Clouds in the picture, with their own opacity slider beside the one for forests. The slider changes only the picture. The guide and saved pictures say whether clouds are drifting, frozen or off, and whether they are shown. (12/29)
+- The drawn clouds glide. Before, they stood still for 43 steps and then jumped, 100 times a day. Now they move evenly by the clock at every speed. Only the picture changed: the shade in the world still moves every 43 steps. (12/30)
+- "Clouds in the picture" in the View menu now says when a world's drifting clouds are off, and a click there turns them on. (12/30)
 - With auto-rotate off, the globe now holds its spot: the ground stays where you left it, also while you zoom, and day and night move over it. Before, the camera followed the sun. (12/29)
 - Click "The largest body has ... members" in the readout and the camera flies there. (12/29)
 - Click a creature to see a card about it: way of life, diet, energy, brain size, who it is tied to and which founder it descends from. A ring marks it in the picture. (12/29)

@@ -75,18 +75,21 @@ def sky_numbers(seed, mode, step, day_steps, opacity):
 class SkyClock:
     """The step the drawn sky is shown at, following the world's step evenly by the
     clock. The world does 0 to 9 steps between two pictures, by turns, so the bare
-    step would move the clouds in small jerks. This predicts sky + rate * dt, then
-    corrects both sky and rate by a part of the error (an alpha-beta filter): at a
-    steady speed it tracks with no lasting lag, and a speed change is taken up over
-    about half a second instead of in one jump. Worker thread only; the time
-    and the step are arguments, so it can be tested without a window or a card."""
+    step would move the clouds in small jerks. This predicts sky + rate * dt, where
+    rate is the world's speed over the last second, then takes back a part of the
+    error: at a steady speed there is no lasting lag, and a speed change is taken up
+    within about a second. Worker thread only; the time and the step are arguments,
+    so it can be tested without a window or a card."""
 
     TAU = 0.3          # seconds: how fast the correction takes up an error
-    SETTLE = 0.8        # seconds: a paused sky settles on the step within this
+    WINDOW = 1.0       # seconds the world's speed is measured over
+    AHEAD = 3.0        # steps the sky may be ahead of the world, or as many as the world did since the last picture
+    SETTLE = 0.8       # seconds: a paused sky settles on the step within this
 
     def __init__(self):
         self.sky = None         # the step shown, a float; None = take the world's at once
         self.rate = 0.0         # steps a second, as measured
+        self.past = []          # (clock time, step) of the pictures it is measured from
         self.t = None           # clock time of the last picture
         self.step = None        # the world's step at the last picture
         self.key = None         # (world, seed, mode) of the last picture
@@ -106,7 +109,7 @@ class SkyClock:
         step = float(step)
         if (self.sky is None or key != self.key or step < self.step
                 or now - self.t > 1.0):
-            self.sky, self.rate = step, 0.0
+            self.sky, self.rate, self.past = step, 0.0, [(now, step)]
             self.pause_t = None
         elif paused:
             if self.pause_t is None:
@@ -118,19 +121,22 @@ class SkyClock:
             self.sky = self.pause_sky + (step - self.pause_sky) * ease
             if x >= 1.0:
                 self.sky = step                     # settled, exactly, within a second
-            self.rate = 0.0
+            self.rate, self.past = 0.0, [(now, step)]
         else:
             self.pause_t = None
             dt = max(0.0, now - self.t)
-            if dt > 0.0:
-                pred = self.sky + self.rate * dt
-                err = step - pred
-                a = 1.0 - math.exp(-dt / self.TAU)
-                self.sky = pred + a * err
-                self.rate = max(0.0, self.rate + 0.1 * (a * a / (2.0 - a)) * err / dt)   # rate learns slowly: it must not chase one gap
-            # never backwards while the world goes forwards, and never far from it:
-            # at most 43 steps, or a quarter of a second of its speed if that is more
-            self.sky = min(max(self.sky, self._shown), step + max(43.0, 0.25 * self.rate))
+            self.past.append((now, step))
+            while len(self.past) > 2 and now - self.past[1][0] >= self.WINDOW:
+                self.past.pop(0)
+            t0, step0 = self.past[0]
+            if now > t0:
+                self.rate = (step - step0) / (now - t0)
+            pred = self.sky + self.rate * dt
+            self.sky = pred + (1.0 - math.exp(-dt / self.TAU)) * (step - pred)
+            # Hardly ahead: a sky that ran on after the world slowed down could not go back,
+            # and would stand still until the world caught up. Behind: at most 43 steps, or a
+            # quarter of a second of its speed if that is more. Never backwards.
+            self.sky = min(self.sky, step + max(self.AHEAD, step - self.step))
             self.sky = max(self.sky, step - max(43.0, 0.25 * self.rate), self._shown)
         self.t, self.step, self.key = float(now), step, key
         self._shown = self.sky

@@ -29,6 +29,12 @@ def old_numbers(seed, mode, step, opacity):
                            [full, opacity, math.cos(turned), math.sin(turned)]])
 
 
+def old_numbers_for_card(seed, mode, step, day_steps, opacity):
+    """The same, called as look.sky_numbers is: test_cloud_look.py paints with it."""
+    assert day_steps == DAY
+    return old_numbers(seed, mode, step, opacity)
+
+
 def near(a, b):
     """Largest difference, the starts (every fourth number) going round from 1 to 0."""
     d = np.abs(a - b)
@@ -49,6 +55,7 @@ def part_numbers():
     a = look.sky_numbers(5, clouds.DRIFT, 100, DAY, 0.5)
     b = look.sky_numbers(5, clouds.DRIFT, 100.5, DAY, 0.5)
     c = look.sky_numbers(5, clouds.DRIFT, 101, DAY, 0.5)
+    c[3:96:4] = a[3:96:4] + (c[3:96:4] - a[3:96:4] + 0.5) % 1.0 - 0.5      # a start that goes round from 1 to 0
     check("half a step is halfway", near(b, (a + c) / 2) < 1e-6, "%.3g" % near(b, (a + c) / 2))
     frozen = [look.sky_numbers(5, clouds.FROZEN, step, DAY, 0.5) for step in (0, 1, 4300, 10 ** 7)]
     check("frozen: the same numbers at every step",
@@ -126,6 +133,26 @@ def part_clock():
     gaps, bare, sky, far = run_clock(speed)
     check("speed 5 to 50 and back: never backwards, never far",
           all(m >= 0 for m in sky) and far <= 43.0, "farthest %.1f steps" % far)
+    now, off = 1.0, {"bare": [], "sky": []}         # about: the gaps start with the first picture after one second
+    for dt, m, n in zip(gaps, bare, sky):
+        now += dt
+        off["bare"].append(abs(m - speed(now) * dt))
+        off["sky"].append(abs(n - speed(now) * dt))
+    print("     5 to 50 and back: movement off even, largest/typical: bare %.2f/%.2f steps, sky %.2f/%.2f steps"
+          % (max(off["bare"]), np.median(off["bare"]), max(off["sky"]), np.median(off["sky"])))
+    # a sharp drop: the sky must not run ahead and then stand still while the world catches up
+    clock, rng = look.SkyClock(), random.Random(7)
+    now, step, last, ahead, still, longest = 0.0, 0.0, clock.advance(0.0, 0), 0.0, 0.0, 0.0
+    while now < 30.0:
+        dt = rng.uniform(0.015, 0.120)
+        now += dt
+        step += (1000 if now < 10 else 5) * dt
+        shown = clock.advance(now, int(step))
+        ahead = max(ahead, shown - int(step))
+        still = still + dt if shown == last else 0.0
+        longest, last = max(longest, still), shown
+    check("from 1,000 to 5 steps/s: the sky neither runs ahead nor stands still", ahead <= 3.0 and longest < 1.5,
+          "ahead %.1f steps, still for %.1f s" % (ahead, longest))
     # steady speed: no lasting lag (the last hundred pictures sit on the step)
     clock = look.SkyClock()
     now, step, shown = 0.0, 0.0, clock.advance(0.0, 0)
