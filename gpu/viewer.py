@@ -535,6 +535,7 @@ class Viewer:
         self.colour = "way"                         # of the world look: "way" of life or body "size"
         self.forest = 0.5                           # how strongly forests cover the ground, 0 to 1
         self.clouds = 0.5                           # spec CLOUDS D: how strongly clouds are drawn, 0 to 1; only the picture
+        self.sky_clock = look.SkyClock()            # the step the drawn sky is shown at; worker thread only
         self.last_render_ms = 0.0
         self.step = 0
         self.paused = True       # Owner 12/9: start paused (SPACE starts the sim)
@@ -1136,6 +1137,8 @@ class Viewer:
     def new_view(self):
         """Another world is open: with auto-rotate on the globe starts at the usual view for that world's own sun.
         Going on from the old world's ground could open it on its night side."""
+        if getattr(self, "sky_clock", None) is not None:
+            self.sky_clock.reset()                  # and its sky at its own step
         with self._cam_lock():
             self.turn_t = self.turn_sun_az = None
             if getattr(self, "auto_rotate", False):
@@ -1858,6 +1861,10 @@ class Viewer:
             sun = sun / n
         self.picture_sun = sun
         place = self.card_place()           # one reading, before painting: camera and ring alike
+        p = self.world.p
+        clock = self.sky_clock = getattr(self, "sky_clock", None) or look.SkyClock()     # stand-in viewers of the tests have none
+        sky_step = clock.advance(time.monotonic(), self.world.t, paused=self.paused,
+                                 key=(id(self.world), getattr(p, "cloud_seed", None), getattr(p, "clouds", 0)))
         if getattr(self, "follow", False):
             self.aim_turn(time.monotonic(), sun)   # no turn while following; keep the baseline fresh
             self.aim_follow(place, sun)
@@ -1883,7 +1890,7 @@ class Viewer:
                 fine = self.quality
                 t1 = time.perf_counter()
                 arr = self.look_painter.paint(self.view, px, sun, dim=self.dims["world"], yaw=self.yaw, pitch=self.pitch, window=box,
-                                              colour=self.colour, forest=self.forest, quality=fine, creatures=self.creatures, clouds=self.clouds)
+                                              colour=self.colour, forest=self.forest, quality=fine, creatures=self.creatures, clouds=self.clouds, sky_step=sky_step)
                 took = (time.perf_counter() - t1) * 1000.0
                 self.paint_ms[fine] = 0.9 * self.paint_ms.get(fine, took) + 0.1 * took
             else:
@@ -1930,6 +1937,8 @@ class Viewer:
         self.was_paused = paused                    # as it was before the step: an overflow pauses the world in it
         if self.hidden or self.minimized:
             self.draw_now, self.pic_t0, self.last_pps = True, None, 0.0
+            if getattr(self, "sky_clock", None) is not None:
+                self.sky_clock.reset()                  # shown again: the sky takes the world's step at once
             return None
         now = time.perf_counter()
         if not (self.draw_now or now >= self.picture_due() or (self.pic_rate is None and (stepped or self.paused))):
@@ -3093,6 +3102,34 @@ def run_gui(v):
     switch_vars = {}
     world_menu = tk.Menu(menubar, tearoff=0)
 
+    def sync_skies():
+        """View -> Clouds in the picture: the percentages only set how strongly clouds are drawn,
+        so when the world itself has none the submenu says so first. Made anew only when that
+        line changes, as sync_switches does for the World menu."""
+        w = v.world
+        if w is None:
+            return
+        mode = getattr(w.p, "clouds", 0)
+        if mode:                                    # drifting or frozen: no line (a frozen world lists no switch either)
+            line = None
+        elif any(s["key"] == "clouds" for s in recipe.switches(w)):
+            line = "Drifting clouds are off in this world: turn them on"
+        else:
+            line = "This world has no clouds"
+        if line == sync_skies.shown:
+            return
+        sync_skies.shown = line
+        skies.delete(0, "end")
+        if line is not None:
+            if line.startswith("Drifting"):
+                skies.add_command(label=line, command=lambda: v.pending_flips.append(("clouds", True)))
+            else:
+                skies.add_command(label=line, state="disabled")
+            skies.add_separator()
+        for k_ in (0, 25, 50, 75, 100):
+            skies.add_radiobutton(label=f"{k_}%", variable=mvars["clouds"], value=k_, command=menu_clouds)
+    sync_skies.shown = False                    # not None: the first sync makes the percentages
+
     def sync_menu():
         mvars["paused"].set(v.paused)
         mvars["rewind"].set(v.rewind_on)   # spec OPEN O7
@@ -3101,6 +3138,7 @@ def run_gui(v):
         mvars["hidden"].set(v.hidden)
         mvars["readout"].set(v.show_readout)
         sync_switches()
+        sync_skies()
         mvars["look"].set(v.look)
         mvars["quality"].set(v.quality)
         mvars["bare"].set(not v.creatures)
@@ -3262,9 +3300,7 @@ def run_gui(v):
     for k_ in (0, 25, 50, 75, 100):
         woods.add_radiobutton(label=f"{k_}%", variable=mvars["forest"], value=k_, command=menu_forest)
     m.add_cascade(label="Forests", menu=woods)
-    skies = tk.Menu(m, tearoff=0)                     # how clouds are drawn; the World menu switches the clouds themselves
-    for k_ in (0, 25, 50, 75, 100):
-        skies.add_radiobutton(label=f"{k_}%", variable=mvars["clouds"], value=k_, command=menu_clouds)
+    skies = tk.Menu(m, tearoff=0)                     # how clouds are drawn; sync_skies fills it, and says when the world has none
     m.add_cascade(label="Clouds in the picture", menu=skies)
     m.add_separator()
     m.add_checkbutton(label="Creature symbols", accelerator="C", variable=mvars["shapes"],
@@ -3356,7 +3392,36 @@ def run_gui(v):
         else:
             do_key("w"); want("no world look without a GPU world", v.look == "data")
         woods.invoke(4); want("forests 100%", v.forest == 1.0 and fvar.get() == 100); woods.invoke(2); want("forests 50%", v.forest == 0.5)
-        skies.invoke(0); want("clouds hidden", v.clouds == 0.0 and cvar.get() == 0); skies.invoke(2); want("clouds 50%", v.clouds == 0.5)
+        def sky_labels():
+            out = []
+            for i in range(skies.index("end") + 1):
+                try:
+                    out.append(skies.entrycget(i, "label"))
+                except tk.TclError:                  # a separator has no label
+                    out.append(None)
+            return out
+        skies.invoke("0%"); want("clouds hidden", v.clouds == 0.0 and cvar.get() == 0); skies.invoke("50%"); want("clouds 50%", v.clouds == 0.5)
+        if hasattr(v.world, "set_clouds"):          # the submenu says when the world itself has no clouds
+            kept_p = v.world.p
+            for sky_, word in enumerate(("off", "drifting", "frozen")):
+                v.world.set_clouds(sky_, 1); sync_menu()
+                labels = sky_labels()
+                if sky_ == 0 and any(s["key"] == "clouds" for s in recipe.switches(v.world)):
+                    want("clouds menu: off line first", labels[:2] == ["Drifting clouds are off in this world: turn them on", None]
+                         and labels[2:] == ["0%", "25%", "50%", "75%", "100%"])
+                    v.pending_flips.clear()
+                    skies.invoke("25%")
+                    want("clouds menu: a percentage turns nothing on", v.clouds == 0.25 and not v.pending_flips)
+                    skies.invoke(labels[0])
+                    want("clouds menu: the line leaves one flip waiting", v.pending_flips == [("clouds", True)])
+                    v.pending_flips.clear()         # the test changes no world
+                    skies.invoke("50%")
+                elif sky_ == 0:
+                    want("clouds menu: no clouds line greyed", labels[:2] == ["This world has no clouds", None]
+                         and skies.entrycget(0, "state") == "disabled" and labels[2:] == ["0%", "25%", "50%", "75%", "100%"])
+                else:
+                    want("clouds menu: no line when " + word, labels == ["0%", "25%", "50%", "75%", "100%"])
+            v.world.p = kept_p; sync_menu()         # seed and strength as well
         if v.painter_name == "gpu" and hasattr(v.world, "set_clouds"):       # spec CLOUDS D: the key and the slider follow the world
             kept_look, kept_p, v.look = v.look, v.world.p, "world"
             for sky_, word in enumerate(("off", "drifting", "frozen")):

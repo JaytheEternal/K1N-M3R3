@@ -54,6 +54,95 @@ def brain_units(p):
     return -1.0 if getattr(p, "brain_grow16", 0) else float(p.brain_h0)
 
 
+def sky_numbers(seed, mode, step, day_steps, opacity):
+    """The 100 numbers of the Sky uniform for any step, a fraction of a step too:
+    24 waves of (k in turns per radius, start in turns), then full, opacity, cos and
+    sin of how far the sky has turned. The same sums as clouds.words(), but with no
+    rounding down to clouds.TICK and no rounding to whole 1/65536, so the drawn sky
+    glides instead of jumping every TICK steps. Pattern and turned use the same
+    time, or the fine puffs would slide against the clouds. A frozen sky uses time
+    0, always. Pure: no graphics card. float64 throughout; the caller makes float32."""
+    k, start, rate = sky.waves(seed)
+    t = 0.0 if mode == sky.FROZEN else float(step) / day_steps    # days
+    turned = 2 * math.pi * ((t / sky.TURN_DAYS) % 1.0)
+    c, s = math.cos(turned), math.sin(turned)
+    k = np.stack([c * k[:, 0] - s * k[:, 1], s * k[:, 0] + c * k[:, 1], k[:, 2]], 1)
+    start = (start + rate * t) % 1.0
+    full = sky.HI / 100.0 * math.sqrt(sky.WAVES / 2.0)          # where shade is full, in sines of height 1 (LO is 0)
+    return np.concatenate([np.column_stack([k, start]).ravel(), [full, opacity, c, s]])
+
+
+class SkyClock:
+    """The step the drawn sky is shown at, following the world's step evenly by the
+    clock. The world does 0 to 9 steps between two pictures, by turns, so the bare
+    step would move the clouds in small jerks. This predicts sky + rate * dt, where
+    rate is the world's speed over the last second, then takes back a part of the
+    error: at a steady speed there is no lasting lag, and a speed change is taken up
+    within about a second. Worker thread only; the time and the step are arguments,
+    so it can be tested without a window or a card."""
+
+    TAU = 0.3          # seconds: how fast the correction takes up an error
+    WINDOW = 1.0       # seconds the world's speed is measured over
+    AHEAD = 3.0        # steps the sky may be ahead of the world, or as many as the world did since the last picture
+    SETTLE = 0.8       # seconds: a paused sky settles on the step within this
+
+    def __init__(self):
+        self.sky = None         # the step shown, a float; None = take the world's at once
+        self.rate = 0.0         # steps a second, as measured
+        self.past = []          # (clock time, step) of the pictures it is measured from
+        self.t = None           # clock time of the last picture
+        self.step = None        # the world's step at the last picture
+        self.key = None         # (world, seed, mode) of the last picture
+        self.pause_t = None     # clock time the pause began, and the sky then
+        self.pause_sky = None
+        self._shown = None      # the sky step of the last picture
+
+    def reset(self):
+        """The next picture takes the world's step at once, with no glide."""
+        self.sky = None
+
+    def advance(self, now, step, paused=False, key=None):
+        """The sky step for this picture. now: clock seconds; step: the world's step.
+        It jumps at once (no glide) on the first picture, after reset(), when key
+        changes (another world, seed, or clouds switched on or off), when the world
+        goes backwards (a rewind), or after more than a second without a picture."""
+        step = float(step)
+        if (self.sky is None or key != self.key or step < self.step
+                or now - self.t > 1.0):
+            self.sky, self.rate, self.past = step, 0.0, [(now, step)]
+            self.pause_t = None
+        elif paused:
+            if self.pause_t is None:
+                self.pause_t, self.pause_sky = now, self.sky
+            if step != self.step:                   # one step by hand moves it by one
+                self.pause_sky += step - self.step
+            x = min(1.0, (now - self.pause_t) / self.SETTLE)
+            ease = x * x * (3.0 - 2.0 * x)          # smoothstep: no visible jump at either end
+            self.sky = self.pause_sky + (step - self.pause_sky) * ease
+            if x >= 1.0:
+                self.sky = step                     # settled, exactly, within a second
+            self.rate, self.past = 0.0, [(now, step)]
+        else:
+            self.pause_t = None
+            dt = max(0.0, now - self.t)
+            self.past.append((now, step))
+            while len(self.past) > 2 and now - self.past[1][0] >= self.WINDOW:
+                self.past.pop(0)
+            t0, step0 = self.past[0]
+            if now > t0:
+                self.rate = (step - step0) / (now - t0)
+            pred = self.sky + self.rate * dt
+            self.sky = pred + (1.0 - math.exp(-dt / self.TAU)) * (step - pred)
+            # Hardly ahead: a sky that ran on after the world slowed down could not go back,
+            # and would stand still until the world caught up. Behind: at most 43 steps, or a
+            # quarter of a second of its speed if that is more. Never backwards.
+            self.sky = min(self.sky, step + max(self.AHEAD, step - self.step))
+            self.sky = max(self.sky, step - max(43.0, 0.25 * self.rate), self._shown)
+        self.t, self.step, self.key = float(now), step, key
+        self._shown = self.sky
+        return self.sky
+
+
 class LookPainter:
     def __init__(self, world, refresh=30):
         """refresh: how many paint() calls between energy percentile
@@ -261,8 +350,8 @@ class LookPainter:
         cls = np.where(alive, cls, 0)
         world.device.queue.write_buffer(self.cls_buf, 0, cls.astype(np.uint32))
 
-    def _ready_clouds(self, opacity):
-        """spec CLOUDS D: the sky of the world's current step, from the same waves as the sim. Reads the settings only."""
+    def _ready_clouds(self, opacity, sky_step):
+        """spec CLOUDS D: the sky at sky_step, from the same waves as the sim. Reads the settings only."""
         d, p = self.world.device, self.world.p
         if self._cloud_pipe is None:
             path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cloud_look.wgsl")
@@ -276,16 +365,15 @@ class LookPainter:
                 {"binding": b, "resource": {"buffer": buf, "offset": 0, "size": size}} for b, buf, size in (
                     (0, self.lp_buf, 80), (1, self.uq_buf, 112), (2, self.frames_buf, self.frames_size), (3, self._sky_buf, self._sky_buf.size),
                     (4, self.image_buf, self.image_size))])
-        k, start = sky.words(p.cloud_seed, p.clouds, int(self.world.t), p.day_steps)
-        turned = 0.0 if p.clouds == sky.FROZEN else 2 * math.pi * ((int(self.world.t) // sky.TICK * sky.TICK / p.day_steps / sky.TURN_DAYS) % 1.0)
-        full = sky.HI / 100.0 * math.sqrt(sky.WAVES / 2.0)          # where shade is full, in sines of height 1 (LO is 0)
-        words = np.concatenate([np.column_stack([k, start]).ravel() / 65536.0, [full, opacity, math.cos(turned), math.sin(turned)]])
+        words = sky_numbers(p.cloud_seed, p.clouds, sky_step, p.day_steps, opacity)
         d.queue.write_buffer(self._sky_buf, 0, words.astype(np.float32).tobytes())
 
     def paint(self, view, px, sun_dir, dim=1.0, yaw=None, pitch=None, window=None,
-              colour="way", forest=0.5, bonds=True, quality=False, creatures=True, clouds=0.0):
+              colour="way", forest=0.5, bonds=True, quality=False, creatures=True, clouds=0.0, sky_step=None):
         """(H, W, 3) uint8 picture of the world look (spec LOOK L1). creatures False: only the land, no creatures and no bonds.
-        clouds (spec CLOUDS D): how strongly the clouds of a world that has them are drawn, 0 to 1."""
+        clouds (spec CLOUDS D): how strongly the clouds of a world that has them are drawn, 0 to 1.
+        sky_step: the step the drawn sky is shown at, a fraction allowed; None means the world's
+        own step, exactly, so the picture depends on the world only."""
         world = self.world
         p = world.p
         N, S, cap = p.N, p.S, p.capacity
@@ -359,7 +447,7 @@ class LookPainter:
 
         cloudy = clouds > 0 and bool(getattr(p, "clouds", 0))
         if cloudy:
-            self._ready_clouds(float(clouds))
+            self._ready_clouds(float(clouds), self.world.t if sky_step is None else sky_step)
         enc = world.device.create_command_encoder()
         enc.clear_buffer(self.counts_buf)
         if self.keybuf is not None:
