@@ -22,7 +22,7 @@ def swarm_mean(stem):
 
 def read(stem):
     rows = [r for r in csv.DictReader(open(stem + "-days.csv")) if int(r["day"]) in LAST]
-    assert len(rows) == 4, stem
+    assert [int(r["day"]) for r in rows] == list(LAST), stem
     f = lambda r, k: float(r[k])
     out = {"creatures": np.mean([f(r, "n") for r in rows])}
     for w in WAYS:
@@ -48,7 +48,7 @@ def main():
     print("%-34s" % "" + "".join("%13s" % ("%s-%s" % n) for n in names))
     for k in got[names[0]]:
         print("%-34s" % k + "".join("%13.5g" % got[n][k] for n in names))
-    print("\nagainst clear; luck = |second clear run - clear|; the bar is twice luck")
+    print("\nagainst clear; luck = |second clear run - clear|; the bar is twice luck; speeds times 100")
     for k, unit in (("waste %", 1), ("largest swarm %", 1), ("shade/sun speed", 100), ("creatures", 1)):
         for w in WORLDS:
             c = got[w, "clear"][k]

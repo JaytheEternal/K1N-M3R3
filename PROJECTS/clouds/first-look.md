@@ -46,4 +46,26 @@ Not blind in one place: while building the films, Claude saw one film picture wi
 
 ## Result
 
-<!-- write this after the numbers are opened -->
+12/29/2026, late evening. Read with `first-look-numbers.py` by the rules above; `python -B PROJECTS/clouds/first-look-numbers.py FOLDER` prints every number.
+
+**Clouds do not change who lives there in a way that repeats, but creatures do behave differently.** One of the three rules is met.
+
+| Rule | World | Clear | Twice luck | Drifting | Frozen | Met by drifting clouds? |
+|---|---|---|---|---|---|---|
+| 1. Waste eaters, % of all | mixed | 8.1 | 0.2 | 9.1 (+1.0) | 7.8 (-0.3) | No: up in one world, |
+| | specialist | 4.3 | 0.7 | 4.2 (0.0) | 6.0 (+1.8) | unchanged in the other |
+| 2. Largest swarm, % of the grass and plains eaters in the sun | mixed | 67.5 | 0.6 | 63.4 (-4.2) | 61.2 (-6.3) | No: down in both, |
+| | specialist | 67.8 | 0.7 | 62.8 (-4.99) | 62.4 (-5.4) | but not by 5 points |
+| 3. Speed under shade / in bright sun | mixed | 1.00 | 0.02 | 1.07 | 1.07 | Yes: 6 to 7 % faster |
+| | specialist | 1.00 | 0.001 | 1.06 | 1.05 | under shade, in both |
+
+**Jay's bet: half of it holds** (rule: "if only one of 2 and 3 happens"). The tactics changed: grass and plains eaters move 6 to 7 % faster under a cloud than in bright sun. The swarm shrank in both worlds by far more than luck, but stayed short of the 5 points set before the runs, by a hair in the specialist world. It is loosened, not broken up. Jay's own reading, "very wrong", is harder on the bet than the rule is.
+
+**Claude's bet: one part of three holds.** The totals stayed within 5 % (-1.0 % and -1.4 %). The waste eaters did not gain in both worlds. Frozen clouds did not change more throughout: more than drifting ones for the swarm in both worlds, less for the speed.
+
+**Beside them, without a rule:**
+- Light on the ground in these four days: +0.1 % (mixed) and -2.0 % (specialist) under drifting clouds.
+- On the followed day 33, kinds of death look the same everywhere. More die under shade (25 to 27 % against 20 %) and fewer in bright sun, but how many creatures stand in the shade was not weighed in.
+- The other ways of life swing widely between the two clear runs (grass eaters 24 % and 16 % in the mixed world), so their differences under clouds say nothing.
+
+**Limits.** Two worlds, one sky, and one pair of clear runs per world as the measure of luck, which is a rough one. The clear worlds were counted under the same sky laid over them, and there the speeds are equal: so it is the shade itself, not the places it passes over. Why creatures speed up under shade was not measured. The clouds let 40 % of the light through at their thickest.
