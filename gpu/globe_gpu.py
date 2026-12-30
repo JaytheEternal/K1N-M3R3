@@ -452,6 +452,7 @@ class GpuGlobe:
         else:
             self.bhv_buf = d.create_buffer(size=16, usage=st)
             self.bhv_size = 16
+        self._hr = None   # headroom(): made when first asked for
         self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
         self.follow = 0    # spec CT1 experiment hook (NOT a world option, NOT saved): see set_follow()
         # F3-lite (spec BP-1 v1.7, report only): guild label per slot + food / harm / deaths totals per label
@@ -1330,11 +1331,38 @@ class GpuGlobe:
 
     def headroom(self):
         """Spec CF1 G2: how far today's numbers are from the u32 limit = 2^32 / max(1, field max, living energy max).
-        Reads the field and the creatures back (call it at most about once a second)."""
-        P = self.get_parts()
-        alive = P[gc.ROW_ALIVE] == 1
-        emax = int(P[gc.ROW_E][alive].max()) if alive.any() else 0
-        return float(2 ** 32) / max(1, int(self.get_field().max()), emax)
+        The card finds the largest number itself: reading the tables back held a full world up for 78 ms a second."""
+        d, q = self.device, self.device.queue
+        if self._hr is None:
+            path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "headroom.wgsl")
+            with open(path, encoding="utf-8") as f:
+                mod = d.create_shader_module(code=f.read())
+            pipe = d.create_compute_pipeline(layout="auto", compute=dict(module=mod, entry_point="largest"))
+            U = wgpu.BufferUsage
+            out = d.create_buffer(size=4, usage=U.STORAGE | U.COPY_SRC | U.COPY_DST)
+
+            def sizes(*n):
+                return d.create_buffer_with_data(data=np.array([*n, 0], np.uint32), usage=U.UNIFORM)
+
+            def group(values, n, alive_at, energy_at):
+                return d.create_bind_group(layout=pipe.get_bind_group_layout(0), entries=[
+                    dict(binding=i, resource=dict(buffer=b, offset=0, size=b.size))
+                    for i, b in enumerate((sizes(n, alive_at, energy_at), values, out))])
+            cap = self.p.capacity
+            parts = group(self.parts_buf, cap, cap * gc.ROW_ALIVE, cap * gc.ROW_E)
+            self._hr = pipe, out, parts, [group(b, self.n_cells, 0xFFFFFFFF, 0) for b in self.fld.fields]
+        pipe, out, parts, fields = self._hr
+        enc = d.create_command_encoder()
+        enc.clear_buffer(out)
+        cp = enc.begin_compute_pass()
+        cp.set_pipeline(pipe)
+        for bg, n in ((parts, self.p.capacity), (fields[self.fld.cur], self.n_cells)):
+            groups = (n + 255) // 256
+            cp.set_bind_group(0, bg)
+            cp.dispatch_workgroups(min(groups, 256), (groups + 255) // 256, 1)
+        cp.end()
+        q.submit([enc.finish()])
+        return float(2 ** 32) / max(1, int(np.frombuffer(q.read_buffer(out), np.uint32)[0]))
 
     def math_check(self, key):
         """Runs ONLY the math_check entry point; OVERWRITES the particle state."""

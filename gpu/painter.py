@@ -23,6 +23,16 @@ import globe_geom as gg
 import snap_globe as sg
 
 
+def rgb_of(raw, W, H):
+    """The picture as (H, W, 3) bytes from the card's four bytes a pixel. Colour by colour: numpy copies [..., :3] in one go
+    pixel by pixel, three to four times as slowly, and the sim waits for it."""
+    four = np.frombuffer(raw, np.uint8, W * H * 4).reshape(H, W, 4)
+    out = np.empty((H, W, 3), np.uint8)
+    for i in range(3):
+        out[..., i] = four[..., i]
+    return out
+
+
 class GpuPainter:
     def __init__(self, world, refresh=30):
         """refresh: how many paint() calls between recomputations of the
@@ -395,5 +405,4 @@ class GpuPainter:
                                                  wgpu.Range(offset=0, size=nbytes))
         except Exception:
             raw = world.device.queue.read_buffer(self.image_buf)[:nbytes]
-        rgb = np.frombuffer(raw, dtype=np.uint8, count=nbytes)
-        return rgb.reshape(W * H, 4)[:, :3].copy().reshape(H, W, 3)
+        return rgb_of(raw, W, H)

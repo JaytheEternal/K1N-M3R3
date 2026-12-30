@@ -20,6 +20,7 @@ import bp_terrain
 import bond_run
 import body_stats
 import terrain
+from painter import rgb_of
 
 NEAR = 8.0                                          # spec LOOK L6: from this width of a square on, creatures are discs
 AIR = 0.94          # spec QUALITY Q4: the globe of the Quality look is a little smaller
@@ -413,8 +414,7 @@ class LookPainter:
 
         nbytes = W * H * 4
         raw = world.device.queue.read_buffer(self.image_buf, 0, nbytes)
-        rgb = np.frombuffer(raw, dtype=np.uint8, count=nbytes)
-        return rgb.reshape(W * H, 4)[:, :3].copy().reshape(H, W, 3)
+        return rgb_of(raw, W, H)
 
     def _sync_group(self, world):
         """Rebuild the bind group when a buffer was replaced (genes / bonds
