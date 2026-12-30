@@ -84,6 +84,19 @@ Rule: one right answer every time = a script; needs judgment = a habit. Nothing 
 | **pointer** | a new script that reads a run's numbers | first line: `study_page.require_open(["FOLDER/NAME"])`. The csv files themselves are not locked |
 Hooks: `git config core.hooksPath git-hooks` once per checkout; then the hooks are always the repo's own, no copying.
 
+## 2c. For other projects too (12/29): not tied to Kinmere
+Copy the file, or point at one shared copy, and do what the last column says.
+| tool | what it does | switch it on elsewhere |
+|---|---|---|
+| tools/session_tokens.py | warns Claude at 12 and 15 million tokens to write a handoff for a fresh session; sends nothing, keeps numbers only | in that project's `.claude/settings.local.json`, under hooks, UserPromptSubmit: `python -B "<FOLDER>/session_tokens.py" --hook --state "<FOLDER>/state"`. The count of one session: `python -B session_tokens.py FILE.jsonl` |
+| hookify-tell-claude.local.py (only on the PC, in Kinmere's .claude folder) | passes the text of local hookify rules on to Claude, which Hookify itself does not do | copy it and the `hookify.*.local.md` rules you want into that `.claude` folder; PreToolUse entry as in Kinmere's `settings.local.json`. The rule about the failing drive fits every project |
+| PROJECTS/gemini-review.ps1 | a second opinion on a commit from Gemini, free tier | keep it in a subfolder of the repo, set GEMINI_API_KEY, `-Range HEAD`. Its prompt says what Kinmere is (near line 185): change that text |
+| proofwork/guard_run.py | runs a command and stops it when free memory gets low, or after a time limit | copy; `python -B guard_run.py [--floor GB] [--limit SECONDS] -- <command>` |
+| tools/watch_file.py | waits until a file appears and stops growing, cheaper than asking again and again | copy; `python -B watch_file.py "<pattern>" --new-only --timeout 7200` |
+| tools/release_tag.py | refuses a release whose tag is not signed with the SSH key | copy; `python -B tools/release_tag.py TAG`, or call it from a pre-push hook as git-hooks/pre-push does |
+| tools/push_notes.py | says when a release is due and lists merged branches and leftovers; changes nothing | copy; needs a CHANGELOG.md laid out like ours; call it from a pre-push hook, or `--release`, `--tidy` by hand |
+| git-hooks/commit-msg | blocks a commit without the Claude and Team Sylas tags | copy the folder's file, then `git config core.hooksPath git-hooks`. pre-commit and pre-push hold Kinmere's own rules: take only the parts you want |
+
 ## 3. Lints (0 findings = good; run before every checkpoint)
 - `python -B CB/tools/mem_lint.py --root . --memory <HOME>/.claude/projects/<PROJECT-MEMORY>/memory --also <WORKSPACE> --also CB`
 - `python -B CB/tools/code_lint.py --root .`  (code_lint_keep.txt = kept on purpose, each with a reason)
