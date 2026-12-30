@@ -36,7 +36,13 @@ Two worlds give a sign, not proof. If only one of 2 and 3 happens, half of Jay's
 
 ## What Jay saw, before any measurement was opened
 
-<!-- the date, then Jay's own words; write this after watching the films -->
+12/29/2026, 11:11 PM ET. Two sources: the side-by-side films of the eight runs (four skies at once, the counts cut off; the clouds are not drawn in them), and a live world of more than 700,000 creatures with drifting clouds on, open in the viewer that evening. Jay did not say which part rests on which.
+
+> "Now as for its impacts on the sim, I can tell my prediction was very wrong, and it makes sense. Clouds have to be bunched up in storms to really block out the sun in real life, if theyre too thin or cirrus clouds, the suns beaming right on through. Which is a good primer for the trees next, and groundwork for weather in the future."
+
+About the picture, from the live world: "I really love how they turned out. I think they could be a bit smoother as they glide over the world? right now they kind of slowly teleport/jump forward".
+
+Not blind in one place: while building the films, Claude saw one film picture with its counts still on it (mixed-drift, day 21; no other run beside it). No result file had been opened when these words were written (11:11 PM); the first commit then failed on a signing setting, and a few result files were on screen before the second try.
 
 ## Result
 
