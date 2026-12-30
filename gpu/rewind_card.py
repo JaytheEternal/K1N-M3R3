@@ -14,6 +14,7 @@ import rewind
 
 CHUNK_BYTES = 64_000_000       # about 64 MB of whole brain rows a chunk
 PARAMS = 8                     # u32 words: births, first, per, BW, chunk_start, 0, 0, 0
+BLOCK = 1 << 28   # the driver hands out card memory in blocks of this size: a chunk may cost a whole new one
 
 
 def _usage():
@@ -27,11 +28,12 @@ class CardLog:
     (step, chunk, start, count) in the order they were recorded; repeats are kept,
     and going back newest first leaves the oldest kept row of a slot in place."""
 
-    def __init__(self, world, free_list, on_no_room=None, pipes=None):
+    def __init__(self, world, free_list, on_no_room=None, pipes=None, may_grow=None):
         self.world = world
         self.device = world.device
         self.free_list = free_list          # [(rows_buf, slots_buf, capacity_rows)]
         self.on_no_room = on_no_room        # called when a chunk cannot be made
+        self.may_grow = may_grow            # asked with a size before a chunk is made: may the history hold that too?
         self.chunks = []                    # [rows_buf, slots_buf, capacity, used]
         self.entries = []
         self.dead = False
@@ -76,26 +78,32 @@ class CardLog:
                 chunk = [rows, slots, have, 0]
                 self.chunks.append(chunk)
                 return chunk
+        if self.may_grow is not None and not self.may_grow(cap * (self.bw * 4 + 4)):
+            return None
+        rows = None
         try:
             rows = self.device.create_buffer(size=cap * self.bw * 4, usage=_usage())
             slots = self.device.create_buffer(size=cap * 4, usage=_usage())
         except Exception:
+            if rows is not None:
+                rows.destroy()
             return None
         chunk = [rows, slots, cap, 0]
         self.chunks.append(chunk)
         return chunk
 
     def _pass(self, entry, brains, rows_buf, slots_buf, count, first, start):
-        """One compute pass, submitted on its own: parameters get their own buffer,
-        so several passes never share one that write_buffer would overwrite."""
+        """One compute pass, submitted on its own: so the
+        parameters of one never meet those of the next."""
         import wgpu
         params = np.array([count, first, brains.per, self.bw, start, 0, 0, 0],
                           dtype=np.uint32)
-        pbuf = self.device.create_buffer(
-            size=PARAMS * 4,
-            usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
-        self.device.queue.write_buffer(pbuf, 0, params)
         pipe = self._pipeline(entry)
+        pbuf = self._pipes.get("params")   # one for all: every pass writes it and is submitted before the next writes
+        if pbuf is None:
+            pbuf = self._pipes["params"] = self.device.create_buffer(
+                size=PARAMS * 4, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self.device.queue.write_buffer(pbuf, 0, params)
         bufs = [pbuf] + list(brains.blocks) + [brains.LIST, rows_buf, slots_buf]
         bg = self.device.create_bind_group(layout=self._pipes["layout"], entries=[
             dict(binding=i, resource=dict(buffer=b, offset=0, size=b.size))
@@ -108,8 +116,6 @@ class CardLog:
         cp.dispatch_workgroups(min(groups, 65535), (groups + 65534) // 65535, 1)
         cp.end()
         self.device.queue.submit([enc.finish()])
-        if hasattr(pbuf, "destroy"):
-            pbuf.destroy()
 
     def record(self, brains, births, t):
         """Copy each child slot's brain row and slot number into the log, on the card.
@@ -185,16 +191,18 @@ class CardSnap(rewind.Snap):
     from the card only when asked, byte for byte as today's Snap of the same moment.
     Plain values, the record, and the small or awkward tables are kept as today."""
 
-    def __init__(self, world, tables, buffers):
-        self.card = {name: (buffers[name], shape, dt)
-                     for name, _src, shape, dt in tables}
+    def __init__(self, world, tables, buf):
+        self.card, at = {}, 0              # name: (where it starts in the one buffer, shape, dtype)
+        for name, _src, shape, dt in tables:
+            self.card[name] = (at, shape, dt)
+            at += int(np.prod(shape)) * 4
         super().__init__(world, None, defer=tuple(self.card))
-        self.buffers = buffers
+        self.buf = buf
         self._device = world.device
 
     @property
     def nbytes_card(self):
-        return sum(buf.size for buf in self.buffers.values())
+        return self.buf.size if self.buf is not None else 0
 
     def has(self, name):
         return name in self.card or super().has(name)
@@ -202,8 +210,8 @@ class CardSnap(rewind.Snap):
     def get(self, name):
         if name not in self.card:
             return super().get(name)
-        buf, shape, dt = self.card[name]
-        raw = self._device.queue.read_buffer(buf, 0, int(np.prod(shape)) * 4)
+        at, shape, dt = self.card[name]
+        raw = self._device.queue.read_buffer(self.buf, at, int(np.prod(shape)) * 4)
         a = np.frombuffer(raw, dt).reshape(shape)
         if name == "memories":
             if np.any((a < -127) | (a > 127)):
@@ -212,10 +220,9 @@ class CardSnap(rewind.Snap):
         return a.copy()
 
     def destroy(self):
-        for buf in self.buffers.values():
-            if hasattr(buf, "destroy"):
-                buf.destroy()
-        self.buffers = {}
+        if self.buf is not None:
+            self.buf.destroy()
+        self.buf = None
         self.card = {}
 
 
@@ -227,6 +234,7 @@ class CardHistory(rewind.Snaps):
         super().__init__(keep)
         self.free_list = []        # chunks of dropped logs, used again
         self.pipes = {}
+        self.room = None           # what the history may hold, as measured at the last point
         self.need_fresh = False    # the card ran out of room between two points: a new point is due now
 
     # ---- which way
@@ -236,9 +244,8 @@ class CardHistory(rewind.Snaps):
 
     def card_bytes(self):
         """What the history holds on the card."""
-        if not self.on_card:
-            return sum(b.size for b in self.copy_bufs.values())
-        return self._used() + sum(r.size + s.size for r, s, _cap in self.free_list)
+        free = sum(r.size + s.size for r, s, _cap in self.free_list)   # counted also when no point is left
+        return free + (self._used() if self.on_card else sum(b.size for b in self.copy_bufs.values()))
 
     def _used(self):
         return sum(s.nbytes_card + s.undo.nbytes for s in self.items)
@@ -257,7 +264,7 @@ class CardHistory(rewind.Snaps):
         free, _name = memory_need.card_room(getattr(world, "device_name", None))
         if free is None:
             return None
-        limit = free + self.card_bytes() - memory_need.SPARE - 1_000_000_000
+        limit = free + self.card_bytes() - memory_need.SPARE - BLOCK
         return limit if limit >= 2 * self.point_bytes(world) + 256_000_000 else None
 
     # ---- points
@@ -279,42 +286,52 @@ class CardHistory(rewind.Snaps):
                 world.undo = None
                 self.clear()
         if self.on_card:
+            world.undo = None
             self.clear()
         self.need_fresh = False
         return False
 
     def take_card(self, world, limit):
-        """Copy every card table of the point with one submit and start its log. Old points go first, so that this
-        point and a log as long as the last one still fit."""
+        """Copy every card table of the point into one buffer with one submit and start its log. Old points go first,
+        so that this point and the first chunk of its log fit; the log drops more of them as it grows. (One buffer: the
+        driver hands out memory in blocks of 256 MB, and a table each wasted half of them.)"""
+        self.room = limit
         if self.items and not self.on_card:
             self.clear()
         tables = card_tables(world)
-        coming = self.point_bytes(world) + (self.items[-1].undo.nbytes if self.items else 0)
+        coming = self.point_bytes(world) + CHUNK_BYTES
         while self.items and (len(self.items) >= self.keep or self._used() + coming > limit):
             self._drop_oldest()
         while self.free_list and self.card_bytes() + self.point_bytes(world) > limit:
             for buf in self.free_list.pop()[:2]:
                 buf.destroy()
-        buffers = {}
-        enc = world.device.create_command_encoder()
-        for name, src, shape, _dt in tables:
-            size = int(np.prod(shape)) * 4
-            buffers[name] = world.device.create_buffer(size=size, usage=_usage())
-            enc.copy_buffer_to_buffer(src, 0, buffers[name], 0, size)
-        world.device.queue.submit([enc.finish()])
-        snap = CardSnap(world, tables, buffers)
+        buf = world.device.create_buffer(size=self.point_bytes(world), usage=_usage())
+        try:
+            enc, at = world.device.create_command_encoder(), 0
+            for _name, src, shape, _dt in tables:
+                size = int(np.prod(shape)) * 4
+                enc.copy_buffer_to_buffer(src, 0, buf, at, size)
+                at += size
+            world.device.queue.submit([enc.finish()])
+            snap = CardSnap(world, tables, buf)
+        except Exception:
+            buf.destroy()
+            raise
         self._new_log(world, snap)
         self.items.append(snap)
         self.need_fresh = False
         return snap
 
     def _new_log(self, world, snap):
-        snap.undo = world.undo = CardLog(world, self.free_list, self._no_room, self.pipes)
+        snap.undo = world.undo = CardLog(world, self.free_list, self._no_room, self.pipes, self._may_grow)
 
     def _drop_oldest(self):
         snap = self.items.pop(0)
         snap.undo.free()
         snap.destroy()
+
+    def _may_grow(self, size):
+        return self.room is None or self.card_bytes() + size <= self.room
 
     def _no_room(self):
         """A chunk could not be made between two points: drop the oldest point; if only the newest is left, drop

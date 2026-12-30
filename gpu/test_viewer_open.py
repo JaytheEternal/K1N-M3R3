@@ -14,7 +14,7 @@ import full_world
 import savegame
 import viewer
 import painter
-import rewind
+import rewind_card
 import memory_need
 
 FAILS = 0
@@ -250,14 +250,14 @@ def part2():
             check_broken_keeps(v, old, saved, 'O2 painter raises')
         finally:
             painter.GpuPainter = orig_painter
-        orig_take = rewind.Snaps.take
+        orig_take = rewind_card.CardHistory.take
         def bad_take(self, world):
             raise RuntimeError('snap boom')
-        rewind.Snaps.take = bad_take
+        rewind_card.CardHistory.take = bad_take
         try:
             check_broken_keeps(v, old, saved, 'O2 snap raises')
         finally:
-            rewind.Snaps.take = orig_take
+            rewind_card.CardHistory.take = orig_take
     finally:
         del v
         gc.collect()
@@ -417,10 +417,10 @@ def part5b():
             readings.append(r[0])
         if skipped:
             return
-        orig_take = rewind.Snaps.take
+        orig_take = rewind_card.CardHistory.take
         def bad_take(self, world):
             raise RuntimeError('snap boom')
-        rewind.Snaps.take = bad_take
+        rewind_card.CardHistory.take = bad_take
         try:
             for i in range(5):
                 request_load(v, saved)
@@ -431,7 +431,7 @@ def part5b():
                     break
                 readings.append(r[0])
         finally:
-            rewind.Snaps.take = orig_take
+            rewind_card.CardHistory.take = orig_take
         if skipped:
             return
         wb = memory_need.world_bytes(v.world.p, v.world.bgene_seed is not None, v.world.bond_on)

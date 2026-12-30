@@ -1,5 +1,5 @@
 # test_rewind_card.py -- the rewind history on the card: bookkeeping with stand-ins,
-# and the two shaders on a processor adapter when wgpu has one (never the real card).
+# no card needed. The shaders themselves run in test_rewind_exact.py, on the card.
 # Run: python -B test_rewind_card.py -> REWIND CARD OK
 import sys
 import types
@@ -53,8 +53,8 @@ class Queue:
         for batch in batches:
             for cmd in batch:
                 if cmd[0] == "copy":
-                    _k, src, dst, size = cmd
-                    dst.data[:size] = src.data[:size]
+                    _k, src, so, dst, do, size = cmd
+                    dst.data[do:do + size] = src.data[so:so + size]
                 else:
                     _k, entry, bufs, groups = cmd
                     self.device.run_pass(entry, bufs)
@@ -64,8 +64,8 @@ class Enc:
     def __init__(self):
         self.cmds = []
 
-    def copy_buffer_to_buffer(self, src, _so, dst, _do, size):
-        self.cmds.append(("copy", src, dst, size))
+    def copy_buffer_to_buffer(self, src, so, dst, do, size):
+        self.cmds.append(("copy", src, so, dst, do, size))
 
     def begin_compute_pass(self):
         return Pass(self)
@@ -296,10 +296,25 @@ def main():
     one = hist.nbytes()
     for i in range(1, 6):
         w.t = i * 100
-        hist.take_card(w, limit=one * 2)
+        hist.take_card(w, limit=one * 2 + rewind_card.CHUNK_BYTES)
     check("over the room limit the oldest point goes first",
           hist.nbytes() <= one * 2 and [s.t for s in hist.items] == [400, 500], hist.nbytes())
     check("a point asks has() for a table on the card", all(hist.items[0].has(n) for n in ("bgenes", "bonds", "genome", "slot_words")))
+
+    # The log grows past the room between two points: the oldest point goes, the newest stays, the room holds.
+    w = World()
+    hist = rewind_card.CardHistory()
+    hist.take_card(w, limit=10 ** 12)
+    w.t = 100
+    room = hist.point_bytes(w) * 2 + 3 * (rewind_card.CHUNK_BYTES + 6 * 4)
+    hist.take_card(w, limit=room)
+    most = 0
+    for t in range(4):
+        w.set_births(list(range(6)))
+        w.undo.record(w.brains, 6, 100 + t)
+        most = max(most, hist.card_bytes())
+    check("a growing log drops the oldest point and stays in the room",
+          [s.t for s in hist.items] == [100] and most <= room and not hist.need_fresh and len(w.undo.entries) == 4, (most, room))
 
     # Failure to make a chunk mid-interval.
     w = World()
@@ -329,19 +344,22 @@ def main():
     check("clear destroys the card buffers", all(b.destroyed for b in made)
           and len(hist.items) == 0)
 
-    # The shaders on a processor adapter, if wgpu has one here. Never the real card.
-    try:
-        import wgpu as real_wgpu
-        adapter = real_wgpu.gpu.request_adapter_sync(force_fallback_adapter=True)
-        info = adapter.info
-        kind = info.get("adapter_type") if isinstance(info, dict) else getattr(
-            info, "adapter_type", None)
-        if str(kind).upper() != "CPU":
-            print("SKIP processor adapter: adapter_type is", kind)
-        else:
-            print("processor adapter found; shader run is Jay's to do on the PC")
-    except Exception as e:
-        print("SKIP processor adapter here:", type(e).__name__)
+    # A card that suddenly has little room: the chunks of the dropped point go too.
+    w = World()
+    hist = rewind_card.CardHistory()
+    hist.take_card(w, limit=10 ** 12)
+    for t in range(30):
+        w.set_births(list(range(30)))
+        w.undo.record(w.brains, 30, t)
+    w.t = 100
+    hist.take_card(w, limit=hist.point_bytes(w) * 2)
+    check("less room: the free chunks go", hist.card_bytes() <= hist.point_bytes(w) * 2, hist.card_bytes())
+    w.device.fail_create = True
+    hist.limit = lambda world: 10 ** 12
+    old, rewind.Snaps.take = rewind.Snaps.take, lambda self, world: None
+    hist.take(w)
+    rewind.Snaps.take = old
+    check("the card says no to a point: no dead log stays with the world", w.undo is None and not hist.items)
 
     print("REWIND CARD FAILED", len(BAD)) if BAD else print("REWIND CARD OK")
     return 1 if BAD else 0
