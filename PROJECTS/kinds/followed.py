@@ -10,7 +10,7 @@ half = looks >= 51
 
 
 def line(name, m):
-    land = m & (part <= .1) & ~polar
+    land = m & (part < .1) & ~polar
     a, b = land & half, land
     print("%-26s half a day: %6d, switch %3.0f%% lowland %3.0f%% land %3.0f%% | land: %6d, follow the sun %5.1f%%, clock %.2f, in daylight %.0f%% | an eighth of a day: %7d, follow %5.1f%%" % (
         name, (m & half).sum(), *(100 * x[m & half].mean() if (m & half).any() else 0 for x in ((part >= .1) & (part <= .9), part > .9, part < .1)),
@@ -24,6 +24,11 @@ for title, key in (("diet clump of the ancestor", clump), ("founder family", fam
     ids, n = np.unique(key[(kind == 4) & half], return_counts=True)
     for q in ids[np.argsort(-n)][:8]:
         line(str(q), (kind == 4) & (key == q))
+print()
+two = np.isin(fam, (217394, 378260))
+line("the two, everything", two & (kind == 4))
+line("the others, everything", ~two & (kind == 4))
+line("the others, all labels", ~two)
 print("\nall labels, by founder family")
 ids, n = np.unique(fam[half & (part <= .1) & ~polar], return_counts=True)
 for q in ids[np.argsort(-n)][:8]:

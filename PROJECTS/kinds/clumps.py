@@ -52,13 +52,14 @@ def clumps(dens, ratio=2.):
     for c in order[:np.count_nonzero(dens > 0)]:
         near = c + STEPS
         near = near[(near >= 0) & (near < dens.size)]
-        peaks = sorted({find(q) for q in near[seen[near]]}, key=lambda q: -dens[q])
+        near = near[seen[near]]
+        peaks = sorted({find(q) for q in near}, key=lambda q: (-dens[q], q))
         seen[c] = True
         if peaks:
-            top[c] = peaks[0]
             for q in peaks[1:]:
                 if dens[q] < ratio * dens[c]:
                     top[q] = peaks[0]
+            top[c] = find(near[np.argmax(dens[near])])           # uphill, not to the highest peak around
     return np.array([find(c) for c in range(dens.size)])
 
 
@@ -82,12 +83,11 @@ def one(job):
     pairs = [[1 - gap(fam[(peak == a["id"]) & all4], fam[(peak == b["id"]) & all4]) for b in out] for a in out]
     # what is in the box: distance to the lines, in points of share
     a = share[:, all4] / 655.36
-    s = np.sort(share[:, all4], axis=0)[::-1] / 655.36
-    o = np.argsort(-share[:, all4], axis=0, kind="stable")[:2]
-    pair = (np.sort(o, axis=0) == [[0], [1]]).all(axis=0) | (np.sort(o, axis=0) == [[2], [3]]).all(axis=0)
+    toown = np.min([np.maximum(80 - a[i] - a[j], (np.maximum(a[k], a[m]) - np.minimum(a[i], a[j])) / 2)
+                    for i, j, k, m in ((0, 1, 2, 3), (2, 3, 0, 1))], axis=0)     # the pair must reach 80 and be the two largest
     line = dict(waste=float((a[1] + a[3] >= 70).mean()), grass=float((a[0] >= 70).mean()), plains=float((a[2] >= 70).mean()),
-                own=float((pair & (s[0] + s[1] >= 75)).mean()))
-    line["any"] = float(((a[1] + a[3] >= 70) | (a[0] >= 70) | (a[2] >= 70) | (pair & (s[0] + s[1] >= 75))).mean())
+                own=float((toown <= 5).mean()))
+    line["any"] = float(((a[1] + a[3] >= 70) | (a[0] >= 70) | (a[2] >= 70) | (toown <= 5)).mean())
     foods = np.bincount((a >= 15).sum(axis=0), minlength=5) / a.shape[1]
     return dict(file=os.path.basename(path), t=int(z["t"]), N=int(z["N"]), gene=gene, sigma=sigma, alive=int(way.size), every=float(all4.mean()),
                 clumps=out, overlap=pairs, line=line, foods=foods.tolist(), fams=int(np.unique(fam[all4]).size))

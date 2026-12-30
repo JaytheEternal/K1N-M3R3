@@ -56,6 +56,7 @@ with ThreadPoolExecutor(4) as pool:
         if k + 6 < len(files):
             ahead.append(pool.submit(load, files[k + 6]))
         s, p, same = q["slot"].astype(np.int64), q["sq"], q["same"] & (k > 0)
+        assert (q["src"][same] == s[same]).all()    # labels go back to the own slot at every look
         now = np.zeros(CAP, bool)
         now[s[same]] = True
         close(np.flatnonzero(on & ~now))
@@ -73,7 +74,8 @@ with ThreadPoolExecutor(4) as pool:
         on[s] = True
 close(np.flatnonzero(on))
 kind, looks, inlow, sun, walk, polar, first, anc = np.concatenate(done, axis=1)
-at = np.zeros(CAP, np.int64)
+at = np.full(CAP, -1)
 at[z["slot"]] = np.arange(z["slot"].size)
 anc = at[anc.astype(np.int64)]
+assert (anc >= 0).all()
 np.savez(d + "/followed.npz", kind=kind, looks=looks, inlow=inlow, sun=sun, walk=walk, polar=polar, first=first, clump=peak[anc], fam=fam[anc], ancway=way[anc])

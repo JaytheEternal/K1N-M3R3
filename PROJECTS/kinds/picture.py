@@ -16,7 +16,8 @@ share, sq, fam = z["diet"].astype(np.int64), z["sq"], z["fam"]
 cell = cells(share)
 peak = clumps(smooth(np.bincount(cell, minlength=SIDE ** 3), .03))[cell]
 every = ways(share) == 4
-lowmix = peak == 76667
+ids = [q for q in np.unique(peak[every]) if (every & (peak == q)).sum() >= .1 * every.sum()]
+lowmix = peak == max(ids, key=lambda q: z["low"][every & (peak == q)].mean())
 assert not (np.isin(fam, TRAVEL) & lowmix & every).any()
 groups = [np.isin(fam, TRAVEL), lowmix, ~np.isin(fam, TRAVEL) & ~lowmix]
 nbr, cen, area = r.geom()
