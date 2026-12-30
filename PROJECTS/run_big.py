@@ -1,18 +1,19 @@
 # run_big.py -- carry a saved world on without a window, saving under new names. The start save is only read.
-# python -B run_big.py SAVE OUTFOLDER [--gpu FOLDER] [--every STEPS] [--steps N] [--same SAVE2]
+# python -B run_big.py SAVE OUTFOLDER [--gpu FOLDER] [--every STEPS] [--steps N] [--same SAVE2] [--check]
 #   --check   load, compare every part of the world on the card with the file, stop
-#   --same    after the run, compare the world with another save of the same step
+#   --same    after the run, compare the world with another save of the same step, save nothing
 # A file named STOP in OUTFOLDER ends the run: it saves first.
 import argparse
 import os
 import sys
 import time
+from collections import deque
 
 ap = argparse.ArgumentParser()
 ap.add_argument("save")
 ap.add_argument("out")
 ap.add_argument("--gpu", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gpu"))
-ap.add_argument("--every", type=int, default=43000)
+ap.add_argument("--every", type=int, default=86000)
 ap.add_argument("--steps", type=int, default=0)
 ap.add_argument("--check", action="store_true")
 ap.add_argument("--same", default="")
@@ -78,7 +79,7 @@ def keep(world, hist):
     if os.path.exists(path):
         say("exists already, not written again: " + path)
         return
-    savegame.save(world, path + ".part", hist)
+    savegame.save(world, path + ".part", list(hist))
     os.replace(path + ".part", path)
     say("saved %s (%.2f GB)" % (os.path.basename(path), os.path.getsize(path) / 2 ** 30))
 
@@ -93,10 +94,13 @@ if a.check:
     bad = compare(world, a.save)
     say("SAME as the file" if not bad else "DIFFERENT: " + ", ".join(bad))
     raise SystemExit(1 if bad else 0)
-start, t1, last, worst = world.t, time.time(), world.t, 0
+hist = deque(hist, maxlen=3000)
+start, t1, last, worst = world.t, time.monotonic(), world.t, 0
 end = start + a.steps if a.steps else None
 while end is None or world.t < end:
     L = world.step()
+    hist.append((L["t"], L["n_alive"], L["births"], L["deaths"], L["sun_in"], L["decay_out"], L["metabolism_out"],
+                 L["error"]))   # the viewer's graphs, same rows as Viewer.append_ledger
     if L["error"]:
         worst = max(worst, abs(L["error"]))
     if L.get("overflow"):
@@ -105,19 +109,19 @@ while end is None or world.t < end:
     if world.t % 1000 == 0:
         alive = int((world.get_parts()[gc.ROW_ALIVE] == 1).sum())
         say("step %d day %.2f alive %d, %.1f steps/s, largest energy error %d" % (world.t, 1 + world.t / world.p.day_steps, alive,
-                                                       (world.t - last) / (time.time() - t1), worst))
-        t1, last = time.time(), world.t
+                                                       (world.t - last) / max(time.monotonic() - t1, 1e-9), worst))
+        t1, last = time.monotonic(), world.t
         if alive == 0:
             break
     if os.path.exists(STOP):
         break
     if not a.steps and world.t % a.every == 0:
         keep(world, hist)
-        t1, last = time.time(), world.t
+        t1, last = time.monotonic(), world.t
 if a.same:
     bad = compare(world, a.same)
     say("step %d: " % world.t + ("SAME as " + os.path.basename(a.same) if not bad else "DIFFERENT: " + ", ".join(bad)))
     raise SystemExit(1 if bad else 0)
-if not a.steps:
+if not a.same:
     keep(world, hist)
 say("ended at step %d" % world.t)
