@@ -131,6 +131,7 @@ class CardLog:
                 if self.on_no_room is not None and self.on_no_room():
                     continue
                 self.dead = True
+                self.world.undo = None      # nothing hangs on to a log that has ended
                 return
             take = min(births - done, chunk[2] - chunk[3])
             self._pass("record_rows", brains, chunk[0], chunk[1], take, done,
