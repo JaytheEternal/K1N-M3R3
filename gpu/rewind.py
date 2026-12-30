@@ -77,11 +77,13 @@ class Snap:
         self.before = before.arrays if before is not None else {}
         if "parts" not in defer:
             self._put("parts", world.get_parts(), 1)
-        self._put("field", world.get_field(), 1)
+        if "field" not in defer:
+            self._put("field", world.get_field(), 1)
         if world.brains is not None and "memories" not in defer:
             self._put("memories", world.brains.get_memories())
         if hasattr(world, "family"):   # the worlds on the graphics card have more than parts, field and brains
-            self._put("family", world.family())
+            if "family" not in defer:
+                self._put("family", world.family())
             self._put("light_mult", world.light_mult())
             self._put("slot_words", world.slot_words())
             if world.forest is not None:
@@ -91,7 +93,7 @@ class Snap:
                 self._put("store", world.forest.get_store())
                 self.plain["tick"] = world.forest.tick_no
             self._put("terrain", world.terrain)
-            if world.chem_on:
+            if world.chem_on and "genome" not in defer:
                 self._put("genome", world.genome())
             if world.bgene_seed is not None:
                 if "bgenes" not in defer:
@@ -143,6 +145,9 @@ class Snap:
         if a is not None:
             self.arrays[name] = (axis, _cut(np.asarray(a), axis, self.before.get(name, (0, None))[1]))
 
+    def has(self, name):
+        return name in self.arrays
+
     def get(self, name):
         """The whole array, or None when the world did not have it."""
         if name not in self.arrays:
@@ -180,14 +185,14 @@ class Snap:
         if not gpu:
             return
         world.set_family(self.get("family"))
-        if "slot_words" in self.arrays:
+        if self.has("slot_words"):
             world.put_slot_words(self.get("slot_words"), self.plain["glog"])
-        if "genome" in self.arrays:
+        if self.has("genome"):
             world.set_genome(self.get("genome"))
-        if "bgenes" in self.arrays:
+        if self.has("bgenes"):
             world.set_bgenes(self.plain["bgene_seed"], self.get("bgenes"), self.get("line"), self.plain["bgene_ms16"],
                              self.plain["bgene_test16"])
-        if "bonds" in self.arrays:
+        if self.has("bonds"):
             world.set_bonds(shut=bool(self.plain["bond_shut"]), table=self.get("bonds"))
         if world.follow != self.plain["follow"]:
             world.set_follow(self.plain["follow"])

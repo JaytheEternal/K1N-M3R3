@@ -16,7 +16,7 @@ from PIL import Image, ImageTk
 import globe_cpu as gc
 import globe_geom as gg
 import memory_need
-import rewind as rw
+import rewind_card
 import snap_globe as sg
 import body_stats
 import bond_run
@@ -570,7 +570,7 @@ class Viewer:
         self.pending_save = None     # path the worker should save to (spec v0.4 V4B)
         self.pending_load = None     # path the worker should load from
         self.status_msg = ""         # last save / load result, shown in the status line
-        self.snaps = rw.Snaps(keep=SNAP_KEEP)   # (t, parts, field, mem, undo) rewind snapshots
+        self.snaps = rewind_card.CardHistory(keep=SNAP_KEEP)   # rewind points, on the graphics card when they fit
         self.pending_rewind = False  # set by key b; the worker rewinds
         self.pending_history = None  # spec OPEN O7: True / False the worker switches rewind history to (None: none)
         self.pending_fly = False     # a click on the largest-body sentence: the worker finds that body
@@ -644,7 +644,7 @@ class Viewer:
         return w, h
 
     def append_ledger(self, L):
-        if self.world.t >= self.next_snap:
+        if self.world.t >= self.next_snap or getattr(self.snaps, "need_fresh", False):
             self.take_snap()
         self.step += 1
         self.ledger = L
@@ -747,7 +747,16 @@ class Viewer:
         room, _name = memory_need.card_room(self.device_name())
         if close_first:
             return "fits", need, room
-        return memory_need.verdict(need, room, self.open_bytes()), need, room
+        held = self.snaps.card_bytes() if self.snaps is not None and room is not None else 0
+        verdict = memory_need.verdict(need, room, self.open_bytes())
+        if held and verdict != "fits":     # the rewind history never keeps a world out: it goes, and starts again at the next step
+            room += held
+            verdict = memory_need.verdict(need, room, self.open_bytes())
+            if verdict == "fits":
+                self.snaps.clear()
+                self.world.undo = None
+                self.next_snap = self.world.t
+        return verdict, need, room
 
     def too_big_text(self, need, room):
         """spec OPEN O4: one plain line saying how much it needs and how much there would be with the open world closed."""
@@ -807,7 +816,7 @@ class Viewer:
                    if self.painter_name == "gpu" else None)
             seen = (look.LookPainter(world, refresh=self.look_painter.refresh if self.look_painter else 1)
                     if self.painter_name == "gpu" else None)
-            snaps = rw.Snaps(keep=SNAP_KEEP)
+            snaps = rewind_card.CardHistory(keep=SNAP_KEEP)
             snaps.on = self.rewind_on      # spec OPEN O7: the switch stays as it was set
             snaps.take(world)
         except Exception as e:

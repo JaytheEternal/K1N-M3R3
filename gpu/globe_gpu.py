@@ -1267,11 +1267,14 @@ class GpuGlobe:
 
         if self.brains is not None and births > 0:   # spec v0.5 D6: children get their parent's brain, mutated
             if self.undo is not None:   # spec v0.5 V5D2: the OLD brain of every child, read just before the overwrite
-                slots = self.brains.listed_children(births)
-                if hasattr(self.undo, "want"):   # spec REWIND R5: only the slots this log has not seen yet
-                    slots = self.undo.want(slots)
-                if slots.size > 0:   # spec REWIND R5: a plain list keeps today's behaviour; an empty log holds nothing
-                    self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
+                if hasattr(self.undo, "record"):   # JOB-009: copied on the card, nothing read back
+                    self.undo.record(self.brains, births, t)
+                else:
+                    slots = self.brains.listed_children(births)
+                    if hasattr(self.undo, "want"):   # spec REWIND R5: only the slots this log has not seen yet
+                        slots = self.undo.want(slots)
+                    if slots.size > 0:   # spec REWIND R5: a plain list keeps today's behaviour; an empty log holds nothing
+                        self.undo.append((t, slots, self.brains.get_rows_fast(slots)[0]))
             if self.p.brain_v2:   # spec BV2 v2: the V11 mutation (fixed pool draws + big jumps)
                 self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size,
                                           self.p.brain_jump16, self.p.brain_jump)
