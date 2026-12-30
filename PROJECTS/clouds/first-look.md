@@ -69,3 +69,15 @@ Not blind in one place: while building the films, Claude saw one film picture wi
 - The other ways of life swing widely between the two clear runs (grass eaters 24 % and 16 % in the mixed world), so their differences under clouds say nothing.
 
 **Limits.** Two worlds, one sky, and one pair of clear runs per world as the measure of luck, which is a rough one. The clear worlds were counted under the same sky laid over them, and there the speeds are equal: so it is the shade itself, not the places it passes over. Why creatures speed up under shade was not measured. The clouds let 40 % of the light through at their thickest.
+
+## Claude-Null's blind reading, 12/30/2026
+
+Note 40 and the answer are in `reviews/inbox/40-first-cloud-study.md` and `reviews/40-first-cloud-study_answer_claude_science.md`. Null saw neither the bets nor this page. The same verdicts on the three rules, and three things that change how the result above should be read:
+
+- **The swarm.** Thin out the creatures of the clear films by as much as the cloud worlds differ in shade, edge and sun, move nobody, and the largest swarm shrinks to 63 to 64 % (drifting) and 61 to 65 % (frozen), against 62.8 to 63.4 % and 61.2 to 62.4 % seen. So "loosened" is mostly fewer creatures under clouds, not a swarm that behaves differently.
+- **Deaths, now weighed against how many stand there.** Grass and plains eaters, deaths per creature per day under shade / in bright sun: clear 5.8 / 6.0 and 5.6 / 5.7, drifting 11.2 / 4.0 and 10.8 / 4.4. No rule was set for it, so it is seen, not tested.
+- **The speed.** It holds, but why is unknown, and nothing shows that creatures learned or evolved it. The frozen worlds had the wrong yardstick: their clear partner was counted under the drifting sky.
+
+Claude repeated the swarm control, the death rates and the reliability of the luck measure from the saved files (`null-40-checks.py`): all agree. Null's other calculations were not repeated.
+
+Suggested before more is built on it: one-day runs with clouds switched on in the clear worlds and off in the drifting ones, then two more cloud patterns. Not started; Jay decides.
