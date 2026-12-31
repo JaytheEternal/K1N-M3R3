@@ -99,6 +99,10 @@ def main():
         o = b - falls[:, 0] + 1; m = np.flatnonzero((o >= 0) & (o <= AFTER))
         for side in (0, 1):
             z = Zi[falls[m, 1 + side]]; F[m, side, o[m]] = A[:, z].sum(2).T.reshape(-1, 9, W); D[m, side, o[m]] = X[:, z].sum(2).T.reshape(-1, 3, 4)
+        if b % 20 == 19 or not FULL:                                       # a look at the "lately in a lowland" split itself: alive creatures per kind, those lately in a lowland, their squares from it
+            i = np.flatnonzero(P[gc.ROW_ALIVE] == 1); age = t - T.seen[i]; k_ = T.kind[i]; fr_ = far[tally.square(P, i, N)]; new = age <= T.recent
+            print("   lately in a lowland, % per kind:", " ".join("%.2f" % (100 * new[k_ == j].mean()) for j in range(W)), "| waste eaters: %d, not lately %d, 16+ squares away %d (of these not lately %d), oldest visit %d steps ago"
+                  % ((k_ == 0).sum(), ((k_ == 0) & ~new).sum(), ((k_ == 0) & (fr_ > 15)).sum(), ((k_ == 0) & (fr_ > 15) & ~new).sum(), age[k_ == 0].max()), flush=True)
         if b % 20 == 19 or not FULL: print("stretch %d of %d, %.0f s, %d alive" % (b + 1, BINS, time.time() - clock, r["n_alive"]), flush=True)
     assert np.array_equal(w.forest.cover_soil()[0] == 255, C[100 + BINS]), "the forest went another way"
     np.savez_compressed(os.path.join(out, name + ("-meals.npz" if FULL else "-try.npz")), kinds0=kinds0, place=place_t, lowly=lowly_t, written=written, books=json.dumps(books), falls=falls, lost=lost, F=F, D=D,
