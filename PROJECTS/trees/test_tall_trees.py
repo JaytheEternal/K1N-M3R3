@@ -40,3 +40,29 @@ for mode in (tt.TALL, tt.EVEN):
             good &= int(field.sum()) + int(store.sum()) == before + r["gift"] and int(field.max()) < 2 ** 40 and 0 <= r["gift"] < S; got += r["moved"]; sp += r["spilled"]; gifts += r["gift"]
             good &= int(store.max()) <= smax
         ok("books exact, mode %d, store limit %.0e: moved %.3e, spilled %.3e, gift %.1e of moved" % (mode, smax, got, sp, gifts / got), good and got > 0 and sp > 0)
+# whole steps in the order of the sim: table, sun, move, forest tick inside every step that divides by 43, forest energy. From step 0, trees die on the way
+def forest_energy(L, cover, field, split, store, dq32, smax):
+    tree = cover == 255; room = np.where(store < smax, smax - np.minimum(store, np.uint64(smax)), 0).astype(np.uint64)
+    cap = np.where(tree, np.minimum((L * np.uint64(32768)) >> np.uint64(16), room), 0).astype(np.uint64); c2 = np.minimum((cap * split) >> np.uint64(16), field[2]); c0 = np.minimum(cap - ((cap * split) >> np.uint64(16)), field[0])
+    st = store + c0 + c2; drip = np.where(tree, (st * np.uint64(dq32)) >> np.uint64(32), 0).astype(np.uint64); d2 = (drip * split) >> np.uint64(16)
+    field[0] += drip - d2 - c0; field[2] += d2 - c2; field[1] += np.where(tree, 0, store).astype(np.uint64); store[:] = np.where(tree, st - drip, 0)
+ok("step 0 has a table of its own", tt.sun_step(0) == -21 and tt.sun_step(1) == tt.sun_step(43) == 22 and tt.sun_step(44) == 65)
+for mode in (tt.TALL, tt.EVEN):
+    cover, soil, kq = fr.init_state(1, S)
+    for t in range(2500): cover, soil = fr.tick(cover, soil, light16, kq, nbr, 1, t)
+    field = np.zeros((4, S), np.uint64); store = np.zeros(S, np.uint64); key = None; deaths = 0; good = True
+    for t in range(0, 5 * 43 + 5):
+        if (t - 1) // 43 != key: key = (t - 1) // 43; by = tt.blockers(tab, g["nq"], cover, tt.height(cover, soil, full), gc.sun_vector(p, tt.sun_step(t)))
+        L = gc.sun_light(p, g, K, gc.sun_vector(p, t)).astype(np.uint64); part = (L * split) >> np.uint64(16); field[2] += part; field[0] += L - part
+        before = int(field.sum()) + int(store.sum()); fed = np.bincount(by[(by != tt.NONE) & (L > 1)].astype(np.int64), minlength=S) > 0; r = tt.move(mode, L, by, cover, field, split, store, 32768, 2 ** 30)
+        if t % 43 == 0:
+            old = cover; cover, soil = fr.tick(cover, soil, light16, kq, nbr, 1, 2500 + t // 43); gone = (old == 255) & (cover == 0) & fed; deaths += int(gone.sum()); waste = field[1].copy(); had = store.copy()
+        forest_energy(L, cover, field, split, store, 2 ** 32 // (4 * p.day_steps), 2 ** 30)
+        if t % 43 == 0: good &= (field[1][gone] - waste[gone] == had[gone]).all() and (had[gone] > 0).all() and not store[gone].any()
+        good &= int(field.sum()) + int(store.sum()) == before + r["gift"] and int(field.max()) < 2 ** 40
+    ok("whole steps from step 0, mode %d: books exact, %d trees died with light coming in and dropped it as waste" % (mode, deaths), good and deaths > 0)
+# even shade with no light on open ground: at night, and a world that is all forest
+for name, cov, sun in (("night", cover, 0), ("all forest", np.full(S, 255, np.uint32), 1)):
+    L = gc.sun_light(p, g, K, gc.sun_vector(p, 0)).astype(np.uint64) * np.uint64(sun); f = np.full((4, S), 10 ** 6, np.uint64); st = np.zeros(S, np.uint64)
+    r = tt.move(tt.EVEN, L, tt.blockers(tab, g["nq"], cov, tt.height(cov, soil, full), gc.sun_vector(p, 0)) , cov, f, split, st, 32768, 2 ** 30)
+    ok("even shade, no light on open ground (%s): nothing moves" % name, r == dict(moved=0, spilled=0, gift=0) and (f == 10 ** 6).all() and not st.any())
