@@ -358,14 +358,14 @@ class CpuGlobe:
         self._total = 0
         self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
         self.last_out = None   # spec v0.5 V5D3: outputs of the most recent think, (capacity, 8) int32
-        self.spacing = 0      # spec SPACING: small moves per step; 0 = bodies pass through each other, as before
         self.body_r16 = spacing.R16
         self.on_move = None   # spec SPACING: called before every small move, for counting
-        self.touch = None     # spec SPACING A7: (capacity, 3) int32 after a step with spacing
         self.reset()
 
     def reset(self, keep_brains=False):
         # spec v0.5 V5D2c3: keep_brains=True keeps the SAME brain object, weights and memories untouched
+        self.spacing = 0      # spec SPACING: small moves per step; 0 = bodies pass through each other, as before
+        self.touch = None     # spec SPACING A7: (capacity, 3) int32 after a step with spacing, else None
         self.field = np.zeros((self.p.F, self.p.S), dtype=np.uint32)
         self.field[0] = self.geom["init_q"].astype(np.uint32)
         self.parts = make_initial_parts(self.p)
@@ -567,6 +567,7 @@ class CpuGlobe:
         ff &= np.uint64(M)
         self.field = ff.reshape(F, S).astype(np.uint32)
 
+        self.touch = None
         if self.spacing:   # spec SPACING part A: everybody alive moves in small moves and makes room
             q = np.flatnonzero(self.parts[ROW_ALIVE] == 1)
             P = self.parts

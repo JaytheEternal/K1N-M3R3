@@ -9,6 +9,7 @@ ONE = 65536            # one square
 R16 = 10923            # radius of a body with one unit of energy: a sixth of a square, so a third of a square wide
 RMAX = 32767           # largest radius: two bodies never reach farther than one square
 SMALL = 8              # small moves per step
+TOP = 2 ** 31 - 1       # most that press can hold
 SMAX = 16384           # most a creature is shoved after one small move: a quarter of a square
 
 
@@ -33,6 +34,8 @@ def radius(e, r16=R16):
 
 def limit(x, y, most):
     """The vector (x, y), shortened to `most` if it is longer."""
+    big = np.maximum(np.abs(x), np.abs(y)) >= 2 ** 30         # a huge pile: scale down first, or the squares pass 2^63
+    x, y = np.where(big, cut(x, ONE), x), np.where(big, cut(y, ONE), y)
     s2 = x * x + y * y
     s = np.maximum(isqrt(s2), 1)
     over = s2 > most * most
@@ -84,11 +87,11 @@ def shoves(EM, slot, f, a, b, r, e, L, turn):
     i, j, dx, dy, d2 = i[k], j[k], dx[k], dy[k], d2[k]
     d = isqrt(d2)
     same = d == 0                                      # the very same spot: the lower slot goes to the minus side
-    side = np.where(slot[i] < slot[j], 256, -256)
+    side = np.where(slot[i] < slot[j], 1, -1)
     on_v = ((slot[i] + slot[j] + turn) & 1) == 1
     dx = np.where(same & ~on_v, side, dx)
     dy = np.where(same & on_v, side, dy)
-    d = np.where(same, 256, d)
+    d = np.where(same, 1, d)
     gap = np.maximum(r[i] + r[j] - d, 0)
     give = gap * ((e[j] << 16) // (e[i] + e[j]))       # my share is the other one's part of the weight
     n = len(f)
@@ -118,7 +121,7 @@ def step(EM, cross, slot, f, a, b, wx, wy, e, L, vmax16, t, small=SMALL, r16=R16
         go(cut(wx * (k + 1), small) - cut(wx * k, small), cut(wy * (k + 1), small) - cut(wy * k, small))   # A3
         sx, sy, pr = shoves(EM, slot, f, a, b, r, e, L, t + k)                                             # A4
         sx, sy = limit(sx, sy, SMAX)
-        tu, tv, press = tu + sx, tv + sy, press + pr
+        tu, tv, press = tu + sx, tv + sy, np.minimum(press + pr, TOP)
         go(sx, sy)                                                                                        # A5
     vx, vy = limit(ax, ay, vmax16)                                                                         # A6
     return f, a, b, vx, vy, tu, tv, press

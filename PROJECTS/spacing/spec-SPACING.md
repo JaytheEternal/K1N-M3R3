@@ -11,17 +11,17 @@ Units: 65536 = one square; energy 2^20 = one unit; L = squares per face side x 6
 **A2 Order of a step.** `p_move_death` works out the wanted speed W as today (push, noise, tie pull, clip, speed limit), pays for W, and removes those who ran out of energy, but moves nobody: place unchanged, speed row = W. Then the spacing passes (A3 to A6) for everybody still alive. Then letting go of ties (`b_clear`, with the new places), then births as today. Leftover energy of a dead one lands on the square it stood on (it is always 0 while `death_q` is 1).
 **A3 Small move.** n = 8. In small move k = 0..n-1 everybody moves by T(W (k+1), n) - T(W k, n), on both axes, at once.
 **A4 Making room.** Then, from one snapshot of all places, for each creature i and each other living creature j with D = place of j minus place of i, d2 = Dx^2 + Dy^2 < (ri + rj)^2:
-- d = isqrt(d2). If d2 = 0 (the very same spot): d = 256, and D = (+256, 0) for the lower slot and (-256, 0) for the higher one; on the second axis instead of the first if (slot i + slot j + t + k) is odd. t = the step number.
-- gap = max(ri + rj - d, 0); share = (energy j << 16) / (energy i + energy j), cut; give = gap x share.
+- d = isqrt(d2). If d2 = 0 (the very same spot): d = 1, and D = (+1, 0) for the lower slot and (-1, 0) for the higher one; on the second axis instead of the first if (slot i + slot j + t + k) is odd. t = the number of the running step, before it is raised at the end of `step()`.
+- gap = max(ri + rj - d, 0); share = (energy j << 16) / (energy i + energy j), cut; give = gap x share. Test the distance first: only then divide (two bodies of size 0 never touch). The sum of two energies passes 2^32, so add them in u64.
 - S += (T(-Dx x give, 131072 d), T(-Dy x give, 131072 d)); press += give >> 17.
 
-So each pair closes half its overlap, the light one doing most of it. If |S|^2 > 16384^2 (a quarter of a square): S = T(S x 16384, isqrt(|S|^2)) on both axes.
-**A5 Then everybody moves by its S,** at once.
-**A6 The speed you really had.** A = the sum of all moves of A3 and A5 in this step. New speed = A, shortened to `vmax16` in the same way as S if it is longer (the cut can leave it one unit over, as `scale_v` does today).
-**A7 Touch.** Kept per slot, three i32: (tu, tv) = sum of the S of this step, and press = sum of all press. 0 for the dead, the newborn and every slot not alive.
+So each pair closes half its overlap, the light one doing most of it. The limit: if |Sx| or |Sy| is 2^30 or more (a huge pile), first both become T(S, 65536), or the squares pass 2^63. Then, if |S|^2 > 16384^2 (a quarter of a square): S = T(S x 16384, isqrt(|S|^2)) on both axes.
+**A5 Then everybody moves by its S,** after the limit, at once.
+**A6 The speed you really had.** A = the sum of all moves of A3 and A5 in this step. Each move is added to A in the axes it starts in; then A turns if the move crossed an edge. New speed = A, shortened to `vmax16` in the same way as S if it is longer (the cut can leave it one unit over, as `scale_v` does today).
+**A7 Touch.** Kept per slot, three i32: (tu, tv) = sum of the S of this step, after the limit, and press = sum of all press, held at 2^31 - 1 after every small move. 0 for the dead, the newborn and every slot not alive.
 **A8 Cube edges.** Every move goes through `cross()`. W, A and (tu, tv) all turn with the axes. D across an edge is that of `bond_look` (spec BOND P2): the other one's place in i's own axes, for the four faces that touch i's face. From j the same pair gives exactly -D, turned. Two faces that don't touch never meet.
 **A9 Books.** Spacing changes places and speeds only, never energy. The step's `error` stays 0.
-**A10 Switch.** `spacing` = small moves per step, 0 = off. Off is today's world byte for byte. Refused together with the blind walk (`brain_walk`).
+**A10 Switch.** `spacing` = small moves per step, 0 = off. Off is today's world byte for byte. Refused together with the blind walk (`brain_walk`; the processor world refuses that setting anyway). `reset()` switches it off, as with ties. While it is off there is no touch: `touch` is None on the processor, all 0 on the card.
 
 ## B. The passes on the card (job 1, Muse's app)
 
@@ -31,7 +31,7 @@ So each pair closes half its overlap, the light one doing most of it. If |S|^2 >
 **B4** `GpuGlobe.set_spacing(n)` switches it in a running world and `touch()` reads the three numbers per slot. No setting is saved yet and no sense reads it (job 2).
 **B5 Checks,** in `gpu/test_spacing_gpu.py`:
 1. Off is today: 300 steps of a world with brains, forests and ties, byte for byte.
-2. Every case in `ref_spacing.npz`, number for number, all eight outputs.
+2. Every case in `ref_spacing.npz`, number for number, all eight outputs. It can't hold the two guards that need tens of thousands of neighbours (the 2^30 step of the limit, press at 2^31 - 1): test those two functions alone.
 3. 200 steps of a brainless world, card against `globe_cpu.py` with `spacing = 8`: every table and the field equal after every step; the same with 4. (Needs scipy for the answer key; skip with a clear message if it is missing.)
 4. 5,000 creatures on one square, and none at all: no crash, equal to the key.
 5. `error` 0 on every step of half a day with brains and ties.

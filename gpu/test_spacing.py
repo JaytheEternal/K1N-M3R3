@@ -17,7 +17,7 @@ def check(ok, name):
 
 def go(rows, small=8, r16=sp.R16, slots=None, t=0):
     """rows = (face, a, b, wx, wy, energy)"""
-    z = np.array(rows, np.int64).T
+    z = np.array(rows, np.int64).reshape(-1, 6).T
     s = np.arange(z.shape[1]) if slots is None else np.array(slots)
     return np.stack(sp.step(EM, gg.cross, s, z[0], z[1], z[2], z[3], z[4], z[5], L, 65536, t, small, r16), 1)
 
@@ -73,6 +73,57 @@ check(len(one) == len(i) and all((y, x, z) in one for x, y, z in one), "each pai
 check((o[:, 1:3] >= 0).all() and (o[:, 1:3] < L).all() and (o[:, 3] ** 2 + o[:, 4] ** 2 <= 65538 ** 2).all(), "everybody stays on the globe, below the speed limit")   # the cut may leave one unit over, as in scale_v
 
 
+# the very same spot, also for tiny bodies; the axis changes with slots + step
+o = go([(0, M, M, 0, 0, 100)] * 2, small=1)
+check(o[0, 1:3].tolist() != o[1, 1:3].tolist() and o[1, 7] > 0, "the very same spot: tiny bodies part too")
+u, v = (go([(0, M, M, 0, 0, U)] * 2, small=1, slots=[4, 6], t=t) for t in (0, 1))
+q = 21845 * 32768 // 131072
+check(u[:, 1:3].tolist() == [[M - q, M], [M + q, M]] and v[:, 1:3].tolist() == [[M, M - q], [M, M + q]], "the very same spot: first axis on even, second on odd")
+
+# three bodies round one cube corner: each one's way is the sum of its two bumps, worked out by hand from the distances
+ok, e3 = True, (U, 3 * U, U // 2)
+for f in range(6):
+    for d, sgn in ((0, 1), (1, -1)):
+        for w in (2, 3):
+            far = lambda s, x: L - 1 - x if s in (0, 2) else x
+            p0 = (far(d, 1500), far(w, 2500))                                   # on f itself
+            p1 = (far(d, 0) + sgn * 1700, far(w, 900))                          # over the first side, in f's axes
+            p2 = (far(d, 700), far(w, 0) + (1300 if w == 2 else -1300))         # over the other side
+            at = [[int(z) for z in gg.cross(EM, f, a, b, 0, 0, L)][:3] for a, b in (p0, p1, p2)]
+            o = go([(*at[k], 0, 0, e3[k]) for k in range(3)], small=1)
+            r, want = [int(z) for z in sp.radius(e3)], [0, 0]
+            for k, pt in ((1, p1), (2, p2)):
+                x, y = pt[0] - p0[0], pt[1] - p0[1]; s = int(np.floor(np.sqrt(float(x * x + y * y))))
+                give = (r[0] + r[k] - s) * ((e3[k] << 16) // (e3[0] + e3[k]))
+                want = [want[0] + int(sp.cut(-x * give, 131072 * s)), want[1] + int(sp.cut(-y * give, 131072 * s))]
+            want = [int(z) for z in sp.limit(np.int64(want[0]), np.int64(want[1]), 16384)]
+            ok &= len({z[0] for z in at}) == 3 and o[0, 5:7].tolist() == want   # it is shoved away from the corner, so it stays on f
+check(ok, "three bodies on three faces round every cube corner: the numbers worked out by hand")
+
+# limits, by hand
+x, y = sp.limit(np.array([30000, -3, 3110000000, -2 ** 45]), np.array([40000, 4, 0, 2 ** 45]), 16384)
+check(x[:3].tolist() == [9830, -3, 16384] and y[:3].tolist() == [13107, 4, 0] and x[3] == -y[3] and abs(int(y[3]) - 11585) <= 1, "the limit: 3-4-5, short, and sums far past 2^31")
+o = go([(0, M, M, 60000, 0, U)] + [(0, M - 3000, M, 60000, 0, 8 * U)] * 6)
+check(16384 < o[0, 5] <= 8 * 16384 and o[0, 3] <= 65537, "both limits at work: the shove of each small move and the speed")
+was, seen = sp.shoves, []
+sp.shoves = lambda *z: [0 * z[2], 0 * z[2], 0 * z[2] + 2 ** 29]
+o = go([(0, M, M, 0, 0, U)]); sp.shoves = was
+check(o[0, 7] == 2 ** 31 - 1, "press is held at 2^31 - 1")
+check(go(np.zeros((0, 6), np.int64)).shape == (0, 8) and go([(0, M, M, 5, 6, U)])[0].tolist() == [0, M + 5, M + 6, 5, 6, 0, 0, 0], "nobody at all, and one alone")
+z = np.array([(0, M, M, 9000, -7000, U), (0, M + 9000, M, 0, 0, U)], np.int64).T
+o = np.stack(sp.step(EM, gg.cross, np.arange(2), *z, L, 65536, 0, 8, on_move=lambda f, a, b, mx, my: seen.append((mx, my))), 1)
+check(len(seen) == 16 and (sum(s[0] for s in seen) == o[:, 1] - z[1]).all() and (sum(s[1] for s in seen[1::2]) == o[:, 6]).all(), "on_move sees all 16 moves; the shoves among them are the touch")
+
+
+# the ready answers for the card are those of today's key, and they do hold bodies on the very same spot
+Z, ok = np.load("ref_spacing.npz"), True
+for k in [k[:-3] for k in Z.files if k.endswith("_in")]:
+    (n_, small, t), z = Z[k + "_set"], Z[k + "_in"].T
+    ok &= (np.stack(sp.step(EM, gg.cross, *z, n_ * 65536, 65536, int(t), int(small)), 1) == Z[k + "_out"]).all()
+z = Z["same8_in"]
+check(ok and len(np.unique(z[:, 1:4], axis=0)) < len(z) / 2 and (z[:, 4:6] == 0).all(), "ref_spacing.npz is up to date and tests the very same spot")
+
+
 def world(spacing, r16=sp.R16, steps=150):
     p = gc.GlobeParams(N=N, sun_total=6000 * (N / 128) ** 2, n0=2 * N * N, capacity=40 * N * N, taxis_gain=0.0, seed=3)
     w = gc.CpuGlobe(p); w.spacing, w.body_r16 = spacing, r16; err = 0
@@ -93,5 +144,7 @@ for _ in range(150):
     bad += int((np.minimum(was[:, k], L - was[:, k]).max(0) > 65536).sum()) if k.size else 0
 check(bad == 0 and odd < 150, "bodies of size 0: today's world, but for %d ways over a corner in 150 steps" % odd)
 check((on.touch[on.parts[gc.ROW_ALIVE] != 1] == 0).all() and (on.touch[:, 2] > 0).any(), "touch: felt by the living, 0 for the dead")
+on.spacing = 0; on.step(); gone = on.touch is None; on.spacing = 8; on.step(); on.reset()
+check(gone and on.touch is None and on.spacing == 0, "touch is gone when spacing is off and after a reset")
 print("SPACING KEY " + ("OK" if not BAD else "FAILED: %d" % len(BAD)))
 sys.exit(len(BAD) > 0)
