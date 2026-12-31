@@ -1,0 +1,39 @@
+cover of land 0.113; of planet 0.085; age med 2.72; full height share 0.33; age at which full: 3.64
+  age 0-1 days: 0.18 of trees, mean height 0.02 of full;  age 1-2 days: 0.19 of trees, mean height 0.32 of full;  age 2-3 days: 0.18 of trees, mean height 0.68 of full;  age 3-4 days: 0.19 of trees, mean height 0.95 of full;  age 4-5 days: 0.19 of trees, mean height 1.00 of full;  age 5-6 days: 0.06 of trees, mean height 1.00 of full;  age 6-7 days: 0.01 of trees, mean height 1.00 of full;  age 7-8 days: 0.00 of trees, mean height 1.00 of full;
+TOP 0.0: own banks 0.100 of all light; shadows move 0.000; spill clear 0.0000, with 1.318 sun 0.0002; standing store 1.00 x today; dumped at death 1.00 x today; store/cap mean 0.30
+TOP 1.5: own banks 0.100 of all light; shadows move 0.011; spill clear 0.0003, with 1.318 sun 0.0025; standing store 1.06 x today; dumped at death 1.19 x today; store/cap mean 0.32
+   bare land loses 0.014; bare land (6 days) losing >10%: 0.10 >20%: 0.05 >30%: 0.03; other food kind 0.086 of moved; shadow length (by light) median 1.5, 90% 4.5, 99% 8.5; moved/bare light over the day min 0.010 max 0.025
+TOP 3.0: own banks 0.100 of all light; shadows move 0.022; spill clear 0.0024, with 1.318 sun 0.0077; standing store 1.13 x today; dumped at death 1.31 x today; store/cap mean 0.34
+   bare land loses 0.027; bare land (6 days) losing >10%: 0.16 >20%: 0.10 >30%: 0.06; other food kind 0.115 of moved; shadow length (by light) median 2.0, 90% 6.5, 99% 13.0; moved/bare light over the day min 0.018 max 0.045
+TOP 5.0: own banks 0.100 of all light; shadows move 0.033; spill clear 0.0066, with 1.318 sun 0.0144; standing store 1.20 x today; dumped at death 1.38 x today; store/cap mean 0.36
+   bare land loses 0.041; bare land (6 days) losing >10%: 0.21 >20%: 0.14 >30%: 0.09; other food kind 0.139 of moved; shadow length (by light) median 3.0, 90% 9.0, 99% 16.5; moved/bare light over the day min 0.028 max 0.067
+TOP 1.5 by distance to trees (share of day's light lost | share of daylight hours in shade): 1: 0.10|0.32 2: 0.05|0.19 3: 0.02|0.12 4: 0.01|0.09 6: 0.00|0.04 8: 0.00|0.02 11: 0.00|0.01
+TOP 3.0 by distance to trees (share of day's light lost | share of daylight hours in shade): 1: 0.16|0.43 2: 0.09|0.29 3: 0.06|0.22 4: 0.04|0.17 6: 0.02|0.10 8: 0.01|0.06 11: 0.00|0.03
+TOP 5.0 by distance to trees (share of day's light lost | share of daylight hours in shade): 1: 0.20|0.51 2: 0.13|0.38 3: 0.09|0.30 4: 0.07|0.25 6: 0.03|0.16 8: 0.02|0.10 11: 0.01|0.06
+119 s
+cover of land 0.166; of planet 0.124; age med 2.71; full height share 0.34; age at which full: 3.63
+  age 0-1 days: 0.18 of trees, mean height 0.02 of full;  age 1-2 days: 0.19 of trees, mean height 0.34 of full;  age 2-3 days: 0.19 of trees, mean height 0.71 of full;  age 3-4 days: 0.20 of trees, mean height 0.96 of full;  age 4-5 days: 0.18 of trees, mean height 1.00 of full;  age 5-6 days: 0.05 of trees, mean height 1.00 of full;  age 6-7 days: 0.01 of trees, mean height 1.00 of full;  age 7-8 days: 0.00 of trees, mean height 1.00 of full;
+TOP 0.0: own banks 0.110 of all light; shadows move 0.000; spill clear 0.0000, with 1.318 sun 0.0003; standing store 1.00 x today; dumped at death 1.00 x today; store/cap mean 0.31
+TOP 1.5: own banks 0.110 of all light; shadows move 0.015; spill clear 0.0004, with 1.318 sun 0.0036; standing store 1.07 x today; dumped at death 1.19 x today; store/cap mean 0.33
+   bare land loses 0.019; bare land (6 days) losing >10%: 0.12 >20%: 0.06 >30%: 0.03; other food kind 0.075 of moved; shadow length (by light) median 1.5, 90% 4.0, 99% 8.5; moved/bare light over the day min 0.012 max 0.031
+TOP 3.0: own banks 0.110 of all light; shadows move 0.028; spill clear 0.0034, with 1.318 sun 0.0107; standing store 1.15 x today; dumped at death 1.32 x today; store/cap mean 0.36
+   bare land loses 0.036; bare land (6 days) losing >10%: 0.20 >20%: 0.11 >30%: 0.07; other food kind 0.113 of moved; shadow length (by light) median 2.0, 90% 6.5, 99% 13.0; moved/bare light over the day min 0.022 max 0.056
+TOP 5.0: own banks 0.110 of all light; shadows move 0.043; spill clear 0.0095, with 1.318 sun 0.0205; standing store 1.22 x today; dumped at death 1.40 x today; store/cap mean 0.38
+   bare land loses 0.056; bare land (6 days) losing >10%: 0.28 >20%: 0.16 >30%: 0.10; other food kind 0.142 of moved; shadow length (by light) median 3.0, 90% 9.0, 99% 17.0; moved/bare light over the day min 0.032 max 0.083
+TOP 1.5 by distance to trees (share of day's light lost | share of daylight hours in shade): 1: 0.11|0.33 2: 0.05|0.19 3: 0.02|0.12 4: 0.01|0.08 6: 0.00|0.04 8: 0.00|0.02 11: 0.00|0.01
+TOP 3.0 by distance to trees (share of day's light lost | share of daylight hours in shade): 1: 0.17|0.44 2: 0.09|0.29 3: 0.06|0.22 4: 0.04|0.17 6: 0.02|0.10 8: 0.01|0.07 11: 0.00|0.04
+TOP 5.0 by distance to trees (share of day's light lost | share of daylight hours in shade): 1: 0.21|0.51 2: 0.13|0.38 3: 0.10|0.31 4: 0.07|0.25 6: 0.04|0.17 8: 0.02|0.13 11: 0.01|0.09
+182 s
+cover of land 0.131; of planet 0.098; age med 2.45; full height share 0.30; age at which full: 3.62
+  age 0-1 days: 0.21 of trees, mean height 0.02 of full;  age 1-2 days: 0.20 of trees, mean height 0.33 of full;  age 2-3 days: 0.18 of trees, mean height 0.69 of full;  age 3-4 days: 0.18 of trees, mean height 0.95 of full;  age 4-5 days: 0.17 of trees, mean height 1.00 of full;  age 5-6 days: 0.05 of trees, mean height 1.00 of full;  age 6-7 days: 0.01 of trees, mean height 1.00 of full;  age 7-8 days: 0.00 of trees, mean height 1.00 of full;
+TOP 0.0: own banks 0.102 of all light; shadows move 0.000; spill clear 0.0000, with 1.318 sun 0.0002; standing store 1.00 x today; dumped at death 1.00 x today; store/cap mean 0.32
+TOP 1.5: own banks 0.102 of all light; shadows move 0.012; spill clear 0.0003, with 1.318 sun 0.0032; standing store 1.07 x today; dumped at death 1.18 x today; store/cap mean 0.34
+   bare land loses 0.016; bare land (6 days) losing >10%: 0.09 >20%: 0.05 >30%: 0.03; other food kind 0.074 of moved; shadow length (by light) median 1.5, 90% 4.5, 99% 8.5; moved/bare light over the day min 0.007 max 0.022
+TOP 3.0: own banks 0.102 of all light; shadows move 0.024; spill clear 0.0031, with 1.318 sun 0.0098; standing store 1.14 x today; dumped at death 1.30 x today; store/cap mean 0.36
+   bare land loses 0.031; bare land (6 days) losing >10%: 0.17 >20%: 0.09 >30%: 0.05; other food kind 0.112 of moved; shadow length (by light) median 2.0, 90% 7.0, 99% 13.0; moved/bare light over the day min 0.018 max 0.043
+TOP 5.0: own banks 0.102 of all light; shadows move 0.038; spill clear 0.0087, with 1.318 sun 0.0186; standing store 1.21 x today; dumped at death 1.37 x today; store/cap mean 0.38
+   bare land loses 0.047; bare land (6 days) losing >10%: 0.24 >20%: 0.14 >30%: 0.08; other food kind 0.142 of moved; shadow length (by light) median 3.0, 90% 9.0, 99% 17.0; moved/bare light over the day min 0.028 max 0.069
+TOP 1.5 by distance to trees (share of day's light lost | share of daylight hours in shade): 1: 0.10|0.31 2: 0.04|0.18 3: 0.02|0.11 4: 0.01|0.08 6: 0.00|0.04 8: 0.00|0.02 11: 0.00|0.01
+TOP 3.0 by distance to trees (share of day's light lost | share of daylight hours in shade): 1: 0.16|0.41 2: 0.09|0.28 3: 0.05|0.21 4: 0.04|0.16 6: 0.02|0.10 8: 0.01|0.06 11: 0.00|0.03
+TOP 5.0 by distance to trees (share of day's light lost | share of daylight hours in shade): 1: 0.20|0.49 2: 0.13|0.37 3: 0.09|0.29 4: 0.07|0.24 6: 0.04|0.17 8: 0.02|0.11 11: 0.01|0.06
+189 s
