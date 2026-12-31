@@ -12,6 +12,7 @@ import world_cpu as wc
 import globe_geom as gg
 import brain
 import clouds
+import spacing
 
 M = 0xFFFFFFFF
 BRAIN_KEY = 0x0B4A1E5   # randomness key for the first creatures' brains (spec v0.5 D5)
@@ -357,6 +358,10 @@ class CpuGlobe:
         self._total = 0
         self.undo = None   # spec v0.5 V5D2: off by default; a caller switches it on with world.undo = []
         self.last_out = None   # spec v0.5 V5D3: outputs of the most recent think, (capacity, 8) int32
+        self.spacing = 0      # spec SPACING: small moves per step; 0 = bodies pass through each other, as before
+        self.body_r16 = spacing.R16
+        self.on_move = None   # spec SPACING: called before every small move, for counting
+        self.touch = None     # spec SPACING A7: (capacity, 3) int32 after a step with spacing
         self.reset()
 
     def reset(self, keep_brains=False):
@@ -531,7 +536,10 @@ class CpuGlobe:
         ay = np.abs(vy1)
         vx1 = np.where(over, np.sign(vx1) * ((ax * p.vmax16) // np.maximum(s, 1)), vx1)
         vy1 = np.where(over, np.sign(vy1) * ((ay * p.vmax16) // np.maximum(s, 1)), vy1)
-        face2, pu2, pv2, vu2, vv2 = gg.cross(EM, face, pu + vx1, pv + vy1, vx1, vy1, L)
+        if self.spacing:   # spec SPACING A2: pay for the wanted speed; the way is made after the deaths
+            face2, pu2, pv2, vu2, vv2 = [np.array(z, np.int64) for z in (face, pu, pv, vx1, vy1)]
+        else:
+            face2, pu2, pv2, vu2, vv2 = gg.cross(EM, face, pu + vx1, pv + vy1, vx1, vy1, L)
         self.parts[ROW_FACE, idx] = face2.astype(np.uint32)
         self.parts[ROW_VU, idx] = vu2.astype(np.int32).view(np.uint32)
         self.parts[ROW_VV, idx] = vv2.astype(np.int32).view(np.uint32)
@@ -558,6 +566,18 @@ class CpuGlobe:
             overflow = True
         ff &= np.uint64(M)
         self.field = ff.reshape(F, S).astype(np.uint32)
+
+        if self.spacing:   # spec SPACING part A: everybody alive moves in small moves and makes room
+            q = np.flatnonzero(self.parts[ROW_ALIVE] == 1)
+            P = self.parts
+            res = spacing.step(EM, gg.cross, q, P[ROW_FACE, q].astype(np.int64), P[ROW_PU, q].astype(np.int64),
+                               P[ROW_PV, q].astype(np.int64), P[ROW_VU, q].view(np.int32).astype(np.int64),
+                               P[ROW_VV, q].view(np.int32).astype(np.int64), P[ROW_E, q].astype(np.int64),
+                               L, p.vmax16, t, self.spacing, self.body_r16, self.on_move)
+            for row, z in zip((ROW_FACE, ROW_PU, ROW_PV, ROW_VU, ROW_VV), res):
+                P[row, q] = z.astype(np.int32).view(np.uint32)
+            self.touch = np.zeros((P.shape[1], 3), np.int32)   # tu, tv, press; 0 for the dead and the newborn
+            self.touch[q] = np.stack(res[5:], 1)
 
         # ---- step 8: SPLIT FLAGS (all slots)
         alive2 = self.parts[ROW_ALIVE] == 1
