@@ -1,5 +1,7 @@
 # Spec TALL: trees that grow tall and cast shadows (build spec, 12/30/2026)
 
+**PARKED on 12/30/2026 by the Owner. Do not build.** Spacing comes first; then evolving forests, where trees compete for light and pass on their own height and fruit. The shadow part (A3 to A5, `tall_trees.py`, `test_tall_trees.py`) is the starting point for that. The open choice between waste and fruit below was dropped, not answered. What trees turn into food today: `food-split.txt`.
+
 Design and reasons: the design page "Taller trees for Kinmere". The Owner chose on 12/30: shadows on the open ground around a tree, and the tree keeps the light it blocks; every tree has its own full height, as in real forests; a shadow takes half the light; forests do not feel shade yet (a later study); a first look of 6 runs.
 **Open, the Owner's choice:** most of the extra light ends as waste when a tree dies (about 70 %), not as fruit (30 %). This page keeps that. If the Owner wants fruit instead, the drip under `tall` is doubled (about all of the extra light then becomes fruit) and A5 and check 3 change.
 Nothing here is built yet. **Reference code: `tall_trees.py`** (beside this page; it goes to `gpu/tall_trees.py` as it is), its checks: `test_tall_trees.py`. Where words and code differ, stop and ask.

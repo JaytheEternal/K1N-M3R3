@@ -1,0 +1,26 @@
+== mixed   % of all sunlight, days 29-32        grass  plains  dead-tree waste | of which fruit
+none        day side    [50.01 49.99  0.    0.  ]
+none        night side  [0. 0. 0. 0.]
+none        together    [50.01 49.99  0.    0.  ] waste share of night food 0 %
+today       day side    [45.1  44.94  3.2   2.86]
+today       night side  [1.32 1.4  3.29 2.73]
+today       together    [46.42 46.34  6.49  5.58] waste share of night food 55 %
+tall_waste  day side    [43.77 43.4   4.36  3.37]
+tall_waste  night side  [1.54 1.66 4.41 3.2 ]
+tall_waste  together    [45.32 45.05  8.77  6.57] waste share of night food 58 %
+tall_fruit  day side    [44.39 44.03  3.09  5.15]
+tall_fruit  night side  [2.3  2.46 3.12 4.75]
+tall_fruit  together    [46.69 46.49  6.2   9.9 ] waste share of night food 40 %
+== spec   % of all sunlight, days 29-32        grass  plains  dead-tree waste | of which fruit
+none        day side    [50.01 49.99  0.    0.  ]
+none        night side  [0. 0. 0. 0.]
+none        together    [50.01 49.99  0.    0.  ] waste share of night food 0 %
+today       day side    [45.82 45.86  3.19  2.5 ]
+today       night side  [1.24 1.17 3.24 2.41]
+today       together    [47.06 47.03  6.43  4.91] waste share of night food 57 %
+tall_waste  day side    [44.46 44.39  4.38  3.  ]
+tall_waste  night side  [1.47 1.39 4.38 2.86]
+tall_waste  together    [45.93 45.78  8.76  5.86] waste share of night food 60 %
+tall_fruit  day side    [44.99 44.91  3.12  4.55]
+tall_fruit  night side  [2.16 2.07 3.1  4.23]
+tall_fruit  together    [47.15 46.98  6.22  8.78] waste share of night food 42 %
