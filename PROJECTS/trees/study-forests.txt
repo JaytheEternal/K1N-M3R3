@@ -1,0 +1,20 @@
+== mixed: forest on 0.235 to 0.259 of the land; second tree on 0.125 of forest squares
+today: fruit 0.44, waste 0.51 of income
+tall   moved 0.0412 of light, spill 0.0073; income x 1.26 fruit x 1.18 waste x 1.35; extra light: fruit 0.30 waste 0.70
+early  moved 0.0506 of light, spill 0.0086; income x 1.33 fruit x 1.29 waste x 1.37; extra light: fruit 0.40 waste 0.60
+drip2  moved 0.0412 of light, spill 0.0022; income x 1.30 fruit x 1.77 waste x 0.96; extra light: fruit 1.07 waste -0.07
+light lost by distance 1,2,3,4,6,9,10+: tall [0.189 0.115 0.079 0.054 0.024 0.007 0.002] even 0.055
+food kind: net plains->grass 0.0005 of all light (gross 0.125 of moved) | even shade: plains food taken less plains food given -0.0010 of all light
+extra light per tree, top third / bottom third of full height: 4.4; soil <.4, .4-.6, >.6 against the mean: [2.17 0.77 0.23]
+trees with four tree neighbours 0.57; one tree beside: light lost with it on the equator side / polar side, by latitude <20, 20-45, >45: [[0.093, 0.073], [0.191, 0.077], [0.312, 0.124]]
+half of the moved light over days 29-32 goes to 0.034 of the land squares
+== spec: forest on 0.215 to 0.227 of the land; second tree on 0.103 of forest squares
+today: fruit 0.45, waste 0.59 of income
+tall   moved 0.0408 of light, spill 0.0075; income x 1.31 fruit x 1.19 waste x 1.36; extra light: fruit 0.29 waste 0.71
+early  moved 0.0485 of light, spill 0.0087; income x 1.37 fruit x 1.30 waste x 1.38; extra light: fruit 0.37 waste 0.63
+drip2  moved 0.0408 of light, spill 0.0024; income x 1.35 fruit x 1.79 waste x 0.97; extra light: fruit 1.06 waste -0.06
+light lost by distance 1,2,3,4,6,9,10+: tall [0.203 0.124 0.086 0.06  0.027 0.008 0.001] even 0.052
+food kind: net plains->grass 0.0004 of all light (gross 0.129 of moved) | even shade: plains food taken less plains food given 0.0000 of all light
+extra light per tree, top third / bottom third of full height: 4.6; soil <.4, .4-.6, >.6 against the mean: [2.09 0.73 0.22]
+trees with four tree neighbours 0.56; one tree beside: light lost with it on the equator side / polar side, by latitude <20, 20-45, >45: [[0.127, 0.052], [0.245, 0.083], [0.337, 0.121]]
+half of the moved light over days 29-32 goes to 0.033 of the land squares
