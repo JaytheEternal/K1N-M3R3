@@ -1,0 +1,91 @@
+==== spec: the day from step 260150; everything in % of that day's sunlight unless said otherwise
+
+1a. Where channel 1 (waste) comes from, and the rest creatures write
+  grass    written by creatures   8.77, of which carried to the lowlands   0.00
+  waste 1  written by creatures  22.91, of which carried to the lowlands  11.45
+  plains   written by creatures  11.26, of which carried to the lowlands   0.00
+  waste 2  written by creatures  23.50, of which carried to the lowlands  11.75
+  dead trees drop 6.09 into waste 1 | dead creatures leave 0.00 | fruit 4.46 | all food eaten 166.5
+
+1b. Who eats what (all places, day and night)        grass  waste 1   plains  waste 2      all | share of creatures
+  waste eaters                                        0.50     2.40     0.67     2.65     6.22 |   4.0 %
+  grass eaters                                       29.06     5.13     0.87     0.38    35.43 |  20.0 %
+  plains eaters                                       0.61     0.54    35.21     6.56    42.93 |  23.8 %
+  own waste                                           2.22     1.02     0.51     0.14     3.89 |   2.5 %
+  everything                                          4.59    13.59    11.77    11.60    41.54 |  28.1 %
+  own waste, nearly grass                            18.86     5.50     1.36     0.37    26.09 |  15.6 %
+  own waste, nearly plains                            0.29     0.76     7.57     1.74    10.36 |   6.1 %
+
+1c. Waste 1 eaten, by place and side       waste eaters grass eaters plains eater    own waste   everything   together | waste share of all food eaten there
+  on a tree      day                               0.04         0.58         0.07         0.97         0.78       2.45 | 13 %
+  on a tree      night                             0.03         0.11         0.02         0.65         0.55       1.36 | 36 %
+  fresh deadwood day                               0.04         0.45         0.08         0.76         0.71       2.03 | 29 %
+  fresh deadwood night                             0.03         0.11         0.02         0.66         0.62       1.44 | 82 %
+  other land     day                               0.17         3.25         0.25         3.03         1.62       8.31 | 8 %
+  other land     night                             0.04         0.05         0.01         0.27         0.34       0.71 | 47 %
+  lowland        day                               0.91         0.53         0.10         0.71         4.27       6.52 | 38 %
+  lowland        night                             1.14         0.04         0.01         0.22         4.71       6.12 | 35 %
+
+1d. Energy eaten per creature and step, against the mean of all = 1
+  on a tree      day                               0.66         0.91         0.98         0.91         0.77       0.90 | 13 % of creatures
+  on a tree      night                             0.69         0.89         0.87         0.87         0.82       0.85 | 3 % of creatures
+  fresh deadwood day                               1.00         1.36         1.22         1.28         1.17       1.25 | 3 % of creatures
+  fresh deadwood night                             1.36         1.65         1.05         1.54         1.46       1.49 | 1 % of creatures
+  other land     day                               0.68         1.18         1.22         1.14         0.89       1.14 | 52 % of creatures
+  other land     night                             0.49         0.36         0.30         0.42         0.47       0.44 | 2 % of creatures
+  lowland        day                               0.93         0.39         0.42         0.48         0.83       0.65 | 16 % of creatures
+  lowland        night                             1.07         0.69         0.75         0.76         1.00       0.99 | 10 % of creatures
+
+2. Lowlands: 3183 trees died on land. Distance = squares from the nearest lowland. Who ate the waste 1 on those squares in the next half day, % of what was eaten there
+  distance    trees  drop, % | eaten/drop  creatures dropped/drop |  waste eaters lately in a lowland  other waste eaters grass eaters plains eater    own waste   everything
+  0-3           587     18.6 |       0.43                    0.04 |                              4.96                0.00         14.2          2.5         33.2         45.1
+  4-7           649     20.3 |       0.44                    0.04 |                              2.41                0.00         18.0          3.1         38.3         38.3
+  8-15          947     29.9 |       0.42                    0.04 |                              1.67                0.00         14.0          4.0         39.5         40.9
+  16+          1000     31.3 |       0.44                    0.05 |                              0.58                0.00         15.0          3.0         49.2         32.2
+  0+           3183    100.0 |       0.43                    0.04 |                              2.09                0.00         15.2          3.2         41.1         38.4
+
+3. Falling trees: 3160 falls against as many standing trees (19 falls had no match). Squares within 2 steps. Ratio near falls / near standing trees, +- standard error
+  all   43 steps before  waste eaters              eaten  1.35 +-0.22 waste 1 eaten  1.60 +-0.42 births  1.87 +-0.60 deaths  1.09 +-0.16 | arrivals per 100 creatures and 43 steps -36.07 /  -4.19 | creature-steps 100507
+  all   43 steps before  grass eaters              eaten  1.00 +-0.04 waste 1 eaten  1.02 +-0.14 births  1.06 +-0.13 deaths  1.11 +-0.08 | arrivals per 100 creatures and 43 steps -12.27 / -10.44 | creature-steps 1402674
+  all   43 steps before  plains eaters             eaten  1.00 +-0.02 waste 1 eaten  1.36 +-0.45 births  1.07 +-0.13 deaths  1.01 +-0.09 | arrivals per 100 creatures and 43 steps   2.38 /   0.45 | creature-steps 1421124
+  all   43 steps before  own waste                 eaten  0.96 +-0.04 waste 1 eaten  0.90 +-0.11 births  0.88 +-0.11 deaths  0.98 +-0.07 | arrivals per 100 creatures and 43 steps -15.89 / -16.88 | creature-steps 2737269
+  all   43 steps before  everything                eaten  0.94 +-0.04 waste 1 eaten  0.87 +-0.09 births  0.87 +-0.11 deaths  0.96 +-0.07 | arrivals per 100 creatures and 43 steps -15.74 / -17.73 | creature-steps 2311092
+  all   43 steps before  own waste, nearly grass   eaten  0.95 +-0.05 waste 1 eaten  0.86 +-0.11 births  0.84 +-0.12 deaths  1.05 +-0.10 | arrivals per 100 creatures and 43 steps -16.68 / -18.30 | creature-steps 1826899
+  all   43 steps before  own waste, nearly plains  eaten  1.03 +-0.07 waste 1 eaten  1.22 +-0.34 births  1.21 +-0.28 deaths  0.90 +-0.07 | arrivals per 100 creatures and 43 steps -13.05 / -11.20 | creature-steps 623576
+  all   430 steps after  waste eaters              eaten  1.63 +-0.06 waste 1 eaten  2.14 +-0.12 births  2.54 +-0.20 deaths  0.77 +-0.07 | arrivals per 100 creatures and 43 steps -60.47 / -14.98 | creature-steps 1623839  GAINS
+  all   430 steps after  grass eaters              eaten  1.32 +-0.02 waste 1 eaten  2.51 +-0.09 births  2.55 +-0.09 deaths  1.04 +-0.06 | arrivals per 100 creatures and 43 steps -40.15 / -11.61 | creature-steps 15380648  GAINS
+  all   430 steps after  plains eaters             eaten  1.09 +-0.02 waste 1 eaten  3.15 +-0.26 births  1.72 +-0.08 deaths  0.98 +-0.08 | arrivals per 100 creatures and 43 steps  -5.06 /   0.68 | creature-steps 13882465  GAINS
+  all   430 steps after  own waste                 eaten  1.40 +-0.01 waste 1 eaten  2.31 +-0.07 births  2.40 +-0.08 deaths  0.99 +-0.03 | arrivals per 100 creatures and 43 steps -49.85 / -16.18 | creature-steps 35278008  GAINS
+  all   430 steps after  everything                eaten  1.52 +-0.02 waste 1 eaten  2.29 +-0.06 births  2.45 +-0.07 deaths  0.94 +-0.03 | arrivals per 100 creatures and 43 steps -52.67 / -15.97 | creature-steps 32890788  GAINS
+  all   430 steps after  own waste, nearly grass   eaten  1.42 +-0.02 waste 1 eaten  2.31 +-0.07 births  2.47 +-0.09 deaths  1.02 +-0.05 | arrivals per 100 creatures and 43 steps -53.28 / -17.20 | creature-steps 23315544  GAINS
+  all   430 steps after  own waste, nearly plains  eaten  1.32 +-0.02 waste 1 eaten  2.44 +-0.12 births  2.23 +-0.10 deaths  0.94 +-0.06 | arrivals per 100 creatures and 43 steps -34.83 / -10.57 | creature-steps 7986765  GAINS
+  day   43 steps before  waste eaters              eaten  1.24 +-0.21 waste 1 eaten  1.46 +-0.42 births  1.68 +-0.57 deaths  1.16 +-0.25 | arrivals per 100 creatures and 43 steps -32.96 /  -5.35 | creature-steps 64309
+  day   43 steps before  grass eaters              eaten  1.00 +-0.03 waste 1 eaten  1.01 +-0.11 births  1.05 +-0.11 deaths  1.12 +-0.11 | arrivals per 100 creatures and 43 steps -10.39 /  -8.67 | creature-steps 1290530
+  day   43 steps before  plains eaters             eaten  1.00 +-0.02 waste 1 eaten  1.51 +-0.41 births  1.08 +-0.11 deaths  1.02 +-0.08 | arrivals per 100 creatures and 43 steps   2.60 /   0.60 | creature-steps 1387073
+  day   43 steps before  own waste                 eaten  0.95 +-0.02 waste 1 eaten  0.84 +-0.10 births  0.82 +-0.12 deaths  0.99 +-0.07 | arrivals per 100 creatures and 43 steps  -9.53 /  -9.84 | creature-steps 2001985
+  day   43 steps before  everything                eaten  0.95 +-0.04 waste 1 eaten  0.85 +-0.12 births  0.83 +-0.14 deaths  1.02 +-0.11 | arrivals per 100 creatures and 43 steps -11.20 / -12.47 | creature-steps 1595692
+  day   430 steps after  waste eaters              eaten  1.48 +-0.05 waste 1 eaten  1.94 +-0.11 births  2.56 +-0.22 deaths  0.92 +-0.08 | arrivals per 100 creatures and 43 steps -43.60 / -12.42 | creature-steps 923962  GAINS
+  day   430 steps after  grass eaters              eaten  1.27 +-0.02 waste 1 eaten  2.43 +-0.07 births  2.49 +-0.08 deaths  1.02 +-0.08 | arrivals per 100 creatures and 43 steps -34.32 / -10.39 | creature-steps 13706451  GAINS
+  day   430 steps after  plains eaters             eaten  1.08 +-0.02 waste 1 eaten  3.24 +-0.25 births  1.64 +-0.08 deaths  0.98 +-0.08 | arrivals per 100 creatures and 43 steps  -5.06 /  -0.03 | creature-steps 13108188  GAINS
+  day   430 steps after  own waste                 eaten  1.29 +-0.01 waste 1 eaten  2.39 +-0.06 births  2.62 +-0.08 deaths  0.99 +-0.04 | arrivals per 100 creatures and 43 steps -34.18 /  -9.97 | creature-steps 24025542  GAINS
+  day   430 steps after  everything                eaten  1.42 +-0.02 waste 1 eaten  2.27 +-0.07 births  2.58 +-0.10 deaths  0.96 +-0.06 | arrivals per 100 creatures and 43 steps -39.26 / -11.34 | creature-steps 21319732  GAINS
+  night 43 steps before  waste eaters              eaten  1.52 +-0.38 waste 1 eaten  1.81 +-0.69 births  2.10 +-0.89 deaths  1.01 +-0.29 | arrivals per 100 creatures and 43 steps -41.58 /  -2.04 | creature-steps 36198
+  night 43 steps before  grass eaters              eaten  0.99 +-0.19 waste 1 eaten  1.02 +-0.31 births  1.06 +-0.32 deaths  1.00 +-0.14 | arrivals per 100 creatures and 43 steps -33.90 / -32.51 | creature-steps 112144
+  night 43 steps before  plains eaters             eaten  1.03 +-0.27 waste 1 eaten  0.79 +-1.00 births  0.95 +-1.06 deaths  0.90 +-0.17 | arrivals per 100 creatures and 43 steps  -6.82 /  -5.60 | creature-steps 34051
+  night 43 steps before  own waste                 eaten  1.00 +-0.08 waste 1 eaten  0.98 +-0.13 births  0.96 +-0.12 deaths  1.01 +-0.08 | arrivals per 100 creatures and 43 steps -33.19 / -34.82 | creature-steps 735284
+  night 43 steps before  everything                eaten  0.93 +-0.05 waste 1 eaten  0.88 +-0.09 births  0.90 +-0.10 deaths  0.92 +-0.11 | arrivals per 100 creatures and 43 steps -25.86 / -29.51 | creature-steps 715400
+  night 430 steps after  waste eaters              eaten  1.78 +-0.10 waste 1 eaten  2.29 +-0.19 births  2.44 +-0.26 deaths  0.65 +-0.08 | arrivals per 100 creatures and 43 steps -82.74 / -18.85 | creature-steps 699877  GAINS
+  night 430 steps after  grass eaters              eaten  1.62 +-0.06 waste 1 eaten  2.35 +-0.15 births  2.31 +-0.14 deaths  0.96 +-0.07 | arrivals per 100 creatures and 43 steps -87.92 / -25.53 | creature-steps 1674197  GAINS
+  night 430 steps after  plains eaters             eaten  1.26 +-0.06 waste 1 eaten  2.27 +-0.32 births  2.09 +-0.23 deaths  0.85 +-0.10 | arrivals per 100 creatures and 43 steps  -4.93 /  16.92 | creature-steps 774277  GAINS
+  night 430 steps after  own waste                 eaten  1.60 +-0.04 waste 1 eaten  2.08 +-0.07 births  2.06 +-0.07 deaths  0.91 +-0.03 | arrivals per 100 creatures and 43 steps -83.30 / -31.88 | creature-steps 11252475  GAINS
+  night 430 steps after  everything                eaten  1.65 +-0.03 waste 1 eaten  2.17 +-0.07 births  2.16 +-0.07 deaths  0.85 +-0.03 | arrivals per 100 creatures and 43 steps -77.39 / -26.50 | creature-steps 11571050  GAINS
+  Extra waste 1 eaten near falls in 430 steps, % by way of life: waste eaters 2.3, grass eaters 13.7, plains eaters 2.5, own waste 40.8, everything 40.7
+
+4. Labels at the start: of the own-waste creatures 55.5 % are nearly grass eaters and 30.7 % nearly plains eaters. All kinds, %: waste eaters 4.4, grass eaters 20.9, plains eaters 24.1, own waste 3.3, everything 26.4, own waste, nearly grass 13.5, own waste, nearly plains 7.5
+   Mean diet, %     grass  waste 1   plains  waste 2
+   present near falls            35.53   17.84   35.47   11.17
+   present near standing trees   35.53   17.23   36.12   11.12
+   born    near falls            39.39   22.15   27.47   10.99
+   born    near standing trees   39.19   20.94   29.19   10.68
+   died    near falls            34.80   19.10   34.25   11.85
+   died    near standing trees   33.22   17.88   36.81   12.09
