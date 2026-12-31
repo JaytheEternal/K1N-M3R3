@@ -7,7 +7,7 @@ Units: 65536 = one square; energy 2^20 = one unit; L = squares per face side x 6
 
 ## A. The rules
 
-**A1 Size.** r = min(isqrt((energy x 10923^2) >> 20), 32767), from the energy after paying in this step; it stays the same through the step. So two bodies never touch from farther than 65534 = just under one square.
+**A1 Size.** r = min(isqrt((energy x r16^2) >> 20), 32767) with r16 = 10923, a setting from 0 to 10923 so that a study can let bodies grow slowly after switching on; from the energy after paying in this step; it stays the same through the step. So two bodies never touch from farther than 65534 = just under one square.
 **A2 Order of a step.** `p_move_death` works out the wanted speed W as today (push, noise, tie pull, clip, speed limit), pays for W, and removes those who ran out of energy, but moves nobody: place unchanged, speed row = W. Then the spacing passes (A3 to A6) for everybody still alive. Then letting go of ties (`b_clear`, with the new places), then births as today. Leftover energy of a dead one lands on the square it stood on (it is always 0 while `death_q` is 1).
 **A3 Small move.** n = 8. In small move k = 0..n-1 everybody moves by T(W (k+1), n) - T(W k, n), on both axes, at once.
 **A4 Making room.** Then, from one snapshot of all places, for each creature i and each other living creature j with D = place of j minus place of i, d2 = Dx^2 + Dy^2 < (ri + rj)^2:
@@ -20,7 +20,7 @@ So each pair closes half its overlap, the light one doing most of it. The limit:
 **A6 The speed you really had.** A = the sum of all moves of A3 and A5 in this step. Each move is added to A in the axes it starts in; then A turns if the move crossed an edge. New speed = A, shortened to `vmax16` in the same way as S if it is longer (the cut can leave it one unit over, as `scale_v` does today).
 **A7 Touch.** Kept per slot, three i32: (tu, tv) = sum of the S of this step, after the limit, and press = sum of all press, held at 2^31 - 1 after every small move. 0 for the dead, the newborn and every slot not alive.
 **A8 Cube edges.** Every move goes through `cross()`. W, A and (tu, tv) all turn with the axes. D across an edge is that of `bond_look` (spec BOND P2): the other one's place in i's own axes, for the four faces that touch i's face. From j the same pair gives exactly -D, turned. Two faces that don't touch never meet.
-**A9 Books.** Spacing changes places and speeds only, never energy. The step's `error` stays 0.
+**A9 Books.** Spacing changes places and speeds only, never energy. Being shoved costs nothing in that step; the speed it leaves is paid for in the next step, as any speed is today. The step's `error` stays 0.
 **A10 Switch.** `spacing` = small moves per step, 0 = off. Off is today's world byte for byte. Refused together with the blind walk (`brain_walk`; the processor world refuses that setting anyway). `reset()` switches it off, as with ties. While it is off there is no touch: `touch` is None on the processor, all 0 on the card.
 
 ## B. The passes on the card (job 1, Muse's app)
@@ -28,11 +28,11 @@ So each pair closes half its overlap, the light one doing most of it. The limit:
 **B1** One new file `gpu/spacing.wgsl` and one new class in `gpu/spacing_gpu.py`, with buffers and a bind group of their own. `particles_globe.wgsl` changes in one place only: the branch of A2 in `p_move_death`.
 **B2** How neighbours are found is free, as long as every pair of A4 is counted once from each side. In real worlds a creature has about 50 others near enough to check with bins half a square wide, and up to about 115 creatures stand on one square; nothing may break or be left out in a denser place, not even with everybody on one square (only slower). A fixed number of places per bin is therefore not allowed. Suggested: count per bin, prefix sum, scatter, afresh for every small move. Near a cube corner two of the nine squares around a creature can be the same one, or none: never count a pair twice.
 **B3** Order can't matter: whole-number sums, one snapshot for all reads, each creature writes only itself.
-**B4** `GpuGlobe.set_spacing(n)` switches it in a running world and `touch()` reads the three numbers per slot. No setting is saved yet and no sense reads it (job 2).
+**B4** `GpuGlobe.set_spacing(n, r16=10923)` switches it in a running world and `touch()` reads the three numbers per slot. No setting is saved yet and no sense reads it (job 2).
 **B5 Checks,** in `gpu/test_spacing_gpu.py`:
 1. Off is today: 300 steps of a world with brains, forests and ties, byte for byte.
 2. Every case in `ref_spacing.npz`, number for number, all eight outputs. It can't hold the two guards that need tens of thousands of neighbours (the 2^30 step of the limit, press at 2^31 - 1): test those two functions alone.
-3. 200 steps of a brainless world, card against `globe_cpu.py` with `spacing = 8`: every table and the field equal after every step; the same with 4. (Needs scipy for the answer key; skip with a clear message if it is missing.)
+3. 200 steps of a brainless world with r16 raised from 0 to 10923 over the first 100, card against `globe_cpu.py` with `spacing = 8` and the same `body_r16`: every table and the field equal after every step; the same with 4. (Needs scipy for the answer key; skip with a clear message if it is missing.)
 4. 5,000 creatures on one square, and none at all: no crash, equal to the key.
 5. `error` 0 on every step of half a day with brains and ties.
 6. The time per step off, with 4 and with 8, at N 64 and N 200, creatures near those of real worlds (100,000 and 975,000).
