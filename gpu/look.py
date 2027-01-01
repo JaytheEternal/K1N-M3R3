@@ -150,6 +150,7 @@ class LookPainter:
         self.world = world
         self.refresh = max(1, int(refresh))
         self.bonds_drawn = 0
+        self.painted = 0                    # one more at every paint: a picture on the card is right only while it is the last
         self.far = True                             # was the last picture the far case (L6)?
         self.glassy = False                         # did the last picture show glass (spec GLASS G5)?
         self._calls = 0
@@ -369,7 +370,7 @@ class LookPainter:
         d.queue.write_buffer(self._sky_buf, 0, words.astype(np.float32).tobytes())
 
     def paint(self, view, px, sun_dir, dim=1.0, yaw=None, pitch=None, window=None,
-              colour="way", forest=0.5, bonds=True, quality=False, creatures=True, clouds=0.0, sky_step=None):
+              colour="way", forest=0.5, bonds=True, quality=False, creatures=True, clouds=0.0, sky_step=None, read=True):
         """(H, W, 3) uint8 picture of the world look (spec LOOK L1). creatures False: only the land, no creatures and no bonds.
         clouds (spec CLOUDS D): how strongly the clouds of a world that has them are drawn, 0 to 1.
         sky_step: the step the drawn sky is shown at, a fraction allowed; None means the world's
@@ -500,6 +501,9 @@ class LookPainter:
             self.bonds_drawn = int(np.frombuffer(
                 world.device.queue.read_buffer(self.counts_buf, 0, 4), np.uint32)[0])
 
+        self.painted += 1
+        if not read:                        # the picture stays in image_buf, for the card to show itself
+            return W, H
         nbytes = W * H * 4
         raw = world.device.queue.read_buffer(self.image_buf, 0, nbytes)
         return rgb_of(raw, W, H)

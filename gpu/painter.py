@@ -39,6 +39,7 @@ class GpuPainter:
         stretch percentiles and the diet statistics (P4 caching)."""
         self.world = world
         self.refresh = max(1, int(refresh))
+        self.painted = 0                    # one more at every paint: a picture on the card is right only while it is the last
         self._calls = 0          # paint() calls so far (P4 refresh counter)
         self._bounds_cache = None  # cached (lo_food, hi_food, lo_det, hi_det, lo_chem, hi_chem)
         self._bounds_pct = None  # pct the cached bounds were computed with
@@ -296,7 +297,7 @@ class GpuPainter:
         return mode, gx, gy
 
     def paint(self, view, px, sun_dir, dim=1.0, pct=99.9, yaw=None, pitch=None,
-              dots=False, hue="relative", window=None, shapes=False):
+              dots=False, hue="relative", window=None, shapes=False, read=True):
         """GPU picture: dispatch square_colour then paint_pixels in one command
         encoder; with dots=True also the 1x1 px creature dots (a second encoder,
         after the CPU stats); return (H, W, 3) uint8.
@@ -399,6 +400,9 @@ class GpuPainter:
             cp.end()
             world.device.queue.submit([enc.finish()])
 
+        self.painted += 1
+        if not read:                        # the picture stays in image_buf, for the card to show itself
+            return W, H
         nbytes = W * H * 4
         try:
             raw = world.device.queue.read_buffer(self.image_buf,
