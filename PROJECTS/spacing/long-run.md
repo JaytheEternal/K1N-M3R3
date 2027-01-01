@@ -55,7 +55,9 @@ The second bets compare with different things, so both can come true. Jay: with 
 
 ## What Jay saw, before any measurement was opened
 
-<!-- the date, then Jay's own words; write this after watching the films -->
+1/1/2027, 3:47 PM ET, after watching the films: "From what I can tell, bonding falls, and the percentage of alone creatures hovers around 58-75%, can also more easily tell when the sun crowd is changing colours, thats fascinating."
+
+Jay did not say which films each part is about.
 
 ## Result
 
