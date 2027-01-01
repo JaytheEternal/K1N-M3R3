@@ -77,8 +77,8 @@ class Context:
         self.formats = formats
         self.calls = []
 
-    def get_capabilities(self, adapter):
-        return types.SimpleNamespace(formats=list(self.formats))
+    def _get_capabilities(self, adapter):
+        return dict(formats=list(self.formats))
 
     def configure(self, device=None, format=None):
         self.calls.append(("configure", device.name, format))
@@ -211,6 +211,8 @@ def main():
     v.draw_now = True
     check("the third in a row changes the way for good", v.tick() is None
           and v.card_failures == 3 and v.card_fallback)
+    check("the worker let go of the window before it asks for the change", v.card_face is None
+          and v.picture_way != "card" and v.card_error != "")
     check("the card way renders with read=False", calls == [False, False, False], str(calls))
 
     calls.clear()

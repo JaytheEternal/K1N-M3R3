@@ -128,18 +128,11 @@ class CardFace:
     def _pick_format(self, device):
         """bgra8unorm if the window offers it, else rgba8unorm. Never a -srgb one:
         the colours would come out too light."""
-        offered = []
         context = self._context()
-        try:
-            offered = list(context.get_capabilities(device.adapter).formats)
+        try:                                # wgpu 0.33 has the full list only under this name
+            offered = [str(f) for f in context._get_capabilities(device.adapter)["formats"]]
         except Exception:
-            offered = []
-        if not offered:
-            try:
-                offered = [context.get_preferred_format(device.adapter)]
-            except Exception:
-                offered = []
-        offered = [str(f).replace("-srgb", "") for f in offered]
+            offered = [str(context.get_preferred_format(device.adapter)).replace("-srgb", "")]
         if "bgra8unorm" in offered:
             return "bgra8unorm"
         return "rgba8unorm"

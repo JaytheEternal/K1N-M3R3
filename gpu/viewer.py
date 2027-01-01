@@ -509,6 +509,7 @@ class Viewer:
     face_wh = (1, 1)                         # the picture box the window last reported, for the worker
     pending_shot = None                      # key p in the card way: the path, done by run_pending
     card_failures = 0                        # card show failures in a row; three means the usual way for good
+    card_error = ""                          # why the card way was given up
     card_fallback = False                    # the worker asks loop (Tk's thread) to change the way
 
     def __init__(self, args, root=None):
@@ -822,6 +823,12 @@ class Viewer:
                 self.card_face.release()
             except Exception:
                 pass                        # a failure here never pauses the world
+
+    def end_card_way(self):
+        """Worker thread only: the card way ends for good. The window's own part is let go too, before Tk
+        takes the window away."""
+        self.release_card()
+        self.card_face = None
 
     def drop_world(self):
         """spec OPEN O5: the open world, its picture and its snapshots are dropped and gc frees the memory.
@@ -2028,9 +2035,13 @@ class Viewer:
             ring = self.card_ring((shown_w, shown_h), (box_w, box_h), frame.info.get("card_place"))
             shown = self.card_face.show(painter.world.device, painter.image_buf,
                                         frame.width, frame.height, box_w, box_h, ring=ring)
-        except Exception:
+        except Exception as e:
             self.card_failures = getattr(self, "card_failures", 0) + 1
             if self.card_failures >= 3:
+                self.card_error = plain_error(e)
+                print("the card could not show its picture:", repr(e), file=sys.stderr, flush=True)
+                self.end_card_way()         # first let go of the window, then ask for it to be changed
+                self.picture_way = "usual"  # the next picture is read back; loop says which way it goes
                 self.card_fallback = True   # Tk is touched by loop only: the worker just sets a flag
             else:
                 try:
@@ -2194,7 +2205,7 @@ class Viewer:
         try:
             self._worker()
         finally:
-            self.release_card()             # on its way out, so the window can close
+            self.end_card_way()             # on its way out, so the window can close
 
     def _worker(self):
         while self.running:
@@ -2945,6 +2956,8 @@ def run_gui(v):
         ents[0].focus_set()
 
     def on_close():
+        if not v.running:                   # a second click while the first one waits below
+            return
         v.running = False
         worker_thread = getattr(v, "worker_thread", None)
         if worker_thread is not None:
@@ -3043,7 +3056,7 @@ def run_gui(v):
             v.card_fallback = False
             face.to_usual()
             v.picture_way = face.way
-            v.status_msg = "the card could not show its picture; showing it the usual way"
+            v.status_msg = "the card could not show its picture; showing it the usual way (%s)" % v.card_error
             v.draw_now = True
         lw = max(pic.winfo_width(), 1)
         lh = max(pic.winfo_height(), 1)
@@ -3080,7 +3093,8 @@ def run_gui(v):
                 # once per change, instead of drawing the old picture here.
                 v.draw_now = True
                 drawn = True
-        elif frame is not None and (frame is not loop.frame or not shape_same):   # spec SPEEDS S10: only when new
+        elif frame is not None and not hasattr(frame, "matches") \
+                and (frame is not loop.frame or not shape_same):   # a picture left on the card can't be drawn here; spec SPEEDS S10: only when new
             drawn = True
             new_picture = frame is not loop.frame   # the same frame again (zoom, resize, card) is no new picture
             loop.frame = frame
@@ -3237,7 +3251,7 @@ def run_gui(v):
             path = os.path.join(folder, f"viewer_{v.step}.png")
             if face.way == "card":
                 v.pending_shot = path       # done by the worker, before the next step
-            else:
+            elif v.current_frame is not None:   # none for a moment after another world opened
                 v.key_picture(v.current_frame).save(path)
         elif k in ("]", "PageUp", "Prior"):
             v.zoom_at(1.25)
@@ -3672,7 +3686,18 @@ def run_gui(v):
             v.paint_ms.pop(False, None); do_key("l"); drawn(False); sync_menu(); want("key l", not v.quality)
             click("View", "Hide creatures"); want("creatures hidden", not v.creatures and mvars["bare"].get() and "hidden" in v.legend()[0][1])
             do_key("a"); want("key a", v.creatures and "hidden" not in v.legend()[0][1])
-            pixels = v.current_frame.image() if hasattr(v.current_frame, "image") else v.current_frame
+            if face.way == "card":                    # only the worker may read the card: through key p's own way
+                import tempfile
+                with tempfile.TemporaryDirectory() as folder:
+                    path = os.path.join(folder, "shot.png")
+                    v.pending_shot, t_end = path, time.time() + 20
+                    while v.status_msg != "saved shot.png" and time.time() < t_end:
+                        root.update(); time.sleep(0.01)
+                    with Image.open(path) as saved:
+                        want("key p saves the card's picture", saved.width == v.current_frame.width and saved.height > v.current_frame.height + 20)
+                pixels = Image.new("RGB", v.current_frame.size)
+            else:
+                pixels = v.current_frame
             shot = v.key_picture(pixels); want("a saved picture carries its key", shot.width == pixels.width and shot.height > pixels.height + 20)
             kept, v.world = v.world, None
             try:

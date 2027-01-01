@@ -29,7 +29,7 @@ def black_edges(box_w, box_h, w, h):
 class PictureFace:
     """Owns the picture widget. `widget` is what is packed, bound, measured, and used
     for place(in_=...); it never changes, even when the fast way gives up, so mouse
-    bindings and the panels placed over it keep working. `way` is "fast" or "plain"."""
+    bindings and the panels placed over it keep working. `way` is "card", "fast" or "plain"."""
 
     def __init__(self, parent, tk=None, platform=None, imagewin=None,
                  photo_factory=None, on_fallback=None, forced=None, on_expose=None):
@@ -109,7 +109,7 @@ class PictureFace:
         if self.way == "card":
             # A sibling of the widget, placed over all of it and lifted: nothing Tk
             # draws into the surface itself.
-            if self.words_label is None or self.words_label.parent is not self.parent:
+            if self.words_label is None:
                 self.words_label = self.tk.Label(self.parent, text=text, background="black",
                                                  foreground="#a0a0a0")
                 self._bind_children(self.words_label)
@@ -157,7 +157,7 @@ class PictureFace:
         if self.surface is not None:
             self.surface.destroy()
             self.surface = None
-        if self.words_label is not None and self.words_label.parent is self.parent:
+        if self.words_label is not None:    # it was made for the card way, as a sibling
             self.words_label.destroy()
             self.words_label = None
         if self.platform.startswith("win"):

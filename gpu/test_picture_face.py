@@ -17,7 +17,7 @@ def check(name, ok, note=""):
 
 class Widget:
     def __init__(self, parent=None, **kw):
-        self.parent, self.kw = parent, kw
+        self.master, self.kw = parent, kw   # master, as real Tk calls it
         self.bindings = {}
         self.configured = {}
         self.placed = None
@@ -157,7 +157,7 @@ def main():
           and drawn[-1] == (("hwnd", 1234), (30, 25, 90, 65)), str(drawn))
     face.words("Picture hidden. The world runs on.")
     check("fast words are a child label", face.words_label is not None
-          and face.words_label.parent is widget and face.words_label.manager == "place")
+          and face.words_label.master is widget and face.words_label.manager == "place")
     face.show(image(60, 40))
     check("fast words go when a picture shows", face.words_label.manager == "")
 
@@ -181,16 +181,19 @@ def main():
                                     photo_factory=Photo, forced="card",
                                     on_expose=lambda: exposed.append(True))
     check("card way forced", face.way == "card" and face.surface is not None
-          and face.surface.parent is face.widget and face.surface.kw.get("background") == "")
+          and face.surface.master is face.widget and face.surface.kw.get("background") == "")
     face.bind("<ButtonPress-1>", lambda e: seen.append(e))
     check("card surface carries the bindings", "<ButtonPress-1>" in face.surface.bindings)
     check("card surface expose is reported", "<Expose>" in face.surface.bindings)
     face.words("Picture hidden. The world runs on.")
-    check("card words are a sibling over the widget", face.words_label.parent is parent
+    check("card words are a sibling over the widget", face.words_label.master is parent
           and face.words_label.placed.get("in_") is face.widget
           and getattr(face.words_label, "lifted", False))
     face.hide_words()
     check("card words hide", face.words_label.manager == "")
+    first = face.words_label
+    face.words("Picture hidden. The world runs on.")
+    check("hidden a second time: the same label", face.words_label is first and first.manager == "place")
     surface = face.surface
     check("card back to plain off Windows", face.to_usual() == "plain" and face.surface is None
           and getattr(surface, "destroyed", False) and face.label is not None)
