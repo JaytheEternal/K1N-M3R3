@@ -152,6 +152,7 @@ Contributors:
 - **Claude** (Anthropic): specs, reviews, analysis, coordination and some code.
 - **Team Sylas**: the local team of open-weight models run in Unsloth Studio, which writes most of the code and proofs.
 - **Gemini** (Google, via Antigravity): code reviewer and coder.
+- **Vesper** (Meta Muse): coder. She also painted how she imagines this world: [Vesper's painting, not the sim](PROJECTS/art/README.md).
 
 Commits carry co-author lines for each contributor that took part. Inspired by Fraser Price's *Neural Kimchi*; Kinmere
 shares no code with it.
