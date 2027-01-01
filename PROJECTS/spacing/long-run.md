@@ -26,11 +26,11 @@ Afterwards two more days from the end of each, counted by the coin toss: `tie_co
 | at least 5 points lower in both | They keep losing |
 | anything else | Settled, or different from world to world |
 
-2. **Does a tie still cost?** The child's own children after half a day, tied against single, same *stay* gene, on the two days after the end. Now -11.0 and -12.7 %. In both *real* worlds: above +2 % = it pays now; within 2 points of zero = no cost left; otherwise it still costs.
-3. **Is *stay* chosen against?** `gene_report.py`, *stay* against the idle genes, days 18 to 32, over the two *real* worlds: 3.5 standard errors, as in stage 1. *Valve* the same way: a falling valve would be evolution switching sharing off by itself.
-4. **Does feeling matter?** Real against borrowed at the end. A sign only when both worlds differ the same way, by at least 3 % in number alive, or 3 points in the share tied or in the share of waste eaters. There is no second set of dice, so this stays a sign.
+2. **Does a tie still cost?** The child's own children after half a day, tied against single, same *stay* gene, births of the second day after the end (the one `tie_checks.py` reads). Now -11.0 and -12.7 %. In both *real* worlds: above +2 % = it pays now; within 2 points of zero = no cost left; below -2 % = it still costs. The worlds disagree = not settled.
+3. **Is *stay* chosen against?** `gene_report.py`, *stay* against the idle genes, days 18 to 32, over the two *real* worlds: 3.5 standard errors and the plain gap on the last day pointing the same way, as in stage 1; anything less = no sign. *Valve* the same way: a falling valve would be evolution switching sharing off by itself.
+4. **Does feeling matter?** Real against borrowed at the end. A sign only when both worlds differ the same way in the same number, each by at least 3 % in number alive, or 3 points in the share tied or in the share of waste eaters. There is no second set of dice, so this stays a sign.
 
-**Broken, stop:** a book is off, a run is invalid, fewer than 100,000 creatures, or one body with more than a tenth of them.
+**Broken, stop:** a book is off, a run is invalid, fewer than 100,000 creatures, or one body with more than a tenth of them. Checked after every run, before the next one starts.
 
 Two worlds give signs, not a claim. The stage 1 runs without bodies are background only.
 
