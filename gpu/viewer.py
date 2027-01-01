@@ -21,6 +21,7 @@ import snap_globe as sg
 import body_stats
 import frame_meter
 import picture_face
+import card_face
 import bond_run
 import bp_terrain
 import look
@@ -503,6 +504,12 @@ class Viewer:
     step_ms = picture_ms = window_ms = 0.0   # smoothed ms for a step, a picture, putting it on screen;
     # class defaults, because several tests build a Viewer with __new__ and never run __init__
     fps_mode = "small"                       # the fps counter: "small", "details" or "off" (key i)
+    picture_way = "plain"                    # "card", "fast" or "plain": how the picture reaches the screen
+    card_face = None                         # card_face.CardFace while the card way is in use; worker only
+    face_wh = (1, 1)                         # the picture box the window last reported, for the worker
+    pending_shot = None                      # key p in the card way: the path, done by run_pending
+    card_failures = 0                        # card show failures in a row; three means the usual way for good
+    card_fallback = False                    # the worker asks loop (Tk's thread) to change the way
 
     def __init__(self, args, root=None):
         self.args = args
@@ -571,7 +578,12 @@ class Viewer:
         self.last_sps = 0.0
         self.last_draw = 0.0
         self.current_frame = None
-        self.photo = None
+        self.picture_way = "plain"
+        self.card_face = None
+        self.face_wh = (1, 1)
+        self.pending_shot = None
+        self.card_failures = 0
+        self.card_fallback = False
         self.lock = threading.Lock()
         self.running = True
         self.pending = None          # GlobeParams of a requested new world (worker builds it)
@@ -802,14 +814,27 @@ class Viewer:
             return True
         return False
 
+    def release_card(self):
+        """Worker thread only: let the card context go of the open world's device, so
+        its memory comes back when the world is closed, replaced or rebuilt."""
+        if getattr(self, "card_face", None) is not None:
+            try:
+                self.card_face.release()
+            except Exception:
+                pass                        # a failure here never pauses the world
+
     def drop_world(self):
         """spec OPEN O5: the open world, its picture and its snapshots are dropped and gc frees the memory.
         An unfinished rewind point belongs to that world and is dropped with it; its copy
         buffers on the card are freed."""
         import gc as pygc
+        self.release_card()
         if self.snaps is not None:
             self.snaps.clear()
         self.world, self.painter, self.look_painter, self.snaps = None, None, None, None
+        self.current_frame = None
+        with self.lock:
+            self.latest = None
         pygc.collect()
 
     def build(self, p, world=None, kind="plain"):
@@ -868,9 +893,13 @@ class Viewer:
         built = self.build(self.first_params)
         if built is None:
             return False
+        self.release_card()
         if self.snaps is not None:
             self.snaps.clear()             # its copy buffers on the card go with the old world
         self.world, self.painter, self.look_painter, self.snaps = built
+        self.current_frame = None
+        with self.lock:
+            self.latest = None
         self.paint_ms = {}
         self.params = self.first_params
         self.after_swap(self.first_params)
@@ -897,9 +926,13 @@ class Viewer:
                     self.rebuild_error = err   # not even that: say why the world asked for failed
             self.open_failure = (err, small)   # the caller says it plainly, once
             return False
+        self.release_card()
         if self.snaps is not None:
             self.snaps.clear()             # its copy buffers on the card go with the old world
         self.world, self.painter, self.look_painter, self.snaps = built
+        self.current_frame = None
+        with self.lock:
+            self.latest = None
         self.paint_ms = {}
         self.params = p
         pygc.collect()                     # spec OPEN O5b: the old world's memory comes back at once
@@ -1858,7 +1891,7 @@ class Viewer:
     def toggle_graphs(self):
         self.show_graphs = not self.show_graphs
 
-    def render_frame(self):
+    def render_frame(self, read=True):
         """Render one frame; gpu uses painter.GpuPainter, cpu uses sg.render. Worker thread only:
         on both painter paths it passes this picture's sun to the camera first, so a flight on
         the sphere, and the ground hold with auto-rotate off, aim with the sun of the picture
@@ -1895,11 +1928,13 @@ class Viewer:
                 W = H = 3 * N * px
             box = self.crop_box(W, H)
             look_now = self.look                    # read once: the window may switch it while this picture is drawn
+            painter_now = self.look_painter if look_now == "world" else self.painter
             if look_now == "world":                 # spec LOOK
                 fine = self.quality
                 t1 = time.perf_counter()
                 arr = self.look_painter.paint(self.view, px, sun, dim=self.dims["world"], yaw=self.yaw, pitch=self.pitch, window=box,
-                                              colour=self.colour, forest=self.forest, quality=fine, creatures=self.creatures, clouds=self.clouds, sky_step=sky_step)
+                                              colour=self.colour, forest=self.forest, quality=fine, creatures=self.creatures, clouds=self.clouds, sky_step=sky_step,
+                                              read=read)
                 took = (time.perf_counter() - t1) * 1000.0
                 self.paint_ms[fine] = 0.9 * self.paint_ms.get(fine, took) + 0.1 * took
             else:
@@ -1907,8 +1942,9 @@ class Viewer:
                                          dim=self.dims["data"], pct=self.pct,
                                          yaw=self.yaw, pitch=self.pitch,
                                          dots=True, hue=self.hue,
-                                         window=box, shapes=self.shapes)
-            frame = Image.fromarray(arr)
+                                         window=box, shapes=self.shapes, read=read)
+            frame = (card_face.CardPicture(painter_now, arr[0], arr[1]) if not read
+                     else Image.fromarray(arr))
             if box is not None:
                 frame.info["windowed"] = True
         else:
@@ -1962,14 +1998,51 @@ class Viewer:
         # No drift: a picture starting less than half an interval after it was due counts as started on time.
         self.pic_t = due if not early and self.pic_rate is not None \
             and now - due < 0.5 / self.pic_rate else now
-        frame = self.render_frame()
+        if getattr(self, "picture_way", "plain") == "card":
+            frame = self.render_frame(read=False)
+        else:
+            frame = self.render_frame()     # without arguments: tests put their own here
         frame.info["click_copy"] = self.make_click_copy()   # right after painting, before the next step
+        if getattr(self, "picture_way", "plain") == "card" and not self.show_card(frame):
+            self.pic_d = time.perf_counter() - now
+            took = self.pic_d * 1000.0
+            self.picture_ms = took if not self.picture_ms else 0.9 * self.picture_ms + 0.1 * took
+            return None                     # that picture is skipped; the world is not paused
         self.pic_d = time.perf_counter() - now
         took = self.pic_d * 1000.0
         self.picture_ms = took if not self.picture_ms else 0.9 * self.picture_ms + 0.1 * took
         self.count_picture(now)
         self.current_frame = frame
         return frame
+
+    def show_card(self, frame):
+        """Worker thread only: the card shows the picture itself, right after painting.
+        window_ms is the time of show alone. One or two failures skip that picture and
+        configure again; three in a row set a flag for loop to change the way for good.
+        A failure here never pauses the world. True when the picture was shown."""
+        box_w, box_h = self.face_wh
+        x, y, shown_w, shown_h = card_face.fit(box_w, box_h, frame.width, frame.height)
+        t_show = time.perf_counter()
+        try:
+            painter = frame.painter()
+            ring = self.card_ring((shown_w, shown_h), (box_w, box_h), frame.info.get("card_place"))
+            shown = self.card_face.show(painter.world.device, painter.image_buf,
+                                        frame.width, frame.height, box_w, box_h, ring=ring)
+        except Exception:
+            self.card_failures = getattr(self, "card_failures", 0) + 1
+            if self.card_failures >= 3:
+                self.card_fallback = True   # Tk is touched by loop only: the worker just sets a flag
+            else:
+                try:
+                    self.card_face.configure_again()
+                except Exception:
+                    pass
+            return False
+        self.card_failures = 0
+        took = (time.perf_counter() - t_show) * 1000.0
+        self.window_ms = took if not self.window_ms else 0.9 * self.window_ms + 0.1 * took
+        frame.info["shown_wh"] = shown if shown is not None else (shown_w, shown_h)
+        return True
 
     def picture_due(self):
         """When the next picture may begin (spec SPEEDS S4); never by the clock with 'every step'.
@@ -2032,6 +2105,9 @@ class Viewer:
     def run_pending(self):
         """Worker thread only: the window's commands, each in its own try (spec OPEN O3), in the order they
         are set."""
+        if getattr(self, "pending_shot", None) is not None:
+            path, self.pending_shot = self.pending_shot, None
+            self.guard(self.save_shot, path)   # key p in the card way, before the next step
         if getattr(self, "pending_fly", False):   # answered on the world it was clicked in; a new world or a rewind after it cancels the flight
             self.pending_fly = False
             self.guard(self.run_fly_request, getattr(self, "fly_gen", 0))
@@ -2088,6 +2164,23 @@ class Viewer:
             on, self.pending_history = self.pending_history, None
             self.guard(self.apply_history, on)
 
+    def save_shot(self, path):
+        """Worker thread only: key p in the card way. The current picture read back if
+        it still matches, else a fresh one painted and read; then the key strip and
+        the save, while paused, hidden or running."""
+        if self.world is None:
+            self.status_msg = "no world is open, so there is no picture to save"
+            return
+        frame = self.current_frame
+        if frame is not None and hasattr(frame, "matches") and frame.matches():
+            picture = frame.image()
+        elif frame is not None and not hasattr(frame, "matches"):
+            picture = frame
+        else:
+            picture = self.render_frame()
+        self.key_picture(picture).save(path)
+        self.status_msg = f"saved {os.path.basename(path)}"
+
     def guard(self, fn, *a):
         """Worker thread only: one command under a try, so an error never ends the thread (spec OPEN O3)."""
         try:
@@ -2098,6 +2191,12 @@ class Viewer:
 
     def worker(self):
         """Background render loop: the GUI thread never calls world methods."""
+        try:
+            self._worker()
+        finally:
+            self.release_card()             # on its way out, so the window can close
+
+    def _worker(self):
         while self.running:
             self.guard(self.run_pending)
             if self.snaps is not None:
@@ -2598,10 +2697,28 @@ def run_gui(v):
                       font=("TkDefaultFont", 10, "bold"))   # spec CF1 G3 (packed only after an overflow)
 
     gcanvas = tk.Canvas(main, background="black", highlightthickness=0)
+    forced_way = os.environ.get("KINMERE_PICTURE") or None
+    if forced_way not in ("card", "fast", "plain"):
+        forced_way = None
+    if forced_way is None and sys.platform.startswith("win") and v.painter_name == "gpu":
+        forced_way = "card"                 # Windows, a card world and the card painter
     face = picture_face.PictureFace(
-        main, tk=tk,
+        main, tk=tk, forced=forced_way,
+        on_expose=lambda: setattr(v, "draw_now", True),
         on_fallback=lambda: setattr(v, "status_msg", "fast picture failed; showing it the plain way"))
     pic = face.widget                       # packed, bound, measured, and placed over, as before
+    v.picture_way = face.way
+    if face.way == "card":
+        root.update_idletasks()             # the surface needs its real window before the context
+        if sys.platform.startswith("win"):
+            window_info = {"window": face.surface.winfo_id()}
+        else:
+            import ctypes
+            libx11 = ctypes.CDLL("libX11.so.6")
+            libx11.XOpenDisplay.restype = ctypes.c_void_p
+            window_info = {"window": face.surface.winfo_id(), "platform": "x11",
+                           "display": libx11.XOpenDisplay(None)}
+        v.card_face = card_face.CardFace(window_info)   # constructor here; its methods in the worker
     card_panel = tk.Frame(main, bg=BG, bd=1, relief="solid")   # placed over a corner of the picture; not inside it, or each new picture paints over it
     card_text = tk.Label(card_panel, text="", anchor="nw", justify="left", bg=BG, fg="white",
                          font=("TkDefaultFont", 10), padx=8, pady=6)
@@ -2829,6 +2946,12 @@ def run_gui(v):
 
     def on_close():
         v.running = False
+        worker_thread = getattr(v, "worker_thread", None)
+        if worker_thread is not None:
+            end = time.monotonic() + 0.5    # wait at most 0.5 s; it releases the card on its way out
+            while worker_thread.is_alive() and time.monotonic() < end:
+                root.update()               # showing a picture may need the window thread
+                time.sleep(0.005)
         root.destroy()
 
     def on_wheel(e):
@@ -2916,8 +3039,15 @@ def run_gui(v):
             meter.reset()
         if v.hidden or v.minimized:         # no picture is shown: no panel, and the count starts again
             meter.reset()
+        if v.card_fallback:                 # three card failures in a row: the usual way for good
+            v.card_fallback = False
+            face.to_usual()
+            v.picture_way = face.way
+            v.status_msg = "the card could not show its picture; showing it the usual way"
+            v.draw_now = True
         lw = max(pic.winfo_width(), 1)
         lh = max(pic.winfo_height(), 1)
+        v.face_wh = (lw, lh)                # the box the worker shows the next picture in
         card = v.card
         card_key = None if not card else (card.get("slot"), card.get("dead"), card.get("step"),
                                           None if card.get("dir") is None else tuple(card["dir"]))
@@ -2928,6 +3058,27 @@ def run_gui(v):
         if v.hidden:
             if not shape_same:
                 face.words("Picture hidden. The world runs on.")
+                drawn = True
+        elif face.way == "card":
+            # The worker already showed it: no view_of, no resize, no PIL, no face.show.
+            # loop may use only .size and .info of the picture.
+            if frame is not None and frame is not loop.frame:
+                drawn = new_picture = True
+                loop.frame = frame
+                face.hide_words()
+                v.shown_wh = frame.info.get("shown_wh") or v.shown_wh
+                v.shown_frame = frame
+                if frame.info.get("windowed") and frame.info.get("cam"):
+                    v.shown_cam = frame.info["cam"]
+                else:
+                    v.shown_cam = dict(frame.info.get("cam") or {}, cx=v.cx, cy=v.cy, zoom=v.zoom,
+                                       box=v.crop_box(*frame.size))
+                if not v.minimized:
+                    meter.shown(time.perf_counter())
+            elif not shape_same:
+                # Zoom, size, camera or card changed without a new picture: paint again,
+                # once per change, instead of drawing the old picture here.
+                v.draw_now = True
                 drawn = True
         elif frame is not None and (frame is not loop.frame or not shape_same):   # spec SPEEDS S10: only when new
             drawn = True
@@ -3083,7 +3234,11 @@ def run_gui(v):
             apply_layout(root.winfo_width(), root.winfo_height())
         elif k == "p":
             folder = own_folder("snapshots")
-            v.key_picture(v.current_frame).save(os.path.join(folder, f"viewer_{v.step}.png"))
+            path = os.path.join(folder, f"viewer_{v.step}.png")
+            if face.way == "card":
+                v.pending_shot = path       # done by the worker, before the next step
+            else:
+                v.key_picture(v.current_frame).save(path)
         elif k in ("]", "PageUp", "Prior"):
             v.zoom_at(1.25)
         elif k in ("[", "PageDown", "Next"):
@@ -3491,7 +3646,7 @@ def run_gui(v):
              "Changes only the picture. World speed is in the Sim menu."]
              and pics.entrycget("end", "state") == "disabled"
              and view_menu.entrycget("Picture smoothness (fps)", "label") == "Picture smoothness (fps)")
-        want("the picture face owns the picture widget", face.widget is pic and face.way in ("fast", "plain"))
+        want("the picture face owns the picture widget", face.widget is pic and face.way in ("card", "fast", "plain"))
         v.fps_mode = "small"; sync_menu()
         fps_menu.invoke("With details"); want("fps counter submenu details", v.fps_mode == "details" and mvars["fps"].get() == "details")
         fps_menu.invoke("Off"); want("fps counter submenu off", v.fps_mode == "off" and mvars["fps"].get() == "off")
@@ -3517,10 +3672,11 @@ def run_gui(v):
             v.paint_ms.pop(False, None); do_key("l"); drawn(False); sync_menu(); want("key l", not v.quality)
             click("View", "Hide creatures"); want("creatures hidden", not v.creatures and mvars["bare"].get() and "hidden" in v.legend()[0][1])
             do_key("a"); want("key a", v.creatures and "hidden" not in v.legend()[0][1])
-            shot = v.key_picture(v.current_frame); want("a saved picture carries its key", shot.width == v.current_frame.width and shot.height > v.current_frame.height + 20)
+            pixels = v.current_frame.image() if hasattr(v.current_frame, "image") else v.current_frame
+            shot = v.key_picture(pixels); want("a saved picture carries its key", shot.width == pixels.width and shot.height > pixels.height + 20)
             kept, v.world = v.world, None
             try:
-                want("a picture can be saved while another world opens", v.key_picture(v.current_frame).height > v.current_frame.height)
+                want("a picture can be saved while another world opens", v.key_picture(pixels).height > pixels.height)
             finally:
                 v.world = kept
             want("the cost beside the switch", "on " in view_menu.entrycget("Quality look", "accelerator") and "off " in view_menu.entrycget("Quality look", "accelerator"))
@@ -3740,7 +3896,8 @@ def run_gui(v):
         root.after(500, menu_test)
 
     root.protocol("WM_DELETE_WINDOW", on_close)
-    threading.Thread(target=v.worker, daemon=True).start()
+    v.worker_thread = threading.Thread(target=v.worker, daemon=True)
+    v.worker_thread.start()
     root.bind_all("<Key>", on_key)
     root.after(1, loop)
     timer_raised = False                    # Windows: after(2) only means 2 ms with the timer raised

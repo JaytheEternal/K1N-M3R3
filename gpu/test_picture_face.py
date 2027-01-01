@@ -54,6 +54,13 @@ class Widget:
     def winfo_manager(self):
         return self.manager
 
+    def lift(self):
+        self.lifted = True
+
+    def destroy(self):
+        self.destroyed = True
+        self.manager = "" 
+
 
 class Photo:
     def __init__(self, image):
@@ -166,6 +173,48 @@ def main():
           and "<ButtonPress-1>" in widget.bindings)
     face.show(image(70, 50))
     check("plain after the fall back, still said once", face.way == "plain" and said == [True])
+
+    # The third way, and both ways back.
+    parent = object()
+    exposed = []
+    face = picture_face.PictureFace(parent, tk=fake_tk(), platform="linux",
+                                    photo_factory=Photo, forced="card",
+                                    on_expose=lambda: exposed.append(True))
+    check("card way forced", face.way == "card" and face.surface is not None
+          and face.surface.parent is face.widget and face.surface.kw.get("background") == "")
+    face.bind("<ButtonPress-1>", lambda e: seen.append(e))
+    check("card surface carries the bindings", "<ButtonPress-1>" in face.surface.bindings)
+    check("card surface expose is reported", "<Expose>" in face.surface.bindings)
+    face.words("Picture hidden. The world runs on.")
+    check("card words are a sibling over the widget", face.words_label.parent is parent
+          and face.words_label.placed.get("in_") is face.widget
+          and getattr(face.words_label, "lifted", False))
+    face.hide_words()
+    check("card words hide", face.words_label.manager == "")
+    surface = face.surface
+    check("card back to plain off Windows", face.to_usual() == "plain" and face.surface is None
+          and getattr(surface, "destroyed", False) and face.label is not None)
+    face.show(image(60, 40))
+    check("plain shows after the card way", face.label.configured.get("image") is face.photo)
+
+    class Dib2:
+        def __init__(self, mode, size):
+            self.size = size
+
+        def paste(self, im, box=None):
+            pass
+
+        def draw(self, handle, box):
+            drawn.append((handle, box))
+    face = picture_face.PictureFace(object(), tk=fake_tk(), platform="win32",
+                                    imagewin=types.SimpleNamespace(
+                                        Dib=Dib2, HWND=lambda wid: ("hwnd", wid)),
+                                    photo_factory=Photo, forced="card")
+    check("card way on Windows", face.way == "card")
+    check("card back to fast on Windows", face.to_usual() == "fast" and face.surface is None)
+    drawn.clear()
+    face.show(image(60, 40))
+    check("fast shows after the card way", drawn and drawn[-1][1] == (20, 20, 80, 60), str(drawn))
 
     print("PICTURE FACE OK" if not BAD else "PICTURE FACE FAIL %s" % BAD)
     return 1 if BAD else 0
