@@ -8,7 +8,7 @@ Do NOT open test_touch.py, SKILL.md or any file not named here: this page holds 
    spacing.wgsl: lines 14 to 62 (the style, slot_id, the parts rows) only. Do not change it.
    particles_globe.wgsl: nothing. What you need from it is written below.
 
-A. touch.wgsl does not exist yet: make it with cat > in Bash (spec SPACING C1, C2, C5, C5b). Whole numbers only.
+A. touch.wgsl does not exist yet: make it with cat > in Bash (spec SPACING C1, C2, C5, C5b). Whole numbers only; i64 needs no enable line.
    Uniform struct TParams, 8 u32: cap, t, mode, stamp, full0, full1, full2, pgx. One group 0:
    0 var<uniform> TP; 1 parts: array<u32> (row-major, ROW_ALIVE = 5, so parts[5 * cap + i] == 1 means alive); 2 bx: array<u32> (64 words a slot); 3 touch: array<i32> (3 a slot); 4 stamp: array<u32> (1 a slot);
    5 slist: array<u32> (the living slots, lowest first); 6 slistn: array<u32> (slistn[0] = how many). Make 1 to 6 all storage, read_write.
@@ -20,7 +20,8 @@ A. touch.wgsl does not exist yet: make it with cat > in Bash (spec SPACING C1, C
    - always write bx[64 * i + 20 + a] = bitcast<u32>(v[a]), so a dead slot and mode 0 read 0. No other word of bx is written.
 
 B. spacing_gpu.py, class Spacing
-1. set_touch(arr, t): puts a whole touch table back (a save, a rewind). arr: (capacity, 3) whole numbers, else ValueError. Writes touch_buf (int32), stamp_buf = t for every slot, and last_stamp = t. After it touch() gives arr back. t 0: call clear() instead.
+1. set_touch(arr, t): puts a whole touch table back (a save, a rewind). arr: (capacity, 3) whole numbers, checked first, at every t, else ValueError. Writes touch_buf (int32), stamp_buf = t for every slot, and last_stamp = t. After it touch() gives arr back.
+   At t 0 nobody has felt anything yet: an arr with anything but 0 in it is a ValueError, else call clear().
 2. sense(cp, t, mode, fulls): writes the uniform (queue.write_buffer) with stamp = self.last_stamp and records b_touch into the open compute pass cp, dispatch (pgx, pgy, 1). fulls = three ints.
    It is called at most once per submitted command buffer. The pipeline (explicit layout, as in __init__), the uniform buffer and the bind group are made on first use and kept.
    Buffers of the world: world.parts_buf, world.brains.X, world.slist_buf, world.slistn_buf; of this class: touch_buf, stamp_buf.

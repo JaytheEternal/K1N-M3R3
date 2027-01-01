@@ -205,6 +205,17 @@ def g_pass():
     want("after clear() everything reads 0", not read_x(w)[:, 20:23].any() and not s.touch().any())
     s.set_touch(T * 0, 0)
     want("set_touch at step 0", not s.touch().any() and s.last_stamp == 0)
+    refused("set_touch at step 0 with touch in it", s.set_touch, T, 0)
+    for t in (0, 7):
+        refused("set_touch, wrong shape, step %d" % t, s.set_touch, T[1:], t)
+    # nobody alive: no crash, everything reads 0
+    w.set_parts(np.zeros_like(w.get_parts()))
+    w.queue.write_buffer(w.slistn_buf, 0, np.array([0], np.uint32))
+    s.set_touch(T, 7)
+    for mode in (1, 2):
+        w.queue.write_buffer(w.brains.X, 0, base)
+        s.sense_run(7, mode, FULL)
+        want("mode %d: nobody alive, all 0" % mode, not read_x(w)[:, 20:23].any())
 
 
 # ---------------------------------------------------------------- part 3: the world
@@ -286,6 +297,11 @@ def g_senses():
             w.set_spacing(8, touch_mode=mode)
             fw.run(w, 1)
             want("    the step itself, mode %d" % mode, np.array_equal(read_x(w)[:, 20:23], rows[mode][:, 20:23]))
+        if not scramble:   # every slot thinks instead of the living only: the list of the living is needed all the same
+            w.think_living = False
+            need = key_rows(w.touch(), alive_of(w), w.t, 2)
+            fw.run(w, 1)
+            want("borrowed, when every slot thinks: the step equals the key", np.array_equal(read_x(w)[:, 20:23], need))
         del w
 
 
@@ -338,6 +354,15 @@ def g_one_alone():
         got[mode] = w.read_senses()
     want("one creature alone borrows from itself", np.array_equal(got[1], got[2])
          and got[1][living[40], 20:23].tolist() == [48, -67, 58], str(got[1][living[40], 20:23]))
+    import tr1_world
+    w, living = small(brain_table=tr1_world.params().brain_table + "; 21 touch axis=1 full=999")
+    w.set_spacing(8)
+    w.t = 9
+    T = some_touch(w.p.capacity, living)
+    w.set_touch(T)
+    want("a table's own number for touch is used", np.array_equal(w.read_senses()[:, 20:23], key_rows(T, living, 9, 1, [13107, 999, 65536])))
+    w.set_spacing(0)
+    want("    and that row reads 0 with spacing off", not w.read_senses()[:, 20:23].any())
 
 
 def g_signs():
@@ -432,6 +457,27 @@ def g_save():
         pygc.collect()
 
 
+def g_old_save():
+    """A save from before touch: spacing is switched on after the load; nothing is rewired (spec C4)."""
+    import brain_v2
+    import full_world as fw
+    import savegame
+    path = os.path.join(tempfile.gettempdir(), "test_touch.npz")
+    w = fw.world()
+    fw.run(w, 20)
+    savegame.save(w, path)
+    v, _ = savegame.load(path)
+    for x in (w, v):
+        x.set_spacing(8)
+    b = brain_v2.unpack(v.brains.get_rows(alive_of(v))[0])
+    want("an old save: direct weights of touch 0, weights into the hidden cells there", not b["wr"][:, 20:23].any() and bool(b["win"][:, 20:23].any()))
+    want("switching on changes no brain", packed_same(w, v) == [])
+    fw.run(w, 12)
+    fw.run(v, 12)
+    d = packed_same(w, v)
+    want("the old save and the running world go on as one", d == [] and np.array_equal(w.touch(), v.touch()) and bool(w.touch().any()), str(d))
+
+
 def g_damaged():
     import full_world as fw
     import globe_cpu as gc
@@ -508,7 +554,8 @@ def g_recipe():
         return dict(rules="0.3.6", start=None, changes=[[5, "spacing", value]])
     for good in (False, [8, 10923, 1], [4, 0, 2], [16, 10923, 0]):
         want("a good record: %s" % (good,), recipe.check(rec(good)) == rec(good))
-    for bad in (True, 8, [8], [8, 10923], [0, 10923, 1], [17, 10923, 1], [8, 10924, 1], [8, -1, 1], [8, 10923, 3], [8, 10923, True], [8.0, 10923, 1]):
+    for bad in (True, 8, [8], [8, 10923], [0, 10923, 1], [17, 10923, 1], [8, 10924, 1], [8, -1, 1], [8, 10923, 3], [8, 10923, -1], [-1, 10923, 1],
+                [8, 10923, True], [8.0, 10923, 1]):
         refused("a damaged record: %s" % (bad,), recipe.check, rec(bad))
 
 
@@ -561,7 +608,7 @@ def g_rewind():
 
 
 PARTS = ((g_words, g_brains_18, g_brains_21, g_brains_change), (g_pass,),
-         (g_switch, g_senses, g_same_until_felt, g_one_alone, g_signs, g_middle), (g_save, g_damaged, g_recipe), (g_rewind,))
+         (g_switch, g_senses, g_same_until_felt, g_one_alone, g_signs, g_middle), (g_save, g_old_save, g_damaged, g_recipe), (g_rewind,))
 
 
 def main():

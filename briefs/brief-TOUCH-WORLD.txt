@@ -18,7 +18,7 @@ globe_gpu.py. self.scr_ok is True for worlds with brain v2; only those have the 
 4. step() (spec SPACING C2, C5b): in the block "if self.brains is not None", right before self.brains.think_all_pass(cp): when spacing is on and self.scr_ok: self._spacing.sense(cp, t, self.touch_mode, self.touch_fulls).
    It comes after b_senses and after the scramble, and the list of the living must be built by then: the scramble pass or the branch "elif self.think_living" does it. That branch must also run when spacing is on with touch_mode 2.
    The touch it reads is that of the step before, because self._spacing.add(...) runs later in the step.
-5. read_senses(): at the end, before device.queue.submit, when spacing is on and self.scr_ok (scrambled or not): one more compute pass with sl_local (pgx, pgy, 1), sl_blocks (1, 1, 1), sl_scatter (pgx, pgy, 1), bind group bg,
+5. read_senses(): after the scrambled block, right before self.device.queue.submit([enc.finish()]), when spacing is on and self.scr_ok (scrambled or not): one more compute pass with sl_local (pgx, pgy, 1), sl_blocks (1, 1, 1), sl_scatter (pgx, pgy, 1), bind group bg,
    then self._spacing.sense(cp, self.t, self.touch_mode, self.touch_fulls) in the same pass. So it shows what the next step will read.
 
 TEST: test_touch.py is frozen. Each FAIL line says what is wrong; a line "... stopped" names the file and line of the error. If it fails, fix the code, never the test.

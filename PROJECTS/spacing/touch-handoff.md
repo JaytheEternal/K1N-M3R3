@@ -32,3 +32,16 @@ The design thread sets both `full` values from this; take them from the spec, no
 - `test_size.py` needs `runs/`, which a fresh clone lacks: start it with the main checkout's `gpu` as current folder.
 
 **Not tested yet:** switching spacing on or off in the middle of a run as a test of its own, and spacing together with ties compared with a processor world (the card run with ties only checks that energy is exact). The switch belongs in this job's frozen test.
+
+## Ready to start, 12/31/2026 night
+
+The test is frozen and the jobs are written, on branch `claude/project-thread-7jod6t`; no code yet. Five small jobs, because jobs that read whole files ran out of memory on 12/29: brains and sense words, the touch pass, the world, saves and the switch, rewind. Each has its own part of `gpu/test_touch.py` (`--part 1` to `5`) and a GATE. Work folder `proofwork/touch1` (a copy of `gpu/`), batch `proofwork/batch-1231-touch.batch`, both only on the PC. Gemini read the test and the job texts; its points are worked in.
+
+The test has never run on the card. Its own sums were checked on the processor (the brains' key with 21 rows, the reading of touch, the scenes at the cube edges).
+
+Once Jay says the card is free: look at GPU-BOOKING.md, then `PROJECTS/run-batch-rc.ps1 -Batch proofwork/batch-1231-touch.batch`. It stops at the first job that fails. Afterwards copy the changed files to `gpu/`, run the checks listed above and `gpu/test_recipe.py` (its list of switches has one more line now), one review, merge.
+
+Choices made in the jobs, all inside the spec:
+- The three rows need no change to a world's sense table: with spacing on they are there with the spec's numbers. A table may name its own (`21 touch axis=1 full=999`). Another sense in rows 20 to 22 is refused.
+- A world set up fresh still gets its founders' brains while spacing is off, so their direct weights for touch are 0, as in an old save. The world of part E3 (spacing from the first day) needs one more small step for random ones.
+- Saves from the processor's world with spacing on are refused.
