@@ -53,7 +53,7 @@ struct PStep {
     key: u32,       // fc.step_key(seed, t)
     t: u32,
     carry16: u32,   // spec TR1: share of ch1/ch3 waste carried into the pool, /65536 (0 = off = today)
-    pad1: u32,
+    compass: u32,   // spec GLOBE-DIRECTIONS: bit 0 = sense and push in east and north, bit 1 = touch is turned too
 }
 
 struct PTot {
@@ -1125,6 +1125,70 @@ fn b_scr_fill(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 }
 
+// spec GLOBE-DIRECTIONS: x / 16384 rounded to the nearest, halves away from zero.
+// Written out with the size and the sign: >> on a negative number rounds down.
+fn compass_round(x: i32) -> i32 {
+    let a = select(x, -x, x < 0);
+    let r = (a + 8192) / 16384;
+    return select(r, -r, x < 0);
+}
+
+fn compass_round64(x: i64) -> i64 {
+    let a = select(x, -x, x < 0li);
+    let r = (a + 8192li) / 16384li;
+    return select(r, -r, x < 0li);
+}
+
+// One pair of senses to (east, north) by this square's table row, capped at 127
+// on the larger side, cut toward zero, so the direction stays.
+fn compass_turn(sq: u32, su: i32, sv: i32) -> vec2<i32> {
+    let base = 168u + sq * 4u;
+    let j00 = em[base]; let j01 = em[base + 1u];
+    let j10 = em[base + 2u]; let j11 = em[base + 3u];
+    var east = compass_round(j00 * su + j01 * sv);
+    var north = compass_round(j10 * su + j11 * sv);
+    let ae = select(east, -east, east < 0);
+    let an = select(north, -north, north < 0);
+    let m = max(ae, an);
+    if (m > 127) {
+        east = (east * 127) / m;
+        north = (north * 127) / m;
+    }
+    return vec2<i32>(east, north);
+}
+
+// spec GLOBE-DIRECTIONS: after every sense is written (and the scrambled senses and
+// the touch sense) and before the brain thinks, each pair is turned in place. Living
+// creatures only: a dead slot keeps old numbers and is left alone. It must not run
+// twice on the same rows; b_senses and sense() write them afresh at each step.
+@compute @workgroup_size(256)
+fn c_in(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let i = slot_id(gid);
+    if (!is_alive(i)) { return; }
+    let sq = cell_of(i);
+    for (var k = 0u; k < PP.n_rows; k++) {
+        let row = PP.rows[k];
+        let kind = (row.x >> 8u) & 255u;
+        let flags = (row.x >> 24u) & 255u;
+        if ((kind == 3u || kind == 4u) && (flags & 1u) == 0u) {
+            let slot_u = row.x & 255u;
+            let slot_v = PP.rows[k + 1u].x & 255u;
+            let su = bitcast<i32>(bx[i * 64u + slot_u]);
+            let sv = bitcast<i32>(bx[i * 64u + slot_v]);
+            let turned = compass_turn(sq, su, sv);
+            bx[i * 64u + slot_u] = bitcast<u32>(turned.x);
+            bx[i * 64u + slot_v] = bitcast<u32>(turned.y);
+        }
+    }
+    if ((PS.compass & 2u) != 0u) {   // bodies take room: touch slots 20 and 21 are a pair too
+        let su = bitcast<i32>(bx[i * 64u + 20u]);
+        let sv = bitcast<i32>(bx[i * 64u + 21u]);
+        let turned = compass_turn(sq, su, sv);
+        bx[i * 64u + 20u] = bitcast<u32>(turned.x);
+        bx[i * 64u + 21u] = bitcast<u32>(turned.y);
+    }
+}
+
 @compute @workgroup_size(256)
 fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
                 @builtin(local_invocation_index) li: u32) {
@@ -1153,8 +1217,19 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
             ty = 0li;
         }
         if (PP.brains != 0u && PP.bpull == 0u) {   // spec v0.5 D4: the brain's push replaces the pull up the food slope
-            tx = i64(bitcast<i32>(bout[i * PP.bo_n])) * u2i(PP.push_q);       // spec BV2 v2: stride 16 for v2
-            ty = i64(bitcast<i32>(bout[i * PP.bo_n + 1u])) * u2i(PP.push_q);
+            let o0 = i64(bitcast<i32>(bout[i * PP.bo_n]));       // spec BV2 v2: stride 16 for v2
+            let o1 = i64(bitcast<i32>(bout[i * PP.bo_n + 1u]));
+            if ((PS.compass & 1u) != 0u) {   // spec GLOBE-DIRECTIONS: the push is east and north; back to the face
+                let base = 168u + sq * 4u;
+                let j00 = i64(em[base]); let j01 = i64(em[base + 1u]);
+                let j10 = i64(em[base + 2u]); let j11 = i64(em[base + 3u]);
+                let pq = u2i(PP.push_q);
+                tx = compass_round64((j11 * o0 - j01 * o1) * pq);
+                ty = compass_round64((j00 * o1 - j10 * o0) * pq);
+            } else {
+                tx = o0 * u2i(PP.push_q);
+                ty = o1 * u2i(PP.push_q);
+            }
         }
         let wmode = PP.walk >> 24u;
         var wh = vec2<i64>(0li, 0li);

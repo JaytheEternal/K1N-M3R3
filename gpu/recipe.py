@@ -64,6 +64,16 @@ def switches(w):
         out.append(dict(key="clouds", name="Drifting clouds", on=w.p.clouds == clouds.DRIFT))
     if hasattr(w, "set_spacing") and getattr(w.p, "brain_walk", 0) == 0:   # spec SPACING C5: only a room-taking world
         out.append(dict(key="spacing", name="Bodies take room", on=w.spacing > 0))
+    if hasattr(w, "set_compass") and getattr(w, "scr_ok", False) \
+            and getattr(w.p, "brain_walk", 0) == 0:   # spec GLOBE-DIRECTIONS: last in the list
+        import senses
+        try:
+            senses.check_pairs(w.p)
+        except ValueError:
+            pass
+        else:
+            out.append(dict(key="compass", name="Same directions everywhere (east and north)",
+                            on=bool(getattr(w, "compass", 0))))
     return out
 
 
@@ -82,6 +92,8 @@ def _apply(w, key, value):
             w.set_spacing(0)
         else:
             w.set_spacing(*value)
+    elif key == "compass":   # spec GLOBE-DIRECTIONS: a plain bool
+        w.set_compass(bool(value))
     else:
         raise ValueError("this version does not know the switch %r" % (key,))
 
@@ -122,6 +134,8 @@ def _good_value(key, value):
     if key == "spacing":
         return value is False or (type(value) is list and len(value) == 3 and all(type(x) is int for x in value)
                                   and 1 <= value[0] <= 16 and 0 <= value[1] <= 10923 and 0 <= value[2] <= 2)
+    if key == "compass":
+        return type(value) is bool
     if key != "clouds":
         return type(value) in (bool, float, int)
     return value is False or (type(value) is list and len(value) == 2 and all(type(x) is int for x in value)

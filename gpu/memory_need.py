@@ -25,7 +25,7 @@ def world_bytes(p, genes=False, bonds=False):
     import senses
     cap, S, F = int(p.capacity), int(p.S), int(p.F)
     layers = (senses.rows(p)[0][:senses.rows(p)[1], 0] >> 16) & 0xFF
-    ground = 8 * F * S + 76 * S + 8 * F * S + 4 * S   # fields twice, maps, requests per square, square colours
+    ground = 8 * F * S + 76 * S + 8 * F * S + 4 * S + 16 * S   # fields twice, maps, requests, square colours, compass table
     ground += 4 * S * (int(np.any(layers == senses.CROWD)) + int(np.any(layers == senses.TREES)))
     if p.forests:
         ground += FOREST_WORDS * 4 * S
