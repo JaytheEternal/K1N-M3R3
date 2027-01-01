@@ -185,12 +185,28 @@ def _next_line(out, name):
     return None
 
 
+def edges(out, name):
+    """One line: do creatures pile up at the cube's edges in the run's last world? A note, never a problem of the run. No numbers."""
+    try:
+        import edge_check   # here, not above: it needs numpy and the sim's map, the rest of this file doesn't
+        groups = edge_check.check(os.path.join(out, name + "-world.npz"))["groups"]
+        bad = [k for k, g in groups.items() if g["verdict"] == "PILED UP"]
+        few = [k for k, g in groups.items() if g["verdict"] == "too few"]
+        if bad:
+            return "CUBE EDGES: creatures PILED UP at edges with %s (PROJECTS/lines/lines.md; numbers: gpu/edge_check.py)" % " and ".join(bad)
+        if len(few) == len(groups):
+            return "CUBE EDGES: can't tell, too few creatures or places"
+        return "CUBE EDGES: " + ("can't tell at edges with %s, the rest ok" % " and ".join(few) if few else "ok")
+    except Exception as e:
+        return "CUBE EDGES: not checked (%s)" % type(e).__name__
+
+
 def report(out, name, films=True, closeups=(), run_errors=()):
     """check(), printed and kept in NAME-check.txt. Returns the problems."""
     problems = check(out, name, films, closeups, run_errors)
     try:
         head = "AFTER-RUN CHECK %s: %s" % (name, "%d problem(s)" % len(problems) if problems else "OK")
-        text = "\n".join([head] + problems)
+        text = "\n".join([head] + problems + [edges(out, name)])
         try:
             with open(os.path.join(out, name + "-check.txt"), "w", encoding="utf-8") as fh:
                 fh.write(text + "\n")
