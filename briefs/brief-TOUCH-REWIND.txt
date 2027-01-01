@@ -1,0 +1,25 @@
+SIM code job TOUCH-REWIND. Edit ONLY these files in this folder: rewind.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+GOAL: going back in time brings back spacing and touch, in all three kinds of history. The world has finished methods: set_spacing(n, r16, touch_mode), set_touch(arr), touch() and the numbers spacing, body_r16, touch_mode.
+YOUR MEMORY IS SMALL: jobs that read whole files ran full and were lost. Read ONLY the line ranges named here (Read with offset and limit), then edit. Edit from the bottom of a file to the top, so the line numbers stay right.
+Do NOT open test_touch.py, SKILL.md or any file not named here: this page holds every rule you need. Lines under 130 characters. Keep line endings (CRLF). Comments name "spec SPACING" and the rule.
+   rewind.py: lines 79 to 130, 166 to 222. Nothing in rewind_card.py needs a change: its points are made by Snap.__init__ too.
+
+rewind.py, class Snap (spec SPACING C5). Only worlds on the graphics card (those with "family") have it.
+1. __init__: in the block for those worlds: when world.spacing is not 0, keep the three numbers spacing, body_r16 and touch_mode in self.plain and world.touch() with self._put("touch", ...). It is read at once, also when other tables are deferred.
+   Spacing off: keep nothing.
+2. put_back(): reset() has switched spacing off already; that is right for a point without it. For a point with it, at the end, after set_parts, world.t, genes and bonds:
+   world.set_spacing(the three numbers), then world.set_touch(self.get("touch")). Order matters: set_parts clears touch, and set_touch uses world.t.
+
+TEST: test_touch.py is frozen. Each FAIL line says what is wrong; a line "... stopped" names the file and line of the error. If it fails, fix the code, never the test.
+If you are sure the test is wrong, say why in the final message.
+ONLY this command runs in your terminal: python -B test_touch.py --part 5     Any other command is refused, and three refusals end the job.
+
+These test files are FROZEN (do not edit them): proofwork/touch1/test_touch.py
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_touch.py --part 5
+Done = it prints TOUCH OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints TOUCH OK: one line.

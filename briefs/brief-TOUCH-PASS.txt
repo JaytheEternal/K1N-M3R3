@@ -1,0 +1,39 @@
+SIM code job TOUCH-PASS. Edit ONLY these files in this folder: touch.wgsl, spacing_gpu.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+GOAL: one new compute pass that writes what every creature feels (touch) into rows 20 to 22 of the brains' inputs. Only the pass and the class that owns it; the world calls it in a later job.
+YOUR MEMORY IS SMALL: jobs that read whole files ran full and were lost. Read ONLY the line ranges named here (Read with offset and limit), then edit. Edit from the bottom of a file to the top, so the line numbers stay right.
+Do NOT open test_touch.py, SKILL.md or any file not named here: this page holds every rule you need. Lines under 130 characters. Keep line endings (CRLF). Comments name "spec SPACING" and the rule.
+   spacing_gpu.py: all of it (160 lines).
+   spacing.wgsl: lines 14 to 62 (the style, slot_id, the parts rows) only. Do not change it.
+   particles_globe.wgsl: nothing. What you need from it is written below.
+
+A. touch.wgsl does not exist yet: make it with cat > in Bash (spec SPACING C1, C2, C5, C5b). Whole numbers only.
+   Uniform struct TParams, 8 u32: cap, t, mode, stamp, full0, full1, full2, pgx. One group 0:
+   0 var<uniform> TP; 1 parts: array<u32> (row-major, ROW_ALIVE = 5, so parts[5 * cap + i] == 1 means alive); 2 bx: array<u32> (64 words a slot); 3 touch: array<i32> (3 a slot); 4 stamp: array<u32> (1 a slot);
+   5 slist: array<u32> (the living slots, lowest first); 6 slistn: array<u32> (slistn[0] = how many). Make 1 to 6 all storage, read_write.
+   hash: mix32(x): x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; x ^= x >> 16. hash3(a, b, c) = mix32(a ^ mix32(b ^ mix32(c))). All u32.
+   Entry point b_touch, @workgroup_size(256), i = slot_id(gid) as in spacing.wgsl with TP.pgx; only for i < cap:
+   - v = (0, 0, 0). If i is alive and mode is not 0: d = i; in mode 2, when slistn[0] > 0, d = slist[hash3(0x54434800, TP.t, i) % slistn[0]] (all three numbers from the same d; d may be i).
+     If TP.stamp is not 0 and stamp[d] == TP.stamp: for each axis a: v[a] = touch[3 * d + a] * 127 / full_a, worked out in i64 (/ cuts toward zero), then kept within -127..127.
+     Any other stamp means: d was not there when the touch was made, so it reads 0.
+   - always write bx[64 * i + 20 + a] = bitcast<u32>(v[a]), so a dead slot and mode 0 read 0. No other word of bx is written.
+
+B. spacing_gpu.py, class Spacing
+1. set_touch(arr, t): puts a whole touch table back (a save, a rewind). arr: (capacity, 3) whole numbers, else ValueError. Writes touch_buf (int32), stamp_buf = t for every slot, and last_stamp = t. After it touch() gives arr back. t 0: call clear() instead.
+2. sense(cp, t, mode, fulls): writes the uniform (queue.write_buffer) with stamp = self.last_stamp and records b_touch into the open compute pass cp, dispatch (pgx, pgy, 1). fulls = three ints.
+   It is called at most once per submitted command buffer. The pipeline (explicit layout, as in __init__), the uniform buffer and the bind group are made on first use and kept.
+   Buffers of the world: world.parts_buf, world.brains.X, world.slist_buf, world.slistn_buf; of this class: touch_buf, stamp_buf.
+3. sense_run(t, mode, fulls): the same pass alone in its own command buffer, submitted at once, in the style of run().
+
+TEST: test_touch.py is frozen. Each FAIL line says what is wrong; a line "... stopped" names the file and line of the error. If it fails, fix the code, never the test.
+If you are sure the test is wrong, say why in the final message.
+ONLY this command runs in your terminal: python -B test_touch.py --part 2     Any other command is refused, and three refusals end the job.
+
+These test files are FROZEN (do not edit them): proofwork/touch1/test_touch.py
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_touch.py --part 2
+Done = it prints TOUCH OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints TOUCH OK: one line.

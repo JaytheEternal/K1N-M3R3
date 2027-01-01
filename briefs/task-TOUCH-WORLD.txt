@@ -1,0 +1,23 @@
+GOAL: the world on the graphics card feels touch: three modes, the switch, and the pass of spacing_gpu.py called at the right place. spacing_gpu.py (set_touch, sense), senses.touch_fulls and brains.n_ref are finished: use them, never change them.
+Spacing off = byte for byte today's world.
+YOUR MEMORY IS SMALL: jobs that read whole files ran full and were lost. Read ONLY the line ranges named here (Read with offset and limit), then edit. Edit from the bottom of a file to the top, so the line numbers stay right.
+Do NOT open test_touch.py, SKILL.md or any file not named here: this page holds every rule you need. Lines under 130 characters. Keep line endings (CRLF). Comments name "spec SPACING" and the rule.
+   globe_gpu.py: lines 411 to 424, 735 to 771, 843 to 858, 1152 to 1202, 1214 to 1224, 1268 to 1291.
+
+globe_gpu.py. self.scr_ok is True for worlds with brain v2; only those have the sense rows. Worlds without brain v2 keep spacing without any touch sense.
+1. set_spacing(n, r16=10923, touch_mode=1) (spec SPACING C5): touch_mode is what rows 20 to 22 read: 0 = nothing (numb), 1 = the creature's own touch (real), 2 = the touch of another living creature (borrowed).
+   Anything else, also True or 1.0, is a ValueError. When n is not 0 and self.scr_ok: fulls = senses.touch_fulls(self.p); it raises ValueError when another sense sits there. ALL checks come before the first change, so a refused call changes nothing.
+   Then, with the other settings: self.touch_mode = touch_mode; for self.scr_ok: self.brains.n_ref = 21 if n else 18, and self.touch_fulls = fulls when n is not 0.
+   When spacing was on and n is 0: self._write_pparams() at the end; it clears the brains' inputs, so rows 20 to 22 read 0 again.
+   A call in a running world with spacing on keeps the touch table, as today.
+2. New method set_touch(arr): ValueError when spacing is off or arr is not (capacity, 3); then self._spacing.set_touch(arr, self.t). For loading and rewinding: self.t must already be right.
+3. reset(): where spacing is switched off: remember whether it was on (getattr(self, "spacing", 0)); self.touch_mode = 1; for self.scr_ok self.brains.n_ref = 18; if it was on: self._write_pparams().
+4. step() (spec SPACING C2, C5b): in the block "if self.brains is not None", right before self.brains.think_all_pass(cp): when spacing is on and self.scr_ok: self._spacing.sense(cp, t, self.touch_mode, self.touch_fulls).
+   It comes after b_senses and after the scramble, and the list of the living must be built by then: the scramble pass or the branch "elif self.think_living" does it. That branch must also run when spacing is on with touch_mode 2.
+   The touch it reads is that of the step before, because self._spacing.add(...) runs later in the step.
+5. read_senses(): at the end, before device.queue.submit, when spacing is on and self.scr_ok (scrambled or not): one more compute pass with sl_local (pgx, pgy, 1), sl_blocks (1, 1, 1), sl_scatter (pgx, pgy, 1), bind group bg,
+   then self._spacing.sense(cp, self.t, self.touch_mode, self.touch_fulls) in the same pass. So it shows what the next step will read.
+
+TEST: test_touch.py is frozen. Each FAIL line says what is wrong; a line "... stopped" names the file and line of the error. If it fails, fix the code, never the test.
+If you are sure the test is wrong, say why in the final message.
+ONLY this command runs in your terminal: python -B test_touch.py --part 3     Any other command is refused, and three refusals end the job.

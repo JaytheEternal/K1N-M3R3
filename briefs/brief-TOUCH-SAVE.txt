@@ -1,0 +1,34 @@
+SIM code job TOUCH-SAVE. Edit ONLY these files in this folder: savegame.py, recipe.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+GOAL: a world whose bodies take room can be saved and opened, and the recipe offers the switch. The world has finished methods: set_spacing(n, r16, touch_mode), set_touch(arr), touch() and the numbers spacing, body_r16, touch_mode.
+Saves of worlds without spacing stay byte for byte today's.
+YOUR MEMORY IS SMALL: jobs that read whole files ran full and were lost. Read ONLY the line ranges named here (Read with offset and limit), then edit. Edit from the bottom of a file to the top, so the line numbers stay right.
+Do NOT open test_touch.py, SKILL.md or any file not named here: this page holds every rule you need. Lines under 130 characters. Keep line endings (CRLF). Comments name "spec SPACING" and the rule.
+   savegame.py: lines 33 to 95, 136 to 160, 180 to 212, 244 to 300.
+   recipe.py: lines 66 to 150.
+
+A. savegame.py (spec SPACING C5)
+1. pack(): when getattr(world, "spacing", 0) is not 0: a world without set_spacing (the processor's) raises ValueError in plain words. Else two more names: spacing = np.array([spacing, body_r16, touch_mode]) as int64,
+   touch = world.touch() of the living creatures only, slots ascending, int32, shape (living, 3). Spacing off: neither name.
+2. load(): read both names when they are there; neither there = spacing off (older saves). ValueError in plain words, before the world is made, when: only one of the two is there; kind is "cpu"; spacing is not shape (3,);
+   its first number is not 1..16, the second not 0..10923, the third not 0..2; touch is not (living, 3).
+   At the very end, after set_parts, world.t, genes and bonds: world.set_spacing(int, int, int), then world.set_touch(full table, 0 in the slots not alive). Order matters: set_parts clears touch, and set_touch uses world.t.
+
+B. recipe.py (spec SPACING C5)
+1. switches(w): one more line at the END of the list: key "spacing", name "Bodies take room", on = w.spacing > 0. Offered only when the world has set_spacing and w.p.brain_walk is 0.
+2. flip(): for "spacing" the value written down is [8, 10923, 1] for on (real touch) and False for off. A world that is on in any way counts as on.
+3. _apply(): "spacing": False -> w.set_spacing(0), else w.set_spacing(*value).
+4. _good_value(): "spacing" is False, or a list of exactly three values, each with type int (True and 8.0 are wrong): 1..16, 0..10923, 0..2. Clouds and the others stay as they are.
+
+TEST: test_touch.py is frozen. Each FAIL line says what is wrong; a line "... stopped" names the file and line of the error. If it fails, fix the code, never the test.
+If you are sure the test is wrong, say why in the final message.
+ONLY this command runs in your terminal: python -B test_touch.py --part 4     Any other command is refused, and three refusals end the job.
+
+These test files are FROZEN (do not edit them): proofwork/touch1/test_touch.py
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_touch.py --part 4
+Done = it prints TOUCH OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints TOUCH OK: one line.

@@ -1,0 +1,39 @@
+SIM code job TOUCH-BRAIN. Edit ONLY these files in this folder: brain_v2.py, brain_v2.wgsl, senses.py. Do not edit any other file.
+They work today. Make exactly the CHANGES below; change nothing else. Read the parts you change first. The SPEC wins over anything else.
+
+GOAL: brains get 21 direct rows (senses 1, 2, 4 to 22) instead of 18 when their number n_ref says so, and the sense table knows the word touch. With n_ref 18, the default, every number stays byte for byte today's.
+YOUR MEMORY IS SMALL: jobs that read whole files ran full and were lost. Read ONLY the line ranges named here (Read with offset and limit), then edit. Edit from the bottom of a file to the top, so the line numbers stay right.
+Do NOT open test_touch.py, SKILL.md or any file not named here: this page holds every rule you need. Lines under 130 characters. Keep line endings (CRLF). Comments name "spec SPACING" and the rule.
+   brain_v2.py: lines 25 to 50, 110 to 176.
+   brain_v2.wgsl: lines 50 to 86, 100 to 108, 275 to 310, 410 to 420.
+   senses.py: lines 15 to 45, 75 to 190.
+
+A. brain_v2.wgsl (spec SPACING C3)
+1. struct Params gets four more u32 at the END, after jump: nref (direct rows: 18, or 21 with touch), pad0, pad1, pad2.
+2. Remove the constant REF_IN. The pool size in birth ends with P.nref * R instead of REF_IN * R.
+3. is_reflex(i): true for 1, 2 and for 4 up to and including P.nref + 1 (18 rows: 4..19; 21 rows: 4..22). ref_row stays as it is: it already gives 20, 21, 22 for k = 18, 19, 20.
+4. Put the comments right that say 18 rows or 4..19.
+
+B. brain_v2.py
+1. pool_size(h, n_ref=18): the last term is n_ref * R. REFLEX_ROWS and REF_IN stay as they are.
+2. GpuBrainsV2.__init__: self.n_ref = 18 (a plain number the world sets to 18 or 21 at any time). The uniform buffer self.P gets size 80 instead of 64.
+3. _params returns 20 u32: today's 16, then self.n_ref, 0, 0, 0.
+Nothing else changes: founders, births and the copy of a parent's rows work by themselves.
+
+C. senses.py (spec SPACING C1)
+1. KINDS gets "touch": code 8, no layer, keys axis (required, 0 to 2) and full (required, 1 to 2 ** 31 - 1), axis flag 0.
+2. parse(): for code 8 the slot must be 20 + axis, else ValueError with a plain message; a = axis, b = full, w = 0, flags 0. So "21 touch axis=1 full=999" gives the tuple (21, 8, 0, 0, 1, 999, 0).
+3. New: TOUCH_FULL = (13107, 13107, 65536) and touch_fulls(p) -> list of three ints: what reads 127 on the first axis, the second axis and for press. It starts from TOUCH_FULL and parses p.brain_table (an empty table: just TOUCH_FULL).
+   A touch row of the table puts its own full in place. A row of ANOTHER kind in slot 20, 21 or 22 is a ValueError. rows(), default_text() and bv2_table() do not change.
+
+TEST: test_touch.py is frozen. Each FAIL line says what is wrong; a line "... stopped" names the file and line of the error. If it fails, fix the code, never the test.
+If you are sure the test is wrong, say why in the final message.
+ONLY this command runs in your terminal: python -B test_touch.py --part 1     Any other command is refused, and three refusals end the job.
+
+These test files are FROZEN (do not edit them): proofwork/touch1/test_touch.py
+HOW TO WORK: change the files with the Edit tool, one small edit per change. Never write { and " next to each other.
+Work deliberately, but do not overthink. Make a brief plan, then execute it. Do not narrate routine internal deliberation, repeatedly reconsider settled decisions, or manually trace every obvious case. Resolve uncertainty using the simplest reliable approach. Produce the implementation and tests, review them once for correctness, fix any defects found, and deliver the final result. Do not sacrifice correctness for brevity.
+The ONLY command you may run is exactly:  python -B test_touch.py --part 1
+Done = it prints TOUCH OK. Rerunning an unchanged test is not a try.
+If a spec rule cannot be true, stop after 3 tries and reply SPEC PROBLEM: one line.
+Reply AS SOON AS it prints TOUCH OK: one line.

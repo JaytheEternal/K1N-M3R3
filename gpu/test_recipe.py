@@ -82,7 +82,7 @@ def main():
     want("rewound to 100 again", snaps.rewind(w) == 100 and w.record["changes"] == [] and w.p.mut_sigma == recipe.STUDY_MUT)
     want("run on as if never switched", savegame.differences(plain, savegame.pack(go(w, END))) == [])
 
-    want("the switches on offer", [(s["key"], s["on"]) for s in recipe.switches(w)] == [("sharing", True), ("diets", True), ("clouds", False)])
+    want("the switches on offer", [(s["key"], s["on"]) for s in recipe.switches(w)] == [("sharing", True), ("diets", True), ("clouds", False), ("spacing", False)])
     want("a switch that is on already writes nothing", not recipe.flip(w, "sharing", True) and w.record["changes"] == [])
     refused("a switch nobody knows", recipe.flip, w, "wings", True)
     w.record = None

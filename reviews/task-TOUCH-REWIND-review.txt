@@ -1,0 +1,2 @@
+TASKS OK (Claude check, 12/31/2026; Gemini's review of the same commit is in PROJECTS/reviews)
+briefs/task-TOUCH-REWIND.txt was read against part C of PROJECTS/spacing/spec-SPACING.md and test_touch.py --part 5: every rule the test checks is written in the task.
