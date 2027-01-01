@@ -1,0 +1,24 @@
+seed 1: trees earn 17.8 % of sunlight (3.8 from open ground). If a share s of it is built, waste from rot = s x 16.9 %; today's rule 7.7 %
+   built 0.25: 4.2 % of sunlight
+   built 0.50: 8.4 % of sunlight
+   built 0.75: 12.7 % of sunlight
+   half rotted after 0.25 days: 51 % falls at night; lying dead at any time = 0.34 days of rot; still there when a new tree starts 0 %
+   half rotted after 1 days: 50 % falls at night; lying dead at any time = 1.42 days of rot; still there when a new tree starts 0 %
+   half rotted after 2 days: 50 % falls at night; lying dead at any time = 2.86 days of rot; still there when a new tree starts 1 %
+   half rotted after 3 days: 50 % falls at night; lying dead at any time = 4.30 days of rot; still there when a new tree starts 4 %
+seed 7: trees earn 16.1 % of sunlight (3.7 from open ground). If a share s of it is built, waste from rot = s x 16.1 %; today's rule 7.1 %
+   built 0.25: 4.0 % of sunlight
+   built 0.50: 8.1 % of sunlight
+   built 0.75: 12.1 % of sunlight
+   half rotted after 0.25 days: 51 % falls at night; lying dead at any time = 0.34 days of rot; still there when a new tree starts 0 %
+   half rotted after 1 days: 50 % falls at night; lying dead at any time = 1.42 days of rot; still there when a new tree starts 0 %
+   half rotted after 2 days: 50 % falls at night; lying dead at any time = 2.86 days of rot; still there when a new tree starts 0 %
+   half rotted after 3 days: 50 % falls at night; lying dead at any time = 4.30 days of rot; still there when a new tree starts 1 %
+seed 8: trees earn 17.1 % of sunlight (3.7 from open ground). If a share s of it is built, waste from rot = s x 16.7 %; today's rule 7.4 %
+   built 0.25: 4.2 % of sunlight
+   built 0.50: 8.3 % of sunlight
+   built 0.75: 12.5 % of sunlight
+   half rotted after 0.25 days: 51 % falls at night; lying dead at any time = 0.34 days of rot; still there when a new tree starts 0 %
+   half rotted after 1 days: 50 % falls at night; lying dead at any time = 1.42 days of rot; still there when a new tree starts 0 %
+   half rotted after 2 days: 50 % falls at night; lying dead at any time = 2.86 days of rot; still there when a new tree starts 2 %
+   half rotted after 3 days: 50 % falls at night; lying dead at any time = 4.30 days of rot; still there when a new tree starts 5 %

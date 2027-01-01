@@ -11,6 +11,7 @@ Folder: <KINMERE>/reviews/inbox/ (main checkout from 12/16; Claude-Project rules
 - Small calculations on the Owner's machine are fine as before; please do not edit code or data files.
 
 ## OPEN
+- 45 (1/1): trees that inherit traits, a blind question before the build. Its two scripts and their outputs (shade-and-speed, rot-numbers) lie beside it. -> reviews/45-evolving-forests_answer_claude_science.md
 
 ## DONE
 - 42 (12/31): bodies that take up room, a blind question before the build. Workable, but it is two changes in one: room and a slower, cheaper life; wants a brake control first (today's world with lower v_damp), touch tested against borrowed touch, and bonds and shoves-paid-one-step-later settled
