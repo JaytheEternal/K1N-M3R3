@@ -138,3 +138,22 @@ Waiting for Jay's yes: bodies on, **energy sharing shut**, both starts, the same
 - Write the bar down first. Null's: the child's own children after half a day, both worlds, errors by family (`tie_checks.py`). Near zero = sharing was the cost; clearly below zero = the pull, or staying close to family.
 - Run through `proofwork/touch1/ties.sh` and `q.sh` (they book the card). Compare with `F:/Kinmere-data/spacing/ties`.
 - This branch is not on main yet: one review (Gemini), then merge.
+
+## Sharing shut: how it will be read, and the bets (1/1/2027, before any run)
+Jay's yes, 1:59 AM ET: bodies on, energy sharing shut, both starts, the same two days, the same draw (`tie_count.py ... shut`). Everything else is as in the runs "room" above.
+
+**The bar:** the child's own children half a day after its birth, tied against single at the same *stay* gene, births of day 2, errors by family (`tie_checks.py`). With sharing it was -11.0 % and -12.7 % (errors 0.3 to 0.4).
+
+| With sharing shut, in both starts | Reading |
+|---|---|
+| Within 2 points of zero | Sharing was the cost |
+| Below -2 %, but less than half of the cost is left | Sharing is most of it; the rest is the pull between them, or staying close to family |
+| Half of the cost or more is left | Mostly the pull, or staying close to family |
+| Above +2 % | Sharing was more than the whole cost: without it a tie pays |
+| The two starts fall in different rows | Not settled; both numbers are given |
+
+Looked at too, but not the bar: the parent's later children (-16.6 and -17.3 %), how long both live, the first child, the fall of *stay*. One thing it can't tell apart: pull and staying close to family.
+
+**Bets**
+- **Jay, 1:59 AM:** "I agree sharing explains most of it."
+- **Heron, given first:** sharing explains most of it, but not all.

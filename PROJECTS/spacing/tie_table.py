@@ -34,7 +34,7 @@ def show(lab, rows):
 
 
 for start in ("mixed", "spec"):
-    for arm in ("today", "real"):
+    for arm in ("today", "real", "shut"):
         f = os.path.join(DIR, "s1-%s-free-%s-ties" % (start, arm))
         if not os.path.exists(f + ".npz"):
             continue

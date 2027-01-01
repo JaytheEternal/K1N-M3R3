@@ -1,10 +1,11 @@
-# tie_count.py GPUFOLDER START-world.npz OUT today|real [--steps 4300]: the two days of day_check.py again, with every birth and death written down.
+# tie_count.py GPUFOLDER START-world.npz OUT today|real|shut [--steps 4300]: the two days of day_check.py again, with every birth and death written down.
 # A newborn is tied when a random draw falls below its own "stay" gene, so among newborns with the same gene being tied is a coin toss.
+# today: no bodies; real: bodies take room; shut: bodies take room and no energy flows through ties.
 # tie_table.py compares the two sides of that toss. Only reads the world. Writes OUT/<start>-<arm>-ties.npz and -ties.json.
 import json, os, sys, time
 g, save, out, arm = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3]), sys.argv[4]
 DAY = int(sys.argv[sys.argv.index("--steps") + 1]) if "--steps" in sys.argv else 4300
-assert arm in ("today", "real")
+assert arm in ("today", "real", "shut")
 sys.path.insert(0, g)
 os.chdir(g)
 import numpy as np
@@ -18,6 +19,10 @@ HI = min(cap, 600000)                    # births fill the lowest empty places, 
 NONE, MARK, LOOK = 0xFFFFFFFF, max(DAY // 10, 1), 50
 AGES = (0, 50, 150, 400)                 # steps since the birth, for the energy comparison
 assert w.bgene_test16 == 0 and p.brain_bc16 == 0 and not p.tox_on and not p.chem_k and p.brain_v2 and not w.bond_shut
+if arm == "shut":                        # only the valves change: the same ties, no energy through them
+    before = w.bonds().copy()
+    w.set_bonds(shut=True)
+    assert w.bond_shut and np.array_equal(before, w.bonds())
 
 
 def buf(b, kind, words, first=0, n=None):
@@ -124,6 +129,7 @@ def energy(P, bond, s, key):
     tied = (bond[q] != NONE).any(axis=1)
     took = flow[q, 0] - P[gc.ROW_E, q].astype(np.int64)
     shared = flow[q, 1] - flow[q, 0]
+    assert shared.any() != (arm == "shut"), "energy through ties: not as the arm says"
     U = float(p.Q)
     one = dict(s=s, tied=[], single=[])
     m = tied & ~other[q]
@@ -160,7 +166,7 @@ for s in range(1, 2 * DAY + 1):
     if look:
         P, bond0 = w.get_parts()[:, :HI], w.bonds()[:HI]
         refresh(P)
-    if arm == "real" and s <= DAY + 1:
+    if arm != "today" and s <= DAY + 1:
         w.set_spacing(8, min(10923 * s // DAY, 10923), 1)
     key = fc.step_key(p.seed ^ p.luck, int(w.t))
     r = w.step()
