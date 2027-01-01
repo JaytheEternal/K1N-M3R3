@@ -41,7 +41,7 @@ class Bench:
 
 def test1(b):
     """today's rule comes back"""
-    w = b.world(k=0.0, shade=False, soil_rule="fixed", start="all:0", all_q0=True)
+    w = b.world(k=0.0, shade=False, soil_rule="fixed", start="all:0", all_q0=True, mutation=False)
     w.traits[:, 1] = 0                                                    # F = 0
     c, so, kq, _ = fa.forest400(b.out, 1, b.globe)
     mine, ref = np.zeros(2), np.zeros(2)                                  # tree-ticks, births over days 100 to 200

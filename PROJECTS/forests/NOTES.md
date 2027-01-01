@@ -38,3 +38,9 @@
 **Computer**
 - One core per run (the thread counts are set to 1), priority below normal. `--out` inside the repo or on the Windows system drive is refused.
 - The tests ask for `--out` too, as they need the 400-day forest. `--k --e0 --q0` put the real values in place of the stand-ins.
+
+**After the review (added when the job came in)**
+- A tree that dies of debt is counted one tick (0.01 day) younger than one that dies of the soil in the same tick. Left as it is: it changes nothing in the run and far less than a day in the means.
+- `test_by_hand.py` works out part B again tree by tree: the formulas the seven tests don't check by number.
+- `fine_steps.py` gives the income of small height steps, for `forecast.md`.
+- A stopped run now goes on under Windows too; the days file was replaced while still open.

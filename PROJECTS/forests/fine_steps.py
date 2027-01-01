@@ -1,6 +1,7 @@
 # fine_steps.py -- beside the income table: what a tree earns when it is only a little taller or lower than all others.
 # python -B fine_steps.py --out FOLDER     (through = 0.5, seeds 1, 7, 8, the same marked trees as income_table.py)
 import argparse
+import csv
 import os
 import sys
 
@@ -24,6 +25,10 @@ for seed in (1, 7, 8):
 print("own less others   " + "".join(f"{d:8.2f}" for d in OFF))
 for others, x in got.items():
     print(f"income, others {others}" + "".join(f"{v:8.3f}" for v in x))
-B = 0.744435
+table = {}                                       # slope b from income.csv, as in income_table.py
+for r in csv.DictReader(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "income.csv"))):
+    if float(r["through"]) == 0.5:
+        table.setdefault((int(r["others"]), int(r["own"])), []).append(float(r["income"]))
+B = np.mean([(np.mean(table[o, o + 1]) - np.mean(table[o, o - 1])) / 2 for o in (1, 2, 3)])
 for others, x in got.items():
     k = B / (2 * others); print(f"less k h^2, T = {others}" + "".join(f"{v - k * (others + d) ** 2:8.3f}" for v, d in zip(x, OFF)))
