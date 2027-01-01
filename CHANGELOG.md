@@ -8,6 +8,7 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - Drifting clouds, a switch in the World menu: soft patches of shade travel round the globe in four days and change shape on the way. Less light falls under them, so less food grows there. The sun is 1.32 times stronger while clouds are on, so the planet gets as much light as before in the long run. Off is exactly the world as it was. (12/29)
 
 **Viewer**
+- Saved worlds can go to another drive: put the folder's path on the first line of a file called saves-folder.local.txt in the Kinmere folder. Save and Open then start there, and the File menu still opens the old folder. If the drive isn't connected, the viewer asks before it uses the old folder. A save that fails now says so in a box, and the world stays open. (1/1)
 - A small fps counter in the corner of the picture, like a game's: "48/60 fps" is the pictures that reached the screen in the last second, then the goal. Key i, or the View menu, switches between small, with details and off. The details show the longest wait between two pictures, how long a step, a picture and the window take, and the steps a second. (1/1)
 - On Windows the graphics card now shows the picture itself. Before, every picture went from the card to the processor and back. If a card can't do it, the viewer says so once and goes on the old way. (1/1)
 - Pictures come on time. A world that has time to spare no longer holds the picture back at about 40 a second, and on Windows a picture gets into the window several times faster. The world itself is the same. (1/1)
@@ -26,6 +27,9 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - Big worlds run about three times faster in the viewer with rewind on, close to a run without a window: on a world of 890,000 creatures, 50 steps a second in the Quality look where it was 17. The rewind points and the old brains now stay on the graphics card, and the picture and the safety reading cost far less. The world is the same to the last bit, and rewind reaches a little further back. (12/30)
 - The picture no longer hitches every 100 steps, when the viewer keeps a point to rewind to: the point is copied on the graphics card at once and put away a little at a time. (12/29)
 - For developers: `tools/session_tokens.py` counts the tokens of a Claude Code session and can say when it is time for a fresh one. (12/29)
+
+**Who wrote it**
+- Vesper (Meta's Muse, in Meta's app) wrote the code of fourteen jobs for this version, from designs and with reviews by Claude and the rest of the team: clicking the largest body and a flight that stays on target, the globe that holds still and turns evenly, the creature card and following, clicks that land at full speed, the smooth change from specks to shapes, rewind without a hitch and its history on the graphics card, the token counter, gliding clouds, bodies that take up room on the graphics card, the fps counter and the faster window, and the picture shown by the card itself. (12/29 to 1/1)
 
 ## 0.3.6 (12/28/2026)
 
