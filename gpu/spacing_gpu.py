@@ -200,8 +200,8 @@ class Spacing:
         if a.shape != (self.cap, 3):
             raise ValueError("set_touch: arr must be (capacity, 3)")
         af = a.astype(np.float64)
-        if not np.all(af == np.floor(af)):
-            raise ValueError("set_touch: arr must hold whole numbers")
+        if not np.all((af == np.floor(af)) & (np.abs(af) < 2.0 ** 31)):
+            raise ValueError("set_touch: arr must hold whole numbers that fit 32 bits")
         if t == 0:
             if np.any(a != 0):
                 raise ValueError("set_touch: at t 0 nobody has felt anything yet")

@@ -1316,7 +1316,7 @@ class GpuGlobe:
                 self._scr_pass(enc, bg)   # sl_local, sl_blocks, sl_scatter, b_scr_fill, then sx over X
                 cp = enc.begin_compute_pass()
             # spec SPACING C5b: borrowed touch (mode 2) reads the list, so this branch must run when spacing is on with mode 2
-            elif self.think_living or (getattr(self, "spacing", 0) and self.touch_mode == 2):   # living list, spec SPACING C5b
+            elif self.think_living or (getattr(self, "spacing", 0) and self.scr_ok and self.touch_mode == 2):   # living list, spec SPACING C5b
                 pg("sl_local")
                 cp.set_pipeline(self.pipe["sl_blocks"])
                 cp.set_bind_group(0, bg)

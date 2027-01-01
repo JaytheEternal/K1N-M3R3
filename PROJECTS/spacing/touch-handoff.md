@@ -45,3 +45,9 @@ Choices made in the jobs, all inside the spec:
 - The three rows need no change to a world's sense table: with spacing on they are there with the spec's numbers. A table may name its own (`21 touch axis=1 full=999`). Another sense in rows 20 to 22 is refused.
 - A world set up fresh still gets its founders' brains while spacing is off, so their direct weights for touch are 0, as in an old save. The world of part E3 (spacing from the first day) needs one more small step for random ones.
 - Saves from the processor's world with spacing on are refused.
+
+## Built and checked, 12/31/2026, 10:10 PM
+
+Qwen4 wrote all five parts; `gpu/test_touch.py` passes, parts 1 to 5. Part 1 first stopped on a mistake in the test (it compared slots nobody is born in yet), not in the code. All checks listed above pass again, `test_recipe.py`, `test_clouds.py` and `test_size.py` too, and the three lines of `digest.py` are equal to those of the folder from before spacing. Gemini: two small points fixed (no list of the living made for nothing in worlds with old brains; `set_touch` refuses numbers past 32 bits); its third, that going back leaves spacing on, is not so, because `put_back` resets the world first.
+
+Next: part E1, `PROJECTS/spacing/day-check.md` and `day_check.py`, results in `F:/Kinmere-data/spacing/day`. Jay sees the tie numbers before anything longer.
