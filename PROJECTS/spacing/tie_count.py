@@ -1,7 +1,8 @@
-# tie_count.py GPUFOLDER START-world.npz OUT today|real|shut|saved [--steps 4300]: the two days of day_check.py again, with every birth and death written down.
+# tie_count.py GPUFOLDER START-world.npz OUT today|real|shut|saved [--steps 4300] [--compass]: the two days of day_check.py again, with every birth and death written down.
 # A newborn is tied when a random draw falls below its own "stay" gene, so among newborns with the same gene being tied is a coin toss.
 # today: no bodies; real: bodies take room; shut: bodies take room and no energy flows through ties; saved: the world as its
 # save has it, bodies already full size (the end of a long run).
+# --compass: same directions everywhere, on before the first step (a save keeps its own).
 # tie_table.py compares the two sides of that toss. Only reads the world. Writes OUT/<start>-<arm>-ties.npz and -ties.json.
 import json, os, sys, time
 g, save, out, arm = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3]), sys.argv[4]
@@ -11,7 +12,7 @@ assert 2 * DAY < 30000                   # born and died are 16 bits
 sys.path.insert(0, g)
 os.chdir(g)
 import numpy as np
-import bond_run, bp_ladder, bp_terrain, field_cpu as fc, globe_cpu as gc, lean_load, savegame
+import bond_run, bp_ladder, bp_terrain, compass, field_cpu as fc, globe_cpu as gc, lean_load, savegame
 lean_load.lean_loading()
 os.makedirs(out, exist_ok=True)
 name = os.path.basename(save).replace("-world.npz", "") + "-" + arm
@@ -22,6 +23,10 @@ NONE, MARK, LOOK = 0xFFFFFFFF, max(DAY // 10, 1), 50
 AGES = (0, 50, 150, 400)                 # steps since the birth, for the energy comparison
 assert w.bgene_test16 == 0 and p.brain_bc16 == 0 and not p.tox_on and not p.chem_k and p.brain_v2 and not w.bond_shut
 assert (w.spacing > 0) == (arm == "saved"), "bodies: not as the arm says"
+if "--compass" in sys.argv:
+    assert arm != "saved" and not w.compass
+    w.set_compass(True)
+J = compass.table(w.geom) if w.compass else None
 if arm == "shut":                        # only the valves change: the same ties, no energy through them
     before = w.bonds().copy()
     w.set_bonds(shut=True)
@@ -103,7 +108,11 @@ def energy(P, bond, s, key):
     keep = was & alive & ~split & ~fresh
     q = np.flatnonzero(keep)
     v = P[[gc.ROW_VU, gc.ROW_VV]][:, q].astype(np.int32).astype(np.int64)
-    own = np.stack([((v[a] * p.vd16) >> 16) + bo[q, a] * p.push_q + ((gauss(q, 1 + 2 * a, key) * p.n16) >> 16) for a in (0, 1)])
+    push = bo[q].T * p.push_q
+    if J is not None:                    # the brain pushes east and north: back to the face's own directions
+        sq = (P[gc.ROW_FACE, q].astype(np.int64) * N + (P[gc.ROW_PU, q] >> 16)) * N + (P[gc.ROW_PV, q] >> 16)
+        push = compass.push_out(J[sq], bo[q, 0], bo[q, 1], p.push_q)
+    own = np.stack([((v[a] * p.vd16) >> 16) + push[a] + ((gauss(q, 1 + 2 * a, key) * p.n16) >> 16) for a in (0, 1)])
 
     def bill(x):
         x = np.clip(x, -VLIM, VLIM)
