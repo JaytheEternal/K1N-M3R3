@@ -24,7 +24,7 @@ WAYS = ("waste", "sun0", "sun2", "own", "broad")
 ARMS = dict(low=(False, False), sham=(False, True), food=(True, False), nat=(True, False))
 NATURAL = ("nat",)   # arms on the map with natural shapes (spec NATURAL); the others use square blocks
 FILM_NAMES = ["waste eaters", "grass eaters", "plains eaters", "eat own waste", "eat everything"]   # spec FILM: the ways() classes
-FILM_COLORS = [[255, 45, 45], [70, 255, 40], [255, 225, 0], [255, 60, 235], [0, 235, 255]]
+FILM_COLORS = [[255, 45, 45], [60, 110, 255], [255, 225, 0], [240, 120, 180], [0, 235, 255]]
 # The earth look (Jay, 12/26): neon creatures on dark, earthy land, and no blue land, which is kept for water. Values of the film's
 # ground map: 0 land with both sun foods, 1 lowland, 2 first sun food only, 3 second sun food only.
 FILM_LAND = dict(names=["land", "lowland (dark, waste)", "grassland (first food)", "dry plains (second food)"],
@@ -330,7 +330,8 @@ class Films:
 
 
 def gene_day(w, terr, out, name, day):
-    """spec GENES: one small file a day, the living slots with the labels they carried at the day end."""
+    """spec GENES: one small file a day, the living slots with the labels they carried at the day end.
+    diet is the four diet rows of each living creature as they are; files from before 1/1/2027 don't have it."""
     P = w.get_parts()
     alive = np.flatnonzero(P[gc.ROW_ALIVE] == 1)
     N = int(w.p.N)
@@ -347,6 +348,7 @@ def gene_day(w, terr, out, name, day):
                         line=w.line()[alive].astype(np.uint32),
                         genes=w.bgenes()[alive].astype(np.uint32),
                         way=ways(P[gc.ROW_A:gc.ROW_A + 4][:, alive]).astype(np.uint8),
+                        diet=P[gc.ROW_A:gc.ROW_A + 4][:, alive].astype(np.uint32),
                         low=low, day=np.array(int(day), np.int64), t=np.array(int(w.t), np.int64))
     w.reset_line()
 

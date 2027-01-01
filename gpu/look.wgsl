@@ -100,9 +100,9 @@ fn cls_colour(c: u32) -> vec3<f32> {
     return vec3<f32>(255.0, 60.0, 190.0);
   }
   if (c == 0u) { return vec3<f32>(255.0, 45.0, 45.0); }
-  if (c == 1u) { return vec3<f32>(70.0, 255.0, 40.0); }
+  if (c == 1u) { return vec3<f32>(60.0, 110.0, 255.0); }
   if (c == 2u) { return vec3<f32>(255.0, 225.0, 0.0); }
-  if (c == 3u) { return vec3<f32>(255.0, 60.0, 235.0); }
+  if (c == 3u) { return vec3<f32>(240.0, 120.0, 180.0); }
   return vec3<f32>(0.0, 235.0, 255.0);
 }
 
