@@ -415,7 +415,8 @@ def run(out, name, cfg, days, globe=None, stop_tick=None, say=print):
     if os.path.isfile(f_save):
         w.load(f_save)
         with open(f_days, encoding="utf-8") as f:                         # lines after the save, or half a line, are made again
-            write_text(f_days, "".join(f.readlines()[:w.t // (WRITE_DAYS * TICKS_DAY) + 1]))
+            kept = f.readlines()[:w.t // (WRITE_DAYS * TICKS_DAY) + 1]
+        write_text(f_days, "".join(kept))                                 # after closing it: Windows can't replace an open file
         say(f"{name}: goes on from day {w.t // TICKS_DAY}")
     else:
         write_text(f_days, json.dumps(w.line()) + "\n")
