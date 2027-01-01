@@ -59,6 +59,89 @@ The second bets compare with different things, so both can come true. Jay: with 
 
 Jay did not say which films each part is about.
 
+3:51 PM ET: "For some reason, self waste eaters seem to thrive even more than before, and I dont know why." Jay had seen no numbers then, but Claude had already opened them when this arrived.
+
 ## Result
 
-<!-- write this after the numbers are opened -->
+Opened 1/1/2027, after Jay's words above. All four runs are whole: every look written, no draw and no move bill that doesn't fit, no problem in the after-run checks except that the results lie outside `runs/`, which was intended. Numbers from `long_read.py`, `tie_checks.py` and `gene_report.py`.
+
+**In short: ties drop by about half within four days and then stay there. Time does not bring them back, and a tie still costs children.**
+
+**1. Time and ties: settled.**
+
+| % tied | start | day 17 | day 18 | early (19 to 22) | end (29 to 32) | end against early |
+|---|---|---|---|---|---|---|
+| mixed, real | 60.6 | 56.8 | 42.7 | 33.2 | 31.1 | -2.1 |
+| specialists, real | 56.1 | 52.1 | 38.9 | 30.7 | 31.2 | +0.4 |
+| mixed, borrowed | 60.6 | 56.8 | 41.7 | 33.5 | 34.8 | +1.3 |
+| specialists, borrowed | 56.1 | 51.7 | 37.1 | 30.2 | 31.1 | +0.9 |
+
+Neither *real* world moves by 5 points. **In certain areas:** none of the ten groups gains 5 points in even one *real* world; the largest gains are own-waste eaters in the lowlands (+3.1, specialists) and plains eaters in the lowlands (+2.2, mixed). The groups still differ: in the lowlands those who eat everything are tied 45 to 48 %, grass eaters 23 to 25 %. Waste eaters in the lowlands of the mixed world lost 11.9 points, but only 1.7 among the specialists.
+
+**2. A tie still costs.** A tied newborn's own children against a single one with the same *stay* gene (error 0.3 each):
+
+| | first two days, same directions everywhere | after the 16 days |
+|---|---|---|
+| mixed, real | -11.2 % | -10.4 % |
+| specialists, real | -13.7 % | -12.9 % |
+| mixed, borrowed | not counted | -10.1 % |
+| specialists, borrowed | not counted | -12.0 % |
+
+Both are far below -2 %. The new directions changed nothing here (-11.0 and -12.7 % without them). The cost is 0.8 points smaller after 16 days in both worlds, which is about two errors each: hardly a change.
+
+**3. *Stay* is chosen against, *valve* is not shown.** *Stay* is a "sign against" in all five ways of life and in both worlds (3.9 to 8.7 standard errors, the plain gap the same way). *Valve* stays below the bar in all five, so there is no sign that evolution switches sharing off. Yet the mean of *stay* stops falling: .342 to .199 by day 23, .206 on day 32 (mixed), .313 to .172 to .199 (specialists). On days 25 to 32 alone it is still against in four of five ways. A likely reason, not tested: new mutations push such a low mean up about as fast as selection pulls it down.
+
+**4. Feeling touch: no sign.** Real against borrowed at the end: tied -3.7 points (mixed) and +0.1 (specialists); number alive -0.6 and +1.3 %; share of waste eaters -0.2 and +1.7 points. No number differs the same way by enough in both.
+
+**The knot at the north pole** is small: 223 to 328 creatures within 4 squares, 1.0 to 1.4 times the world's mean. The south pole is thin, at .1 to .2.
+
+### Jay's observations beside the numbers
+
+**"Bonding falls, and the percentage of alone creatures hovers around 58-75%."** Yes. Alone goes from 39 and 44 % at the start to 57 to 63 % on day 18, and from day 19 single looks lie between 61.7 and 72.5 % over all four runs.
+
+**"The sun crowd is changing colours."** Yes, in all four. Jay did not say which colours or film; this is the largest change.
+- **Who and when.** Yellow and green (plains and grass eaters) give way to magenta (those who eat a food and the waste it leaves). Together plains and grass eaters are 45 to 49 % on day 17 and 19 to 27 % on day 32; own-waste eaters go from 17 to 24 % up to 29 to 45 %. Most of it happens on days 18 to 21. After that the colours keep swinging: grass eaters in the mixed real world went from 5 to 10 % in one day, day 30 to 31.
+- **How.** Diet is inherited, so colours change in two ways: one kind leaves more descendants, or a line changes its diet. Day by day 70 to 93 % of own-waste eaters in the real worlds come from own-waste eaters. Over the whole run it differs: in the mixed real world 89 % of them descend from day-17 creatures that ate grass or plains food, among the specialists 53 % from ones that were already own-waste eaters.
+- **Few lines carry it all.** Of about 450,000 creatures on day 17, 465 (mixed) and 176 (specialists) have any descendants on day 32, and the largest line is 18 and 23 % of everyone.
+
+**"Self waste eaters seem to thrive even more than before."** Yes. They are those who eat a food and the waste it leaves. Their share, from `own_waste.py` (existing files only; the first five rows have no bodies and no new directions):
+
+| % own-waste eaters, mean of the last four days | mixed | specialists |
+|---|---|---|
+| day 1 to 16, no bodies | 14.2 | 18.6 |
+| day 17 to 32, no bodies, no clouds | 18.9 | 25.9 |
+| the same, drifting clouds | 25.6 | 30.4 |
+| the same, frozen clouds | 29.6 | 36.7 |
+| the same, no clouds, other dice | 23.7 | 19.1 |
+| **day 17 to 32, bodies, real touch** | **43.5** | **38.6** |
+| **day 17 to 32, bodies, borrowed touch** | **29.0** | **34.4** |
+
+The Owner's own world, with bodies, clouds and the new directions, had 39.6 % on day 11.5 and 44.0 % on day 15.6.
+
+*What the data can tell.* The first two days are the cleanest comparison, with the same start and bodies on or off:
+
+| % own-waste eaters, start to end of two days | mixed | specialists |
+|---|---|---|
+| no bodies | 12 to 14 | 21 to 17 |
+| bodies | 12 to 27 | 21 to 31 |
+| bodies, sharing through ties shut | 12 to 25 | 21 to 30 |
+| bodies and the new directions | 12 to 29 | 21 to 33 |
+
+- **Bodies give the push, at least at the start.** The new directions and the sharing through ties add little or nothing in those two days.
+- **The others lose children, they don't.** With bodies, grass and plains eaters have 7 to 17 % fewer children per creature and step, and own-waste eaters 4 to 8 % more. All three die faster, by 4 to 13 %. So the gain comes from births, not from longer lives.
+- **But the share also climbs without bodies**, up to 37 % under frozen clouds, and worlds with the same rules but other dice differ by 5 to 7 points. Both *real* runs end above every world without bodies from the same start; both *borrowed* runs end a little below frozen clouds and above the rest.
+
+*What it can't tell.* Why bodies favour them. A guess: when crowding keeps a creature from fresh food, one that can also eat the waste where it stands still gets a meal. To test it, one would count what each way of life eats per step, with and without bodies; no saved file has that.
+
+### The bets
+
+| Who | Bet | Came out |
+|---|---|---|
+| Jay | Ties come back in certain areas (50 %) | No |
+| Jay | A tie costs more children than before the changes (65 %) | Yes: from 12 to 16 % more children without bodies to 10 to 13 % fewer |
+| Jay | Real touch makes a clear difference in how many stay tied (70 %) | No: one world -3.7 points, the other +0.1 |
+| Claude | Ties settle lower and do not come back (65 %) | Yes |
+| Claude | A tie still costs in both, but less than now (70 %) | Yes, but "less" only just: 0.8 points, about two errors |
+| Claude | No sign from real against borrowed touch in the share tied (70 %) | Yes |
+
+Two worlds with one set of dice each: signs, not a claim. Next is the rest of the cause, `ties-leash.md`.
