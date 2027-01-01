@@ -3,6 +3,7 @@
 #   python -B compass_check.py OFF.kin ON.kin
 # prints one table, a row per measure, a column per save. "In light" is the square's
 # middle facing the sun: centre . sun > 0, as PROJECTS/lines/west.py works it out.
+# Lowlands count as lit by day, though no light reaches them. Deaths in the dark are not in a save: count them during a run.
 import json
 import sys
 
@@ -37,6 +38,9 @@ def edge_crowding(sq, N, area, em):
     """Crowding at the edges by how much the axes turn there: the 2 squares at the
     edge over the squares 10 to 13 in, per area, as ages.py, but with 10 to 13.
     Returns ({0: ratio, 90: ratio, 180: ratio}, [the six unturned edges one by one])."""
+    if N < 28:      # the strip 10 to 13 squares in would reach over the middle
+        nan = float("nan")
+        return {0: nan, 90: nan, 180: nan}, []
     c = (np.bincount(sq, minlength=6 * N * N)
          / (area / area.mean())).reshape(6, N, N)
     res = {0: [0.0, 0.0], 90: [0.0, 0.0], 180: [0.0, 0.0]}

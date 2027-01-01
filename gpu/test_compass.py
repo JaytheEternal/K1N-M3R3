@@ -387,20 +387,30 @@ def g_save_rewind():
     import rewind
     import savegame
     path = os.path.join(tempfile.gettempdir(), "test_compass.npz")
-    w = world()
-    run(w, 20)
-    w.set_compass(True)
-    run(w, 12)
-    savegame.save(w, path)
-    v, _ = savegame.load(path)
-    want("the save opens with the compass on", v.compass == 1)
-    want("packed again it is the same", savegame.differences(savegame.pack(w), savegame.pack(v)) == [])
-    run(w, 12)
-    run(v, 12)
-    d = same(w, v)
-    want("both go on as one world", d == [], str(d))
-    del w, v
-    pygc.collect()
+    for bodies in (0, 8):
+        w = world()
+        if bodies:
+            w.set_spacing(bodies)
+        run(w, 20)
+        w.set_compass(True)
+        run(w, 12)
+        savegame.save(w, path)
+        v, _ = savegame.load(path)
+        say = "bodies on" if bodies else "bodies off"
+        want("%s: the save opens with the compass on" % say, v.compass == 1)
+        want("    packed again it is the same", savegame.differences(savegame.pack(w), savegame.pack(v)) == [])
+        for _ in range(2):      # a save holds the living only, so packed worlds are compared, not the slots of the dead
+            run(w, 12)
+            run(v, 12)
+            d = savegame.differences(savegame.pack(w), savegame.pack(v))
+            want("    both go on as one world, the switch %s" % ("on" if w.compass else "off"), d == [], str(d))
+            w.set_compass(False)
+            v.set_compass(False)
+        w.set_compass(True)
+        w.reset()
+        want("    a new start has it off", w.compass == 0)
+        del w, v
+        pygc.collect()
     # off: no key
     w = world()
     run(w, 5)
