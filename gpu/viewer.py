@@ -2194,8 +2194,8 @@ class Viewer:
                     self.open_failed("The new world could not be opened.", err,
                                      "NEW WORLD FAILED", small=small)
         if self.pending_save is not None:
-            self.saving = self.pending_save   # set before pending_save clears: no moment with neither
-            path, self.pending_save = self.pending_save, None
+            self.saving = path = self.pending_save   # set before pending_save clears: no moment with neither
+            self.pending_save = None
             try:
                 self.guard(self.save_world, path)
             finally:
@@ -2928,6 +2928,8 @@ def run_gui(v):
                            fg="red" if err else "black")
 
         def create(*_):
+            if getattr(v, "closing", False):        # the window only waits for a save now
+                return "break"
             rescale()                               # Return pressed while still in the N box
             q, err = params_from_text(v, *[ent.get() for ent in ents], kind=kind.get())
             if err:
@@ -3020,9 +3022,7 @@ def run_gui(v):
             v.closing = False
             return
         if not v.closing:                   # first ask: wait for the save, loop looks each time round
-            v.closing = True
-            name = os.path.basename(v.saving or v.pending_save or "")
-            v.status_msg = f"saving {name}... Kinmere closes when it is done"
+            v.closing = True                # saving_text() says so in the status line
             loop.words_due = True
             return
         if getattr(v, "close_box_open", False):
@@ -3120,13 +3120,21 @@ def run_gui(v):
 
     def saving_text():
         """The status line while a save waits or runs, whatever else would write there."""
-        path = getattr(v, "saving", None) or v.pending_save
+        path = v.pending_save or getattr(v, "saving", None)   # in this order: the worker sets saving before it clears the other
         if not path:
             return ""
         text = f"saving {os.path.basename(path)}..."
         if getattr(v, "closing", False):
             text += " Kinmere closes when it is done"
         return text
+
+    def one_box(box, *a, **k):
+        """A box of loop's, marked as open: loop goes on inside a box, and must neither open another nor close the window."""
+        v.close_box_open = True
+        try:
+            return box(*a, **k)
+        finally:
+            v.close_box_open = False
 
     def loop():
         now_r = time.monotonic()
@@ -3281,6 +3289,7 @@ def run_gui(v):
             if v.view == "sphere" and v.auto_rotate:
                 extra += " | rotating"
             p_now = getattr(v.world, "p", v.params)   # no world for a moment while another one opens
+            busy = saving_text()                       # read once: the save may end at any moment
             stats.configure(text=(f"step {v.step} = {gc.sim_clock(v.step, p_now)} | alive {v.alive_text()} | "
                                   f"steps/s {v.last_sps:.1f} | {v.pictures_text()} | births {int(L['births'])} "
                                   f"deaths {int(L['deaths'])} | energy error {L['error']:g} | "
@@ -3290,16 +3299,17 @@ def run_gui(v):
                                   + (f" | {v.headroom_text()}" if v.headroom_text() else "")
                                   + f" | {v.rewind_text()}"          # spec OPEN O7: how far back it goes
                                   + (f" | NEW WORLD FAILED: {v.rebuild_error}" if v.rebuild_error else "")
-                                  + (" | " + saving_text() if saving_text()
+                                  + (f" | {busy}" if busy
                                      else f" | {v.status_msg}" if v.status_msg else "")))
-            q = v.question                         # spec OPEN O4: a yes / no box, asked once per question
+            free = not getattr(v, "close_box_open", False)   # never two boxes at a time
+            q = v.question if free else None       # spec OPEN O4: a yes / no box, asked once per question
             if q:
-                yes = messagebox.askyesno("Kinmere", q.get("text", ""), parent=root)
+                yes = one_box(messagebox.askyesno, "Kinmere", q.get("text", ""), parent=root)
                 v.answer(yes)
-            box = getattr(v, "error_box", None)    # a failure, shown once per failure, from here
+            box = getattr(v, "error_box", None) if free else None   # a failure, shown once per failure, from here
             if box:
                 v.error_box = None
-                messagebox.showerror("Kinmere", box.get("text", ""), parent=root)
+                one_box(messagebox.showerror, "Kinmere", box.get("text", ""), parent=root)
             btxt = v.overflow_banner()          # spec CF1 G3: red banner while the world has overflowed
             if btxt:
                 if banner.cget("text") != btxt:
@@ -3425,7 +3435,7 @@ def run_gui(v):
             parent=root, initialdir=folder, defaultextension=".kin",
             initialfile=f"world_N{p.N}_seed{p.seed}_step{v.step}.kin",
             filetypes=[("Kinmere world", "*.kin")])
-        if path:
+        if path and not v.closing:
             v.save_failed = False
             v.status_msg = f"saving {os.path.basename(path)}..."
             v.pending_save = path
@@ -3440,7 +3450,7 @@ def run_gui(v):
         path = filedialog.askopenfilename(   # spec OPEN O6: .kin and .npz together
             parent=root, initialdir=folder,
             filetypes=[("Kinmere worlds", "*.kin *.npz"), ("All files", "*.*")])
-        if path:
+        if path and not v.closing:
             v.status_msg = "loading..."
             v.pending_load = path
 
