@@ -75,3 +75,20 @@ both rules, so the fall is the same without them.
 | 32 saves of worlds with today's brains, 14 of them ends of study runs | 24 | 0.91 to 1.18 | 1.07 to 2.10 | 0.92 to 5.04 |
 
 **What it can't do.** One save is one moment. A world with the flaw can look ok at some hours, so read several saves before calling a world clean.
+
+## Claude-Null's two checks (1/1/2027, `west.py`, answer in `reviews/44-directions-at-cube-edges_answer_claude_science.md`)
+Null agrees with the cause and points out what the repair would take away: on the four side faces "u" points east, so a creature can know where west is without having to find out. The sun moves west.
+
+**1. Do sun eaters use it? Partly, it seems.** Mean drift to the west as a share of the usual speed, at least 20 squares from an edge, 28 saves:
+
+| | lowest | middle | highest |
+|---|---|---|---|
+| side faces, by day | -0.04 | 0.25 | 0.35 |
+| top and bottom face, by day | -0.11 | 0.09 | 0.14 |
+| side faces, at night | -0.42 | -0.01 | 0.03 |
+
+- By day sun eaters go west, and more so on the side faces in 27 of 28 saves. Waste eaters show nothing like it.
+- At night there is no drift west. So it is not a fixed lean; light, food or the crowd has to set it off.
+- **Not settled:** the top and bottom faces differ in light too, and food gives a direction of its own. This does not prove that the faces' directions are the reason. A run with the repair on would.
+
+**2. The two sides of face 2: no clear answer.** A family that leans one way should crowd one half-turn edge and be missing at the other. At step 456 families leaning "minus v" do crowd one side only (127 near, 50 further in; the other side 50 and 59). At steps 6,373 and 23,349 they crowd both. So later on something else adds to it, such as being drawn to a crowd that is already there. Most other saves have too few families with a clear lean there.
