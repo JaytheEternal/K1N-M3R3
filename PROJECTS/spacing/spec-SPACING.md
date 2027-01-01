@@ -43,14 +43,25 @@ So each pair closes half its overlap, the light one doing most of it. The limit:
 **C2** What is felt is the touch of the step before.
 **C3** The direct path from senses to pushes (`REFLEX_ROWS`) covers rows 1, 2 and 4 to 19 only. With touch on, rows 20 to 22 join at the END of that order, so founders get random weights there and children's changes can reach them. With touch off, every brain and every birth stays byte for byte the same.
 **C4** A world made before touch has 0 in those direct weights and random ones into the hidden cells; nothing is rewired when it is loaded.
-**C5** Saves carry `spacing`, whether touch is felt, and the touch table; rewind restores all three; an old save opens with spacing off. `recipe.switches` offers *Bodies take room*. *Numb* = spacing on, rows 20 to 22 left out.
-**C6 Checks.** Save, load and rewind in the middle continue the same world byte for byte. Numb and full differ in nothing until the first brain reads a touch. A creature shoved from one side reads the right sign on every face and right after crossing an edge.
+**C5** `touch_mode`: 0 = *numb* (spacing on, rows 20 to 22 left out), 1 = *real*, 2 = *borrowed*. Saves carry `spacing`, `r16`, `touch_mode` and the touch table; rewind restores all four; an old save opens with spacing off. `recipe.switches` offers *Bodies take room* (touch real).
+**C5b Borrowed touch** (the comparison arm): a living creature i reads rows 20 to 22 from the touch of slot d = LIST[hash3(TCH_SALT, t, i) % n_alive], all three numbers from the same d, as they stand in d's own axes; LIST = the living slots of that step, lowest first, as in `b_scr_fill`; TCH_SALT = 0x54434800. d may be i itself. A new d every step. Only these three rows are borrowed; `brain_scramble` and its rows 1, 2 and 4 to 19 stay as they are. Same weights and same amount of signal as real touch, but it says nothing about one's own surroundings.
+**C6 Checks.** Save, load and rewind in the middle continue the same world byte for byte. Numb and real differ in nothing until the first brain reads a touch. Borrowed: with one creature alive it equals real; with many, each row read equals the key's row of d, and the other rows equal those of real in the same step. A creature shoved from one side reads the right sign on every face and right after crossing an edge.
 
 ## D. Counting (job 3)
 
 **Passing through:** in one step the two change sides (D before and D after have a negative dot product) and at some moment their centres are closer than half of ri + rj. Counted along the real way of small moves, by replaying one step with `spacing.step(on_move=...)` from a read of the world just before it moves; for worlds without spacing the straight way. Given per creature per step, for all, for the sunny side, for the night side and for the lowlands.
 Also: creatures per square (median, most crowded tenth), share pressed, wanted against real speed, number alive, body sizes, each by way of life. The sense test (same step with and without the touch rows) gives the steering.
 
-## E. Before any study run
+Measures from the consult (note 42), on every look: area covered per square and the share of squares above 100 %; distance from the birthplace after 1/10 and 1/2 day; kin among touching neighbours against shuffled family labels; way made by own push against by shoves, by energy; effort spent against neighbours (speed tried for minus way made); deaths after dusk by depth in the crowd; energy at splitting; generations per day.
 
-Time per step decides 8 or 4 (told to the Owner). Then the first look of the design page: 4 runs, numb and full in two worlds, with the bets written down first.
+**Ties, looked at closely (the Owner's wish, 12/31):** share of creatures tied; number and sizes of bodies, largest one; distance of tied pairs; ties lost per tied creature per day, apart by cause (snapped by distance, partner died, let go); cost of moving and crowd around tied against single ones, within the same way of life; *stay* and the other tie genes. In "tied against single" comparisons each creature keeps the group it had at the start of the period, and those who leave the count are counted too (lesson of `bonding/night.md`).
+
+## E. Runs (the Owner's yes, 12/31)
+
+Time per step decides 8 or 4 (told to the Owner). Bets are written down before anything runs. Worlds: the two starts of bonding stage 1 (`s1-mixed-free`, `s1-spec-free`), ties on. Bodies grow over day 1: at step s of it r16 = 10923 x s / 4300, cut; day 1 is never part of a result.
+
+1. **Check:** both starts, today's rules against spacing with real touch: the growing day and one full day after it. Look for a jolt, trapped crowds at dusk, and everything under *Ties*. The Owner gets the tie numbers before the long runs start. Stop and ask if `error` is not 0, if ties snap more than twice as often as today, or if the share tied differs from today's by more than a quarter.
+2. **First look:** 16 days, both starts, *real* against *borrowed*: four runs. Results from days 2 to 16, per day and per generation. The finished runs without spacing are background only, since lives there are also faster and dearer.
+3. Then a new world, N 200 or more, with spacing, real touch and clouds from the first day, for the Owner's eyes.
+
+World sizes are not pooled: the day's edge moves 4N / 4300 squares per step. "More alive" says nothing about room, because slower lives alone raise it as much (small copies: 27 to 37 % with a stronger brake and no bodies, 23 % with the rule). Two starts give signs, not a claim; a claim needs a second set of dice.
