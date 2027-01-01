@@ -26,4 +26,6 @@ S9 Nothing a viewer sets here changes the world: the same number of steps gives 
 S10 The window: menu View has "Picture smoothness (fps)" with the choices of S2 and a check mark "Hide picture" (key K). The Controls window lists K (table KEYS). The window
    puts a picture on the screen only when it is new, or when the size, zoom or position changed: showing the same picture again costs time the sim needs.
    While hidden, the picture area says "Picture hidden. The world runs on."
-S11 The rules of spec OPEN stay as they are, above all O3 (an error pauses the world, gives one message, and is tried again at most once a second).
+S11 The card way: on Windows with a card world, the worker presents the painted picture straight from the card into the picture widget, with no
+   read-back; the window only counts it. KINMERE_PICTURE = card, fast or plain forces a way. Three show failures in a row fall back to the usual way.
+S12 The rules of spec OPEN stay as they are, above all O3 (an error pauses the world, gives one message, and is tried again at most once a second).

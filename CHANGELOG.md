@@ -9,6 +9,7 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 
 **Viewer**
 - A small fps counter in the corner of the picture, like a game's: "48/60 fps" is the pictures that reached the screen in the last second, then the goal. Key i, or the View menu, switches between small, with details and off. The details show the longest wait between two pictures, how long a step, a picture and the window take, and the steps a second. (1/1)
+- On Windows the graphics card now shows the picture itself. Before, every picture went from the card to the processor and back. If a card can't do it, the viewer says so once and goes on the old way. (1/1)
 - Pictures come on time. A world that has time to spare no longer holds the picture back at about 40 a second, and on Windows a picture gets into the window several times faster. The world itself is the same. (1/1)
 - "Pictures per second" is now called "Picture smoothness (fps)", starts at 60 instead of 30, and says that it changes only the picture, not how fast the world runs. On large worlds 60 takes some speed from the world; 30 gives it back. (1/1)
 - Clouds in the picture, with their own opacity slider beside the one for forests. The slider changes only the picture. The guide and saved pictures say whether clouds are drifting, frozen or off, and whether they are shown. (12/29)
