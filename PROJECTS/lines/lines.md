@@ -92,3 +92,17 @@ Null agrees with the cause and points out what the repair would take away: on th
 - **Not settled:** the top and bottom faces differ in light too, and food gives a direction of its own. This does not prove that the faces' directions are the reason. A run with the repair on would.
 
 **2. The two sides of face 2: no clear answer.** A family that leans one way should crowd one half-turn edge and be missing at the other. At step 456 families leaning "minus v" do crowd one side only (127 near, 50 further in; the other side 50 and 59). At steps 6,373 and 23,349 they crowd both. So later on something else adds to it, such as being drawn to a crowd that is already there. Most other saves have too few families with a clear lean there.
+
+## First look with directions from the globe (1/1/2027)
+Jay looked before hearing the numbers: "The lines are gone from what I can tell, and the activity at the poles has definitely increased as predicted."
+The same world with the switch off and on from step 0: N 128, seed 2, clouds on, bodies off, step 456. `gpu/compass_check.py`:
+
+| | off | on |
+|---|---|---|
+| edges, no turn / quarter turn / half turn | 1.12 / 2.14 / 4.49 | 0.96 / 1.08 / 0.94 |
+| within 8 squares of a cube corner, against the average | 1.60 | 1.19 |
+| less than 4 / 4 to 8 / 8 to 16 squares from a pole | 0.31 / 0.32 / 0.41 | 1.91 / 0.91 / 0.58 |
+| sun eaters on the day side | 96.8 % | 96.7 % |
+
+`edge_check.py`: PILED UP with the switch off, ok with it on, too few creatures at the half-turn edges to judge them there.
+**One world, one moment.** Distance to kin read 0 in both (nearest kin on the same square), so it says nothing. Still open: about 1 and 4 days, a second seed, bodies on, deaths in the dark, families' headings across an edge.
