@@ -207,3 +207,51 @@ def bv2_table(cal, cover_centre, noise=127):
         f"18 clevel ch2 med={cal['ch2_here_med']} div={cal['ch2_here_div']}",
         f"19 clevel ch3 med={cal['ch3_here_med']} div={cal['ch3_here_div']}",
     ])
+
+
+def check_pairs(p):
+    """spec GLOBE-DIRECTIONS: the sense pairs the compass turns must come in pairs.
+    Raises ValueError with a plain sentence unless every slope_u / rel_u row is
+    followed directly by its slope_v / rel_v row and no v row stands alone, the two
+    agree in kind, layer and the scramble flag (slope also in shift, rel also in
+    scale and floor; the salt may differ), and the fulls of touch axis 0 and 1 are
+    equal. Uses the rows as rows(p) makes them, so an empty table works too."""
+    arr, n_rows = rows(p)
+    parsed = []
+    for k in range(n_rows):
+        x, a, b, w = (int(v) for v in arr[k])
+        parsed.append((x & 0xFF, (x >> 8) & 0xFF, (x >> 16) & 0xFF, (x >> 24) & 0xFF, a, b, w))
+    k = 0
+    while k < len(parsed):
+        slot, kind, layer, flags, a, b, w = parsed[k]
+        if kind in (3, 4) and flags & 1:
+            raise ValueError("the compass needs sense pairs: a v row stands alone "
+                             f"(slot {slot}); put its u row directly before it")
+        if kind in (3, 4):
+            name = "slope" if kind == 3 else "rel"
+            if k + 1 >= len(parsed):
+                raise ValueError(f"the compass needs sense pairs: the {name}_u row in slot {slot} "
+                                 f"has no {name}_v row directly after it")
+            slot2, kind2, layer2, flags2, a2, b2, w2 = parsed[k + 1]
+            if kind2 != kind or not flags2 & 1:
+                raise ValueError(f"the compass needs sense pairs: the {name}_u row in slot {slot} "
+                                 f"is not followed directly by its {name}_v row")
+            if layer2 != layer:
+                raise ValueError(f"the compass needs sense pairs that agree: the {name} pair in "
+                                 f"slots {slot} and {slot2} reads two different layers")
+            if (flags2 >> 1) & 1 != (flags >> 1) & 1:
+                raise ValueError(f"the compass needs sense pairs that agree: the {name} pair in "
+                                 f"slots {slot} and {slot2} disagrees on scramble")
+            if kind == 3 and a2 != a:
+                raise ValueError(f"the compass needs sense pairs that agree: the slope pair in "
+                                 f"slots {slot} and {slot2} has two different shifts")
+            if kind == 4 and (a2 != a or b2 != b):
+                raise ValueError(f"the compass needs sense pairs that agree: the rel pair in "
+                                 f"slots {slot} and {slot2} has two different scales or floors")
+            k += 2
+            continue
+        k += 1
+    fulls = touch_fulls(p)
+    if fulls[0] != fulls[1]:
+        raise ValueError("the compass needs the touch fulls of axis 0 and axis 1 to be equal, "
+                         f"not {fulls[0]} and {fulls[1]}")

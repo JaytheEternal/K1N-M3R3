@@ -104,6 +104,7 @@ class Snap:
             for name in ("carry16", "pool1", "pool3", "bgene_seed", "bgene_ms16", "bgene_test16", "bond_shut", "glog",
                          "follow", "overflow_at"):
                 self.plain[name] = getattr(world, name)
+            self.plain["compass"] = getattr(world, "compass", 0)   # spec GLOBE-DIRECTIONS: going back restores on and off
             if world.spacing != 0:   # spec SPACING C5: card worlds keep spacing and touch for going back
                 self.plain["spacing"] = world.spacing
                 self.plain["body_r16"] = world.body_r16
@@ -205,6 +206,8 @@ class Snap:
         if "spacing" in self.plain:   # spec SPACING C5: a point kept spacing and touch brings both back
             world.set_spacing(self.plain["spacing"], self.plain["body_r16"], self.plain["touch_mode"])
             world.set_touch(self.get("touch"))
+        if hasattr(world, "set_compass"):   # spec GLOBE-DIRECTIONS: on and off both come back
+            world.set_compass(bool(self.plain.get("compass", 0)))
 
 
 class Snaps:

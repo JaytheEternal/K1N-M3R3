@@ -84,6 +84,8 @@ def pack(world, history=()):
                          bshut=np.array(int(world.bond_shut), dtype=np.uint32))
     if getattr(world, "record", None) is not None:   # spec RECIPE: how it began and every switch since
         extra["record"] = np.array(json.dumps(world.record))
+    if getattr(world, "compass", 0):   # spec GLOBE-DIRECTIONS: only while on
+        extra["compass"] = np.array(1)
     if getattr(world, "spacing", 0):   # spec SPACING C5: bodies take room - the spacing and the touch of the living
         if not hasattr(world, "set_spacing"):
             raise ValueError("a world whose bodies take room cannot be saved: it has no set_spacing")
@@ -143,6 +145,7 @@ def load(path, kind="gpu"):
             record = json.loads(str(z["record"])) if "record" in z.files else None   # spec RECIPE: absent in older saves
             okeys = dict((k, z[k]) for k in ("bond", "bshut") if k in z.files)   # spec BOND: absent = bonds off
             skeys = dict((k, z[k]) for k in ("spacing", "touch") if k in z.files)   # spec SPACING C5: absent = off
+            compass_key = z["compass"] if "compass" in z.files else None   # spec GLOBE-DIRECTIONS: absent = off
             if fmt == FORMAT_BRAINS:
                 bslots, bpack, bmem = z["bslots"], z["bpack"], z["bmem"]
             elif fmt == FORMAT_BRAINS_V2:
@@ -207,6 +210,11 @@ def load(path, kind="gpu"):
             raise ValueError("save file spacing must be spacing 1..16, room 0..10923, mode 0..2")
         if touch.shape != (int((parts[gc.ROW_ALIVE] == 1).sum()), 3):
             raise ValueError("save file touch table does not match its living creatures")
+    if compass_key is not None:
+        if kind == "cpu":
+            raise ValueError("spec GLOBE-DIRECTIONS: compass worlds load on the GPU only")
+        if compass_key.shape != () or compass_key.dtype.kind not in "iu" or int(compass_key) != 1:
+            raise ValueError("save file compass must be the single number 1, or absent for off")
     if p.brains and fmt == FORMAT:
         raise ValueError("this save has brains switched on but holds no brains (made before v0.5 V5D)")
     if fmt == FORMAT_BRAINS:
@@ -284,6 +292,8 @@ def load(path, kind="gpu"):
         table[alive] = skeys["touch"].astype(np.int32)
         world.set_spacing(int(skeys["spacing"][0]), int(skeys["spacing"][1]), int(skeys["spacing"][2]))
         world.set_touch(table)
+    if compass_key is not None:   # spec GLOBE-DIRECTIONS: on after everything else is back
+        world.set_compass(True)
     world.record = record
     return world, [tuple(row) for row in hist.tolist()]
 

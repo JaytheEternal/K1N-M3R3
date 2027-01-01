@@ -5,6 +5,7 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 ## next
 
 **The world**
+- "Same directions everywhere (east and north)", a switch in the World menu: brains sense and push east and north instead of along the sides of the cube face they stand on, so a steady lean no longer walks back into the edges where those sides turn. Off is exactly the world as it was. (1/1)
 - Drifting clouds, a switch in the World menu: soft patches of shade travel round the globe in four days and change shape on the way. Less light falls under them, so less food grows there. The sun is 1.32 times stronger while clouds are on, so the planet gets as much light as before in the long run. Off is exactly the world as it was. (12/29)
 
 **Viewer**

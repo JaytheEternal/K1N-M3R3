@@ -15,6 +15,7 @@ import globe_cpu as gc
 import brain
 import brain_v2   # spec BV2 v2
 import senses   # spec FP1 S1
+import compass   # spec GLOBE-DIRECTIONS
 import forest_world as fw   # spec FC
 import chem_world as cw   # spec CH1
 import clouds   # spec CLOUDS
@@ -28,7 +29,8 @@ BGENE_MS16 = 3277  # spec GENES: default mutation size of the body genes, 3277 /
 PIPE_NAMES = ["p_demand", "p_grant", "p_apply", "p_write", "p_move_death", "s_local", "s_blocks",
               "s_scatter", "s_birth", "sum_parts", "sum_field", "math_check", "b_senses", "p_crowd",
               "sl_local", "sl_blocks", "sl_scatter", "b_scr_fill",   # spec BV2 v2 V6: the scrambled senses
-              "b_flow", "b_flow2", "b_pull", "b_clear"]   # spec BOND: flow, pull and letting go
+              "b_flow", "b_flow2", "b_pull", "b_clear",   # spec BOND: flow, pull and letting go
+              "c_in"]   # spec GLOBE-DIRECTIONS: c_in turns the sense pairs
 
 
 class FieldRig:
@@ -423,7 +425,11 @@ class GpuGlobe:
             self.slistn_buf = d.create_buffer(size=16, usage=wgpu.BufferUsage.STORAGE)
             self.sx_buf = d.create_buffer(size=16, usage=wgpu.BufferUsage.STORAGE)
 
-        self.em_data = np.ascontiguousarray(self.geom["EM"], dtype=np.int32).ravel()   # 6*4*7 = 168 int32
+        # spec GLOBE-DIRECTIONS: the 168 edge-map numbers, then the compass table
+        # (four i32 a square), in every world; no new binding for it.
+        self.em_data = np.concatenate([
+            np.ascontiguousarray(self.geom["EM"], dtype=np.int32).ravel(),
+            compass.table(self.geom).ravel()])
         self.em_size = 4 * self.em_data.size
         self.em_buf = d.create_buffer_with_data(data=self.em_data, usage=wgpu.BufferUsage.STORAGE)
         # brains (spec v0.5): one i8 brain per slot on THIS device; small stand-in buffers when brains are off
@@ -814,8 +820,30 @@ class GpuGlobe:
             self.queue.submit([enc.finish()])
 
     def _write_pstep(self, key, t):
+        word = (getattr(self, "compass", 0) & 1) \
+            | (2 if getattr(self, "compass", 0) and getattr(self, "spacing", 0) else 0)
         self.queue.write_buffer(self.pstep_buf, 0,
-                                 np.array([key, t, self.carry16, 0], dtype=np.uint32))
+                                 np.array([key, t, self.carry16, word], dtype=np.uint32))
+
+    def set_compass(self, on):
+        """spec GLOBE-DIRECTIONS: brains sense and push in east and north instead of
+        the face's (u, v). Only a plain True or False, or 1 or 0. On is refused
+        without second-generation brains, with the blind walk on, or when the sense
+        pairs are not pairs (senses.check_pairs). Changes no creature, gene or
+        field value; off is today's world, byte for byte."""
+        if on is True or (type(on) is int and on == 1):
+            on = 1
+        elif on is False or (type(on) is int and on == 0):
+            on = 0
+        else:
+            raise ValueError(f"set_compass: on must be True or False, or 1 or 0, got {on!r}")
+        if on:
+            if not self.scr_ok:
+                raise ValueError("set_compass: the compass needs second-generation brains")
+            if self.p.brain_walk:
+                raise ValueError("set_compass: the compass refuses the blind walk (brain_walk is on)")
+            senses.check_pairs(self.p)
+        self.compass = on
 
     def _recompute_total(self):
         self._living = None   # somebody wrote creatures: count again before the next think
@@ -862,6 +890,7 @@ class GpuGlobe:
         self.bgene_test16 = 0
         self.bond_on = False   # spec BOND: a new world / a load starts with bonds off
         self.bond_shut = False
+        self.compass = 0   # spec GLOBE-DIRECTIONS: a new world / a load starts with the compass off
         was_sp = getattr(self, "spacing", 0)   # spec SPACING C5: remember whether spacing was on before switching it off
         self.spacing = 0   # spec SPACING A10: a new world / a load starts with spacing off, as with ties
         self.body_r16 = 10923
@@ -1119,7 +1148,8 @@ class GpuGlobe:
 
     def last_outputs(self):
         """Spec v0.5 V5D3 / spec BV2 v2: a copy of the LAST step's think outputs, shape (capacity, 16) for v2
-        brains, (capacity, 8) otherwise; None when brains are off."""
+        brains, (capacity, 8) otherwise; None when brains are off. The brain's own numbers: with the
+        compass on, outputs 0 and 1 are east and north (spec GLOBE-DIRECTIONS)."""
         if self.brains is None:
             return None
         o = 16 if self.p.brain_v2 else 8   # spec BV2 v2: O = 16
@@ -1165,6 +1195,8 @@ class GpuGlobe:
         """Consult 23: replace the brain push of a RUNNING bp_on brain world by a blind walk of push size q (1/65536
         square per step): 1 = a fixed random heading per creature (drawn on its first step), 2 = a fresh heading
         every step, 0 = the brain push again. The brains still think and choose when to split. Forgets old headings."""
+        if int(mode) != 0 and getattr(self, "compass", 0):
+            raise ValueError("set_brain_walk: the blind walk refuses the compass (compass is on)")
         self.p = dataclasses.replace(self.p, brain_walk=int(mode), brain_walk_q=int(q))
         if self.p.brain_walk:
             self.queue.write_buffer(self.glab_buf, 4 * self.p.capacity, np.zeros(self.p.capacity, np.uint32))
@@ -1219,6 +1251,16 @@ class GpuGlobe:
             cp.set_bind_group(0, bg)
             cp.dispatch_workgroups(self.pgx, self.pgy, 1)
             self._spacing.sense(cp, self.t, self.touch_mode, self.touch_fulls)
+            if getattr(self, "compass", 0):   # spec GLOBE-DIRECTIONS: shows what the next step will read
+                cp.set_pipeline(self.pipe["c_in"])
+                cp.set_bind_group(0, bg)
+                cp.dispatch_workgroups(self.pgx, self.pgy, 1)
+            cp.end()
+        elif getattr(self, "compass", 0):
+            cp = enc.begin_compute_pass()
+            cp.set_pipeline(self.pipe["c_in"])
+            cp.set_bind_group(0, bg)
+            cp.dispatch_workgroups(self.pgx, self.pgy, 1)
             cp.end()
         self.device.queue.submit([enc.finish()])
         raw = self.device.queue.read_buffer(self.brains.X)
@@ -1251,6 +1293,8 @@ class GpuGlobe:
         return lst, n
 
     def step(self):
+        if getattr(self, "compass", 0) and self.p.brain_walk:
+            raise ValueError("step: the compass refuses the blind walk (brain_walk is on)")
         if getattr(self, "spacing", 0):
             if self.p.brain_walk:   # spec SPACING A10: refused together with the blind walk
                 raise ValueError("step: spacing refuses the blind walk (brain_walk is on)")
@@ -1324,6 +1368,8 @@ class GpuGlobe:
                 pg("sl_scatter")
             if getattr(self, "spacing", 0) and self.scr_ok:   # spec SPACING C5b: step-before touch (add() runs later)
                 self._spacing.sense(cp, t, self.touch_mode, self.touch_fulls)
+            if getattr(self, "compass", 0):   # spec GLOBE-DIRECTIONS: after the scrambled senses and touch, before the think
+                pg("c_in")
             self.brains.think_all_pass(cp)
         if self.bond_on:   # spec BOND P4: the pull, from the positions and speeds before anyone moves
             pg("b_pull")
