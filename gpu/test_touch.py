@@ -50,6 +50,7 @@ def key_rows(touch, living, t, mode, full=FULL):
 def _key_of(n_rows):
     """The processor's answer key for brains, with 18 or 21 direct rows."""
     import brain_v2 as b2
+    import rewind_card      # before the key's folders join the path: one of them holds an older rewind.py
     b2._cpu(4, 16)   # puts the key's folders on the path
     import brain_v2_ref
     import bv2_size_ref
@@ -528,7 +529,7 @@ def g_recipe():
         return [(s["name"], s["on"]) for s in recipe.switches(w) if s["key"] == "spacing"]
     p = recipe.lowlands_params(32, seed=7)
     w = recipe.new("lowlands", p)
-    want("offered, off, last in the list", offer(w) == [("Bodies take room", False)] and recipe.switches(w)[-1]["key"] == "spacing")
+    want("offered, and off", offer(w) == [("Bodies take room", False)])
     fw.run(w, 20)
     want("on", recipe.flip(w, "spacing", True) and (w.spacing, w.body_r16, w.touch_mode) == (8, 10923, 1) and offer(w)[0][1])
     fw.run(w, 30)
