@@ -55,13 +55,20 @@ for start in ("mixed", "spec"):
         q = (c["born"] > DAY) & (c["born"] <= DAY + DAY // 2)
         L = np.where(c["died"][q] < 0, 30000, c["died"][q] - c["born"][q])
         print("   newborns of day 2, first half: still there after 50, 200, 500, 1000, 2000 steps %%: %s, middle life %d steps" % ([round(100 * float((L > a).mean()), 1) for a in (50, 200, 500, 1000, 2000)], np.median(L)))
+        for g, lab in enumerate(WAYS):                     # by way of life, at every half day
+            row = []
+            for i in range(0, len(marks) - 1, 5):
+                a = z["m%02d_way" % i] == g
+                G = z["m%02d_genes" % i][a]
+                row.append("%d / %.1f / %.3f / %.3f" % (a.sum(), 100 * (z["m%02d_ties" % i][a] > 0).mean(), G[:, 0].mean(), G[:, 2:].mean()))
+            print("   %-6s creatures / tied %% / stay / idle genes, by half day: %s" % (lab, " | ".join(row)))
         # the toss
         H = DAY // 2
         p = c["stay"] / 65536
         good = (c["coin"] >= 0) & (c["full"] == 0) & (p > 0) & (p < 1)
         W = DAY // 10
         order = np.lexsort((np.arange(n), c["par"]))
-        res, byway, kids_all = {}, {}, np.bincount(c["par"][c["par"] >= 0], minlength=n)
+        res, byway, fine, kids_all = {}, {}, {}, np.bincount(c["par"][c["par"] >= 0], minlength=n)
         for s in [x for x in marks if x - H - W >= DAY]:
             k, live = lines(c, s)
             # what the parent leaves apart from this child, counted from the birth on: its count minus the lines of the children born up to now
@@ -87,6 +94,9 @@ for start in ("mixed", "spec"):
             for lab, y in Y.items():
                 res.setdefault(lab, []).append(toss(y.astype(float), w, p[q]))
             for g, lab in enumerate(WAYS):
+                for what in ("child: own children", "parent: later children", "child: steps lived"):
+                    z_ = c["way"][q] == g
+                    fine.setdefault(lab + ", " + what, []).append(toss(Y[what][z_].astype(float), w[z_], p[q][z_]))
                 z_ = c["way"][q] == g
                 byway.setdefault(lab, []).append(toss(Y["both"][z_].astype(float), w[z_], p[q][z_]))
             for lab, z_ in (("others on the square 0-5", c["crowd"][q] < 6), ("6-10", (c["crowd"][q] > 5) & (c["crowd"][q] < 11)), ("11 and more", c["crowd"][q] > 10)):
@@ -98,9 +108,11 @@ for start in ("mixed", "spec"):
         print("   both, by way of life and by crowd at birth")
         for lab, r in byway.items():
             show(lab, r)
+        for lab, r in fine.items():
+            show(lab, r)
         # everybody alive at a mark, in the group it had then, half a day on
         for day in (0, 1):
-            rows, sel = [], []
+            rows, sel, ways_ = [], [], []
             for i, s in enumerate(marks[:-1]):
                 if not (day * DAY <= s and s + H <= (day + 1) * DAY):
                     continue
@@ -110,6 +122,11 @@ for start in ("mixed", "spec"):
                 y = (k - old)[ids]
                 kid = (np.bincount(c["par"][(c["par"] >= 0) & (c["born"] <= s + H)], minlength=n) - np.bincount(c["par"][(c["par"] >= 0) & (c["born"] <= s)], minlength=n))[ids]
                 t, wy, G, en = z["m%02d_ties" % i] > 0, z["m%02d_way" % i], z["m%02d_genes" % i].astype(float), z["m%02d_energy" % i] / 2 ** 20
+                one = []
+                for g in range(5):                         # the gene's effect within each way of life: stay, then the eight idle genes
+                    a = wy == g
+                    one.append(np.linalg.lstsq(np.column_stack([G[a], np.ones(a.sum())]), y[a], rcond=None)[0][[0] + list(range(2, 10))])
+                ways_.append(one)
                 rows.append([[live[ids][a].mean(), kid[a].mean(), y[a].mean(), en[a].mean()] for a in (t, ~t)])
                 X = np.column_stack([G] + [wy == g for g in range(5)]).astype(float)
                 sel.append(np.linalg.lstsq(X, y, rcond=None)[0][:10])
@@ -118,6 +135,8 @@ for start in ("mixed", "spec"):
                 print("   day %d, groups fixed: tied / single: alive after half a day %.4f / %.4f, children %.3f / %.3f, living descendants %.3f / %.3f, energy then %.3f / %.3f" % (
                     day + 1, *[R[a][i] for i in range(4) for a in (0, 1)]))
                 print("   day %d, descendants in half a day for a gene of 1 against 0: stay %+.3f, valve %+.3f, idle genes %s (spread %.3f)" % (day + 1, B[0], B[1], np.round(B[2:], 3).tolist(), np.sqrt((B[2:] ** 2).mean())))
+                M = np.mean(ways_, axis=0)
+                print("      the same within each way of life, stay (spread of the idle genes): %s" % ", ".join("%s %+.3f (%.3f)" % (WAYS[g], M[g, 0], np.sqrt((M[g, 1:] ** 2).mean())) for g in range(5)))
         # energy, by the toss and by the bills
         K = [k for k in J["looks"] if k["s"] > DAY]
         for role, lab in ((0, "the child"), (1, "the parent")):

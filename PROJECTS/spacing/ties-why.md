@@ -30,4 +30,72 @@ Measured for the child and for its parent, half a day after the birth: living de
 **Where the extra creatures come from (about 20 % more with bodies):**
 - **Jay, 12:54 AM:** "i think its longer lives, they already had an insane birth rate before any changes"
 - **Heron (the coordinator):** the same, and fewer births per creature with bodies.
-- Both knew the small copies without brains, which pointed that way. The one-day check's table (10:45 PM) already held deaths per creature a day, 7.7 and 8.3 in the mixed world, which points the other way; Claude in this thread had read it, so makes no bet.
+- Both had the small copies without brains in mind (slower, cheaper lives). Those copies also showed more births, 9.8 against 6.6 per creature a day (note 42), which points the other way. The one-day check's table (10:45 PM) already held deaths per creature a day, 7.7 and 8.3 in the mixed world, which points the other way; Claude in this thread had read it, so makes no bet.
+
+## Results (1/1/2027, 1:45 AM ET)
+Four runs, 21 minutes on the card. They repeat the one-day check exactly (births, deaths and ties number for number). All 24.6 million draws and all 276 million bills for moving fit the worlds' own. Tables: `tie_table.py`.
+
+**The toss.** Tied against single newborns with the same *stay* gene, births of day 2, half a day later. Errors are about 0.3 points (children) and 0.2 (life).
+
+| | mixed, today | mixed, room | specialists, today | specialists, room |
+|---|---|---|---|---|
+| the child's own children | +16.4 % | **-11.0 %** | +12.5 % | **-12.7 %** |
+| the parent's later children | -0.9 % | **-16.6 %** | -1.2 % | **-17.3 %** |
+| how long the child lives | +22.9 % | +4.2 % | +18.6 % | +3.3 % |
+| how long the parent lives on | +8.0 % | +2.0 % | +7.8 % | +1.5 % |
+
+Living descendants of child and parent together (error in points):
+
+| after | mixed, today | mixed, room | specialists, today | specialists, room |
+|---|---|---|---|---|
+| 1/10 day | +6.4 (0.7) | -10.2 (0.9) | +4.9 (0.7) | -11.7 (0.9) |
+| 1/5 day | +3.3 (1.1) | -9.8 (1.6) | +2.2 (1.1) | -11.7 (1.5) |
+| 3/10 day | +4.2 (1.7) | -8.5 (2.4) | +0.6 (1.6) | -11.9 (2.1) |
+| 1/2 day (planned) | +5.8 (3.3) | +0.3 (5.0) | +1.1 (2.8) | -12.2 (3.8) |
+
+**By the rule set before the run** (half a day, both starts) the loss of descendants is shown in one start only: in the mixed one half a day is too noisy to tell. The three shorter times were added after seeing that. They and the children agree in both starts. The errors are somewhat too small where births of one family fall in the same window.
+
+**The bills,** energy per step on day 2:
+
+| | mixed, today | mixed, room | specialists, today | specialists, room |
+|---|---|---|---|---|
+| moving, by the toss (50 to 150 steps old): tied / single | 0.0058 / 0.0068 | 0.0032 / 0.0033 | 0.0058 / 0.0068 | 0.0034 / 0.0035 |
+| food, the same | 0.0144 / 0.0145 | 0.0115 / 0.0121 | 0.0147 / 0.0148 | 0.0116 / 0.0122 |
+| the push inside one square, share of a tied one's bill for moving | 0.4 % | 1.0 % | 0.6 % | 1.2 % |
+
+**What it says**
+- **A tie is a trade: longer life, slower breeding.** With today's rules a tied newborn moves about 15 % cheaper, lives a fifth longer and ends up with more children. With bodies everybody moves slowly and cheaply already, so nearly all of that gain is gone, and the slower breeding stays. Tied ones also eat about 4 to 5 % less there.
+- **The spring is not the reason.** Its push in a crowd is about 1 % of the bill for moving (one step at a time).
+- **So: our design, not bad luck, but not a broken rule either.** The same tie, chosen by chance, helps in one set of rules and hurts in the other. Evolution then does what it should.
+- **Not shown: why tied ones breed slower.** They hold slightly *more* energy. Sharing may keep both below the two units needed to split; that fits, and is not tested.
+- **More time:** every tie still costs at the end of day 2, so nothing here turns *stay* around. These brains grew up without bodies; whether they learn to use ties later can't be seen in two days.
+
+**By way of life.** Share tied / *stay*, start and 0.9 of day 2:
+
+| | start, mixed | today | room | start, specialists | today | room |
+|---|---|---|---|---|---|---|
+| waste | 91 % / .68 | 92 / .69 | 68 / .49 | 90 / .65 | 91 / .70 | 54 / .36 |
+| grass | 57 / .41 | 51 / .35 | 33 / .22 | 47 / .31 | 51 / .35 | 26 / .16 |
+| plains | 43 / .29 | 51 / .36 | 23 / .14 | 39 / .25 | 46 / .32 | 28 / .18 |
+| own waste | 63 / .48 | 71 / .55 | 36 / .24 | 54 / .39 | 55 / .40 | 30 / .20 |
+| everything | 71 / .51 | 72 / .52 | 52 / .37 | 78 / .56 | 74 / .54 | 49 / .35 |
+
+Children of a tied newborn against a single one, mixed / specialists: waste +6 / +8 % today, -10 / -17 % with room. Grass +18 / +19, -12 / -14. Plains +20 / +13, -14 / -15. Own waste +19 / +12, -13 / -14. Everything +6 / +5, -3 / -8. Waste eaters stay the most tied or close to it, but lose ties too.
+
+**The extra creatures.**
+
+| day 2 | mixed, today | mixed, room | specialists, today | specialists, room |
+|---|---|---|---|---|
+| alive, mean (limit 1,000,000) | 378,066 | 452,525 | 369,791 | 437,939 |
+| births = deaths per creature a day | 7.8 | 8.4 | 7.5 | 8.5 |
+| mean life, steps (a day is 4,300) | 555 | 514 | 576 | 508 |
+| middle life of a newborn, steps | 328 | 347 | 342 | 338 |
+| reach 1,000 steps | 12.9 % | 9.5 % | 12.7 % | 9.0 % |
+| eaten per creature per step | 0.0150 | 0.0125 | 0.0152 | 0.0129 |
+| paid for moving per step | 0.0058 | 0.0032 | 0.0059 | 0.0035 |
+
+No limit was near. Lives are shorter on average, not longer. Each creature lives on about 16 % less food, because moving costs about 43 % less, and the same food then feeds about 19 % more of them: the number that is there.
+
+**Bets.** Jay and Heron, longer lives: no. Heron, fewer births per creature: no. Heron's "slower, cheaper" part: yes. Jay, bonding needs more time: open. Claude: (1) right in direction, but by the planned count shown in one start only; (2) right; (3) right.
+
+**Smallest next test, not started:** the same toss with bodies on and energy sharing shut, an existing switch, in the same two starts. If tied ones then breed as fast as single ones, sharing is what makes ties lose.
