@@ -101,14 +101,14 @@ def gene_day_case(alive_flags, what):
 def report_case():
     rng = np.random.default_rng(11)
     days = []
-    for _ in range(2):
+    for d in (1, 2):
         n = 60
         days.append(dict(slot=np.arange(n, dtype=np.int32),
                          line=rng.integers(0, n, n).astype(np.uint32),
                          genes=rng.integers(0, 65536, (n, 10)).astype(np.uint32),
                          way=rng.integers(0, 5, n).astype(np.uint8),
                          low=rng.integers(0, 2, n).astype(np.uint8),
-                         day=np.array(1, np.int64), t=np.array(4300, np.int64)))
+                         day=np.array(d, np.int64), t=np.array(4300 * d, np.int64)))
     sums = []
     for with_diet in (True, False):
         with tempfile.TemporaryDirectory() as folder:
@@ -128,11 +128,12 @@ def report_case():
 
 def shader_colours():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "look.wgsl")
-    text = open(path, encoding="utf-8").read()
-    start = text.index("fn cls_colour")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    start = text.index("\n  }", text.index("fn cls_colour"))   # after the branch for body sizes
     body = text[start:text.index("\n}", start)]
     found = re.findall(r"vec3<f32>\(([0-9.]+), ([0-9.]+), ([0-9.]+)\)", body)
-    return [[int(float(v)) for v in rgb] for rgb in found[-5:]]
+    return [[float(v) for v in rgb] for rgb in found]   # all of them: five, or the check fails
 
 
 # Machado et al. 2009, severity 1, applied to linear RGB
