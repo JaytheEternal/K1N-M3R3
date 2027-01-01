@@ -3,6 +3,8 @@ They work today. Make exactly the CHANGES below; change nothing else. Read the p
 
 GOAL: going back in time brings back spacing and touch, in all three kinds of history. The world has finished methods: set_spacing(n, r16, touch_mode), set_touch(arr), touch() and the numbers spacing, body_r16, touch_mode.
 YOUR MEMORY IS SMALL: jobs that read whole files ran full and were lost. Read ONLY the line ranges named here (Read with offset and limit), then edit. Edit from the bottom of a file to the top, so the line numbers stay right.
+Reading past the named ranges is what ended the last job: it had finished its code and had no room left for the test. Need one more line? Grep for the name, or read at most 20 lines.
+If a check fails and you have compared your code with this page twice, stop and say which check and why. Do not write your own experiments.
 Do NOT open test_touch.py, SKILL.md or any file not named here: this page holds every rule you need. Lines under 130 characters. Keep line endings (CRLF). Comments name "spec SPACING" and the rule.
    rewind.py: lines 79 to 130, 166 to 222. Nothing in rewind_card.py needs a change: its points are made by Snap.__init__ too.
 

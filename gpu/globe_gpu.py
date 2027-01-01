@@ -732,19 +732,24 @@ class GpuGlobe:
         fb = np.frombuffer(self.device.queue.read_buffer(self.bflow_buf), np.uint32).reshape(cap, 2)
         return pull, fb[:, 0].copy(), fb[:, 1].copy()
 
-    def set_spacing(self, n, r16=10923):
+    def set_spacing(self, n, r16=10923, touch_mode=1):
         """spec SPACING A10/B4: switch bodies taking up room on or off in a running world; changes no
         creature, no gene and no field value. n = small moves per step, 0 = off, 1 to 16; r16 = the
         body radius at one unit of energy, 0 to 10923, so bodies can grow slowly after switching on.
         Calling it again in a running world changes both numbers and nothing else. Refused together
         with the blind walk (brain_walk). While it is off, touch() is all 0 and the world is today's
-        byte for byte: no spacing buffers are made until it is first switched on."""
+        byte for byte: no spacing buffers are made until it is first switched on.
+        touch_mode (spec SPACING C5): what rows 20..22 read -- 0 = nothing (numb), 1 = the creature's own
+        touch (real), 2 = the touch of another living creature (borrowed)."""
         if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= 16:
             raise ValueError(f"set_spacing: n must be a whole number 0..16, got {n!r}")
         if isinstance(r16, bool) or not isinstance(r16, int) or not 0 <= r16 <= 10923:
             raise ValueError(f"set_spacing: r16 must be a whole number 0..10923, got {r16!r}")
+        if isinstance(touch_mode, bool) or not isinstance(touch_mode, int) or touch_mode not in (0, 1, 2):
+            raise ValueError(f"set_spacing: touch_mode must be 0, 1 or 2, got {touch_mode!r}")
         if n and self.p.brain_walk:
             raise ValueError("set_spacing: spacing refuses the blind walk (brain_walk is on)")
+        fulls = senses.touch_fulls(self.p) if n and self.scr_ok else None   # spec SPACING C5: raises if a sense sits in 20..22
         was = getattr(self, "spacing", 0)
         if n and getattr(self, "_spacing", None) is None:
             if self.device.limits["max-storage-buffers-per-shader-stage"] < 12:
@@ -756,11 +761,18 @@ class GpuGlobe:
         if not n or not was:   # off, or turning on: touch stands at all 0 until a step with spacing
             if getattr(self, "_spacing", None) is not None:
                 self._spacing.clear()
+        self.touch_mode = touch_mode   # spec SPACING C5: the mode rows 20..22 read while spacing runs
+        if self.scr_ok:   # spec SPACING C5: v2 brains only; row 21 while on, row 18 while off
+            self.brains.n_ref = 21 if n else 18
+            if n:
+                self.touch_fulls = fulls
         # p_move_death reads the small-move count from the gene dials' pad2 word (spec SPACING A2);
         # step() writes the dials again each step, so set_bgenes / set_bonds cannot switch it off.
         self.queue.write_buffer(self.bgp_buf, 0, np.array(
             [1 if self.bgene_seed is not None else 0, self.bgene_ms16, self.bgene_test16,
              1 if self.bond_on else 0, 1 if self.bond_shut else 0, n, 0, 0], dtype=np.uint32))
+        if was and not n:   # spec SPACING C5: spacing went off; _write_pparams clears the brains' inputs, rows 20..22 read 0
+            self._write_pparams()
 
     def touch(self):
         """spec SPACING A7/B4: (capacity, 3) int32, tu, tv and press of the last step spacing ran;
@@ -768,6 +780,14 @@ class GpuGlobe:
         if not getattr(self, "spacing", 0) or getattr(self, "_spacing", None) is None:
             return np.zeros((self.p.capacity, 3), np.int32)
         return self._spacing.touch()
+
+    def set_touch(self, arr):
+        """spec SPACING C5: put a whole touch table back (a save, a rewind); self.t must already be right."""
+        if not getattr(self, "spacing", 0):
+            raise ValueError("set_touch: spacing is off")
+        if np.asarray(arr).shape != (self.p.capacity, 3):
+            raise ValueError("set_touch: arr must be (capacity, 3)")
+        self._spacing.set_touch(arr, self.t)
 
     def _write_pparams(self):
         p = self.p
@@ -842,12 +862,18 @@ class GpuGlobe:
         self.bgene_test16 = 0
         self.bond_on = False   # spec BOND: a new world / a load starts with bonds off
         self.bond_shut = False
+        was_sp = getattr(self, "spacing", 0)   # spec SPACING C5: remember whether spacing was on before switching it off
         self.spacing = 0   # spec SPACING A10: a new world / a load starts with spacing off, as with ties
         self.body_r16 = 10923
+        self.touch_mode = 1   # spec SPACING C5: reset puts the touch mode back to the creature's own touch
+        if self.scr_ok:   # spec SPACING C5: v2 worlds only; row 18 (no touch rows) reads again
+            self.brains.n_ref = 18
         if getattr(self, "_spacing", None) is not None:
             self._spacing.clear()
         self.queue.write_buffer(self.bgp_buf, 0, np.zeros(8, dtype=np.uint32))
         self._total = self._recompute_total()
+        if was_sp:   # spec SPACING C5: clears the brains' inputs, so rows 20..22 read 0 again
+            self._write_pparams()
 
     def set_parts(self, arr):
         data = np.ascontiguousarray(np.asarray(arr), dtype=np.uint32)
@@ -1181,6 +1207,19 @@ class GpuGlobe:
         cp.end()
         if scrambled:
             self._scr_pass(enc, bg)   # a copy pass, then the scratch is copied back over X
+        if getattr(self, "spacing", 0) and self.scr_ok:   # spec SPACING C5b: shows what the next step will read
+            cp = enc.begin_compute_pass()
+            cp.set_pipeline(self.pipe["sl_local"])
+            cp.set_bind_group(0, bg)
+            cp.dispatch_workgroups(self.pgx, self.pgy, 1)
+            cp.set_pipeline(self.pipe["sl_blocks"])
+            cp.set_bind_group(0, bg)
+            cp.dispatch_workgroups(1, 1, 1)
+            cp.set_pipeline(self.pipe["sl_scatter"])
+            cp.set_bind_group(0, bg)
+            cp.dispatch_workgroups(self.pgx, self.pgy, 1)
+            self._spacing.sense(cp, self.t, self.touch_mode, self.touch_fulls)
+            cp.end()
         self.device.queue.submit([enc.finish()])
         raw = self.device.queue.read_buffer(self.brains.X)
         return np.frombuffer(raw, np.int32).reshape(self.p.capacity, 64).copy()
@@ -1276,12 +1315,15 @@ class GpuGlobe:
                 cp.end()
                 self._scr_pass(enc, bg)   # sl_local, sl_blocks, sl_scatter, b_scr_fill, then sx over X
                 cp = enc.begin_compute_pass()
-            elif self.think_living:   # the list of the living, for the think (the scramble pass above makes it too)
+            # spec SPACING C5b: borrowed touch (mode 2) reads the list, so this branch must run when spacing is on with mode 2
+            elif self.think_living or (getattr(self, "spacing", 0) and self.touch_mode == 2):   # living list, spec SPACING C5b
                 pg("sl_local")
                 cp.set_pipeline(self.pipe["sl_blocks"])
                 cp.set_bind_group(0, bg)
                 cp.dispatch_workgroups(1, 1, 1)
                 pg("sl_scatter")
+            if getattr(self, "spacing", 0) and self.scr_ok:   # spec SPACING C5b: step-before touch (add() runs later)
+                self._spacing.sense(cp, t, self.touch_mode, self.touch_fulls)
             self.brains.think_all_pass(cp)
         if self.bond_on:   # spec BOND P4: the pull, from the positions and speeds before anyone moves
             pg("b_pull")

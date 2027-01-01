@@ -62,6 +62,8 @@ def switches(w):
         out.append(dict(key="diets", name="Diets can change from parent to child", on=w.p.mut_sigma > 0))
     if hasattr(w, "family") and w.p.clouds != clouds.FROZEN:   # spec CLOUDS A9: a frozen sky is for studies only
         out.append(dict(key="clouds", name="Drifting clouds", on=w.p.clouds == clouds.DRIFT))
+    if hasattr(w, "set_spacing") and getattr(w.p, "brain_walk", 0) == 0:   # spec SPACING C5: only a room-taking world
+        out.append(dict(key="spacing", name="Bodies take room", on=w.spacing > 0))
     return out
 
 
@@ -75,6 +77,11 @@ def _apply(w, key, value):
             w.set_clouds(clouds.OFF)
         else:
             w.set_clouds(clouds.DRIFT, seed=value[0], strength16=value[1])
+    elif key == "spacing":   # spec SPACING C5: off is zero spacing, on is the three numbers written down
+        if value is False:
+            w.set_spacing(0)
+        else:
+            w.set_spacing(*value)
     else:
         raise ValueError("this version does not know the switch %r" % (key,))
 
@@ -96,6 +103,8 @@ def flip(w, key, on):
             w.record["diets"] = w.p.mut_sigma
     if key == "clouds" and on:   # spec CLOUDS A9: the sky itself is written down; on again means the sky this world had
         value = [w.p.cloud_seed, w.p.cloud_strength16] if w.p.cloud_strength16 else [w.p.seed, clouds.STRENGTH16]
+    if key == "spacing":   # spec SPACING C5: on means real touch with the most room, off means no room at all
+        value = [8, 10923, 1] if on else False
     _apply(w, key, value)
     w.record["changes"].append([int(w.t), key, value])
     return True
@@ -108,7 +117,11 @@ def _diets(w):
 # ---------------------------------------------------------------- the record
 
 def _good_value(key, value):
-    """spec CLOUDS A9: clouds are off (False) or [seed, strength16]; every other switch is one plain value."""
+    """spec CLOUDS A9: clouds are off (False) or [seed, strength16]; spec SPACING C5: spacing is off (False) or
+    [spacing, room, mode] as three plain ints; every other switch is one plain value."""
+    if key == "spacing":
+        return value is False or (type(value) is list and len(value) == 3 and all(type(x) is int for x in value)
+                                  and 1 <= value[0] <= 16 and 0 <= value[1] <= 10923 and 0 <= value[2] <= 2)
     if key != "clouds":
         return type(value) in (bool, float, int)
     return value is False or (type(value) is list and len(value) == 2 and all(type(x) is int for x in value)

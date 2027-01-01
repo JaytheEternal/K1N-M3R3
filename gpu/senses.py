@@ -30,6 +30,8 @@ KINDS = {
     # spec BV2 v2: centred level. y = med, z = div, w = centre (i32 two's complement), flags bit 2 = others.
     "clevel":  (7, True, {"med": (None, 0, 2 ** 31), "div": (None, 1, 2 ** 31),
                          "centre": (0, -127, 127), "others": (0, 0, 1)}, 0),
+    # spec SPACING C1: touch, the direct rows 20..22; axis (0..2) picks the slot (20 + axis), full is required
+    "touch":   (8, False, {"axis": (None, 0, 2), "full": (None, 1, 2 ** 31 - 1)}, 0),
 }
 LIGHT = 32          # layer code of 'light' (this step's sunlight per square, after the weather multiplier)
 ENERGY = 33         # layer code of 'energy' (the creature's OWN energy; not a square value: parts ROW_E)
@@ -130,10 +132,33 @@ def parse(text, F):
             a, b = vals["med"], vals["div"]
             flags |= vals["others"] << 2   # bit 2 (value 4): subtract 1 from the raw layer value
             w = vals["centre"] & 0xFFFFFFFF
+        elif code == 8:   # spec SPACING C1 touch: slot must be 20 + axis; a = axis, b = full, w = 0, flags 0
+            a = vals["axis"]
+            if slot != 20 + a:
+                raise ValueError(f"'{raw.strip()}': touch axis {a} needs slot {20 + a}")
+            b = vals["full"]
         else:
             a, b = vals["at_split"], 0
         out.append((slot, code, layer, flags, a, b, w))
     return out
+
+
+TOUCH_FULL = (13107, 13107, 65536)   # spec SPACING C1: the touch fulls before any table row: axis 0, axis 1, press
+
+
+def touch_fulls(p):
+    """spec SPACING C1: what reads 127 on the first axis, the second axis and for press. Starts from TOUCH_FULL and
+    parses p.brain_table (an empty table: just TOUCH_FULL); a touch row puts its own full in its place, and a row of
+    ANOTHER kind in slot 20, 21 or 22 is a ValueError."""
+    fulls = list(TOUCH_FULL)
+    text = p.brain_table
+    if text.strip():
+        for slot, code, layer, flags, a, b, w in parse(text, p.F):
+            if code == 8:
+                fulls[a] = b
+            elif slot in (20, 21, 22):
+                raise ValueError(f"slot {slot} is not a touch row: slots 20..22 belong to touch")
+    return fulls
 
 
 def rows(p):

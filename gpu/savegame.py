@@ -84,6 +84,12 @@ def pack(world, history=()):
                          bshut=np.array(int(world.bond_shut), dtype=np.uint32))
     if getattr(world, "record", None) is not None:   # spec RECIPE: how it began and every switch since
         extra["record"] = np.array(json.dumps(world.record))
+    if getattr(world, "spacing", 0):   # spec SPACING C5: bodies take room - the spacing and the touch of the living
+        if not hasattr(world, "set_spacing"):
+            raise ValueError("a world whose bodies take room cannot be saved: it has no set_spacing")
+        slots = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
+        extra.update(spacing=np.array([world.spacing, world.body_r16, world.touch_mode], dtype=np.int64),
+                     touch=np.ascontiguousarray(world.touch()[slots], dtype=np.int32))
     return dict(format=np.array(fmt), settings=np.array(json.dumps(settings)), t=np.array(world.t, dtype=np.int64),
                 parts=parts, field=world.get_field(), history=hist, **extra)
 
@@ -136,6 +142,7 @@ def load(path, kind="gpu"):
             gkeys = dict((k, z[k]) for k in ("bgen", "bline", "bseed", "bdial") if k in z.files)   # spec GENES
             record = json.loads(str(z["record"])) if "record" in z.files else None   # spec RECIPE: absent in older saves
             okeys = dict((k, z[k]) for k in ("bond", "bshut") if k in z.files)   # spec BOND: absent = bonds off
+            skeys = dict((k, z[k]) for k in ("spacing", "touch") if k in z.files)   # spec SPACING C5: absent = off
             if fmt == FORMAT_BRAINS:
                 bslots, bpack, bmem = z["bslots"], z["bpack"], z["bmem"]
             elif fmt == FORMAT_BRAINS_V2:
@@ -188,6 +195,18 @@ def load(path, kind="gpu"):
             raise ValueError("save file bond state is incomplete")
         if okeys["bond"].shape != (n_alive, 6) or okeys["bshut"].shape != () or int(okeys["bshut"]) > 1:
             raise ValueError("save file bond state does not match its settings")
+    if skeys:   # spec SPACING C5: a spacing save must be whole and fit before the world is made
+        if kind == "cpu":
+            raise ValueError("spec SPACING C5: worlds whose bodies take room load on the GPU only")
+        if len(skeys) != 2:
+            raise ValueError("save file spacing state is incomplete")
+        sp, touch = skeys["spacing"], skeys["touch"]
+        if sp.shape != (3,):
+            raise ValueError("save file spacing state does not match its settings")
+        if not (1 <= int(sp[0]) <= 16) or not (0 <= int(sp[1]) <= 10923) or not (0 <= int(sp[2]) <= 2):
+            raise ValueError("save file spacing must be spacing 1..16, room 0..10923, mode 0..2")
+        if touch.shape != (int((parts[gc.ROW_ALIVE] == 1).sum()), 3):
+            raise ValueError("save file touch table does not match its living creatures")
     if p.brains and fmt == FORMAT:
         raise ValueError("this save has brains switched on but holds no brains (made before v0.5 V5D)")
     if fmt == FORMAT_BRAINS:
@@ -259,6 +278,12 @@ def load(path, kind="gpu"):
             table = np.full((p.capacity, 6), 0xFFFFFFFF, dtype=np.uint32)
             table[alive] = okeys["bond"].astype(np.uint32)
             world.set_bonds(shut=bool(int(okeys["bshut"])), table=table)
+    if skeys:   # spec SPACING C5: set_parts cleared the touch and set_touch uses world.t, so the world takes it last
+        alive = np.flatnonzero(parts[gc.ROW_ALIVE] == 1)
+        table = np.zeros((p.capacity, 3), dtype=np.int32)
+        table[alive] = skeys["touch"].astype(np.int32)
+        world.set_spacing(int(skeys["spacing"][0]), int(skeys["spacing"][1]), int(skeys["spacing"][2]))
+        world.set_touch(table)
     world.record = record
     return world, [tuple(row) for row in hist.tolist()]
 

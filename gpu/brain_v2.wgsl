@@ -51,7 +51,6 @@ const S_NEW: u32 = 0x535A4E00u;
 const S_MUT_BH: u32 = 0x6D750004u;
 const S_MUT_BO: u32 = 0x6D750005u;
 const TESTED: u32 = 2816u;
-const REF_IN: u32 = 18u;                      // REFLEX_ROWS, all of them are < I
 
 struct Params {
     count: u32,     // slots in LIST
@@ -70,6 +69,10 @@ struct Params {
     grow16: u32,    // copy_mutate: chance of growing, out of 65536
     jump16: u32,    // copy_mutate: chance of a jump draw, out of 65536
     jump: u32,      // copy_mutate: largest jump
+    nref: u32,      // spec SPACING C3: direct rows of the pool: 18, or 21 with touch
+    pad0: u32,
+    pad1: u32,
+    pad2: u32,
 }
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -102,7 +105,7 @@ fn hash3(a: u32, b: u32, c: u32) -> u32 {
 }
 
 fn is_reflex(i: u32) -> bool {
-    return i == 1u || i == 2u || (i >= 4u && i <= 19u);   // REFLEX_ROWS
+    return i == 1u || i == 2u || (i >= 4u && i <= P.nref + 1u);   // spec SPACING C3: 4..19 at nref 18, 4..22 at 21
 }
 
 fn dot4(word: u32, a: i32, b: i32, c: i32, d: i32) -> i32 {
@@ -274,14 +277,14 @@ fn think(@builtin(workgroup_id) wid: vec3<u32>, @builtin(num_workgroups) nwg: ve
 
 // ---- birth helpers. The flat order of an h-wide brain (pool_size(h) weights):
 //   p < 64*h -> W_in[p/h][p%h];  next h*h -> W_hh[p'/h][p'%h];  next h*16 -> W_out[p''/16][p''%16];
-//   last 18*8 -> W_r[REF_IN[p'''/8]][p'''%8].  A word holds 4 consecutive ROWS, so the byte of a weight
-//   sits at (row % 4) * 8 while the WORD walks along the columns.
+//   last P.nref*8 -> W_r rows (spec SPACING C3: nref = 18 direct rows, or 21 with touch).  A word holds 4
+//   consecutive ROWS, so the byte of a weight sits at (row % 4) * 8 while the WORD walks along the columns.
 fn birth_count(rate16: u32) -> u32 {
     return (rate16 * TESTED + 32768u) >> 16u;
 }
 
 fn ref_row(k: u32) -> u32 {
-    return select(k + 2u, k + 1u, k < 2u);         // REFLEX_ROWS in pool order: 1, 2, then 4..19
+    return select(k + 2u, k + 1u, k < 2u);         // spec SPACING C3: pool order 1, 2, then 4..P.nref + 1
 }
 
 fn set_byte(s: u32, w: u32, sh: u32, v: i32) {
@@ -414,7 +417,7 @@ fn birth(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups)
 
     // 2. DRAWS over the active pool of size P = pool_size(h), small draws first then the jumps
     let ph = u32(h);
-    let pool = I * ph + ph * ph + ph * O + REF_IN * R;
+    let pool = I * ph + ph * ph + ph * O + P.nref * R;   // spec SPACING C3: the pool ends with the nref W_r rows
     for (var kind = 0u; kind < 2u; kind++) {
         var pick = S_PICK;
         var step = S_STEP;

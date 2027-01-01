@@ -104,6 +104,11 @@ class Snap:
             for name in ("carry16", "pool1", "pool3", "bgene_seed", "bgene_ms16", "bgene_test16", "bond_shut", "glog",
                          "follow", "overflow_at"):
                 self.plain[name] = getattr(world, name)
+            if world.spacing != 0:   # spec SPACING C5: card worlds keep spacing and touch for going back
+                self.plain["spacing"] = world.spacing
+                self.plain["body_r16"] = world.body_r16
+                self.plain["touch_mode"] = world.touch_mode
+                self._put("touch", world.touch())
         if not defer:
             self.before = None   # only needed while cutting: an old snapshot must be free to go
 
@@ -197,6 +202,9 @@ class Snap:
         if world.follow != self.plain["follow"]:
             world.set_follow(self.plain["follow"])
         world.overflow_at = self.plain["overflow_at"]
+        if "spacing" in self.plain:   # spec SPACING C5: a point kept spacing and touch brings both back
+            world.set_spacing(self.plain["spacing"], self.plain["body_r16"], self.plain["touch_mode"])
+            world.set_touch(self.get("touch"))
 
 
 class Snaps:

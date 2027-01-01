@@ -4,6 +4,8 @@ They work today. Make exactly the CHANGES below; change nothing else. Read the p
 GOAL: the world on the graphics card feels touch: three modes, the switch, and the pass of spacing_gpu.py called at the right place. spacing_gpu.py (set_touch, sense), senses.touch_fulls and brains.n_ref are finished: use them, never change them.
 Spacing off = byte for byte today's world.
 YOUR MEMORY IS SMALL: jobs that read whole files ran full and were lost. Read ONLY the line ranges named here (Read with offset and limit), then edit. Edit from the bottom of a file to the top, so the line numbers stay right.
+Reading past the named ranges is what ended the last job: it had finished its code and had no room left for the test. Need one more line? Grep for the name, or read at most 20 lines.
+If a check fails and you have compared your code with this page twice, stop and say which check and why. Do not write your own experiments.
 Do NOT open test_touch.py, SKILL.md or any file not named here: this page holds every rule you need. Lines under 130 characters. Keep line endings (CRLF). Comments name "spec SPACING" and the rule.
    globe_gpu.py: lines 411 to 424, 735 to 771, 843 to 858, 1152 to 1202, 1214 to 1224, 1268 to 1291.
 

@@ -1,5 +1,7 @@
 GOAL: one new compute pass that writes what every creature feels (touch) into rows 20 to 22 of the brains' inputs. Only the pass and the class that owns it; the world calls it in a later job.
 YOUR MEMORY IS SMALL: jobs that read whole files ran full and were lost. Read ONLY the line ranges named here (Read with offset and limit), then edit. Edit from the bottom of a file to the top, so the line numbers stay right.
+Reading past the named ranges is what ended the last job: it had finished its code and had no room left for the test. Need one more line? Grep for the name, or read at most 20 lines.
+If a check fails and you have compared your code with this page twice, stop and say which check and why. Do not write your own experiments.
 Do NOT open test_touch.py, SKILL.md or any file not named here: this page holds every rule you need. Lines under 130 characters. Keep line endings (CRLF). Comments name "spec SPACING" and the rule.
    spacing_gpu.py: all of it (160 lines).
    spacing.wgsl: lines 14 to 62 (the style, slot_id, the parts rows) only. Do not change it.

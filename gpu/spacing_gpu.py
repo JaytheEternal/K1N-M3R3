@@ -157,3 +157,78 @@ class Spacing:
         self.queue.submit([enc.finish()])
         return tuple(int(z) for z in np.frombuffer(self.queue.read_buffer(self.touch_buf, 0, 12),
                                                    dtype=np.int32))
+
+    # -- the touch pass (spec SPACING C1, C2, C5, C5b): what every creature feels, written into
+    # rows 20 to 22 of the brains' inputs bx. Only the pass and this class that owns it; the world
+    # calls sense() in a later job. The pipeline, the uniform buffer and the bind group are made on
+    # first use and kept, so nothing here runs while the pass has not been asked for yet.
+
+    def _touch_setup(self):
+        if getattr(self, "touch_pipe", None) is not None:
+            return
+        d = self.device
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "touch.wgsl")
+        with open(path, encoding="utf-8") as f:
+            module = d.create_shader_module(code=f.read())
+        entries = []
+        for b in range(7):
+            bt = (wgpu.BufferBindingType.uniform if b == 0 else
+                  wgpu.BufferBindingType.storage)      # spec SPACING C1: bindings 1 to 6, storage
+            entries.append({"binding": b, "visibility": wgpu.ShaderStage.COMPUTE,
+                            "buffer": {"type": bt}})
+        self.touch_bgl = d.create_bind_group_layout(entries=entries)
+        pl = d.create_pipeline_layout(bind_group_layouts=[self.touch_bgl])
+        self.touch_pipe = d.create_compute_pipeline(
+            layout=pl, compute={"module": module, "entry_point": "b_touch"})
+        self.touch_params = d.create_buffer(size=32, usage=wgpu.BufferUsage.UNIFORM
+                                            | wgpu.BufferUsage.COPY_DST)
+        w = self.world
+
+        def e(b, buf):
+            return {"binding": b, "resource": {"buffer": buf, "offset": 0, "size": buf.size}}
+
+        self.touch_bg = d.create_bind_group(layout=self.touch_bgl, entries=[
+            e(0, self.touch_params), e(1, w.parts_buf), e(2, w.brains.X),
+            e(3, self.touch_buf), e(4, self.stamp_buf), e(5, w.slist_buf), e(6, w.slistn_buf)])
+
+    def set_touch(self, arr, t):
+        """Puts a whole touch table back (a save, a rewind): arr is (capacity, 3) whole numbers,
+        checked first, at every t, else ValueError. Writes touch_buf, stamp_buf = t for every slot,
+        and last_stamp = t; after it touch() gives arr back. At t 0 nobody has felt anything yet: an
+        arr with anything but 0 in it is a ValueError, else call clear()."""
+        a = np.asarray(arr)
+        if a.shape != (self.cap, 3):
+            raise ValueError("set_touch: arr must be (capacity, 3)")
+        af = a.astype(np.float64)
+        if not np.all(af == np.floor(af)):
+            raise ValueError("set_touch: arr must hold whole numbers")
+        if t == 0:
+            if np.any(a != 0):
+                raise ValueError("set_touch: at t 0 nobody has felt anything yet")
+            self.clear()
+            return
+        self.queue.write_buffer(self.touch_buf, 0, a.astype(np.int32))
+        self.queue.write_buffer(self.stamp_buf, 0, np.full(self.cap, t, dtype=np.uint32))
+        self.last_stamp = t
+
+    def sense(self, cp, t, mode, fulls):
+        """The touch pass into the open compute pass cp (spec SPACING C5): writes the params uniform
+        with stamp = self.last_stamp and records b_touch, dispatched (pgx, pgy, 1). Called at most
+        once per submitted command buffer, so one uniform buffer is enough (as the params comment in
+        __init__ says). fulls is three ints."""
+        self._touch_setup()
+        self.queue.write_buffer(self.touch_params, 0, np.array(
+            [self.cap, t, mode, self.last_stamp, fulls[0], fulls[1], fulls[2], self.pgx],
+            dtype=np.uint32))
+        cp.set_pipeline(self.touch_pipe)
+        cp.set_bind_group(0, self.touch_bg)
+        cp.dispatch_workgroups(self.pgx, self.pgy, 1)
+
+    def sense_run(self, t, mode, fulls):
+        """The touch pass alone in its own command buffer, submitted at once, in the style of
+        run()."""
+        enc = self.device.create_command_encoder()
+        cp = enc.begin_compute_pass()
+        self.sense(cp, t, mode, fulls)
+        cp.end()
+        self.queue.submit([enc.finish()])

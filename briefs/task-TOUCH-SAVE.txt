@@ -1,6 +1,8 @@
 GOAL: a world whose bodies take room can be saved and opened, and the recipe offers the switch. The world has finished methods: set_spacing(n, r16, touch_mode), set_touch(arr), touch() and the numbers spacing, body_r16, touch_mode.
 Saves of worlds without spacing stay byte for byte today's.
 YOUR MEMORY IS SMALL: jobs that read whole files ran full and were lost. Read ONLY the line ranges named here (Read with offset and limit), then edit. Edit from the bottom of a file to the top, so the line numbers stay right.
+Reading past the named ranges is what ended the last job: it had finished its code and had no room left for the test. Need one more line? Grep for the name, or read at most 20 lines.
+If a check fails and you have compared your code with this page twice, stop and say which check and why. Do not write your own experiments.
 Do NOT open test_touch.py, SKILL.md or any file not named here: this page holds every rule you need. Lines under 130 characters. Keep line endings (CRLF). Comments name "spec SPACING" and the rule.
    savegame.py: lines 33 to 95, 136 to 160, 180 to 212, 244 to 300.
    recipe.py: lines 66 to 150.

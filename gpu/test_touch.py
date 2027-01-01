@@ -71,7 +71,7 @@ def _births(n_rows):
         born, bad = np.arange(n), []
         b2.cpu_founders(key, born, 3)
         gpu.randomize(born, 3)
-        b2._rows_match(gpu, key, np.arange(cap), bad, "founders")
+        b2._rows_match(gpu, key, born, bad, "founders")   # unborn slots: the key says h0, the card 0
         wr = b2.unpack(gpu.get_rows(born)[0])["wr"]
         want("%d rows, width %d: founders equal the key" % (n_rows, h0), not bad, str(bad[:4]))
         want("%d rows, width %d: direct weights of rows 20 to 22 %s" % (n_rows, h0, "random" if n_rows == 21 else "0"),

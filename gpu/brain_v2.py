@@ -45,9 +45,9 @@ def birth_count(rate16):
     return (int(rate16) * TESTED + 32768) >> 16
 
 
-def pool_size(h):
-    """spec V4 POOL: W_in (I*h) + W_hh (h*h) + W_out (h*O) + the W_r rows of REF_IN: h 4 -> 480, h 32 -> 3728."""
-    return I * h + h * h + h * O + len(REF_IN) * R
+def pool_size(h, n_ref=18):
+    """spec V4 POOL: W_in (I*h) + W_hh (h*h) + W_out (h*O) + the W_r rows: h 4 -> 480, h 32 -> 3728 at n_ref 18."""
+    return I * h + h * h + h * O + n_ref * R   # spec SPACING C3: the pool ends with n_ref * R, 18 rows or 21
 
 
 def layout_v2():
@@ -125,6 +125,7 @@ class GpuBrainsV2:
         self.leak, self.rmul = int(leak), int(rmul)
         self.r0, self.grow16 = int(r0), int(grow16)
         self.gain100 = int(gain100)
+        self.n_ref = 18   # spec SPACING C3: direct rows of the pool; the world sets 18 or 21 (touch) at any time
         self.fair = fair_scale(h0, gain100)
         self.L = layout_v2()
         BW = self.L["BW"]
@@ -149,7 +150,7 @@ class GpuBrainsV2:
         self.OUT = device.create_buffer(size=self.capacity * O * 4, usage=st)
         self.LIST = device.create_buffer(size=self.capacity * 2 * 4, usage=st)
         self.HV = device.create_buffer(size=self.capacity * 4, usage=st)
-        self.P = device.create_buffer(size=64, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self.P = device.create_buffer(size=80, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brain_v2.wgsl")
         with open(path, "r") as f:
             code = f.read()
@@ -170,10 +171,11 @@ class GpuBrainsV2:
             dict(binding=i, resource=dict(buffer=b, offset=0, size=b.size)) for i, b in enumerate(bufs)])
 
     def _params(self, count, key, mode, rate16=0, size=0, jump16=0, jump=0):
-        """The 16 u32 of P: count, per, key, rate16, size, seed, mode, fair, rnd, leak, rmul, h0, r0, grow16, jump16,
-        jump (grow16 is used for the shrink chance too, as the key does)."""
+        """The 20 u32 of P: count, per, key, rate16, size, seed, mode, fair, rnd, leak, rmul, h0, r0, grow16, jump16,
+        jump, n_ref, pad0, pad1, pad2 (grow16 is used for the shrink chance too, as the key does)."""
         return np.array([count, self.per, key & M, rate16 & M, size & M, self.seed, mode, self.fair, self.rnd,
-                         self.leak, self.rmul, self.h0, self.r0, self.grow16, jump16 & M, jump & M], np.uint32)
+                         self.leak, self.rmul, self.h0, self.r0, self.grow16, jump16 & M, jump & M,
+                         self.n_ref, 0, 0, 0], np.uint32)
 
     def _run(self, name, pairs, key=0, mode=0, per_word=True):
         count = len(pairs) // 2
