@@ -68,6 +68,13 @@ def main():
     r = ec.measure(rng.poisson(np.where(coast, 20, 4)) / AREA, coast.astype(np.int64), G["EM"])
     say(verdicts(r) == ["too few"] * 3, "other ground along the edges is not compared")
 
+    rim = np.zeros((6, N, N))
+    rim[:, :10], rim[:, -10:], rim[:, :, :10], rim[:, :, -10:] = 9, 9, 9, 9
+    say(verdicts(ec.measure(rim, FLAT, G["EM"])) == ["too few"] * 3, "nobody inside the faces: 'too few', no crash")
+    half = np.broadcast_to(np.arange(N) < N // 2, (6, N, N)).astype(np.int64)   # day and night, one four times as full
+    r = ec.measure(rng.poisson(8 - 6 * half) / AREA, half, G["EM"])
+    say(verdicts(r) == ["ok"] * 3, "a border of light across the edges is no crowd (%s)" % {k: round(float(g["ratio"]), 2) for k, g in r.items()})
+
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "toy-world.npz")
         f, a, b = kept
@@ -82,6 +89,9 @@ def main():
         line = run_check.edges(tmp, "toy")
         say("PILED UP" in line and not any(ch.isdigit() for ch in line), "the line after a run warns and gives no numbers: %s" % line)
         say(sha() == before, "the save is the same, byte for byte")
+        P[gc.ROW_ALIVE] = 0
+        np.savez(os.path.join(tmp, "dead-world.npz"), settings=json.dumps(dict(N=N)), t=np.int64(7), parts=P)
+        say("can't tell" in run_check.edges(tmp, "dead"), "a dead world can't be judged")
         say(run_check.edges(tmp, "nothing").startswith("CUBE EDGES: not checked"), "a missing world is said, and stops nothing")
     print("FAILED %d" % bad if bad else "ALL PASS")
     return 1 if bad else 0

@@ -12,7 +12,7 @@ drawn through the inside of the faces, where nothing should happen. A group is f
 the ground next to it AND fuller than 99 of 100 random sets of as many inside lines.
 
   python -B gpu/edge_check.py SAVE [SAVE ...]     several saves of one world: each is judged alone
-Exit code 1 when any save is flagged. "too few" = not enough creatures or matched ground to tell; that is not a pass."""
+Exit code 1 when any save is flagged. "too few" = not enough creatures or matched ground to tell; that is not a pass. Worlds under 64 squares a side are mostly too small for it."""
 import json
 import os
 import sys
@@ -71,18 +71,21 @@ def measure(count, ground, EM, seed=0):
         else:
             pick = lines[rng.integers(0, len(lines), (DRAWS, sizes[k] // 2))].sum(1)
             pick = pick[pick[:, 1] > 0]
-            r["usual99"] = float(np.quantile(pick[:, 0] / pick[:, 1], 0.99))
-            r["verdict"] = "PILED UP" if r["ratio"] >= LIMIT and r["ratio"] > r["usual99"] else "ok"
+            if len(pick) < DRAWS / 2:          # hardly anybody lives inside the faces: nothing to compare with
+                r["verdict"] = "too few"
+            else:
+                r["usual99"] = float(np.quantile(pick[:, 0] / pick[:, 1], 0.99))
+                r["verdict"] = "PILED UP" if r["ratio"] >= LIMIT and r["ratio"] > r["usual99"] else "ok"
         out[name] = r
     return out
 
 
 def read(path):
-    """-> (step, N, creatures alive, count per area, ground) of a save. Brains and genes are not read."""
+    """-> (step, N, creatures alive, count per area, ground, edge map) of a save. Brains and genes are not read."""
     with np.load(path, allow_pickle=False) as z:
         p = gc.GlobeParams(**json.loads(str(z["settings"])))
         t, P = int(z["t"]), z["parts"]
-        kind = terrain.unpack(z["tmap"])[2] if "tmap" in z.files and z["tmap"].size == 6 * p.N * p.N else 0
+        kind = terrain.unpack(z["tmap"])[2] if "tmap" in z.files else np.zeros(6 * p.N * p.N, np.int64)
     N = p.N
     at = np.flatnonzero(P[gc.ROW_ALIVE] == 1)
     sq = (P[gc.ROW_FACE][at].astype(np.int64) * N + (P[gc.ROW_PU][at] >> 16)) * N + (P[gc.ROW_PV][at] >> 16)
@@ -101,7 +104,7 @@ def check(path):
 def words(r):
     bad = [k for k, g in r["groups"].items() if g["verdict"] == "PILED UP"]
     few = [k for k, g in r["groups"].items() if g["verdict"] == "too few"]
-    head = "PILED UP at edges with " + " and ".join(bad) if bad else "ok" if not few else "ok where it can tell; too few at " + ", ".join(few)
+    head = "PILED UP at edges with " + " and ".join(bad) if bad else "ok" if not few else "too few everywhere" if len(few) == len(GROUPS) else "ok where it can tell; too few at " + ", ".join(few)
     return "cube edges, step %d: %s | " % (r["step"], head) + "  ".join(
         "%s %.2f (usual up to %.2f)" % (k, g["ratio"], g["usual99"]) for k, g in r["groups"].items())
 

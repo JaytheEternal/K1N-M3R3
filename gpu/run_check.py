@@ -194,6 +194,8 @@ def edges(out, name):
         few = [k for k, g in groups.items() if g["verdict"] == "too few"]
         if bad:
             return "CUBE EDGES: creatures PILED UP at edges with %s (PROJECTS/lines/lines.md; numbers: gpu/edge_check.py)" % " and ".join(bad)
+        if len(few) == len(groups):
+            return "CUBE EDGES: can't tell, too few creatures or places"
         return "CUBE EDGES: " + ("can't tell at edges with %s, the rest ok" % " and ".join(few) if few else "ok")
     except Exception as e:
         return "CUBE EDGES: not checked (%s)" % type(e).__name__
