@@ -93,6 +93,19 @@ check(g(3110000000, 0, 16384, sp.TOP - 10, 100) == (16384, 0, sp.TOP)
       and g(2 ** 30, 0, 16384, 5, 7) == (16384, 0, 12)
       and g(30000, 40000, 16384, 0, 0) == (9830, 13107, 0),
       "2 the two guards alone: sums past 2^30 scaled down first, press held at 2^31 - 1")
+# Two small bodies that reach the very same spot only in the second of two small moves (k = 1), by hand:
+# slots 0 + 1 + t 0 + k 1 is even, so they part along the first axis. r = 337, gap 673, half of it each way halved.
+P = np.zeros_like(w.get_parts())
+M = 8 * 65536
+for row, z in ((gc.ROW_PU, (M - 8000, M + 8000)), (gc.ROW_PV, (M, M)), (gc.ROW_VU, (8000, -8000)),
+               (gc.ROW_E, (1000, 1000)), (gc.ROW_ALIVE, (1, 1))):
+    P[row, :2] = np.array(z, np.int64).astype(U)
+w.set_parts(P)
+w.set_spacing(2)
+w._spacing.run(0, 2, sp.R16)
+P, touch = w.get_parts(), w.touch()
+check(touch[:2].tolist() == [[-168, 0, 168], [168, 0, 168]] and P[gc.ROW_PU, :2].tolist() == [M - 168, M + 168]
+      and P[gc.ROW_PV, :2].tolist() == [M, M], "2 the very same spot, reached in the second small move: first axis")
 # The switch itself: bad numbers and the blind walk are refused, reset switches it off as ties are.
 refused = 0
 for bad in ((-1, 10923), (17, 10923), (8, -1), (8, 10924)):
