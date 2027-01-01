@@ -33,7 +33,7 @@ Measured for the child and for its parent, half a day after the birth: living de
 - Both had the small copies without brains in mind (slower, cheaper lives). Those copies also showed more births, 9.8 against 6.6 per creature a day (note 42), which points the other way. The one-day check's table (10:45 PM) already held deaths per creature a day, 7.7 and 8.3 in the mixed world, which points the other way; Claude in this thread had read it, so makes no bet.
 
 ## Results (1/1/2027, 1:45 AM ET)
-Four runs, 21 minutes on the card. They repeat the one-day check exactly (births, deaths and ties number for number). All 24.6 million draws and all 276 million bills for moving fit the worlds' own. Tables: `tie_table.py`.
+Four runs, 21 minutes on the card. They repeat the one-day check exactly (births, deaths and ties number for number). All 24.7 million draws and all 276 million bills for moving fit the worlds' own. Tables: `tie_table.py`.
 
 **The toss.** Tied against single newborns with the same *stay* gene, births of day 2, half a day later. Errors are about 0.3 points (children) and 0.2 (life).
 
@@ -99,3 +99,20 @@ No limit was near. Lives are shorter on average, not longer. Each creature lives
 **Bets.** Jay and Heron, longer lives: no. Heron, fewer births per creature: no. Heron's "slower, cheaper" part: yes. Jay, bonding needs more time: open. Claude: (1) right in direction, but by the planned count shown in one start only; (2) right; (3) right.
 
 **Smallest next test, not started:** the same toss with bodies on and energy sharing shut, an existing switch, in the same two starts. If tied ones then breed as fast as single ones, sharing is what makes ties lose.
+
+## The Owner's sighting in the viewer, 1/1/2027, 1:37 AM ET
+"The creatures flow past each other like water now. The lowlands in the daylight arent occupied by waste eaters, its like a waterfall of every type with waste eaters at the bottom"
+
+Read from two saves without running them (`lowlands_look.py`): the world he watched (N 124, seed 2, day 5.43, clouds, bodies for about two days) and an older one of the same size and seed (day 5.72, no clouds, no bodies). One moment each, and clouds differ too, so a difference is not proof that bodies cause it.
+
+| Lowlands in daylight | older world | with bodies |
+|---|---|---|
+| creatures per square | 4.5 | 7.3 |
+| waste / grass / plains / own waste / everything, % | 31 / 34 / 28 / 4 / 3 | 29 / 22 / 32 / 13 / 4 |
+| waste eaters, number | 17,300 | 26,700 |
+| waste eaters at the edge / six or more squares in, % | 23 / 37 | 21 / 32 |
+| grass eaters, the same | 37 / 30 | 30 / 17 |
+
+At night waste eaters are 72 % there (older world 74 %). Tied, older world / with bodies: waste 42 / 23 %, grass 35 / 24, plains 30 / 22, own waste 33 / 28, everything 41 / 23.
+
+The sighting holds: in daylight seven of ten creatures down there are not waste eaters, and waste eaters get more common toward the middle. The older world had that mix as well; new is that it is much fuller. Waste eaters are outnumbered, not squeezed out.
