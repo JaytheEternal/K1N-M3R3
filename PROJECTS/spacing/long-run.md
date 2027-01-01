@@ -1,0 +1,52 @@
+# Sixteen days with bodies: do ties come back, and does feeling touch matter?
+
+Written 1/1/2027, before any run. Part E2 of `spec-SPACING.md`, rules unchanged. Jay's yes, 1/1/2027, 2:26 AM ET: "I think we should do a mix of both, finding the rest of the cause AND if time shows us something different both matter no?" What is known already: `day-check.md` and `ties-why.md` (two days: ties fall by a third, and a tied newborn has 11 to 13 % fewer children).
+
+**The runs.** Four, one after another, 16 more days each (day 17 to 32), from the ends of the bonding study's stage 1. Bodies grow on the first day, which never counts.
+
+| Run | Start | Touch |
+|---|---|---|
+| room-mixed-real | `s1-mixed-free` | its own |
+| room-mixed-borrowed | `s1-mixed-free` | that of a random other creature |
+| room-spec-real | `s1-spec-free` | its own |
+| room-spec-borrowed | `s1-spec-free` | that of a random other creature |
+
+Each: `python -B PROJECTS/spacing/long_run.py <real|borrowed> --from <stage 1 folder>/<start> --days 16 --out <folder> --name <run> --closeups 17,24,32 --study PROJECTS/spacing/long-run.md`
+Afterwards two more days from the end of each, counted by the coin toss: `tie_count.py gpu <end world> <folder> saved`, read with `tie_checks.py`.
+
+**First, a test:** one day of mixed-real must end with 457,494 creatures, the number `tie_count.py` found for the same day.
+
+**Reading, fixed now.** "End" = the mean of days 29 to 32, "early" = days 19 to 22.
+
+1. **Time and ties** (the two *real* worlds):
+
+| Share tied, end against early | Meaning |
+|---|---|
+| at least 5 points higher in both | Ties come back with time |
+| at least 5 points lower in both | They keep losing |
+| anything else | Settled, or different from world to world |
+
+2. **Does a tie still cost?** The child's own children after half a day, tied against single, same *stay* gene, on the two days after the end. Now -11.0 and -12.7 %. In both *real* worlds: above +2 % = it pays now; within 2 points of zero = no cost left; otherwise it still costs.
+3. **Is *stay* chosen against?** `gene_report.py`, *stay* against the idle genes, days 18 to 32, over the two *real* worlds: 3.5 standard errors, as in stage 1. *Valve* the same way: a falling valve would be evolution switching sharing off by itself.
+4. **Does feeling matter?** Real against borrowed at the end. A sign only when both worlds differ the same way, by at least 3 % in number alive, or 3 points in the share tied or in the share of waste eaters. There is no second set of dice, so this stays a sign.
+
+**Broken, stop:** a book is off, a run is invalid, fewer than 100,000 creatures, or one body with more than a tenth of them.
+
+Two worlds give signs, not a claim. The stage 1 runs without bodies are background only.
+
+**Order:** Jay watches the films and says what stands out, then the numbers are opened.
+
+## Bets, before the run
+
+| Who | Bet | Note |
+|---|---|---|
+| Jay | ? | said 1/1, 12:51 AM, about the two days: "maybe bonding is successful just needs more time now to show it" |
+| Claude | Ties settle lower and do not come back (65 %). A tie still costs children in both worlds, but less than now (70 %). Real against borrowed touch: no sign in the share tied (70 %). | 1/1/2027, before any run |
+
+## What Jay saw, before any measurement was opened
+
+<!-- the date, then Jay's own words; write this after watching the films -->
+
+## Result
+
+<!-- write this after the numbers are opened -->
