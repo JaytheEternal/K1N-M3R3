@@ -52,26 +52,39 @@ class FrameMeter:
         return max(gaps) * 1000.0
 
 
-def words(fps, slowest, step_ms, picture_ms, window_ms, paused):
-    """The counter's lines: '60 fps', 'slowest 17 ms', 'step 18 ms, picture 15 ms,
-    window 6 ms'. Whole numbers. '-- fps' while fps is None, and the slowest line is
-    left out while slowest is None. While paused the third line says 'paused' in place
-    of the step."""
-    lines = ["-- fps" if fps is None else "%d fps" % round(fps)]
+def words(fps, goal, slowest, step_ms, picture_ms, window_ms, paused, steps_s=None):
+    """The counter's lines. First the small line: '48/60 fps', pictures on screen then
+    the goal (pic_rate); with no goal just '48 fps', and '--/60 fps' while there is no
+    number yet. One over the goal is only the counting, so at most the goal is shown.
+    Then, for the details: 'slowest 17 ms', 'step 18 ms, picture 15 ms, window 6 ms'
+    ('paused' in place of the step while paused), and 'world 57 steps a second' from
+    steps_s, left out while paused or while steps_s is None. The slowest line is left
+    out while slowest is None. Whole numbers."""
+    if fps is None:
+        first = "-- fps" if goal is None else "--/%d fps" % goal
+    elif goal is None:
+        first = "%d fps" % round(fps)
+    else:
+        first = "%d/%d fps" % (min(round(fps), goal), goal)
+    lines = [first]
     if slowest is not None:
         lines.append("slowest %d ms" % round(slowest))
     lines.append(("paused" if paused else "step %d ms" % round(step_ms))
                  + ", picture %d ms, window %d ms" % (round(picture_ms), round(window_ms)))
+    if not paused and steps_s is not None:
+        lines.append("world %d steps a second" % round(steps_s))
     return lines
 
 
-def colour(fps):
-    """The fps line's colour: green from 55 up, yellow from 30 up, red below, grey
-    while there is no number yet."""
+def colour(fps, goal):
+    """The fps line's colour: green from 90 % of the goal up, yellow from half of it
+    up, red below, grey while there is no number yet. Without a goal, measured
+    against 60."""
     if fps is None:
         return "#a0a0a0"
-    if fps >= 55:
+    goal = 60 if goal is None else goal
+    if fps >= 0.9 * goal:
         return "#5fd35f"
-    if fps >= 30:
+    if fps >= 0.5 * goal:
         return "#ffd75f"
     return "#ff6b6b"
