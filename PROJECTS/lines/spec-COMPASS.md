@@ -1,6 +1,6 @@
 # COMPASS: a creature's sense of direction turns with it at a cube edge (draft 1, 1/1/2027)
 
-**State, 1/1/2027: on hold for Jay's choice.** Claude-Null (note 44): a compass per creature removes the lines, and also the sense of west that creatures get for free on the side faces today. The other way is to give directions by the globe itself (east and north, a fixed table per square, nothing to carry or save); its weak spots are the two poles. Whichever is chosen, the next draft takes over from the answer: `slope_u` / `slope_v` are directions too; half a pair or unequal scales are refused; each turned edge must fall within the range of the six unturned edges of the same save, at step 456 and after about 1 and 4 days, with bodies on as well; the same family's heading must agree across an edge after its turn; time in light, deaths in the dark, crowds at corners and poles and the distance between kin are compared with the same world with the switch off.
+**State, 1/1/2027: not built.** Jay chose directions from the globe instead: `spec-GLOBE-DIRECTIONS.md`. This draft stays as a record.
 
 **Why:** `lines.md`. Jay's yes, 1/1/2027, 3:56 AM ET: "Yes we absolutely should fix that, show it to Null before we build it, and I'll check the world in the viewer once its completed." A world switch. Off for every old world.
 
