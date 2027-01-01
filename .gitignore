@@ -46,6 +46,9 @@ PROJECTS/team-lessons/proposed/
 kin-tmp.local.txt
 .kin-tmp/
 
+# where this PC keeps its saved worlds (gpu/saves_folder.py)
+saves-folder.local.txt
+
 # AGY mailbox and local rules with real paths (Kinmere-agy only, see PROJECTS/agy/README.md)
 /mail/
 /AGENTS.md
