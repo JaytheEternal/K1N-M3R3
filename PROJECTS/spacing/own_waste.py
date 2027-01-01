@@ -4,7 +4,7 @@ import numpy as np
 F = sys.argv[1]                                    # the big-data folder
 WAYS = ("waste", "grass", "plains", "own waste", "everything")
 SETS = (("before: day 1 to 16, no bodies", "bonding/stage1/s1-%s-free"), ("day 17 to 32, no bodies, no clouds", "clouds/first/%s-clear"), ("day 17 to 32, no bodies, drifting clouds", "clouds/first/%s-drift"),
-        ("day 17 to 32, no bodies, frozen clouds", "clouds/first/%s-frozen"), ("day 17 to 32, no bodies, clouds at random", "clouds/first/%s-luck"),
+        ("day 17 to 32, no bodies, frozen clouds", "clouds/first/%s-frozen"), ("day 17 to 32, no bodies, no clouds, other dice", "clouds/first/%s-luck"),
         ("day 17 to 32, bodies, real touch", "spacing/long/room-%s-real"), ("day 17 to 32, bodies, borrowed touch", "spacing/long/room-%s-borrowed"))
 for world in ("mixed", "spec"):
     print("==", world, ": % own-waste eaters")

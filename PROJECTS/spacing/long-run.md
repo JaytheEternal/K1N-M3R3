@@ -63,7 +63,7 @@ Jay did not say which films each part is about.
 
 ## Result
 
-Opened 1/1/2027, after Jay's words above. All four runs are whole: every look written, no draw and no move bill that doesn't fit, no problem in the after-run checks except that the results lie outside `runs/`, which was intended. Numbers from `long_read.py`, `tie_checks.py` and `gene_report.py`.
+Opened 1/1/2027, after Jay's words above. All four runs are whole: every look written, no draw and no move bill that doesn't fit, no problem in the after-run checks except that the results lie outside `runs/`, which was intended. The one-day test before them ended with exactly 457,494 creatures. Numbers from `long_read.py`, `tie_checks.py` and `gene_report.py`.
 
 **In short: ties drop by about half within four days and then stay there. Time does not bring them back, and a tie still costs children.**
 

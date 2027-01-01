@@ -55,5 +55,5 @@ for name in sys.argv[2:]:
     for g, x in T.items():
         e, z = ([v for v in x if lo <= v[0] <= hi] for lo, hi in (EARLY, END))
         e2, z2 = np.mean([v[2] for v in e]), np.mean([v[2] for v in z])
-        print("  %-20s tied early %.1f %%, end %.1f %%, %+.1f points; creatures at the end %d, fewest in either span %d" % (g, e2, z2, z2 - e2, np.mean([v[1] for v in z]), min(v[1] for v in e + z)))
+        print("  %-20s tied early %.1f %%, end %.1f %%, %+.1f points; creatures at the end %d, fewest in either span %d" % (g, e2, z2, z2 - e2, np.mean([v[1] for v in z]), min((v[1] for v in e + z), default=0)))
     lines(stem)
