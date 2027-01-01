@@ -8,6 +8,8 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - Drifting clouds, a switch in the World menu: soft patches of shade travel round the globe in four days and change shape on the way. Less light falls under them, so less food grows there. The sun is 1.32 times stronger while clouds are on, so the planet gets as much light as before in the long run. Off is exactly the world as it was. (12/29)
 
 **Viewer**
+- A large fps counter in the corner of the picture shows how smooth it is: pictures that reached the screen in the last second, the longest wait between two of them, and how long a step, a picture and the window take. Key i, or the View menu, switches it. (1/1)
+- "Pictures per second" is now called "Picture smoothness (fps)", starts at 60 instead of 30, and says that it changes only the picture, not how fast the world runs. On large worlds 60 takes some speed from the world; 30 gives it back. (1/1)
 - Clouds in the picture, with their own opacity slider beside the one for forests. The slider changes only the picture. The guide and saved pictures say whether clouds are drifting, frozen or off, and whether they are shown. (12/29)
 - The drawn clouds glide. Before, they stood still for 43 steps and then jumped, 100 times a day. Now they move evenly by the clock at every speed. Only the picture changed: the shade in the world still moves every 43 steps. (12/30)
 - "Clouds in the picture" in the View menu now says when a world's drifting clouds are off, and a click there turns them on. (12/30)
