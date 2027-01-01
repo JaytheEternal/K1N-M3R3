@@ -473,24 +473,27 @@ fn sp_shove(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (me >= blocks[SP.bin_blocks]) {
         return;
     }
-    let i = records[me * 6u];
-    let f = parts[ix(ROW_FACE, i)];
-    let a = u2i(parts[ix(ROW_PX, i)]);
-    let b = u2i(parts[ix(ROW_PY, i)]);
-    let a32 = bitcast<i32>(parts[ix(ROW_PX, i)]);
-    let b32 = bitcast<i32>(parts[ix(ROW_PY, i)]);
-    let ei = u64(parts[ix(ROW_E, i)]);
-    let ri = u2i(rad[i]);
-    let bx = u2i(parts[ix(ROW_PX, i)] >> 15u);
-    let by = u2i(parts[ix(ROW_PY, i)] >> 15u);
+    let own = me * 6u;   // this creature's own numbers, as everybody else sees them
+    let i = records[own + 0u];
+    let f = records[own + 1u];
+    let px = records[own + 2u];
+    let py = records[own + 3u];
+    let a = u2i(px);
+    let b = u2i(py);
+    let a32 = bitcast<i32>(px);
+    let b32 = bitcast<i32>(py);
+    let ei = u64(records[own + 4u]);
+    let ri = u2i(records[own + 5u]);
+    let bx = u2i(px >> 15u);
+    let by = u2i(py >> 15u);
     let side = u2i(SP.side);
     // No neighbour is farther than ri + the largest radius alive, so only the bins that reach
     // covers are looked in: 5 x 5 for the largest bodies, fewer for ordinary ones.
     let reach = ri + u2i(atomicLoad(&rmax));
-    let lox = floor_div32(u2i(parts[ix(ROW_PX, i)] & 32767u) - reach);
-    let hix = floor_div32(u2i(parts[ix(ROW_PX, i)] & 32767u) + reach);
-    let loy = floor_div32(u2i(parts[ix(ROW_PY, i)] & 32767u) - reach);
-    let hiy = floor_div32(u2i(parts[ix(ROW_PY, i)] & 32767u) + reach);
+    let lox = floor_div32(u2i(px & 32767u) - reach);
+    let hix = floor_div32(u2i(px & 32767u) + reach);
+    let loy = floor_div32(u2i(py & 32767u) - reach);
+    let hiy = floor_div32(u2i(py & 32767u) + reach);
     let interior = bx + lox >= 0li && bx + hix < side && by + loy >= 0li && by + hiy < side;
     var cand: array<u32, 25>;
     var ncand = 0u;
@@ -533,7 +536,7 @@ fn sp_shove(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
             // Most of those in the bins are out of touch: told apart in 32 bits, before any 64-bit sum.
             // rr is at most 65534, so a neighbour that is rr or more away on one axis never touches.
-            let rr = i32(rad[i] + records[base + 5u]);
+            let rr = i32(records[own + 5u] + records[base + 5u]);
             let g = records[base + 1u];
             var nx = 0;
             var ny = 0;

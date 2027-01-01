@@ -747,6 +747,8 @@ class GpuGlobe:
             raise ValueError("set_spacing: spacing refuses the blind walk (brain_walk is on)")
         was = getattr(self, "spacing", 0)
         if n and getattr(self, "_spacing", None) is None:
+            if self.device.limits["max-storage-buffers-per-shader-stage"] < 12:
+                raise ValueError("set_spacing: this graphics card allows too few tables at once (12 needed)")
             import spacing_gpu   # spec SPACING B1: its own buffers and bind group, made on first use
             self._spacing = spacing_gpu.Spacing(self)
         self.spacing = n
@@ -841,8 +843,7 @@ class GpuGlobe:
         self.bond_on = False   # spec BOND: a new world / a load starts with bonds off
         self.bond_shut = False
         self.spacing = 0   # spec SPACING A10: a new world / a load starts with spacing off, as with ties
-        if not hasattr(self, "body_r16"):
-            self.body_r16 = 10923
+        self.body_r16 = 10923
         if getattr(self, "_spacing", None) is not None:
             self._spacing.clear()
         self.queue.write_buffer(self.bgp_buf, 0, np.zeros(8, dtype=np.uint32))
@@ -852,6 +853,8 @@ class GpuGlobe:
         data = np.ascontiguousarray(np.asarray(arr), dtype=np.uint32)
         self.queue.write_buffer(self.parts_buf, 0, data)
         self._total = self._recompute_total()
+        if getattr(self, "_spacing", None) is not None:
+            self._spacing.clear()   # spec SPACING A7: these creatures have felt nothing yet
 
     def get_parts(self):
         raw = self.device.queue.read_buffer(self.parts_buf)

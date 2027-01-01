@@ -9,6 +9,7 @@ import kin_tmp; kin_tmp.use()
 import numpy as np
 
 import globe_cpu as gc
+import globe_geom as gg
 import globe_gpu
 import spacing as sp
 import tr1_world
@@ -159,6 +160,28 @@ else:
         check(same and err == 0,
               "3 %d small moves, r16 raised over 100 steps: card and processor equal every step" % small)
         del cpu, gpu
+
+if have_scipy:   # a face of 64 squares: the prefix sum over the bins then takes more than one block per thread
+    N, n, t = 64, 60000, 7
+    rng = np.random.default_rng(11)
+    w = globe_gpu.GpuGlobe(gc.GlobeParams(N=N, n0=2, capacity=n + 2, seed=3))
+    P = np.zeros_like(w.get_parts())
+    z = [rng.integers(0, 6, n), *rng.integers(0, N * 65536, (2, n)), *rng.integers(-40000, 40001, (2, n)),
+         rng.integers(1, 4 << 20, n)]
+    for row, v in zip((gc.ROW_FACE, gc.ROW_PU, gc.ROW_PV, gc.ROW_VU, gc.ROW_VV, gc.ROW_E), z):
+        P[row, :n] = v.astype(np.int64).astype(U)
+    P[gc.ROW_ALIVE, :n] = 1
+    w.set_parts(P)
+    w.set_spacing(8)
+    w._spacing.run(t, 8, sp.R16)
+    P, touch = w.get_parts(), w.touch()
+    want = np.stack(sp.step(gg.build_edge_map(), gg.cross, np.arange(n), *z, N * 65536, w.p.vmax16, t), 1)
+    got = np.column_stack([P[gc.ROW_FACE, :n], P[gc.ROW_PU, :n], P[gc.ROW_PV, :n],
+                           P[gc.ROW_VU, :n].view(np.int32), P[gc.ROW_VV, :n].view(np.int32), touch[:n]])
+    check(np.array_equal(got.astype(np.int64), want), "3 N 64, 60,000 creatures: equal to the key")
+    w.set_parts(np.zeros_like(P))
+    check(not w.touch().any(), "3 new creatures put in: nobody's old touch is left")
+    del w
 
 # 4. 5,000 creatures on one square, and none at all: no crash, equal to the key. All on one face, so
 # the key's sums are worked out here in chunks of rows (whole numbers, the same formulas as
