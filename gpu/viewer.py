@@ -3305,17 +3305,17 @@ def run_gui(v):
             on_close()
 
     # ---- save / open (spec v0.4 D2)
-    def saves_dir(what):
+    def saves_dir(saving):
         """Where the Save and Open windows start: this PC's own choice (saves_folder.py), else the saves folder.
         None when that choice can't be reached and the user doesn't want the saves folder either."""
         def ask(want, old):
             return messagebox.askyesno("Kinmere", f"Your folder for worlds can't be reached:\n{want}\n\n"
-                                       f"Is its drive connected?\n\n{what} this folder instead?\n{old}", parent=root)
-        return saves_folder.pick(lambda: own_folder("saves"), ask)
+                                       f"Is its drive connected?\n\n{'Save in' if saving else 'Open from'} this folder instead?\n{old}", parent=root)
+        return saves_folder.pick(lambda: own_folder("saves"), ask, saving=saving)
 
     def save_dialog():
         from tkinter import filedialog
-        folder = saves_dir("Save in")
+        folder = saves_dir(saving=True)
         if folder is None:
             v.status_msg = "not saved: the folder for worlds can't be reached"
             return
@@ -3330,7 +3330,7 @@ def run_gui(v):
 
     def open_dialog(folder=None):
         from tkinter import filedialog
-        folder = folder or saves_dir("Open from")
+        folder = folder or saves_dir(saving=False)
         if folder is None:
             return
         path = filedialog.askopenfilename(   # spec OPEN O6: .kin and .npz together
