@@ -26,6 +26,7 @@ Afterwards two more days from the end of each, counted by the coin toss: `tie_co
 | at least 5 points lower in both | They keep losing |
 | anything else | Settled, or different from world to world |
 
+   **In certain areas** (added for Jay's bet, before any run): the same, for lowlands and land apart and within each of the five ways of life, from `-bodies.csv`. Ties come back in an area when the same one of these ten groups gains at least 5 points in both worlds, with at least 4,000 creatures in it each time. Ten groups give ten chances, so one alone is a hint.
 2. **Does a tie still cost?** The child's own children after half a day, tied against single, same *stay* gene, births of the second day after the end (the one `tie_checks.py` reads). Now -11.0 and -12.7 %. In both *real* worlds: above +2 % = it pays now; within 2 points of zero = no cost left; below -2 % = it still costs. The worlds disagree = not settled.
 3. **Is *stay* chosen against?** `gene_report.py`, *stay* against the idle genes, days 18 to 32, over the two *real* worlds: 3.5 standard errors and the plain gap on the last day pointing the same way, as in stage 1; anything less = no sign. *Valve* the same way: a falling valve would be evolution switching sharing off by itself.
 4. **Does feeling matter?** Real against borrowed at the end. A sign only when both worlds differ the same way in the same number, each by at least 3 % in number alive, or 3 points in the share tied or in the share of waste eaters. There is no second set of dice, so this stays a sign.
@@ -40,8 +41,10 @@ Two worlds give signs, not a claim. The stage 1 runs without bodies are backgrou
 
 | Who | Bet | Note |
 |---|---|---|
-| Jay | ? | said 1/1, 12:51 AM, about the two days: "maybe bonding is successful just needs more time now to show it" |
+| Jay | "I think ties may come back in certain areas (50%), I think a tie will cost more for children than it did before the changes (65%). And real touch makes some clear difference on how many stayed tied (70%)." | 1/1/2027, 2:39 AM ET, before any run, after reading Claude's. Earlier, 12:51 AM, about the two days: "maybe bonding is successful just needs more time now to show it" |
 | Claude | Ties settle lower and do not come back (65 %). A tie still costs children in both worlds, but less than now (70 %). Real against borrowed touch: no sign in the share tied (70 %). | 1/1/2027, before any run |
+
+The second bets compare with different things, so both can come true. Jay: with the world before bodies, where a tied newborn had 12 to 16 % *more* children (`ties-why.md`). Claude: with the first two days with bodies, -11 and -13 %. The third bets are opposites.
 
 ## What Jay saw, before any measurement was opened
 
