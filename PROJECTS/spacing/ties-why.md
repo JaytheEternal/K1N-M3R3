@@ -32,7 +32,7 @@ Measured for the child and for its parent, half a day after the birth: living de
 - **Heron (the coordinator):** the same, and fewer births per creature with bodies.
 - Both had the small copies without brains in mind (slower, cheaper lives). Those copies also showed more births, 9.8 against 6.6 per creature a day (note 42), which points the other way. The one-day check's table (10:45 PM) already held deaths per creature a day, 7.7 and 8.3 in the mixed world, which points the other way; Claude in this thread had read it, so makes no bet.
 
-## Results (1/1/2027, 1:45 AM ET)
+## Results (1/1/2027, 1:25 AM ET)
 Four runs, 21 minutes on the card. They repeat the one-day check exactly (births, deaths and ties number for number). All 24.7 million draws and all 276 million bills for moving fit the worlds' own. Tables: `tie_table.py`.
 
 **The toss.** Tied against single newborns with the same *stay* gene, births of day 2, half a day later. Errors are about 0.3 points (children) and 0.2 (life).
@@ -60,11 +60,11 @@ Living descendants of child and parent together (error in points):
 | | mixed, today | mixed, room | specialists, today | specialists, room |
 |---|---|---|---|---|
 | moving, by the toss (50 to 150 steps old): tied / single | 0.0058 / 0.0068 | 0.0032 / 0.0033 | 0.0058 / 0.0068 | 0.0034 / 0.0035 |
-| food, the same | 0.0144 / 0.0145 | 0.0115 / 0.0121 | 0.0147 / 0.0148 | 0.0116 / 0.0122 |
+| food less waste given off, the same | 0.0144 / 0.0145 | 0.0115 / 0.0121 | 0.0147 / 0.0148 | 0.0116 / 0.0122 |
 | the push inside one square, share of a tied one's bill for moving | 0.4 % | 1.0 % | 0.6 % | 1.2 % |
 
 **What it says**
-- **A tie is a trade: longer life, slower breeding.** With today's rules a tied newborn moves about 15 % cheaper, lives a fifth longer and ends up with more children. With bodies everybody moves slowly and cheaply already, so nearly all of that gain is gone, and the slower breeding stays. Tied ones also eat about 4 to 5 % less there.
+- **A tie is a trade: longer life, slower breeding.** With today's rules a tied newborn moves about 15 % cheaper, lives a fifth longer and ends up with more children. With bodies everybody moves slowly and cheaply already, so nearly all of that gain is gone, and the slower breeding stays. (Corrected after Null's answer: the food row below is what is left after the 1 % of its energy each creature gives off as waste. Tied ones hold more, so they only look as if they eat less; really taken in, the gap with bodies is under 1 %.)
 - **The spring is not the reason.** Its push in a crowd is about 1 % of the bill for moving (one step at a time).
 - **So: our design, not bad luck, but not a broken rule either.** The same tie, chosen by chance, helps in one set of rules and hurts in the other. Evolution then does what it should.
 - **Not shown: why tied ones breed slower.** They hold slightly *more* energy. Sharing may keep both below the two units needed to split; that fits, and is not tested.
@@ -91,10 +91,10 @@ Children of a tied newborn against a single one, mixed / specialists: waste +6 /
 | mean life, steps (a day is 4,300) | 555 | 514 | 576 | 508 |
 | middle life of a newborn, steps | 328 | 347 | 342 | 338 |
 | reach 1,000 steps | 12.9 % | 9.5 % | 12.7 % | 9.0 % |
-| eaten per creature per step | 0.0150 | 0.0125 | 0.0152 | 0.0129 |
+| food less waste given off, per creature per step | 0.0150 | 0.0125 | 0.0152 | 0.0129 |
 | paid for moving per step | 0.0058 | 0.0032 | 0.0059 | 0.0035 |
 
-No limit was near. Lives are shorter on average, not longer. Each creature lives on about 16 % less food, because moving costs about 43 % less, and the same food then feeds about 19 % more of them: the number that is there.
+No limit was near. Lives are shorter on average, not longer. Each creature uses about 16 % less energy, because moving costs about 43 % less, and the same energy then feeds about 19 % more of them: the number that is there.
 
 **Bets.** Jay and Heron, longer lives: no. Heron, fewer births per creature: no. Heron's "slower, cheaper" part: yes. Jay, bonding needs more time: open. Claude: (1) right in direction, but by the planned count shown in one start only; (2) right; (3) right.
 
@@ -103,7 +103,7 @@ No limit was near. Lives are shorter on average, not longer. Each creature lives
 ## The Owner's sighting in the viewer, 1/1/2027, 1:37 AM ET
 "The creatures flow past each other like water now. The lowlands in the daylight arent occupied by waste eaters, its like a waterfall of every type with waste eaters at the bottom"
 
-Read from two saves without running them (`lowlands_look.py`): the world he watched (N 124, seed 2, day 5.43, clouds, bodies for about two days) and an older one of the same size and seed (day 5.72, no clouds, no bodies). One moment each, and clouds differ too, so a difference is not proof that bodies cause it.
+Read from two saves without running them (`lowlands_look.py`): the world the Owner watched (N 124, seed 2, day 5.43, clouds, bodies for about two days) and an older one of the same size and seed (day 5.72, no clouds, no bodies). One moment each, and clouds differ too, so a difference is not proof that bodies cause it.
 
 | Lowlands in daylight | older world | with bodies |
 |---|---|---|
@@ -116,3 +116,18 @@ Read from two saves without running them (`lowlands_look.py`): the world he watc
 At night waste eaters are 72 % there (older world 74 %). Tied, older world / with bodies: waste 42 / 23 %, grass 35 / 24, plains 30 / 22, own waste 33 / 28, everything 41 / 23.
 
 The sighting holds: in daylight seven of ten creatures down there are not waste eaters, and waste eaters get more common toward the middle. The older world had that mix as well; new is that it is much fuller. Waste eaters are outnumbered, not squeezed out.
+
+## Claude-Null's answer (note 43, blind to bets and readings) and its free checks
+`reviews/43-ties-with-bodies_answer_claude_science.md`. In short: the draw is a fair test of one tie between a child and its parent. Best fit: **sharing always costs births, because it evens out the luck a birth needs; without bodies cheaper moving and saved lives pay for that, with bodies both are gone.** The push is too small to matter. Don't change the tie now. Next: bodies on, sharing shut.
+
+Checked on the saved counts, no card (`tie_checks.py`; errors now keep whole families together):
+
+| Null's check | Result |
+|---|---|
+| Things fixed before the birth must not differ | They don't: at most 0.4 % in 16 comparisons (errors 0.1 to 0.4) |
+| Are the errors for children too small? | No: 0.3 to 0.4 points by family. -11.0, -12.7, -16.6 and -17.3 % stand |
+| If sharing slows births, tied ones have their first child later, with and without bodies | **Only with bodies:** 8 to 10 % fewer have one by 200, 300 or 500 steps. Without bodies 7 to 10 % *more* have. So either the gains hide the cost there, or sharing costs less than Null thinks |
+| The share tied falls too fast for this; something else may break or stop ties | No: at equal *stay* the share tied stays within 5 points of the start, and ties still end almost only by death. The gene falls, and lines with more *stay* leaving fewer descendants accounts for it (half days of the mixed world with bodies: seen +.003, -.109, -.030, -.034; from the lines -.008, -.116, -.032, -.048) |
+| By number of ties the parent had | With bodies the cost is there for 0, 1 and 2 ties. Without bodies the parent gains 10 to 12 % from a first tie and loses about as much from a second or third |
+
+Not settled: whether sharing is the cause. That takes the run with sharing shut. Numbers are also still growing with bodies, and these brains grew up without them, so what ties are worth there in the long run is open.
