@@ -42,7 +42,7 @@ def world(path):
 
 
 def back(path, start, end):
-    """for each creature of the end, its place in the list of the start; checks the chain and the labels on the way"""
+    """for each creature of the end, its place in the list of the start; checks that no ancestor is missing and that the last labels fit the diets"""
     Z = []
     for d in range(17, 33):
         with np.load("%s/%s-genes-d%02d.npz" % (F, path, d)) as z:
@@ -137,4 +137,5 @@ def main():
     np.savez_compressed(OUT, **keep)
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -104,7 +104,9 @@ Both are far below -2 %. The new directions changed nothing here (-11.0 and -12.
 - **How.** Diet is inherited, so colours change in two ways: one kind leaves more descendants, or a line changes its diet. Day by day 70 to 93 % of own-waste eaters in the real worlds come from own-waste eaters. Over the whole run it differs: in the mixed real world 89 % of them descend from day-17 creatures that ate grass or plains food, among the specialists 53 % from ones that were already own-waste eaters.
 - **Few lines carry it all.** Of about 450,000 creatures on day 17, 465 (mixed) and 176 (specialists) have any descendants on day 32, and the largest line is 18 and 23 % of everyone.
 
-**"Self waste eaters seem to thrive even more than before."** Yes. They are those who eat a food and the waste it leaves. Their share, from `own_waste.py` (existing files only; the first five rows have no bodies and no new directions):
+**Read this first (added 1/1/2027, later the same day): `own-waste-diets.md`.** The label "own-waste eater" starts below 75 % fresh food, and that line runs through the middle of a crowd. So the counts below make the change look bigger than it is: in the mixed world the whole net rise is lines that changed label, mostly by 5 to 15 points of diet; among the specialists two thirds is families that already were own-waste eaters and grew. Over all creatures the share of waste in the diets did not change (32.8 and 32.8 %, 31.6 and 31.9 %), and own-waste eaters take up about a quarter of their diet as waste, not most of it. The counts below stand; "gain" means the label.
+
+**"Self waste eaters seem to thrive even more than before."** By the label, yes. They are those who eat a food and the waste it leaves. Their share, from `own_waste.py` (existing files only; the first five rows have no bodies and no new directions):
 
 | % own-waste eaters, mean of the last four days | mixed | specialists |
 |---|---|---|
