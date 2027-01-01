@@ -69,6 +69,7 @@ def look():
         row[k] = [np.bincount(crowd[c], minlength=5).tolist(), np.bincount(crowd[c & dead], minlength=5).tolist()]
     row["ways"] = [[[int(m.sum()), int((m & dead).sum()), float(others[m].sum()), float(tried[m & ~dead].sum()), float((tried[m & ~dead] ** 2).sum()),
                      float(made[m & ~dead].sum())] for m in ((way == k) & tied, (way == k) & ~tied)] for k in range(len(WAYS))]
+    row["sun"] = [[int((way == k).sum()), int(((way == k) & ~dark).sum())] for k in range(len(WAYS))]   # of each way: all, in daylight
     row["stay"] = [float(stay[tied & ~dead].mean()), float(stay[~tied & ~dead].mean())]
     return row
 

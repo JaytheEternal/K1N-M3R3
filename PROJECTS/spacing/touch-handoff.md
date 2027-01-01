@@ -51,3 +51,7 @@ Choices made in the jobs, all inside the spec:
 Qwen4 wrote all five parts; `gpu/test_touch.py` passes, parts 1 to 5. Part 1 first stopped on a mistake in the test (it compared slots nobody is born in yet), not in the code. All checks listed above pass again, `test_recipe.py`, `test_clouds.py` and `test_size.py` too, and the three lines of `digest.py` are equal to those of the folder from before spacing. Gemini: two small points fixed (no list of the living made for nothing in worlds with old brains; `set_touch` refuses numbers past 32 bits); its third, that going back leaves spacing on, is not so, because `put_back` resets the world first.
 
 Next: part E1, `PROJECTS/spacing/day-check.md` and `day_check.py`, results in `F:/Kinmere-data/spacing/day`. Jay sees the tie numbers before anything longer.
+
+## For the next thread, 12/31/2026, 11:05 PM
+
+Read `day-check.md`: part E1 is done and two stop rules are met. Nothing longer runs before Jay's answer. Worlds after the two days: `F:/Kinmere-data/spacing/day/s1-*-free-real-world.npz` (bodies full size, touch in the save). Files per run there too; the mixed pair with the sun is in `day-sun`. `day_check.py` runs from a frozen copy of `gpu/` (on the PC: `proofwork/touch1/frozen`), one run takes 7 to 10 minutes and about 2.5 GB of memory. To queue behind the card's booking: `proofwork/touch1/q.sh "why" MINUTES command`.
