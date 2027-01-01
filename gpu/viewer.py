@@ -29,6 +29,7 @@ import look_choice
 import painter
 import readout
 import recipe
+import saves_folder
 import terrain
 
 # (steps per tick, max real steps per second or None). The first 5 are SLOW levels (Owner 12/9: x1 too fast to watch).
@@ -956,6 +957,8 @@ class Viewer:
             return True
         except Exception as e:
             self.status_msg = f"SAVE FAILED: {type(e).__name__}: {e}"
+            self.error_box = dict(text=f"This world was not saved.\n\n{path}\n{type(e).__name__}: {e}\n\n"
+                                       "It is still open here, so you can save it again, also in another folder.")
             return False
 
     def load_failed(self, err, close_first=False):
@@ -3302,24 +3305,36 @@ def run_gui(v):
             on_close()
 
     # ---- save / open (spec v0.4 D2)
-    def saves_dir():
-        return own_folder("saves")
+    def saves_dir(what):
+        """Where the Save and Open windows start: this PC's own choice (saves_folder.py), else the saves folder.
+        None when that choice can't be reached and the user doesn't want the saves folder either."""
+        def ask(want, old):
+            return messagebox.askyesno("Kinmere", f"Your folder for worlds can't be reached:\n{want}\n\n"
+                                       f"Is its drive connected?\n\n{what} this folder instead?\n{old}", parent=root)
+        return saves_folder.pick(lambda: own_folder("saves"), ask)
 
     def save_dialog():
         from tkinter import filedialog
+        folder = saves_dir("Save in")
+        if folder is None:
+            v.status_msg = "not saved: the folder for worlds can't be reached"
+            return
         p = v.params
         path = filedialog.asksaveasfilename(
-            parent=root, initialdir=saves_dir(), defaultextension=".kin",
+            parent=root, initialdir=folder, defaultextension=".kin",
             initialfile=f"world_N{p.N}_seed{p.seed}_step{v.step}.kin",
             filetypes=[("Kinmere world", "*.kin")])
         if path:
             v.status_msg = "saving..."
             v.pending_save = path
 
-    def open_dialog():
+    def open_dialog(folder=None):
         from tkinter import filedialog
+        folder = folder or saves_dir("Open from")
+        if folder is None:
+            return
         path = filedialog.askopenfilename(   # spec OPEN O6: .kin and .npz together
-            parent=root, initialdir=saves_dir(),
+            parent=root, initialdir=folder,
             filetypes=[("Kinmere worlds", "*.kin *.npz"), ("All files", "*.*")])
         if path:
             v.status_msg = "loading..."
@@ -3542,6 +3557,8 @@ def run_gui(v):
     m = tk.Menu(menubar, tearoff=0)
     m.add_command(label="New world...", accelerator="N", command=lambda: act("n"))
     m.add_command(label="Open world...", accelerator="Ctrl+O", command=open_dialog)
+    if saves_folder.chosen():   # worlds saved before this PC chose another folder
+        m.add_command(label="Open world from Kinmere's own folder...", command=lambda: open_dialog(own_folder("saves")))
     m.add_command(label="Save world...", accelerator="Ctrl+S", command=save_dialog)
     m.add_command(label="Save picture", accelerator="P", command=lambda: act("p"))
     m.add_separator()
