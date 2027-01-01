@@ -19,6 +19,7 @@ import memory_need
 import rewind_card
 import snap_globe as sg
 import body_stats
+import frame_meter
 import bond_run
 import bp_terrain
 import look
@@ -63,6 +64,7 @@ KEYS = [
     ("View", "r", "auto-rotate the sphere", ("r",)),
     ("View", "t", "what is happening, in words: on / off", ("t",)),
     ("View", "k", "hide / show the picture (the world runs on)", ("k",)),
+    ("View", "i", "fps counter on / off", ("i",)),
     ("Move", "mouse wheel", "zoom at the mouse", ()),
     ("Move", "[  ]", "zoom out / in (also Page Down / Page Up)",
      ("[", "]", "PageUp", "PageDown", "Prior", "Next")),
@@ -497,6 +499,10 @@ def card_lines(data):
 
 
 class Viewer:
+    step_ms = picture_ms = window_ms = 0.0   # smoothed ms for a step, a picture, putting it on screen;
+    # class defaults, because several tests build a Viewer with __new__ and never run __init__
+    show_fps = True                          # the fps counter on the picture (key i)
+
     def __init__(self, args, root=None):
         self.args = args
         self.root = root
@@ -544,7 +550,9 @@ class Viewer:
         self.next_step_t = 0.0                      # perf_counter time the next step is due
         self.rate_t0 = None                         # real-rate window: time of its first step, None = starts with the next one
         self.rate_n = 0                             # steps since then
-        self.pic_rate = 30                          # spec SPEEDS S2: one of PICTURES
+        self.pic_rate = 60                          # spec SPEEDS S2: one of PICTURES
+        self.show_fps = True                        # the fps counter on the picture (key i)
+        self.step_ms = self.picture_ms = self.window_ms = 0.0
         self.hidden = self.minimized = False        # spec SPEEDS S5: no picture is drawn while one of them is True
         self.draw_now = True                        # a picture is due at once, whatever pic_rate says
         self.was_paused = True
@@ -1931,7 +1939,11 @@ class Viewer:
             if self.rate_cap is not None:
                 late = now - self.next_step_t > max(BEHIND, 2.0 / self.rate_cap)
                 self.next_step_t = (now if late else self.next_step_t) + 1.0 / self.rate_cap   # exact average, no burst (S6)
-            self.append_ledger(self.world.step())
+            t_step = time.perf_counter()
+            ledger = self.world.step()
+            took = (time.perf_counter() - t_step) * 1000.0
+            self.step_ms = took if not self.step_ms else 0.9 * self.step_ms + 0.1 * took
+            self.append_ledger(ledger)
             stepped = True
             self.count_step(time.perf_counter())
         self.was_paused = paused                    # as it was before the step: an overflow pauses the world in it
@@ -1948,6 +1960,8 @@ class Viewer:
         frame = self.render_frame()
         frame.info["click_copy"] = self.make_click_copy()   # right after painting, before the next step
         self.pic_d = time.perf_counter() - now
+        took = self.pic_d * 1000.0
+        self.picture_ms = took if not self.picture_ms else 0.9 * self.picture_ms + 0.1 * took
         self.count_picture(now)
         self.current_frame = frame
         return frame
@@ -2585,6 +2599,15 @@ def run_gui(v):
                            fg="white", bd=0, activebackground=BG, activeforeground="white", padx=4)
     follow_btn.pack(anchor="e")
     card_panel.place_forget()
+    fps_panel = tk.Frame(main, bg=BG, bd=1, relief="solid")   # over the picture's top right corner, like card_panel
+    fps_line = tk.Label(fps_panel, text="", anchor="e", justify="right", bg=BG, fg=DIM,
+                        font=("TkDefaultFont", 20, "bold"), padx=8)
+    fps_line.pack(side="top", anchor="e")
+    fps_rest = tk.Label(fps_panel, text="", anchor="e", justify="right", bg=BG, fg=DIM,
+                        font=("TkDefaultFont", 9), padx=8, pady=4)
+    fps_rest.pack(side="top", anchor="e")
+    fps_panel.place_forget()
+    meter = frame_meter.FrameMeter()        # pictures that reached the screen; the window thread only
 
     def refresh_graphs():
         draw_graphs(gcanvas, v)
@@ -2871,6 +2894,11 @@ def run_gui(v):
         with v.lock:
             frame = v.latest
         v.minimized = root.state() == "iconic"
+        if v.rebuilds != loop.rebuilds:     # another world opened: its first pictures are no stall
+            loop.rebuilds = v.rebuilds
+            meter.reset()
+        if v.hidden or v.minimized:         # no picture is shown: no panel, and the count starts again
+            meter.reset()
         lw = max(pic.winfo_width(), 1)
         lh = max(pic.winfo_height(), 1)
         card = v.card
@@ -2882,7 +2910,9 @@ def run_gui(v):
             if shape != loop.shape:
                 pic.configure(image="", text="Picture hidden. The world runs on.", fg=DIM)
         elif frame is not None and (frame is not loop.frame or shape != loop.shape):   # spec SPEEDS S10: only when new
+            new_picture = frame is not loop.frame   # the same frame again (zoom, resize, card) is no new picture
             loop.frame = frame
+            t_win = time.perf_counter()
             shown = v.view_of(frame)
             fw, fh = shown.size
             sc = min(lw / fw, lh / fh)
@@ -2909,7 +2939,29 @@ def run_gui(v):
             else:
                 v.photo.paste(shown)
             pic.configure(image=v.photo, text="")
+            if new_picture and not v.minimized:   # a picture that was not on screen before is there now
+                took = (time.perf_counter() - t_win) * 1000.0
+                v.window_ms = took if not v.window_ms else 0.9 * v.window_ms + 0.1 * took
+                meter.shown(time.perf_counter())
         loop.shape = shape
+        if v.show_fps and not v.hidden and not v.minimized and frame is not None:
+            now_f = time.perf_counter()
+            if now_f - loop.fps_t >= 0.25:        # the text changes at most 4 times a second
+                loop.fps_t = now_f
+                fps_now = meter.fps(now_f)
+                lines = frame_meter.words(fps_now, meter.slowest(now_f), v.step_ms,
+                                          v.picture_ms, v.window_ms, v.paused)
+                shown_text = (lines[0], "\n".join(lines[1:]), frame_meter.colour(fps_now))
+                if shown_text != loop.fps_text:   # and only if it differs
+                    loop.fps_text = shown_text
+                    fps_line.configure(text=shown_text[0], fg=shown_text[2])
+                    fps_rest.configure(text=shown_text[1])
+            fps_panel.place(in_=pic, anchor="ne",
+                            x=max(0, (lw + v.shown_wh[0]) // 2 - 8),
+                            y=max(0, (lh - v.shown_wh[1]) // 2 + 8))
+            fps_panel.lift()
+        else:
+            fps_panel.place_forget()
         if v.card and not v.hidden:
             text = "\n".join(v.card.get("lines") or [])
             if card_text.cget("text") != text:
@@ -2963,6 +3015,7 @@ def run_gui(v):
         root.after(max(1, int(LOOP_MS - spent)), loop)
 
     loop.shape = loop.frame = None
+    loop.rebuilds, loop.fps_t, loop.fps_text = v.rebuilds, 0.0, None
 
     def on_key(e):
         if e.widget.winfo_toplevel() is not root:
@@ -3031,6 +3084,8 @@ def run_gui(v):
             v.next_reading = 0.0
         elif k == "k":
             v.hidden = not v.hidden
+        elif k == "i":
+            v.show_fps = not v.show_fps
         elif k == "n":
             open_new_world()
         elif k == "b":
@@ -3075,7 +3130,7 @@ def run_gui(v):
              "shapes": tk.BooleanVar(), "graphs": tk.BooleanVar(), "rotate": tk.BooleanVar(),
              "hue": tk.StringVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True),
              "quality": tk.BooleanVar(), "bare": tk.BooleanVar(), "look": tk.StringVar(), "colour": tk.StringVar(), "forest": tk.IntVar(), "clouds": tk.IntVar(),
-             "readout": tk.BooleanVar(), "hidden": tk.BooleanVar(), "pictures": tk.IntVar(),
+             "readout": tk.BooleanVar(), "hidden": tk.BooleanVar(), "pictures": tk.IntVar(), "fps": tk.BooleanVar(),
              "rewind": tk.BooleanVar()}   # spec OPEN O7: the Keep rewind history check mark
 
     def sync_switches():
@@ -3136,6 +3191,7 @@ def run_gui(v):
         mvars["speed"].set(v.speed_idx)
         mvars["pictures"].set(PICTURES.index(v.pic_rate))
         mvars["hidden"].set(v.hidden)
+        mvars["fps"].set(v.show_fps)
         mvars["readout"].set(v.show_readout)
         sync_switches()
         sync_skies()
@@ -3281,7 +3337,9 @@ def run_gui(v):
     m.add_checkbutton(label="Keep rewind history", variable=mvars["rewind"], command=set_history)
     m.add_separator()
     for i, cap_ in enumerate(LEVELS):
-        m.add_radiobutton(label=f"Speed {cap_}/s" if cap_ else "Full speed",
+        m.add_radiobutton(label=(f"World speed: {cap_} step a second" if cap_ == 1 else
+                                 f"World speed: {cap_} steps a second") if cap_
+                          else "World speed: as fast as it can",
                           variable=mvars["speed"], value=i, command=set_speed)
     menubar.add_cascade(label="Sim", menu=m)
     menubar.add_cascade(label="World", menu=world_menu)
@@ -3319,9 +3377,13 @@ def run_gui(v):
     m.add_command(label="Reset zoom", accelerator="0", command=lambda: act("0"))
     m.add_separator()
     pics = tk.Menu(m, tearoff=0)
-    for i, n_ in enumerate(PICTURES):
-        pics.add_radiobutton(label=str(n_) if n_ else "Every step", variable=mvars["pictures"], value=i, command=set_pictures)
-    m.add_cascade(label="Pictures per second", menu=pics)
+    for i, label in enumerate(("60 fps, smoothest", "30 fps", "15 fps", "5 fps", "1 fps",
+                               "One picture after every step")):
+        pics.add_radiobutton(label=label, variable=mvars["pictures"], value=i, command=set_pictures)
+    pics.add_separator()
+    pics.add_command(label="Changes only the picture. World speed is in the Sim menu.", state="disabled")
+    m.add_cascade(label="Picture smoothness (fps)", menu=pics)
+    m.add_checkbutton(label="FPS counter", accelerator="I", variable=mvars["fps"], command=lambda: act("i"))
     m.add_checkbutton(label="Readout", accelerator="T", variable=mvars["readout"], command=lambda: act("t"))
     m.add_checkbutton(label="Hide picture", accelerator="K", variable=mvars["hidden"], command=lambda: act("k"))
     m.add_checkbutton(label="Show bottom bars", variable=mvars["bars"], command=set_bars)
@@ -3350,7 +3412,7 @@ def run_gui(v):
         i0 = v.speed_idx
         click("Sim", "Faster"); want("faster", v.speed_idx == i0 + 1)
         click("Sim", "Slower"); want("slower", v.speed_idx == i0)
-        click("Sim", "Speed 5/s"); want("speed radio", v.speed_idx == 2 and v.rate_cap == 5)
+        click("Sim", "World speed: 5 steps a second"); want("speed radio", v.speed_idx == 2 and v.rate_cap == 5)
         click("View", "Map"); want("view map", v.view == "map")
         click("View", "Sphere"); want("view sphere", v.view == "sphere")
         click("View", "Net"); want("view net", v.view == "net")
@@ -3364,6 +3426,20 @@ def run_gui(v):
         click("View", "Hide picture"); want("hidden", v.hidden and mvars["hidden"].get())
         click("View", "Hide picture"); want("shown again", not v.hidden)
         pics.invoke(3); want("pictures 5/s", v.pic_rate == 5); pics.invoke(1); want("pictures 30/s", v.pic_rate == 30)
+        pic_labels = []
+        for i in range(pics.index("end") + 1):
+            try:
+                pic_labels.append(pics.entrycget(i, "label"))
+            except tk.TclError:                  # a separator has no label
+                pic_labels.append(None)
+        want("picture smoothness words", pic_labels == ["60 fps, smoothest", "30 fps", "15 fps", "5 fps", "1 fps",
+             "One picture after every step", None,
+             "Changes only the picture. World speed is in the Sim menu."]
+             and pics.entrycget("end", "state") == "disabled"
+             and view_menu.entrycget("Picture smoothness (fps)", "label") == "Picture smoothness (fps)")
+        fps0 = v.show_fps
+        click("View", "FPS counter"); want("fps counter menu line", v.show_fps != fps0 and mvars["fps"].get() == v.show_fps)
+        do_key("i"); sync_menu(); want("key i", v.show_fps == fps0 and mvars["fps"].get() == v.show_fps)
         click("View", "Data look"); want("data look", v.look == "data"); want("symbols guide", v.legend()[0][0] is None)
         click("View", "Colour by body size"); want("colour by size", v.colour == "size")
         do_key("x"); want("key x", v.colour == "way")
@@ -3435,7 +3511,7 @@ def run_gui(v):
         press[:] = [0, 0]; on_drag(argparse.Namespace(x=20, y=0))
         want("a zoomed sphere turns", abs(v.yaw - y0 + 0.6) < 1e-9 and v.cx == c0)
         v.view = "net"; v.reset_view(); v.yaw = y0
-        click("Sim", "Full speed"); want("full speed", v.rate_cap is None and v.speed_label() == "full speed")
+        click("Sim", "World speed: as fast as it can"); want("full speed", v.rate_cap is None and v.speed_label() == "full speed")
         click("View", "Graphs"); want("graphs", v.show_graphs != g0)
         r0 = v.auto_rotate
         click("View", "Auto-rotate (sphere)"); want("rotate", v.auto_rotate != r0)
@@ -3536,7 +3612,7 @@ def run_gui(v):
         # spec v0.4.1 proof 1: every key in KEYS changes something (quit and picture-save are skipped)
         def state():
             return (v.paused, v.speed_idx, v.hidden, v.step_once, v.step, v.view, v.hue, v.show_graphs, v.dim, v.look, v.quality, v.creatures, v.colour,
-                    v.auto_rotate, v.shapes, v.show_readout, v.zoom, v.cx, v.cy, v.yaw, v.pending_rewind, v.status_msg,
+                    v.auto_rotate, v.shapes, v.show_readout, v.show_fps, v.zoom, v.cx, v.cy, v.yaw, v.pending_rewind, v.status_msg,
                     getattr(v, "follow", False),
                     panel[0] is not None and panel[0].winfo_exists(),
                     controls[0] is not None and controls[0].winfo_exists())

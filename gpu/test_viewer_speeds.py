@@ -112,7 +112,7 @@ def part1():
 # part 2: S2, S3 picture speed and tick rounds
 def part2():
     v = make()
-    check(v.pic_rate == 30, "pic_rate is 30 at the start")
+    check(v.pic_rate == 60, "pic_rate is 60 at the start")
     v.pic_rate = None
     v.rate_cap = None
     v.paused = False
