@@ -11,6 +11,7 @@ Folder: <KINMERE>/reviews/inbox/ (main checkout from 12/16; Claude-Project rules
 - Small calculations on the Owner's machine are fine as before; please do not edit code or data files.
 
 ## OPEN
+- 47-price-of-wood.md (1/1): the price of wood for the trees-alone runs. Work from the note and the files it names, blind.
 
 ## DONE
 - 46 (1/1): naming and showing kinds of creatures. One crowd sliding over a line: show the diet first, the label second; two questions (which land's food, how much waste) instead of five labels; main chart = the crowd over days, labels with a band for other cuts, families; colours that slide with the diet; grass and plains eaters nearly alike for red- and green-blind viewers; save all four shares daily. -> reviews/46-naming-creatures_answer_claude_science.md
