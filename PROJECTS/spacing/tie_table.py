@@ -1,4 +1,4 @@
-# tie_table.py FOLDER [STEPS A DAY]: reads what tie_count.py wrote and compares tied and single by the coin toss at birth. Results are births of day 2.
+# tie_table.py FOLDER [STEPS A DAY] [STEPS AFTER THE BIRTH, default half a day]: reads what tie_count.py wrote and compares tied and single by the coin toss at birth. Results are births of day 2.
 import json, os, sys
 import numpy as np
 DIR, DAY = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 4300
@@ -63,7 +63,7 @@ for start in ("mixed", "spec"):
                 row.append("%d / %.1f / %.3f / %.3f" % (a.sum(), 100 * (z["m%02d_ties" % i][a] > 0).mean(), G[:, 0].mean(), G[:, 2:].mean()))
             print("   %-6s creatures / tied %% / stay / idle genes, by half day: %s" % (lab, " | ".join(row)))
         # the toss
-        H = DAY // 2
+        H = int(sys.argv[3]) if len(sys.argv) > 3 else DAY // 2
         p = c["stay"] / 65536
         good = (c["coin"] >= 0) & (c["full"] == 0) & (p > 0) & (p < 1)
         W = DAY // 10
@@ -102,7 +102,7 @@ for start in ("mixed", "spec"):
             for lab, z_ in (("others on the square 0-5", c["crowd"][q] < 6), ("6-10", (c["crowd"][q] > 5) & (c["crowd"][q] < 11)), ("11 and more", c["crowd"][q] > 10)):
                 byway.setdefault(lab, []).append(toss(Y["both"][z_].astype(float), w[z_], p[q][z_]))
         if res:
-            print("   THE TOSS, half a day after the birth")
+            print("   THE TOSS, %d steps after the birth" % H)
         for lab, r in res.items():
             show(lab, r)
         print("   both, by way of life and by crowd at birth")

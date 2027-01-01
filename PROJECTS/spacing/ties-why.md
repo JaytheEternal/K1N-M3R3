@@ -157,3 +157,36 @@ Looked at too, but not the bar: the parent's later children (-16.6 and -17.3 %),
 **Bets**
 - **Jay, 1:59 AM:** "I agree sharing explains most of it."
 - **Heron, given first:** sharing explains most of it, but not all.
+
+## Sharing shut: results (1/1/2027, 2:20 AM ET)
+Two runs, 14 minutes on the card. All draws and all bills for moving fit the worlds' own, no energy went through a tie at any look, and the ties at the start were the same. Tables: `tie_checks.py` and `tie_table.py` on `F:/Kinmere-data/spacing/ties` (printed tables in `ties-shut`).
+
+Tied against single newborns with the same *stay* gene, births of day 2, half a day later (children: error by family 0.3):
+
+| | mixed, sharing | mixed, shut | specialists, sharing | specialists, shut |
+|---|---|---|---|---|
+| **the child's own children (the bar)** | -11.0 % | **-3.9 %** | -12.7 % | **-5.1 %** |
+| the parent's later children | -16.6 % | -1.1 % | -17.3 % | -1.8 % |
+| how long the child lives | +4.2 % | +1.8 % | +3.3 % | +1.0 % |
+| living descendants of both after 1/5 day (error about 1.5) | -9.8 % | -7.7 % | -11.7 % | -9.1 % |
+| *stay*, from the start to 0.9 of day 2 | .433 to .263 | .433 to .346 | .389 to .241 | .389 to .286 |
+| creatures tied then (start 61 and 56 %) | 39 % | 45 % | 36 % | 39 % |
+
+**By the bar: second row, in both starts.** Sharing is most of what a tie costs in children: about 65 and 60 % of the child's loss goes away, and nine tenths of the parent's. What is left is small but clearly there.
+
+**But the line as a whole gets back much less.** Living descendants were not the bar, and they hardly recover (-7.7 and -9.1 %). *Stay* also still falls, by about half as much (mixed) and 70 % as much (specialists) as with sharing. So shutting the valves does not make ties pay.
+
+**A hint about the rest.** With sharing shut the child's loss grows with the number of ties its parent already had:
+
+| ties the parent had | 0 | 1 | 2 | 3 to 5 |
+|---|---|---|---|---|
+| mixed | -2.4 % | -5.9 % | -11.1 % | -14.0 % |
+| specialists | -4.4 % | -8.3 % | -12.0 % | -13.8 % |
+
+That fits a family held together in one place, each new member making it worse, which would also explain why the loss adds up over generations. It was looked at after the result and does not show the cause: the pull and staying close to family are not told apart, and creatures with more ties differ in other ways too.
+
+**Limits.** One run per start, two days, brains that grew up without bodies. *Stay* and the share tied drift by chance as well, so those two rows are weaker than the toss.
+
+**Bets.** Jay, sharing explains most of it: right by the bar (children). Heron, most but not all: right. For living descendants neither holds: there most of the loss stays.
+
+**Review (Gemini, before the results):** the comparison is sound and the shut runs differ only in the sharing. Small points, none touches a number here: the shorter times had no script (now the third option of `tie_table.py`); the per-step rows for *the parent* in that table are not a fair toss, because a new child replaces the old one (never quoted); `tie_count.py` must not be used for days of 15,000 steps or more.
