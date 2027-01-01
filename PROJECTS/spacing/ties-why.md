@@ -131,3 +131,10 @@ Checked on the saved counts, no card (`tie_checks.py`; errors now keep whole fam
 | By number of ties the parent had | With bodies the cost is there for 0, 1 and 2 ties. Without bodies the parent gains 10 to 12 % from a first tie and loses about as much from a second or third |
 
 Not settled: whether sharing is the cause. That takes the run with sharing shut. Numbers are also still growing with bodies, and these brains grew up without them, so what ties are worth there in the long run is open.
+
+## For the next thread (1/1/2027, 1:50 AM ET)
+Waiting for Jay's yes: bodies on, **energy sharing shut**, both starts, the same two days, the same draw (about 15 minutes, viewer closed). Nothing has been started and no rule changed.
+- `tie_count.py` refuses shut valves in its first assert (`not w.bond_shut`). Needed: an option that calls `w.set_bonds(shut=True)` after loading (check that the ties stay as they are) and an own name for the files. The start stays `s1-*-free`, so only the sharing differs.
+- Write the bar down first. Null's: the child's own children after half a day, both worlds, errors by family (`tie_checks.py`). Near zero = sharing was the cost; clearly below zero = the pull, or staying close to family.
+- Run through `proofwork/touch1/ties.sh` and `q.sh` (they book the card). Compare with `F:/Kinmere-data/spacing/ties`.
+- This branch is not on main yet: one review (Gemini), then merge.
