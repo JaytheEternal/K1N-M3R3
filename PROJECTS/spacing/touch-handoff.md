@@ -28,7 +28,7 @@ The design thread sets both `full` values from this; take them from the spec, no
 **Checks to run again after the touch job:**
 - `gpu/test_spacing_gpu.py` (72 s on the card) and `gpu/test_spacing.py` (processor, needs scipy).
 - `gpu/test_globe.py`, `test_rewind_full.py`, `test_bonds.py`, `test_brains_save.py`.
-- `digest.py` on the new folder and on `muse-review/tmp/oldgpu`, the gpu folder from before spacing: with spacing off all three lines must be equal.
+- `digest.py` on the new folder and on `muse-review/tmp/oldgpu/gpu`, the gpu folder from before spacing: with spacing off all three lines must be equal.
 - `test_size.py` needs `runs/`, which a fresh clone lacks: start it with the main checkout's `gpu` as current folder.
 
 **Not tested yet:** switching spacing on or off in the middle of a run as a test of its own, and spacing together with ties compared with a processor world (the card run with ties only checks that energy is exact). The switch belongs in this job's frozen test.
