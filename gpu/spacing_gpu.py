@@ -47,11 +47,13 @@ class Spacing:
         self.cursor_buf = d.create_buffer(size=4 * self.nbins, usage=st)
         self.records_buf = d.create_buffer(size=24 * self.cap, usage=st)  # 6 u32 a living creature
 
+        self.rmax_buf = d.create_buffer(size=4, usage=st)                 # largest radius alive
+
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spacing.wgsl")
         with open(path, encoding="utf-8") as f:
             module = d.create_shader_module(code=f.read())
         entries = []
-        for b in range(12):
+        for b in range(13):
             bt = (wgpu.BufferBindingType.uniform if b == 0 else
                   wgpu.BufferBindingType.read_only_storage if b == 2 else
                   wgpu.BufferBindingType.storage)
@@ -68,7 +70,8 @@ class Spacing:
 
         shared = [e(1, world.parts_buf), e(2, world.em_buf), e(3, self.state_buf), e(4, self.touch_buf),
                   e(5, self.stamp_buf), e(6, self.rad_buf), e(7, self.counts_buf), e(8, self.offsets_buf),
-                  e(9, self.blocks_buf), e(10, self.cursor_buf), e(11, self.records_buf)]
+                  e(9, self.blocks_buf), e(10, self.cursor_buf), e(11, self.records_buf),
+                  e(12, self.rmax_buf)]
         self.bg = [d.create_bind_group(layout=self.bgl, entries=[e(0, self.params_bufs[k])] + shared)
                    for k in range(MAX_SMALL)]
         self.clear()
@@ -100,6 +103,9 @@ class Spacing:
             cp.set_bind_group(0, self.bg[k])
             cp.dispatch_workgroups(*(groups or (self.pgx, self.pgy, 1)))
 
+        cp.end()
+        enc.clear_buffer(self.rmax_buf)
+        cp = enc.begin_compute_pass()
         pg("sp_init")
         for k in range(small):
             pg("sp_move", k)

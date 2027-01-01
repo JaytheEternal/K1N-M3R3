@@ -2,7 +2,7 @@
 // The slow answer key is spacing.py; every number here must match it. Whole numbers only (i64 / u64), no float.
 //
 // Neighbours: bins half a square wide (32768), counted, prefix-summed and scattered afresh for every small
-// move, so no bin has a fixed number of places and nobody in a crowd is left out. A creature looks in the
+// move, so no bin has a fixed number of places and nobody in a crowd is left out. A creature looks in at most the
 // 5 x 5 bins around its own (two bodies never touch from a square away). Near an edge those bin places are
 // carried over the cube edge with cross(); near a corner two of them can land on the same bin, so the bins
 // found are kept once each and no pair is counted twice. Everybody moves, then everybody looks at the
@@ -39,6 +39,7 @@ struct SParams {
 @group(0) @binding(9) var<storage, read_write> blocks: array<u32>;           // first record of a block of 256 bins
 @group(0) @binding(10) var<storage, read_write> cursor: array<atomic<u32>>;  // scatter place within a bin
 @group(0) @binding(11) var<storage, read_write> records: array<u32>;         // snapshot: slot, face, a, b, energy, radius
+@group(0) @binding(12) var<storage, read_write> rmax: atomic<u32>;           // largest radius alive in this step
 
 const ROW_PX: u32 = 0u;
 const ROW_PY: u32 = 1u;
@@ -103,6 +104,29 @@ fn isqrt64(x: u64) -> u64 {
         one = one >> 2u;
     }
     while (one != 0lu) {
+        if (op >= res + one) {
+            op = op - (res + one);
+            res = (res >> 1u) + one;
+        } else {
+            res = res >> 1u;
+        }
+        one = one >> 2u;
+    }
+    return res;
+}
+
+// The same for the distances between neighbours: nearly all fit 32 bits, which is several times faster.
+fn isqrt_near(x: u64) -> u32 {
+    if (x > 4294967295lu) {
+        return u32(isqrt64(x));
+    }
+    var op = u32(x);
+    if (op == 0u) {
+        return 0u;
+    }
+    var res = 0u;
+    var one = 1u << (firstLeadingBit(op) & 30u);
+    while (one != 0u) {
         if (op >= res + one) {
             op = op - (res + one);
             res = (res >> 1u) + one;
@@ -336,6 +360,7 @@ fn sp_init(@builtin(global_invocation_id) gid: vec3<u32>) {
         let e = u64(parts[ix(ROW_E, i)]);
         let r = isqrt64((e * u64(SP.r16) * u64(SP.r16)) >> 20u);
         rad[i] = u32(min(r, 32767lu));
+        atomicMax(&rmax, rad[i]);
     } else {
         state[base + 0u] = 0li;
         state[base + 1u] = 0li;
@@ -442,21 +467,26 @@ fn sp_scatter(@builtin(global_invocation_id) gid: vec3<u32>) {
 // Reads come only from the records and this slot's own state; only this slot is written.
 @compute @workgroup_size(256)
 fn sp_shove(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let i = slot_id(gid);
-    if (!is_alive(i)) {
+    // Worked through in the order of the records, not of the slots: neighbours in a bin then read the
+    // same memory at the same time, which is much faster. Each living creature has exactly one record.
+    let me = slot_id(gid);
+    if (me >= blocks[SP.bin_blocks]) {
         return;
     }
+    let i = records[me * 6u];
     let f = parts[ix(ROW_FACE, i)];
     let a = u2i(parts[ix(ROW_PX, i)]);
     let b = u2i(parts[ix(ROW_PY, i)]);
+    let a32 = bitcast<i32>(parts[ix(ROW_PX, i)]);
+    let b32 = bitcast<i32>(parts[ix(ROW_PY, i)]);
     let ei = u64(parts[ix(ROW_E, i)]);
     let ri = u2i(rad[i]);
     let bx = u2i(parts[ix(ROW_PX, i)] >> 15u);
     let by = u2i(parts[ix(ROW_PY, i)] >> 15u);
     let side = u2i(SP.side);
-    // No neighbour is farther than ri + 32767 (the largest radius), so only the bins that reach
+    // No neighbour is farther than ri + the largest radius alive, so only the bins that reach
     // covers are looked in: 5 x 5 for the largest bodies, fewer for ordinary ones.
-    let reach = ri + 32767li;
+    let reach = ri + u2i(atomicLoad(&rmax));
     let lox = floor_div32(u2i(parts[ix(ROW_PX, i)] & 32767u) - reach);
     let hix = floor_div32(u2i(parts[ix(ROW_PX, i)] & 32767u) + reach);
     let loy = floor_div32(u2i(parts[ix(ROW_PY, i)] & 32767u) - reach);
@@ -501,21 +531,35 @@ fn sp_shove(@builtin(global_invocation_id) gid: vec3<u32>) {
             if (j == i) {
                 continue;
             }
-            let rr = ri + u2i(records[base + 5u]);
-            if (rr == 0li) {
+            // Most of those in the bins are out of touch: told apart in 32 bits, before any 64-bit sum.
+            // rr is at most 65534, so a neighbour that is rr or more away on one axis never touches.
+            let rr = i32(rad[i] + records[base + 5u]);
+            let g = records[base + 1u];
+            var nx = 0;
+            var ny = 0;
+            if (g == f) {
+                nx = bitcast<i32>(records[base + 2u]) - a32;
+                ny = bitcast<i32>(records[base + 3u]) - b32;
+            } else {
+                let s = seen(f, a, b, g, u2i(records[base + 2u]), u2i(records[base + 3u]));
+                if (!s.ok || iabs(s.dx) > 65534li || iabs(s.dy) > 65534li) {
+                    continue;
+                }
+                nx = i32(s.dx);
+                ny = i32(s.dy);
+            }
+            if (abs(nx) >= rr || abs(ny) >= rr) {
                 continue;
             }
-            let s = seen(f, a, b, records[base + 1u], u2i(records[base + 2u]), u2i(records[base + 3u]));
-            if (!s.ok || iabs(s.dx) > 65534li || iabs(s.dy) > 65534li) {
+            let ux = u32(abs(nx));
+            let uy = u32(abs(ny));
+            let d2 = u64(ux * ux) + u64(uy * uy);
+            if (d2 >= u64(u32(rr) * u32(rr))) {
                 continue;
             }
-            var dx = s.dx;
-            var dy = s.dy;
-            let d2 = dx * dx + dy * dy;
-            if (d2 >= rr * rr) {
-                continue;
-            }
-            var d = i64(isqrt64(u64(d2)));
+            var dx = i64(nx);
+            var dy = i64(ny);
+            var d = i64(isqrt_near(d2));
             if (d == 0li) {
                 // The very same spot: D points from the lower slot to the higher one, on the second
                 // axis instead of the first when (slot i + slot j + t + k) is odd (spec A4).
@@ -527,7 +571,7 @@ fn sp_shove(@builtin(global_invocation_id) gid: vec3<u32>) {
                 }
                 d = 1li;
             }
-            let gap = max(rr - d, 0li);
+            let gap = max(i64(rr) - d, 0li);
             // The distance was tested first; only now divide. The two energies are added in u64.
             let ej = u64(records[base + 4u]);
             let share = i64((ej << 16u) / (ei + ej));
