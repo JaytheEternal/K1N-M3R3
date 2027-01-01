@@ -732,6 +732,41 @@ class GpuGlobe:
         fb = np.frombuffer(self.device.queue.read_buffer(self.bflow_buf), np.uint32).reshape(cap, 2)
         return pull, fb[:, 0].copy(), fb[:, 1].copy()
 
+    def set_spacing(self, n, r16=10923):
+        """spec SPACING A10/B4: switch bodies taking up room on or off in a running world; changes no
+        creature, no gene and no field value. n = small moves per step, 0 = off, 1 to 16; r16 = the
+        body radius at one unit of energy, 0 to 10923, so bodies can grow slowly after switching on.
+        Calling it again in a running world changes both numbers and nothing else. Refused together
+        with the blind walk (brain_walk). While it is off, touch() is all 0 and the world is today's
+        byte for byte: no spacing buffers are made until it is first switched on."""
+        if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= 16:
+            raise ValueError(f"set_spacing: n must be a whole number 0..16, got {n!r}")
+        if isinstance(r16, bool) or not isinstance(r16, int) or not 0 <= r16 <= 10923:
+            raise ValueError(f"set_spacing: r16 must be a whole number 0..10923, got {r16!r}")
+        if n and self.p.brain_walk:
+            raise ValueError("set_spacing: spacing refuses the blind walk (brain_walk is on)")
+        was = getattr(self, "spacing", 0)
+        if n and getattr(self, "_spacing", None) is None:
+            import spacing_gpu   # spec SPACING B1: its own buffers and bind group, made on first use
+            self._spacing = spacing_gpu.Spacing(self)
+        self.spacing = n
+        self.body_r16 = r16
+        if not n or not was:   # off, or turning on: touch stands at all 0 until a step with spacing
+            if getattr(self, "_spacing", None) is not None:
+                self._spacing.clear()
+        # p_move_death reads the small-move count from the gene dials' pad2 word (spec SPACING A2);
+        # step() writes the dials again each step, so set_bgenes / set_bonds cannot switch it off.
+        self.queue.write_buffer(self.bgp_buf, 0, np.array(
+            [1 if self.bgene_seed is not None else 0, self.bgene_ms16, self.bgene_test16,
+             1 if self.bond_on else 0, 1 if self.bond_shut else 0, n, 0, 0], dtype=np.uint32))
+
+    def touch(self):
+        """spec SPACING A7/B4: (capacity, 3) int32, tu, tv and press of the last step spacing ran;
+        0 for the dead, the newborn and every slot not alive then, and all 0 while spacing is off."""
+        if not getattr(self, "spacing", 0) or getattr(self, "_spacing", None) is None:
+            return np.zeros((self.p.capacity, 3), np.int32)
+        return self._spacing.touch()
+
     def _write_pparams(self):
         p = self.p
         v2 = bool(p.brains and p.brain_v2)   # spec BV2 v2
@@ -805,6 +840,11 @@ class GpuGlobe:
         self.bgene_test16 = 0
         self.bond_on = False   # spec BOND: a new world / a load starts with bonds off
         self.bond_shut = False
+        self.spacing = 0   # spec SPACING A10: a new world / a load starts with spacing off, as with ties
+        if not hasattr(self, "body_r16"):
+            self.body_r16 = 10923
+        if getattr(self, "_spacing", None) is not None:
+            self._spacing.clear()
         self.queue.write_buffer(self.bgp_buf, 0, np.zeros(8, dtype=np.uint32))
         self._total = self._recompute_total()
 
@@ -1169,6 +1209,15 @@ class GpuGlobe:
         return lst, n
 
     def step(self):
+        if getattr(self, "spacing", 0):
+            if self.p.brain_walk:   # spec SPACING A10: refused together with the blind walk
+                raise ValueError("step: spacing refuses the blind walk (brain_walk is on)")
+            # spec SPACING A2: p_move_death's branch reads the small-move count from pad2; write the
+            # dials as they stand now, in case set_bgenes / set_bonds rewrote them since set_spacing.
+            self.queue.write_buffer(self.bgp_buf, 0, np.array(
+                [1 if self.bgene_seed is not None else 0, self.bgene_ms16, self.bgene_test16,
+                 1 if self.bond_on else 0, 1 if self.bond_shut else 0, self.spacing, 0, 0],
+                dtype=np.uint32))
         total_before = self._total
 
         # ---- steps 1-3: FIELD (sun, diffuse, decay)
@@ -1234,6 +1283,8 @@ class GpuGlobe:
         if self.bond_on:   # spec BOND P4: the pull, from the positions and speeds before anyone moves
             pg("b_pull")
         pg("p_move_death")
+        if getattr(self, "spacing", 0):   # spec SPACING A3-A6: small moves and making room, then ties let go
+            cp = self._spacing.add(enc, cp, t, self.spacing, self.body_r16)
         if self.bond_on:   # spec BOND P5: letting go, with the new positions, before births
             pg("b_clear")
         pg("s_local")

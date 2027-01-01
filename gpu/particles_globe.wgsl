@@ -1225,16 +1225,25 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
             vx = scale_v(vx, vm, s);
             vy = scale_v(vy, vm, s);
         }
-        let r = cross(parts[ix(ROW_FACE, i)], u2i(px) + vx, u2i(py) + vy, vx, vy);
-        if (wmode == 1u) {   // the heading turns with the face axes at a cube edge, like the velocity
-            let rh = cross(parts[ix(ROW_FACE, i)], u2i(px) + vx, u2i(py) + vy, wh.x, wh.y);
-            glab[PP.cap + i] = walk_pack(vec2<i64>(rh.vu, rh.vv));
+        // spec SPACING A2: with spacing on (BG.pad2 = small moves per step) nobody moves here: the
+        // wanted speed W is worked out and paid for as today, the place is unchanged and the speed
+        // row holds W; the spacing passes make the way after the deaths, so leftover energy of a
+        // dead one lands on the square it stood on. Off (pad2 = 0) this is exactly today's move.
+        var nf = parts[ix(ROW_FACE, i)];
+        var npx = px;
+        var npy = py;
+        if (BG.pad2 == 0u) {
+            let r = cross(nf, u2i(px) + vx, u2i(py) + vy, vx, vy);
+            if (wmode == 1u) {   // the heading turns with the face axes at a cube edge, like the velocity
+                let rh = cross(nf, u2i(px) + vx, u2i(py) + vy, wh.x, wh.y);
+                glab[PP.cap + i] = walk_pack(vec2<i64>(rh.vu, rh.vv));
+            }
+            vx = r.vu;
+            vy = r.vv;
+            npx = u32(r.a);
+            npy = u32(r.b);
+            nf = r.f;
         }
-        vx = r.vu;
-        vy = r.vv;
-        let npx = u32(r.a);
-        let npy = u32(r.b);
-        let nf = r.f;
         parts[ix(ROW_FACE, i)] = nf;
         parts[ix(ROW_PX, i)] = npx;
         parts[ix(ROW_PY, i)] = npy;
