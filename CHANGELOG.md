@@ -27,6 +27,9 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 - The picture no longer hitches every 100 steps, when the viewer keeps a point to rewind to: the point is copied on the graphics card at once and put away a little at a time. (12/29)
 - For developers: `tools/session_tokens.py` counts the tokens of a Claude Code session and can say when it is time for a fresh one. (12/29)
 
+**Who wrote it**
+- Vesper (Meta's Muse, in Meta's app) wrote the code of fourteen jobs for this version, from designs and with reviews by Claude and the rest of the team: clicking the largest body and a flight that stays on target, the globe that holds still and turns evenly, the creature card and following, clicks that land at full speed, the smooth change from specks to shapes, rewind without a hitch and its history on the graphics card, the token counter, gliding clouds, bodies that take up room on the graphics card, the fps counter and the faster window, and the picture shown by the card itself. (12/29 to 1/1)
+
 ## 0.3.6 (12/28/2026)
 
 **The world**
