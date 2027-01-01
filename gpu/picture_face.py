@@ -97,7 +97,9 @@ class PictureFace:
                     self._bind_children(self.words_label)
                 else:
                     self.words_label.configure(text=text)
-                self.words_label.place(relx=0.5, rely=0.5, anchor="center")
+                # over the whole widget: Tk never clears the last picture under a Frame without a background
+                self.words_label.place(x=0, y=0, relwidth=1.0, relheight=1.0)
+                self.edges_for = None       # the next picture paints its edges again
                 return
             except Exception:
                 self._fall_back()

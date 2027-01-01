@@ -3310,8 +3310,8 @@ def run_gui(v):
         sync_menu()
 
     def set_bars():
-        loop.words_due = True
         """View -> Show bottom bars (spec v0.4.1 D4): hide / show the keys bar and the symbols guide."""
+        loop.words_due = True
         if mvars["bars"].get():
             keybar.pack(side="bottom", fill="x", after=stats)
             legend_lbl.pack(side="bottom", fill="x", after=keybar)
@@ -3320,8 +3320,8 @@ def run_gui(v):
             legend_lbl.pack_forget()
 
     def set_history():
-        loop.words_due = True
         """Sim -> Keep rewind history (spec OPEN O7): the switch itself runs in the worker thread."""
+        loop.words_due = True
         v.toggle_rewind()
         sync_menu()
 
