@@ -34,6 +34,7 @@ def stub(world=None, **kw):
     v.question, v.error_box, v.close_first = None, None, False
     v.status_msg, v.rebuild_error, v.last_error = "", None, ""
     v.paused = True
+    v.lock = threading.Lock()              # rebuild clears the last picture under it
     for name, value in kw.items():
         setattr(v, name, value)
     return v
