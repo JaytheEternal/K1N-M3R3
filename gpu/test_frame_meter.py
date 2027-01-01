@@ -70,27 +70,36 @@ def main():
     m.shown(20.0)
     check("no fps in the first second after reset", m.fps(20.5) is None)
 
-    # words and colour at their borders.
-    for fps, want in ((29, "#ff6b6b"), (30, "#ffd75f"), (54, "#ffd75f"), (55, "#5fd35f"),
-                      (None, "#a0a0a0")):
-        check("colour(%s)" % fps, frame_meter.colour(fps) == want, frame_meter.colour(fps))
-    check("words, running", frame_meter.words(60, 17.4, 18.2, 15.0, 6.4, False)
-          == ["60 fps", "slowest 17 ms", "step 18 ms, picture 15 ms, window 6 ms"],
-          str(frame_meter.words(60, 17.4, 18.2, 15.0, 6.4, False)))
-    check("words, paused", frame_meter.words(60, 17, 18, 15, 6, True)
-          == ["60 fps", "slowest 17 ms", "paused, picture 15 ms, window 6 ms"])
-    check("words, no number yet", frame_meter.words(None, None, 0, 0, 0, True)
-          == ["-- fps", "paused, picture 0 ms, window 0 ms"])
+    # words and colour at their borders, for goals 60, 30 and None.
+    for goal, borders in ((60, ((29, "#ff6b6b"), (30, "#ffd75f"), (53, "#ffd75f"), (54, "#5fd35f"))),
+                          (30, ((14, "#ff6b6b"), (15, "#ffd75f"), (26, "#ffd75f"), (27, "#5fd35f"))),
+                          (None, ((29, "#ff6b6b"), (30, "#ffd75f"), (53, "#ffd75f"), (54, "#5fd35f")))):
+        for fps, want in borders:
+            check("colour(%s, %s)" % (fps, goal), frame_meter.colour(fps, goal) == want,
+                  frame_meter.colour(fps, goal))
+        check("colour(None, %s)" % goal, frame_meter.colour(None, goal) == "#a0a0a0")
+    check("words, small line", frame_meter.words(48, 60, 17, 18, 15, 6, False)[0] == "48/60 fps")
+    check("words, over the goal shows the goal", frame_meter.words(61, 60, 17, 18, 15, 6, False)[0] == "60/60 fps")
+    check("words, no goal", frame_meter.words(48, None, 17, 18, 15, 6, False)[0] == "48 fps")
+    check("words, no number yet", frame_meter.words(None, 60, None, 0, 0, 0, True)
+          == ["--/60 fps", "paused, picture 0 ms, window 0 ms"])
+    check("words, no number and no goal", frame_meter.words(None, None, None, 0, 0, 0, True)[0] == "-- fps")
+    check("words, details running", frame_meter.words(48, 60, 17.4, 18.2, 15.0, 6.4, False, steps_s=57.4)
+          == ["48/60 fps", "slowest 17 ms", "step 18 ms, picture 15 ms, window 6 ms",
+              "world 57 steps a second"],
+          str(frame_meter.words(48, 60, 17.4, 18.2, 15.0, 6.4, False, steps_s=57.4)))
+    check("words, details paused: no world line", frame_meter.words(48, 60, 17, 18, 15, 6, True, steps_s=57)
+          == ["48/60 fps", "slowest 17 ms", "paused, picture 15 ms, window 6 ms"])
     check("words, slowest left out only while None",
-          frame_meter.words(0, 1234.6, 18, 15, 6, False)
-          == ["0 fps", "slowest 1235 ms", "step 18 ms, picture 15 ms, window 6 ms"])
+          frame_meter.words(0, 30, 1234.6, 18, 15, 6, False)
+          == ["0/30 fps", "slowest 1235 ms", "step 18 ms, picture 15 ms, window 6 ms"])
 
     # A Viewer made with __new__ and stand-ins: tick() fills step_ms and picture_ms,
     # a round that draws nothing leaves picture_ms alone, and a paused round leaves
     # step_ms alone.
     v = viewer.Viewer.__new__(viewer.Viewer)
     check("class defaults", (v.step_ms, v.picture_ms, v.window_ms) == (0.0, 0.0, 0.0)
-          and v.show_fps is True)
+          and v.fps_mode == "small")
     v.paused, v.was_paused = False, False
     v.rate_cap, v.next_step_t = None, 0.0
     v.hidden = v.minimized = False
