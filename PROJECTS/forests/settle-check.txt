@@ -1,0 +1,45 @@
+seed 1 (means of the 50 days before)
+day 50: cover 0.16 life 4.7 rested free 0.45
+day 100: cover 0.26 life 5.1 rested free 0.36
+day 150: cover 0.31 life 4.9 rested free 0.25
+day 200: cover 0.31 life 4.9 rested free 0.25
+day 250: cover 0.32 life 4.9 rested free 0.24
+day 300: cover 0.32 life 4.9 rested free 0.22
+day 350: cover 0.32 life 4.9 rested free 0.24
+day 400: cover 0.33 life 4.8 rested free 0.21
+day 450: cover 0.32 life 4.8 rested free 0.22
+day 500: cover 0.33 life 4.8 rested free 0.21
+day 550: cover 0.33 life 4.8 rested free 0.22
+day 600: cover 0.33 life 4.8 rested free 0.20
+day 650: cover 0.33 life 4.8 rested free 0.21
+day 700: cover 0.33 life 4.8 rested free 0.21
+seed 7 (means of the 50 days before)
+day 50: cover 0.15 life 4.7 rested free 0.44
+day 100: cover 0.18 life 5.4 rested free 0.72
+day 150: cover 0.25 life 5.1 rested free 0.41
+day 200: cover 0.29 life 5.0 rested free 0.27
+day 250: cover 0.30 life 4.9 rested free 0.27
+day 300: cover 0.30 life 4.9 rested free 0.29
+day 350: cover 0.31 life 4.9 rested free 0.26
+day 400: cover 0.32 life 4.9 rested free 0.24
+day 450: cover 0.32 life 4.9 rested free 0.25
+day 500: cover 0.32 life 4.9 rested free 0.23
+day 550: cover 0.32 life 4.8 rested free 0.22
+day 600: cover 0.33 life 4.9 rested free 0.21
+day 650: cover 0.33 life 4.8 rested free 0.23
+day 700: cover 0.33 life 4.8 rested free 0.22
+seed 8 (means of the 50 days before)
+day 50: cover 0.17 life 4.8 rested free 0.42
+day 100: cover 0.29 life 5.0 rested free 0.26
+day 150: cover 0.32 life 4.9 rested free 0.24
+day 200: cover 0.32 life 4.9 rested free 0.23
+day 250: cover 0.33 life 4.8 rested free 0.21
+day 300: cover 0.33 life 4.8 rested free 0.21
+day 350: cover 0.33 life 4.8 rested free 0.22
+day 400: cover 0.33 life 4.8 rested free 0.20
+day 450: cover 0.33 life 4.9 rested free 0.20
+day 500: cover 0.33 life 4.8 rested free 0.21
+day 550: cover 0.33 life 4.8 rested free 0.21
+day 600: cover 0.33 life 4.8 rested free 0.21
+day 650: cover 0.33 life 4.8 rested free 0.23
+day 700: cover 0.33 life 4.8 rested free 0.20
