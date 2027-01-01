@@ -252,13 +252,14 @@ assert "results are outside runs/ and the big-data folder" in run_check.check(ou
 assert run_check.check(None, None) != []   # never raises
 
 # ---- the report and its Next line
+EDGES = "CUBE EDGES: not checked (KeyError)"   # the worlds here are made up, so the edge check can only say that
 folder, _ = make("r", study="PROJECTS/p.md")
 for text, line in ((page(notes=""), "Next: Jay watches the films first, then write down what was seen in PROJECTS/p.md"),
                    (page(res=""), "Next: write the result in PROJECTS/p.md"), (page(), None)):
     write(pg, text)
     got, out = quiet(run_check.report, folder, "r", closeups=[1])
-    assert got == [] and out.splitlines() == ["AFTER-RUN CHECK r: OK"] + ([line] if line else [])
-    assert read(os.path.join(folder, "r-check.txt")) == "AFTER-RUN CHECK r: OK\n"
+    assert got == [] and out.splitlines() == ["AFTER-RUN CHECK r: OK", EDGES] + ([line] if line else [])
+    assert read(os.path.join(folder, "r-check.txt")) == "AFTER-RUN CHECK r: OK\n" + EDGES + "\n"
 folder = os.path.join(root, "runs", "good")
 got, out = quiet(run_check.report, folder, "good", closeups=[3])
 assert len(got) == 2 and out.startswith("AFTER-RUN CHECK good: 2 problem(s)\n") and "Next:" not in out

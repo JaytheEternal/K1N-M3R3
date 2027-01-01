@@ -63,3 +63,15 @@ both rules, so the fall is the same without them.
 - **One comparison is not equal at the edges:** in `WALK-results.md` (in 0.3.5) the blind walkers' heading is turned at an edge and a brain's lean is not.
   "Drift explains part of what the brain push does, not all" may hold some of that difference. Those runs would have to be repeated.
 - Brain size (BV2-S), harm and the other older studies were not rechecked by place. Their arms share the same edges.
+
+## The automatic check (1/1/2027)
+`gpu/edge_check.py` measures this by itself after every study run, in the after-run check, and by hand on any save. It compares the 2 squares at an edge with the strip 6 to 9 squares in, only where ground and light match and not within 10 squares of a corner, and with lines drawn through the inside of the faces. `gpu/test_edge_check.py` plants the flaw in a toy world: the check must flag it, and must not flag the same walkers once their push turns at the edge.
+
+**How LIMIT was set.** After looking at these saves, so they are not a fair test of it. A group is flagged from 1.2 times the ground beside it, and only when it is fuller than 99 of 100 random sets of inside lines.
+
+| Saves | flagged | directions agree | quarter turn | half turn |
+|---|---|---|---|---|
+| 15 saves of 4 older worlds, half-turn edges mostly too empty to tell | 0 | 0.99 to 1.07 | 0.93 to 1.08 | 0.98 to 1.04 |
+| 32 saves of worlds with today's brains, 14 of them ends of study runs | 24 | 0.91 to 1.18 | 1.07 to 2.10 | 0.92 to 5.04 |
+
+**What it can't do.** One save is one moment. A world with the flaw can look ok at some hours, so read several saves before calling a world clean.
