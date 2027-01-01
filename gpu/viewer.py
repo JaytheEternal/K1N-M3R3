@@ -501,6 +501,26 @@ def card_lines(data):
     return lines
 
 
+def close_choice(pending_save, saving, worker_alive, closing, failed=False,
+                 asked_again=False, answer=None):
+    """Whether closing may go ahead, with no window and no card: "close",
+    "wait" (a save waits or runs and the worker is alive; the window stays
+    and looks again), or "stay" (the save the window was waiting on failed,
+    so it stays open and the error box is shown). Asked a second time while
+    waiting, answer True closes at once and False goes on waiting -- unless
+    the save has ended meanwhile, when No closes too. A dead worker never
+    holds the window."""
+    if pending_save is None and saving is None:
+        if closing and failed:
+            return "stay"
+        return "close"
+    if not worker_alive:
+        return "close"
+    if asked_again and answer:
+        return "close"
+    return "wait"
+
+
 class Viewer:
     step_ms = picture_ms = window_ms = 0.0   # smoothed ms for a step, a picture, putting it on screen;
     # class defaults, because several tests build a Viewer with __new__ and never run __init__
@@ -512,6 +532,10 @@ class Viewer:
     card_failures = 0                        # card show failures in a row; three means the usual way for good
     card_error = ""                          # why the card way was given up
     card_fallback = False                    # the worker asks loop (Tk's thread) to change the way
+    saving = None                            # path being written now, else None (pending_save waits)
+    closing = False                          # close asked while a save waits or runs: close when it is done
+    save_failed = False                      # the last save failed, so a waiting close stays instead
+    close_box_open = False                   # the close-anyway box is open: never two at a time
 
     def __init__(self, args, root=None):
         self.args = args
@@ -592,6 +616,10 @@ class Viewer:
         self.rebuild_error = None    # message of the last failed rebuild, else None
         self.rebuilds = 0            # successful rebuilds so far
         self.pending_save = None     # path the worker should save to (spec v0.4 V4B)
+        self.saving = None           # path being written now, else None
+        self.closing = False         # close asked while a save waits or runs
+        self.save_failed = False     # the last save failed
+        self.close_box_open = False  # the close-anyway box is open
         self.pending_load = None     # path the worker should load from
         self.status_msg = ""         # last save / load result, shown in the status line
         self.snaps = rewind_card.CardHistory(keep=SNAP_KEEP)   # rewind points, on the graphics card when they fit
@@ -953,9 +981,11 @@ class Viewer:
         import savegame
         try:
             savegame.save(self.world, path, list(self.HISTORY))
+            self.save_failed = False
             self.status_msg = f"saved {os.path.basename(path)}"
             return True
         except Exception as e:
+            self.save_failed = True
             self.status_msg = f"SAVE FAILED: {type(e).__name__}: {e}"
             self.error_box = dict(text=f"This world was not saved.\n\n{path}\n{type(e).__name__}: {e}\n\n"
                                        "It is still open here, so you can save it again, also in another folder.")
@@ -2128,7 +2158,7 @@ class Viewer:
         if getattr(self, "pending_card", None) is not None:
             request, self.pending_card = self.pending_card, None
             self.guard(self.run_card_request, request)
-        if self.pending is not None:
+        if self.pending is not None and not getattr(self, "closing", False):
             wish, self.pending = self.pending, None
             p, kind = wish
             close = self.take_close(wish)
@@ -2164,12 +2194,16 @@ class Viewer:
                     self.open_failed("The new world could not be opened.", err,
                                      "NEW WORLD FAILED", small=small)
         if self.pending_save is not None:
+            self.saving = self.pending_save   # set before pending_save clears: no moment with neither
             path, self.pending_save = self.pending_save, None
-            self.guard(self.save_world, path)
-        if self.pending_load is not None:
+            try:
+                self.guard(self.save_world, path)
+            finally:
+                self.saving = None   # after save_world has set its message
+        if self.pending_load is not None and not getattr(self, "closing", False):
             path, self.pending_load = self.pending_load, None
             self.guard(self.load_world, path, self.take_close(path))
-        if self.pending_rewind:
+        if self.pending_rewind and not getattr(self, "closing", False):
             self.pending_rewind = False
             self.guard(self.rewind)
         while self.pending_flips:
@@ -2788,6 +2822,8 @@ def run_gui(v):
     panel = [None]
 
     def open_new_world():
+        if getattr(v, "closing", False):
+            return
         if panel[0] is not None and panel[0].winfo_exists():
             panel[0].lift()
             return
@@ -2958,7 +2994,7 @@ def run_gui(v):
         sync_slider()
         ents[0].focus_set()
 
-    def on_close():
+    def close_now():
         if not v.running:                   # a second click while the first one waits below
             return
         v.running = False
@@ -2969,6 +3005,46 @@ def run_gui(v):
                 root.update()               # showing a picture may need the window thread
                 time.sleep(0.005)
         root.destroy()
+
+    def on_close():
+        if not v.running:
+            return
+        worker_thread = getattr(v, "worker_thread", None)
+        alive = worker_thread is not None and worker_thread.is_alive()
+        choice = close_choice(v.pending_save, getattr(v, "saving", None), alive,
+                              getattr(v, "closing", False), getattr(v, "save_failed", False))
+        if choice == "close":
+            close_now()
+            return
+        if choice == "stay":                # the save failed: stay open, the error box is loop's to show
+            v.closing = False
+            return
+        if not v.closing:                   # first ask: wait for the save, loop looks each time round
+            v.closing = True
+            name = os.path.basename(v.saving or v.pending_save or "")
+            v.status_msg = f"saving {name}... Kinmere closes when it is done"
+            loop.words_due = True
+            return
+        if getattr(v, "close_box_open", False):
+            return                          # never two boxes at a time
+        v.close_box_open = True
+        try:
+            yes = messagebox.askyesno(
+                "Kinmere",
+                "A world is still being saved. Close anyway? "
+                "This save will be lost; older saves stay.", parent=root)
+        finally:
+            v.close_box_open = False
+        worker_thread = getattr(v, "worker_thread", None)
+        alive = worker_thread is not None and worker_thread.is_alive()
+        choice = close_choice(v.pending_save, getattr(v, "saving", None), alive,
+                              v.closing, getattr(v, "save_failed", False),
+                              asked_again=True, answer=yes)
+        if choice == "close":
+            close_now()                     # yes, or the save ended while the box was open
+        elif choice == "stay":
+            v.closing = False
+        # "wait": No, and the save still runs; loop goes on looking
 
     def on_wheel(e):
         loop.words_due = True               # the words at once after a click
@@ -3042,8 +3118,29 @@ def run_gui(v):
 
     v.last_draw = time.monotonic()
 
+    def saving_text():
+        """The status line while a save waits or runs, whatever else would write there."""
+        path = getattr(v, "saving", None) or v.pending_save
+        if not path:
+            return ""
+        text = f"saving {os.path.basename(path)}..."
+        if getattr(v, "closing", False):
+            text += " Kinmere closes when it is done"
+        return text
+
     def loop():
         now_r = time.monotonic()
+        if getattr(v, "closing", False) and v.running and not getattr(v, "close_box_open", False):
+            worker_thread = getattr(v, "worker_thread", None)
+            alive = worker_thread is not None and worker_thread.is_alive()
+            choice = close_choice(v.pending_save, getattr(v, "saving", None), alive,
+                                  True, getattr(v, "save_failed", False))
+            if choice == "close":
+                close_now()                 # the save is done: close as today, by the same code
+                return
+            if choice == "stay":            # the save failed: stay open; the error box shows below
+                v.closing = False
+                loop.words_due = True
         flying = v.advance_fly(now_r, v.picture_sun)   # a click on the largest-body sentence, landing in about a second
         # the globe's even turn is aimed by the worker where a picture is painted, not here
         v.take_card()                       # the worker's answer to a click, or a card update
@@ -3193,7 +3290,8 @@ def run_gui(v):
                                   + (f" | {v.headroom_text()}" if v.headroom_text() else "")
                                   + f" | {v.rewind_text()}"          # spec OPEN O7: how far back it goes
                                   + (f" | NEW WORLD FAILED: {v.rebuild_error}" if v.rebuild_error else "")
-                                  + (f" | {v.status_msg}" if v.status_msg else "")))
+                                  + (" | " + saving_text() if saving_text()
+                                     else f" | {v.status_msg}" if v.status_msg else "")))
             q = v.question                         # spec OPEN O4: a yes / no box, asked once per question
             if q:
                 yes = messagebox.askyesno("Kinmere", q.get("text", ""), parent=root)
@@ -3296,7 +3394,8 @@ def run_gui(v):
         elif k == "n":
             open_new_world()
         elif k == "b":
-            v.pending_rewind = True
+            if not getattr(v, "closing", False):
+                v.pending_rewind = True
         elif k == "F1":
             open_controls()
         elif k == "Escape" and (v.card or v.pending_card is not None):
@@ -3314,6 +3413,8 @@ def run_gui(v):
         return saves_folder.pick(lambda: own_folder("saves"), ask, saving=saving)
 
     def save_dialog():
+        if getattr(v, "closing", False):
+            return
         from tkinter import filedialog
         folder = saves_dir(saving=True)
         if folder is None:
@@ -3325,10 +3426,13 @@ def run_gui(v):
             initialfile=f"world_N{p.N}_seed{p.seed}_step{v.step}.kin",
             filetypes=[("Kinmere world", "*.kin")])
         if path:
-            v.status_msg = "saving..."
+            v.save_failed = False
+            v.status_msg = f"saving {os.path.basename(path)}..."
             v.pending_save = path
 
     def open_dialog(folder=None):
+        if getattr(v, "closing", False):
+            return
         from tkinter import filedialog
         folder = folder or saves_dir(saving=False)
         if folder is None:

@@ -4,6 +4,7 @@
 
 import dataclasses
 import json
+import os
 
 import numpy as np
 
@@ -97,10 +98,31 @@ def pack(world, history=()):
 
 
 def save(world, path, history=()):
-    """Write world (+ the viewer's graph history rows) to path."""
+    """Write world (+ the viewer's graph history rows) to path.
+
+    The file is written beside its real name, as path + ".part", flushed and
+    fsynced, and only then put in place with os.replace, so a program killed
+    or a disk filled halfway leaves any older save at path byte for byte as
+    it was. A .part left behind by a killed program is written over by the
+    next save of that name; one this save did not make is never deleted."""
     data = pack(world, history)
-    with open(path, "wb") as fh:
-        np.savez_compressed(fh, **data)
+    path = os.fspath(path)
+    part = path + ".part"
+    made = False
+    try:
+        with open(part, "wb") as fh:
+            made = True
+            np.savez_compressed(fh, **data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(part, path)
+    except BaseException:
+        if made:
+            try:
+                os.remove(part)
+            except OSError:
+                pass   # the first error is the one that comes out, never this one
+        raise
 
 
 def differences(a, b):
