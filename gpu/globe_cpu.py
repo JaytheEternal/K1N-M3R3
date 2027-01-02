@@ -125,6 +125,7 @@ class GlobeParams:
     tree_seed_half: float = 1.0     # days in which half the seeds fail
     tree_seed_take: float = 1 / 64  # share of its parent's seeds that a sprouting seed takes along as energy (at most 0.25)
     tree_heap_half: float = 1.0     # days in which half of a heap of dead wood and failed seeds rots
+    tree_settle: float = 800.0      # days the forest grows alone before step 0 (recipe.new). From planets of N 64: a start value for bigger ones
     tree_every: int = 5             # ticks between two looks at light, costs, growth and shadows
 
     def __post_init__(self):
@@ -200,6 +201,7 @@ class GlobeParams:
             assert self.forests == 1, "tree_rules 1 needs forests 1"
             assert self.tree_ground_shade in (0, 1) and self.tree_soil_half in (0, 1), "tree_ground_shade and tree_soil_half must be 0 or 1"
             assert 1 <= self.tree_every <= 50, "tree_every must be 1..50"
+            assert 0 <= self.tree_settle <= 10000, "tree_settle must be 0..10000 days"
             assert 0 <= self.tree_through <= 1 and 0 <= self.tree_living <= 10 and 0 <= self.tree_night <= 10
             assert 0 < self.tree_soil_die <= self.tree_soil_grow <= 1 and 0 <= self.tree_soil_use <= 0.1
             assert 0 <= self.tree_p_die <= 0.99 and 0 <= self.tree_spread <= 0.5 and 0 <= self.tree_sprout <= 0.1
@@ -245,6 +247,13 @@ def settings_of(p):
     so the files of those worlds keep every byte."""
     return {f.name: getattr(p, f.name) for f in dataclasses.fields(p)
             if f.init and (p.tree_rules or not f.name.startswith("tree_"))}
+
+
+def params_of(settings):
+    """The other way round: written settings -> GlobeParams. New trees without a word on settling began before step 0 knew any."""
+    if settings.get("tree_rules") and "tree_settle" not in settings:
+        settings = dict(settings, tree_settle=0.0)
+    return GlobeParams(**settings)
 
 
 ROW_PU = 0

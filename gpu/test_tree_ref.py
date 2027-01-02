@@ -4,10 +4,12 @@
 # The rules that forest_alone.py does not have, and what the comparison with it does not look at (births, heaps, the switches, the
 # start), are in rules(): worked out there from the spec, not from tree_ref.py.
 # Processor only. Ends with TREE REF OK.
+import inspect
 import json
 import multiprocessing
 import os
 import sys
+import textwrap
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,6 +27,12 @@ import tree_ref as tr
 # 2*k*h / 131072 = 0.00002 u at height 6; reserve and costs are shares of it. The seeds around a square are counted in
 # 1/2^20 of q0, so a chance (at most 0.1) may be off by 2 parts in 2^20. One update may not move further apart than this:
 LIMIT = dict(s=6e-5, f=6e-5, q=6e-5, w=6e-5, h=3 / 65536, a=1e-5, soil=1e-8, light=1e-6, chance=2e-7)
+# The trial program let a tree grow at night too. The rule since: only while it gets light. It learns that here, its own file stays as it was
+OLD, NEW = "g = live & (h < goal) & (s > R) ", "g = live & (e > 0) & (h < goal) & (s > R) "
+source = textwrap.dedent(inspect.getsource(fa.World.energy))
+assert source.count(OLD) == 1, "forest_alone.py has changed: look at the rule for growing again"
+exec(source.replace(OLD, NEW), fa.__dict__, learned := {})
+fa.World.energy = learned["energy"]
 PRICE = dict(k=0.186109, E0=1.016091, Q0=1.074)
 fails = []
 
@@ -279,6 +287,18 @@ def rules():
     ref.live(field)
     near("a full pile of seeds: what is left", ref.T[tr.SEEDS] / 2 ** 32, 0.5 ** (0.05 / 8), 1e-6)
     check("a full pile of seeds: nothing is lost", ref.total() + ref.sum["living"] + int(field.sum()) == before)
+
+    # growing: only while it gets light. In the dark what a seed brought along stays in the store, for the living costs until morning
+    for lit in (0, 1):
+        ref, u = plot(geom, everywhere)
+        ref.T[[tr.HEIGHT, tr.WOOD]], ref.T[tr.STORE], ref.T[tr.TH] = 0, round(0.1 * u), 3 * 65536
+        ref.catch[:] = lit
+        ref.live(empty(ref))
+        if lit:
+            near("growing, one grain of light: wood", ref.T[tr.WOOD], round(0.1 * u) + 1, 1)
+            near("growing, one grain of light: height", ref.T[tr.HEIGHT] / 65536, (0.1 / 0.186109) ** 0.5, 2 / 65536)
+        else:
+            check("growing, no light: nothing grows, nothing is lost", not ref.T[[tr.HEIGHT, tr.WOOD]].any() and (ref.T[tr.STORE] == round(0.1 * u)).all())
 
     # fruit falls as food of the ground's own kind
     ref, u = plot(geom, everywhere)

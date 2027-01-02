@@ -114,6 +114,12 @@ class TreeWorld:
 
     # ---- a step
 
+    def words(self, sun, dice=True, more=0):
+        """What the passes are told, 144 bytes. sun: where the shadows come from; more: tree_ref.SETTLING while the forest settles."""
+        p, keys = self.p, [tr.key(self.p.seed, self.tick_no, more + k) for k in (tr.K_LUCK, tr.K_PARENT, tr.K_NOISE)] if dice else [0, 0, 0]
+        return self.n.words().tobytes() + np.array([p.sun_split16, int(self.fld.terr_on)] + keys, np.uint32).tobytes() \
+            + np.array(sun, np.int32).tobytes() + np.array(self.fixed, np.uint32).tobytes()
+
     def encode(self, cp, c, t):
         """After the sun, before the food spreads. c: which field buffer is current; t: the step."""
         names = []
@@ -124,13 +130,13 @@ class TreeWorld:
                 names += ["live"] * (self.tick_no > 0) + ["shade"]
                 sv = gc.sun_vector(self.p, t + self.n.every * tr.TICK // 2)
             names.append("settle")
-        p, keys = self.p, [tr.key(self.p.seed, self.tick_no, k) for k in (tr.K_LUCK, tr.K_PARENT, tr.K_NOISE)] if names else [0, 0, 0]
-        words = self.n.words().tobytes() + np.array([p.sun_split16, int(self.fld.terr_on)] + keys, np.uint32).tobytes() \
-            + np.array(sv, np.int32).tobytes() + np.array(self.fixed, np.uint32).tobytes()
-        self.queue.write_buffer(self.params, 0, words)
+        self.queue.write_buffer(self.params, 0, self.words(sv, bool(names)))
         self.queue.write_buffer(self.sums, 0, np.zeros(len(COUNTS), np.uint64))
         self.tick_no += bool(names)
-        for name in names + ["give", "total_up"]:
+        self.passes(cp, c, names + ["give", "total_up"])
+
+    def passes(self, cp, c, names):
+        for name in names:
             cp.set_pipeline(self.pipe[name])
             cp.set_bind_group(0, self.bg[c][name])
             cp.dispatch_workgroups(self.groups, 1, 1)

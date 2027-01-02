@@ -146,7 +146,7 @@ def peek(path):
         raise ValueError(f"not a Kinmere save file (format {fmt}, this viewer reads formats "
                          f"{FORMAT}, {FORMAT_BRAINS}, and {FORMAT_BRAINS_V2})")
     try:
-        p = gc.GlobeParams(**settings)
+        p = gc.params_of(settings)
     except Exception as e:
         raise ValueError(f"not a Kinmere save file (settings: {type(e).__name__}: {e})")
     return dict(p=p, t=t, genes=("bgen" in names), bonds=("bond" in names), terrain=("tmap" in names))
@@ -182,7 +182,7 @@ def load(path, kind="gpu"):
             f"save file format {fmt}, this viewer reads formats {FORMAT}, {FORMAT_BRAINS}, and {FORMAT_BRAINS_V2}"
         )
     try:
-        p = gc.GlobeParams(**settings)
+        p = gc.params_of(settings)
     except Exception as e:
         raise ValueError(f"save file settings are invalid ({type(e).__name__}: {e})")
     if record is not None:

@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 gpu/snaps/
+gpu/tree-starts/
 saves/
 *.kin
 research/visual-reference/videos/

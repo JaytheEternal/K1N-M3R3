@@ -26,6 +26,7 @@ ONE20 = 1 << 20                      # recent light / e0: 1.0
 TOP16 = (6 << 16, 1 << 16, 1 << 16, 1 << 16, 6 << 16)   # H, F, C, W, Z run from 0 to these, /65536
 SALT = 0x7EE5A17E                    # the trees' own dice
 K_LUCK, K_PARENT, K_NOISE, K_START = 1, 2, 3, 4
+SETTLING = 16                        # added to the purpose while the forest settles, so the living world throws other dice
 
 # One row a square, uint32. This list is THE list: saves, rewind and the tests take their tables from here.
 ROWS = ("soil",                      # /2^30
@@ -66,6 +67,11 @@ def light_fits(p, mult16=MAP16):
     if most_caught(p, mult16) > U32MAX:
         raise ValueError("The sun is so strong that the new trees can't hold the light they catch between two updates. "
                          "Use less sunlight, weaker clouds or a smaller tree_every.")
+
+
+def settle_ticks(p):
+    """Tree ticks the forest grows alone before step 0: tree_settle days, made longer to end on a look at the light."""
+    return -(-round(p.tree_settle * TICKS_DAY) // p.tree_every) * p.tree_every
 
 
 class Numbers:
@@ -174,7 +180,7 @@ class TreeRef:
         self.kq = fr.init_state(p.seed, S)[2].astype(u64)
         self.split = np.full(S, p.sun_split16, u64) if terr_split is None else np.asarray(terr_split).astype(u64)
         self.tab = tt.Tables(p.N)
-        self.T, self.catch, self.cover, self.tick = None, None, None, 0
+        self.T, self.catch, self.cover, self.tick, self.dice = None, None, None, 0, 0
         self.clear()
 
     def clear(self):
@@ -261,6 +267,37 @@ class TreeRef:
         self.settle(field)
         self.tick += 1
 
+    def grow(self, light, sun, ticks=None, each=None):
+        """The forest settles alone, before step 0, where the living world takes over. One look a tree tick: the light of its 43 steps
+        comes at once. light(t), uint64 (S,): what the sun puts down in the 43 steps from step t on; sun(t): its direction. Steps count up
+        to 0, so the sun, the seasons and the clouds run on without a jump. Nobody lives on the ground yet: what falls on it, the light
+        the trees leave, fruit and rot, is thrown away. -> the energy book of the trees: has = had + captured - living - fruit - rot."""
+        n, p = settle_ticks(self.p) if ticks is None else ticks, self.p
+        book = dict(had=self.total(), light=0)
+        self.clear()
+        self.dice = SETTLING
+        for i in range(n):
+            t, field = (i - n) * TICK, np.zeros((p.F, p.S), u64)
+            x = light(t)
+            part = (x * self.split) >> u64(16)
+            field[0] += x - part
+            if p.F > 2:
+                field[2] += part
+            self.ticks(field, lambda ahead: sun(t + ahead))
+            self.give(field, x)
+            book["light"] += int(x.sum())
+            if each is not None:
+                each(self)
+        self.hand_over()
+        return dict(book, has=self.total(), **self.sum)
+
+    def hand_over(self):
+        """The light caught since the last look is paid out, and the trees' clock stands at 0, as at any start."""
+        if self.tick > 0:
+            self.live(np.zeros((self.p.F, self.p.S), u64))
+        self.T[BY] = NONE
+        self.tick, self.dice = 0, 0
+
     def chances(self):
         """-> (the seeds of the four neighbours, the chance of a seedling from a seed, that plus the chance of a rare sprout; * 2^32)"""
         T, n = self.T, self.n
@@ -277,14 +314,14 @@ class TreeRef:
         """Who dies and who is born, all from the state before the tick. One throw a square."""
         n, tree, seed, t, sq = self.n, self.cover == COVER, self.p.seed, self.tick, np.arange(self.n.S)
         soil = self.T[SOIL]
-        u = die(sq, key(seed, t, K_LUCK))
+        u = die(sq, key(seed, t, self.dice + K_LUCK))
         who = np.zeros(n.S, np.uint32)
         who[tree & (soil < n.die30) & (u < u64(n.pdie32))] = DIES
         qn, p_seed, p_all = self.chances()
         ready = ~tree & (soil >= n.grow30)
         who[ready & (u < p_all)] = SPROUTS
         seeds = ready & (u < p_seed)
-        d = pick(qn, die(sq, key(seed, t, K_PARENT)))
+        d = pick(qn, die(sq, key(seed, t, self.dice + K_PARENT)))
         who[seeds] = FROM + d[seeds]
         gift = np.zeros(n.S, u64)
         gift[seeds] = (qn[seeds, d[seeds]] * u64(n.take32)) >> W       # the seed takes its energy along
@@ -325,7 +362,7 @@ class TreeRef:
         s = s - burn
         ok = tree & ~debt
         R = (wood(n, h) * u64(n.reserve16)) >> u64(16)                 # 3 reserve
-        g = ok & (h < goal) & (s > R)                                  # 4 growing
+        g = ok & (e > O) & (h < goal) & (s > R)                        # 4 growing, only while it gets light
         room = wood(n, goal) - np.minimum(w, wood(n, goal))
         spare = np.where(s > R, s - R, O)
         put = np.where(g, np.minimum(spare, room), O)
@@ -399,7 +436,7 @@ class TreeRef:
         self.sum["births"] += len(i)
         self.sum["sprouts"] += int((~seed).sum())
         source = np.where(seed, self.nbr[i, np.maximum(self.who[i].astype(i64) - FROM, 0)], i)
-        k = key(self.p.seed, self.tick, K_NOISE)
+        k = key(self.p.seed, self.tick, self.dice + K_NOISE)
         new = []
         for j, row in enumerate(TRAITS):
             x = T[row][source].astype(i64)

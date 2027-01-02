@@ -265,7 +265,7 @@ fn live(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
             var q = row(SEEDS, sq);
             if (ok) {
                 var reserve = (wood(h) * u64(P.reserve16)) >> 16u;                 // 3 reserve
-                if (h < goal && s > reserve) {                                     // 4 growing
+                if (e > 0lu && h < goal && s > reserve) {                          // 4 growing, only while it gets light
                     let w = row(WOOD, sq);
                     let room = over_to(wood(goal), w);
                     let grown = min(s - reserve, room);

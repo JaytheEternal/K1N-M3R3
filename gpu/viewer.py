@@ -95,6 +95,7 @@ SYMBOLS = [("circle", "eats food"), ("triangle", "detritus"), ("diamond", "chemi
            ("square", "mixed diet"), ("size", "energy"), ("white tick", "heading"),
            ("centre dot", "gives off (green food, brown detritus, blue chemicals, grey mix)")]
 NEW_TREES = "New trees: they inherit height, fruit and seeds"
+TREES_HINT = "\nThe forest grows alone for %g days first. That takes a while, but only the first time for these settings."
 LOWLANDS_HINT = "Dark lowlands, grassland, dry plains and forests. Creatures can tie bonds.\nBased on the bonding study; a world to watch, not study evidence."
 BG = "#1e1e1e"                                       # bottom bars + Controls window background
 DIM = "#a0a0a0"                                      # description text
@@ -886,7 +887,7 @@ class Viewer:
                 err = self.validate(p)
                 if err is not None:
                     raise ValueError(err)
-                world = recipe.new(kind, p, self.args.world)
+                world = recipe.new(kind, p, self.args.world, progress=self.forest_grows)
             pnt = (painter.GpuPainter(world, refresh=self.painter.refresh if self.painter else 1)
                    if self.painter_name == "gpu" else None)
             seen = (look.LookPainter(world, refresh=self.look_painter.refresh if self.look_painter else 1)
@@ -898,6 +899,12 @@ class Viewer:
             self.rebuild_error = plain_error(e)
             return None
         return world, pnt, seen, snaps
+
+    def forest_grows(self, done, ticks):
+        """A new world with the new trees lets its forest settle first (tree_start.py): the message line counts the days."""
+        if not getattr(self, "running", True):
+            raise RuntimeError("Kinmere closes")
+        self.status_msg = f"its forest grows up first: day {done // 100} of {ticks // 100}. Only the first time for these settings"
 
     def after_swap(self, p):
         """spec OPEN B2: the fields of a freshly swapped world, set once the new one is in place."""
@@ -3065,7 +3072,7 @@ def run_gui(v):
             if not err and lowered[0]:
                 hint = ("\nroom lowered to {:,} places: the brain tables hold at most "
                         "that many".format(q.capacity))
-            info.configure(text=err if err else need_line(q, v, kind.get()) + hint + "\n" + (LOWLANDS_HINT if kind.get() == "lowlands" else
+            info.configure(text=err if err else need_line(q, v, kind.get()) + hint + "\n" + (LOWLANDS_HINT + (TREES_HINT % q.tree_settle if q.tree_rules else "") if kind.get() == "lowlands" else
                                                                            smell_text(q.taxis_gain, q.brains)),
                            fg="red" if err else "black")
 

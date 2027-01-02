@@ -252,10 +252,13 @@ class FieldRig:
         self.queue.write_buffer(self.terr_buf, 0, np.ascontiguousarray(packed, np.uint32))
         self.terr_on = 1
 
+    def waves_bytes(self, kq, start, strength16):
+        w = np.concatenate([kq, start[:, None]], axis=1).astype(np.int32)   # (24, 4): k, start
+        return w.tobytes() + np.array([strength16, 0, 0, 0], np.uint32).tobytes()
+
     def make_clouds(self, kq, start, strength16):
         """spec CLOUDS A4: work the cloud table out on the card from clouds.words() and the sun's strength."""
-        w = np.concatenate([kq, start[:, None]], axis=1).astype(np.int32)   # (24, 4): k, start
-        self.queue.write_buffer(self.waves_buf, 0, w.tobytes() + np.array([strength16, 0, 0, 0], np.uint32).tobytes())
+        self.queue.write_buffer(self.waves_buf, 0, self.waves_bytes(kq, start, strength16))
         enc = self.device.create_command_encoder()
         cp = enc.begin_compute_pass()
         cp.set_pipeline(self.pipe_cloud)

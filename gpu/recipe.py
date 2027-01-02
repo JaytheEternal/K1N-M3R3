@@ -32,9 +32,11 @@ def lowlands_params(N=64, seed=1, n0=None, capacity=None, sun=None):
                                sun_total=6000.0 * part if sun is None else sun)
 
 
-def new(kind, p, device="gpu"):
-    """A fresh world at step 0 with its record. plain: only the settings. lowlands: the study's map, body genes and bonds, and
-    four kinds of founders in equal numbers, one per food (the study let them in one after the other, over 8 days)."""
+def new(kind, p, device="gpu", progress=None):
+    """A fresh world at step 0 with its record. plain: only the settings. lowlands: the study's map, body genes and bonds, and four
+    kinds of founders in equal numbers, one per food (the study let them in one after the other, over 8 days).
+    With the new trees its forest has settled for tree_settle days (tree_start.py). That takes a while the first time;
+    progress(done, all) hears how far it is."""
     import savegame
     if kind not in KINDS:
         raise ValueError("unknown kind of world %r" % (kind,))
@@ -48,6 +50,9 @@ def new(kind, p, device="gpu"):
         w.set_terrain(terrain.build(w.p, w.geom, w.K, regions=True, sham=False, natural=True), 32768)
         w.set_bgenes(p.seed)
         w.set_bonds()
+    if p.tree_rules:   # last, so the forest settles under the world's own map and sky
+        import tree_start
+        w.settled = tree_start.settle(w, progress=progress)
     w.record = dict(rules=RULES, start=dict(kind=kind, settings=_settings(p)), changes=[])
     return w
 
@@ -181,7 +186,7 @@ def rerun(record, until, device="gpu", each=None):
     check(record)
     if record["start"] is None:
         raise ValueError("this world's beginning was not written down, so it can only be run on from the save itself")
-    w = new(record["start"]["kind"], gc.GlobeParams(**record["start"]["settings"]), device)
+    w = new(record["start"]["kind"], gc.params_of(record["start"]["settings"]), device)
     todo = list(record["changes"])
     while True:
         while todo and todo[0][0] == w.t:

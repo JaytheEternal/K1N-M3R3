@@ -139,7 +139,7 @@ def rewind_points(kind):
 def again():
     """The recipe writes the choice and the switch down, and makes the same world again."""
     p = recipe.lowlands_params(16, seed=4, n0=200, capacity=4000)
-    p = dataclasses.replace(p, tree_rules=1, forest_spinup=30.0)
+    p = dataclasses.replace(p, tree_rules=1, forest_spinup=30.0, tree_settle=0.0)   # a settled start: test_tree_start.py
     w = recipe.new("lowlands", p)
     check("today's world has no such switch", "tree_shade" not in [s["key"] for s in recipe.switches(fw.world(genes=False, bonds=False, N=16, capacity=10000))])
     fw.run(w, 50)
