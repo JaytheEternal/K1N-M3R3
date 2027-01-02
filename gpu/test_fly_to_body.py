@@ -32,6 +32,7 @@ def direction(lon_deg, lat_deg):
 def fake(view="net", **kw):
     """A Viewer with only the camera fields, no world and no window: the flight must work paused."""
     v = viewer.Viewer.__new__(viewer.Viewer)
+    v.look_painter = None
     v.world, v.view, v.paused = None, view, True
     v.zoom, v.cx, v.cy, v.yaw, v.pitch = 1.0, 0.5, 0.5, 60.0, 20.0
     v.auto_rotate, v.draw_now, v.current_frame = True, False, None

@@ -20,7 +20,8 @@ struct Uq {
   cap: u32, F: u32, S: u32, NN: u32, mode: u32, far: u32,
   has_bond: u32, has_gene: u32, has_forest: u32, sharing: u32,
   elo: f32, ehi: f32, sqr: f32, brain: f32,
-  pad5: u32, passed: u32, split: f32, day: f32   // spec GLASS: steps since the last picture, energy to split at, steps of a day
+  new_trees: u32, passed: u32, split: f32, day: f32,   // new_trees: 1 = the trees inherit height and fruit (tree_ref.py)
+  fruit_drop: f32, pad6: f32, pad7: f32, pad8: f32    // fruit_drop: 2 * u in quanta, the fruit pot's dropping size before the tree's own W
 };
 
 @group(0) @binding(0) var<uniform> lp: LP;
@@ -43,6 +44,7 @@ struct Uq {
 @group(0) @binding(16) var<storage, read_write> mended: array<u32>;   // spec GLASS G9: 2 a slot: who it is, what was seen of it
 @group(0) @binding(17) var<storage, read> width_buf: array<u32>;      // brain size per slot, 0 = has not thought yet
 @group(0) @binding(18) var<storage, read_write> shown: array<atomic<u32>>;     // spec GLASS G7: 0 to 2 = work groups to start, 3 = how many, from 4 on = the slots in the picture
+@group(0) @binding(19) var<storage, read> tree_buf: array<u32>;               // the new trees' table (tree_ref.ROWS by square), read only; a dummy with today's trees
 
 fn frame_row(f: u32, k: u32) -> vec3<f32> {
   let o = f * 9u + k * 3u;
@@ -923,14 +925,18 @@ fn mark(gid: vec3<u32>, nwg: vec3<u32>, below: bool) {
   }
 }
 
-// --- spec QUALITY Q9: tiny moss trees that tower over the creatures. Place, height and form are decoration; how many there are is the
-// forest's cover: a square has a tree with that chance.
+// --- spec QUALITY Q9: tiny moss trees that tower over the creatures. With today's trees place, height and form are decoration; how
+// many there are is the forest's cover: a square has a tree with that chance. With the new trees (uq.new_trees) a covered square
+// holds one tree and its height, its crown and its fruit are the world's own numbers, read from tree_buf on the card: nothing is
+// read back and looking changes nothing. Place and form stay decoration.
 // Q10: from afar a tree is seen from above, a crown inside its own square, so that a forest looks as large as it is. Closer in the tree
 // rises out of its crown, and the crown fades.
 struct Tree { there: bool, foot: vec2<f32>, up: vec2<f32>, tall: f32, face: f32, day: f32,
-              mid: vec2<f32>, du: vec2<f32>, dv: vec2<f32> };   // the crown's middle, and one square along each side, on the screen
+              mid: vec2<f32>, du: vec2<f32>, dv: vec2<f32>,   // the crown's middle, and one square along each side, on the screen
+              crown: f32, ripe: f32 };               // crown radius in squares; fruit ripeness 0 to 1 (new trees; 0 with today's)
 
 const CROWN = 0.42;                                // radius of a crown in squares; its middle is at most 0.06 beside the square's
+const FRUIT = vec3<f32>(255.0, 170.0, 40.0);       // ripe fruit; the same numbers stand in look.py
 
 fn risen() -> f32 { return smoothstep(36.0, 110.0, uq.sq_px); }          // 0 seen from above, 1 at full height
 fn crown_shows() -> f32 { return smoothstep(15.0, 24.0, uq.sq_px) * (1.0 - smoothstep(0.5, 1.0, risen())); }
@@ -970,7 +976,22 @@ fn tree(s: u32) -> Tree {
     lean = lean + 0.5 * vec2<f32>(dot(d, vec3(lp.rx, lp.ry, lp.rz)), -dot(d, vec3(lp.ux, lp.uy, lp.uz)));
   }
   t.up = normalize(lean);
-  t.tall = uq.sq_px * (1.7 + 1.5 * hash3(id + 37)) * up_;
+  t.crown = CROWN;
+  t.ripe = 0.0;
+  if (uq.new_trees == 1u) {
+    // The world's own numbers (tree_ref.ROWS: height row 1 in squares * 65536, 0 to 6; fruit pot row 3 in quanta;
+    // W row 12, /65536). The same sums as look.tree_tall_squares, tree_crown_squares and fruit_ripe: drawn height
+    // in proportion to real height, with a floor so a seedling shows; the crown grows with height too; ripe is
+    // the pot against its dropping size, 2 * u * W.
+    let h = clamp(f32(tree_buf[uq.S + s]) / 65536.0, 0.0, 6.0);
+    t.tall = uq.sq_px * max(0.22, 0.55 * h) * up_;
+    t.crown = CROWN * (0.45 + 0.55 * h / 6.0);
+    let pot = f32(tree_buf[3u * uq.S + s]);
+    let drop = uq.fruit_drop * f32(tree_buf[12u * uq.S + s]) / 65536.0;
+    if (pot > 0.0) { t.ripe = select(1.0, min(1.0, pot / drop), drop > 0.0); }
+  } else {
+    t.tall = uq.sq_px * (1.7 + 1.5 * hash3(id + 37)) * up_;
+  }
   t.face = hash3(id + 71);
   t.day = smoothstep(-0.12, 0.3, dot(d, vec3<f32>(uq.sunx, uq.suny, uq.sunz)));
   t.there = true;
@@ -1005,6 +1026,45 @@ fn tree_part(t: Tree, q: vec2<f32>) -> u32 {
   return 0u;
 }
 
+// How many fruit dots a new tree shows, and whether p is on one of them, standing up:
+// none with an empty pot, then one for the first fruit and up to seven as the pot fills
+// to dropping size; the dots grow with ripeness. Place is decoration, as the tree's is.
+// The same rules as look.fruit_dots and fruit_dot_radius.
+fn fruit_count(t: Tree) -> u32 {
+  if (t.ripe <= 0.0) { return 0u; }
+  return min(7u, 1u + u32(6.0 * min(1.0, t.ripe)));
+}
+
+fn fruit_at(t: Tree, p: vec2<f32>) -> bool {
+  if (t.ripe <= 0.0 || t.tall < 8.0) { return false; }
+  let q = tree_at(t, p);
+  let r = max(1.2, uq.sq_px * (0.03 + 0.05 * t.ripe));
+  let seed = i32(t.face * 997.0);
+  for (var k = 0u; k < 7u; k = k + 1u) {
+    if (k >= fruit_count(t)) { break; }
+    let id = vec3<i32>(seed + i32(k) * 7, 3, 91);
+    let y = 0.32 + 0.58 * hash3(id);
+    let x = (hash3(id + 13) - 0.5) * 1.5 * fronds(t, y);
+    if (length(vec2<f32>(q.x - x, (q.y - y) * t.tall)) <= r) { return true; }
+  }
+  return false;
+}
+
+// The same fruit seen from above, in the crown: c is crown_at's answer (squares from the middle).
+fn fruit_in_crown(t: Tree, c: vec3<f32>) -> bool {
+  if (t.ripe <= 0.0) { return false; }
+  let r = 0.05 + 0.05 * t.ripe;
+  let seed = i32(t.face * 997.0);
+  for (var k = 0u; k < 7u; k = k + 1u) {
+    if (k >= fruit_count(t)) { break; }
+    let id = vec3<i32>(seed + i32(k) * 7, 5, 57);
+    let ang = hash3(id) * 2.0 * PI;
+    let at = vec2<f32>(cos(ang), sin(ang)) * (t.crown * 0.72 * sqrt(hash3(id + 13)));
+    if (distance(c.xy, at) <= r) { return true; }
+  }
+  return false;
+}
+
 // p in the crown seen from above: x, y in squares from its middle, z = 0 in the middle to 1 at the ragged edge; more than 1 is beside it.
 fn crown_at(t: Tree, p: vec2<f32>) -> vec3<f32> {
   let det = t.du.x * t.dv.y - t.du.y * t.dv.x;
@@ -1012,13 +1072,14 @@ fn crown_at(t: Tree, p: vec2<f32>) -> vec3<f32> {
   let q = p - t.mid;
   let e = vec2<f32>(q.x * t.dv.y - q.y * t.dv.x, q.y * t.du.x - q.x * t.du.y) / det;
   let points = 7.0 + floor(4.0 * t.face);
-  let edge = CROWN * (0.86 + 0.14 * cos(points * atan2(e.y, e.x + 1e-6) + 40.0 * t.face));
+  let edge = t.crown * (0.86 + 0.14 * cos(points * atan2(e.y, e.x + 1e-6) + 40.0 * t.face));
   return vec3<f32>(e, length(e) / edge);
 }
 
 fn crown_colour(t: Tree, p: vec2<f32>) -> vec3<f32> {
   let c = crown_at(t, p);
   let light = t.day * vec3<f32>(1.05, 1.02, 0.95) + (1.0 - 0.6 * t.day) * vec3<f32>(0.32, 0.38, 0.52);
+  if (fruit_in_crown(t, c)) { return FRUIT * light * (0.8 + 0.4 * t.ripe); }
   let green = mix(vec3<f32>(38.0, 108.0, 66.0), vec3<f32>(88.0, 132.0, 58.0), t.face);
   let f = fract(3.0 * min(c.z, 0.999));            // three tiers, each throws a shadow on the one below it
   let q = p - t.mid;
@@ -1048,12 +1109,13 @@ fn trees(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups)
   }
   if (t.tall < 1.0) { return; }
   let top = t.foot + t.up * t.tall;
-  let wide = vec2<f32>(0.28 * t.tall, 0.1 * t.tall);
+  let wide = vec2<f32>(0.28 * t.tall + 0.09 * uq.sq_px, 0.1 * t.tall);   // the extra room is for fruit dots at the fronds' edge
   let box = pixel_box(min(t.foot, top) - wide, max(t.foot, top) + wide);
   let front = u32(clamp(t.foot.y / f32(lp.H) * 2048.0 + 1024.0, 1.0, 8190.0));   // the nearer foot stands in front
   for (var iy = box.y + i32(i % slices); iy <= box.w; iy = iy + i32(slices)) {
     for (var ix = box.x; ix <= box.z; ix = ix + 1) {
-      if (tree_part(t, tree_at(t, vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5))) > 0u) {
+      let at = vec2<f32>(f32(ix) + 0.5, f32(iy) + 0.5);
+      if (tree_part(t, tree_at(t, at)) > 0u || fruit_at(t, at)) {
         atomicMax(&glow[5u * (u32(iy) * lp.W + u32(ix)) + 4u], (front << 19u) | s);
       }
     }
@@ -1063,6 +1125,7 @@ fn trees(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups)
 fn tree_colour(t: Tree, p: vec2<f32>) -> vec3<f32> {
   let light = t.day * vec3<f32>(1.05, 1.02, 0.95) + (1.0 - 0.6 * t.day) * vec3<f32>(0.32, 0.38, 0.52);
   let q = tree_at(t, p);
+  if (fruit_at(t, p)) { return FRUIT * light * (0.8 + 0.4 * t.ripe); }
   let shade = 0.35 + 0.75 * clamp(q.y, 0.0, 1.0);  // dark at the foot, light at the tip
   if (tree_part(t, q) == 2u) { return vec3<f32>(132.0, 106.0, 70.0) * light * shade; }
   let y = q.y + 0.22 * abs(q.x) / t.tall;
@@ -1188,7 +1251,7 @@ fn finish(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups
       // See-through where it would hide a creature or a bond, only as far as that is
       // visible: 0.92 while it is still a speck, 0.18 once the body is fully there.
       let hides = select(0.92, select(mix(0.92, 0.18, m), 0.18, m >= 1.0), key > 0u);
-      if (tree_part(t, tree_at(t, here)) > 0u) {
+      if (tree_part(t, tree_at(t, here)) > 0u || fruit_at(t, here)) {
         col = mix(col, tree_colour(t, here) * uq.dim, hides * min(1.0, 2.0 * uq.forest));
       } else {
         col = mix(col, crown_colour(t, here) * uq.dim, hides * min(1.0, 2.0 * uq.forest) * crown_shows());

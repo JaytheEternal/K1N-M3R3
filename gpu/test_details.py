@@ -46,6 +46,20 @@ check("a reading from after a rewind is ignored", top(before=dict(step=9 * DAY, 
 check("an older reading of nobody is ignored", top(before=dict(old, alive=0)), top())
 check("last minute of a day", top(step=DAY - 1, alive=5), "It is 23:59 on day 1, and 5 creatures are alive.")
 check("no world", details.top_line(None), "No world is open right now.")
+
+# ---- the window title
+def title(**k):
+    return details.window_title(dict(dict(kind="lowlands", N=64, seed=2, step=2 * DAY,
+                                          day_steps=DAY, paused=True, alive=12345), **k))
+
+
+check("title: kind, size, seed, day, alive, paused", title(),
+      "Kinmere: lowlands world, size 64, seed 2, day 3, 12,345 alive, paused")
+check("title: running", title(paused=False),
+      "Kinmere: lowlands world, size 64, seed 2, day 3, 12,345 alive, running")
+check("title: alive not counted yet, no number is made up", title(alive=None, step=0),
+      "Kinmere: lowlands world, size 64, seed 2, day 1, paused")
+check("title: no world", details.window_title(None), "Kinmere: no world open")
 for alive in (None, 0, 1, 5, 373623):
     for paused in (False, True):
         for before in (None, old):

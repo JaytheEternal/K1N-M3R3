@@ -9,6 +9,7 @@ disc per creature.
 """
 import math
 import os
+import time
 
 import numpy as np
 import wgpu
@@ -20,6 +21,7 @@ import bp_terrain
 import bond_run
 import body_stats
 import terrain
+import tree_ref as tr
 from painter import rgb_of
 
 NEAR = 8.0                                          # spec LOOK L6: from this width of a square on, creatures are discs
@@ -30,6 +32,72 @@ FULL_QUALITY = 22.0   # spec QUALITY Q5: from here on the body is fully there, a
 NERVE, GOLD = (178, 96, 255), (255, 214, 110)     # spec GLASS G4, G9; the same numbers stand in look.wgsl
 CLOUD = (225, 230, 238)                             # spec CLOUDS D: the dot in the key
 FOREST, BOND = (22, 70, 38), (235, 235, 225)        # spec LOOK L4, L8; the same numbers stand in look.wgsl
+FRUIT = (255, 170, 40)                              # ripe fruit on a new tree; the same numbers stand in look.wgsl
+TREE_FLOOR = 0.22                                   # squares: the shortest a new tree is drawn, so a seedling still shows
+TREE_SCALE = 0.55                                   # drawn squares for each real square of height (0 to 6, tree_ref.TOP16)
+
+
+def tree_tall_squares(height16):
+    """How tall a new tree stands in the picture, in squares, from its real height
+    (tree_ref.HEIGHT: squares * 65536, 0 to 6). In proportion, 0.55 drawn squares
+    to one real square, so the tallest tree (6) stands 3.3 squares, about as tall
+    as the tallest decoration tree of the old forest (3.2); below about 0.4 squares
+    the floor holds it at TREE_FLOOR so a seedling does not vanish. The same sums
+    stand in look.wgsl (tree()). Pure: no graphics card."""
+    h = min(max(float(height16) / 65536.0, 0.0), 6.0)
+    return max(TREE_FLOOR, TREE_SCALE * h)
+
+
+def tree_crown_squares(height16):
+    """The radius of a new tree's crown seen from above, in squares, from its real
+    height: 0.42 (the old crown, CROWN in look.wgsl) for a tree 6 squares tall,
+    down to 0.45 of that for a seedling, so height shows from afar too and the
+    crown never leaves its own square. The same sums stand in look.wgsl. Pure."""
+    h = min(max(float(height16) / 65536.0, 0.0), 6.0)
+    return 0.42 * (0.45 + 0.55 * h / 6.0)
+
+
+def fruit_ripe(pot, tw16, u):
+    """How ripe a new tree's fruit is, 0 to 1: the fruit pot (tree_ref.POT, in
+    quanta) against the size at which it drops, 2 * u * W, where W is the tree's
+    own trait (tree_ref.TW, /65536) and u is tree_ref.unit(p). No pot, no fruit;
+    a tree whose W is 0 drops whatever it has, so any pot it holds is ripe.
+    The same sums stand in look.wgsl (tree()). Pure: no graphics card."""
+    if pot <= 0:
+        return 0.0
+    drop = 2.0 * float(u) * float(tw16) / 65536.0
+    if drop <= 0.0:
+        return 1.0
+    return min(1.0, float(pot) / drop)
+
+
+def fruit_dots(ripe):
+    """How many fruit dots a new tree shows: none with an empty pot, then one
+    for the first fruit and up to seven as the pot fills to dropping size.
+    The same rule stands in look.wgsl (fruit_count). Pure."""
+    if ripe <= 0.0:
+        return 0
+    return min(7, 1 + int(6.0 * min(1.0, float(ripe))))
+
+
+def fruit_dot_radius(sq_px, ripe):
+    """The radius of one fruit dot on the screen, in pixels: it grows with the
+    square and with ripeness, and never below 1.2 pixels, so ripe fruit is
+    visible as soon as the trees themselves are. The same sums stand in
+    look.wgsl (fruit_at). Pure."""
+    return max(1.2, float(sq_px) * (0.03 + 0.05 * min(1.0, max(0.0, float(ripe)))))
+
+
+def tree_legend(new_trees, forest_shown):
+    """The guide rows about trees in the Quality look, (colour or None, text):
+    with today's trees their height is decoration, as it always was; with the
+    new trees the height and the fruit are the world's own numbers. Pure."""
+    if not new_trees:
+        return [(None, "hills and tree height are only for looks")]
+    if not forest_shown:
+        return [(None, "hills are only for looks; tree height is real (the forest slider is off)")]
+    return [(FRUIT, "orange dots: fruit on the tree, more and bigger as it ripens"),
+            (None, "hills are only for looks; taller trees really are taller")]
 
 
 def tree_slices(sq_px):
@@ -143,6 +211,46 @@ class SkyClock:
         return self.sky
 
 
+class SizeClock:
+    """When the body sizes behind colour "size" are worked out again.
+
+    Working them out reads the bond table back from the card and counts the
+    bodies on the processor, which is far too slow to do for every picture.
+    While the world runs they are worked out at most once a second, so the
+    colours can lag a little; the guide says which step they are from. A
+    world that stands still (paused, or stepped by hand) catches up within
+    SETTLE seconds, and the first picture, a rewind and forget() (the colour
+    was just switched on) work them out at once. The time and the step are
+    arguments, so it can be tested without a window or a card."""
+
+    EVERY = 1.0         # seconds between workings-out while the world runs
+    SETTLE = 0.25       # a step that stands this long is worked out exactly
+
+    def __init__(self):
+        self.step = None        # the step the sizes on the card were made from
+        self.at = None          # clock time they were made
+        self.seen = None        # the step of the last size-colour picture
+        self.since = None       # clock time that step was first seen
+        self.due = True         # work them out at the next picture, whatever
+
+    def forget(self):
+        """The next size-colour picture works the sizes out at once."""
+        self.due = True
+
+    def advance(self, now, step):
+        """True when the caller must work the sizes out for this picture; that
+        working-out is recorded here, so the caller must really do it."""
+        step = int(step)
+        if step != self.seen:
+            self.seen, self.since = step, now
+        if (self.due or self.step is None or step < self.step
+                or (step != self.step and (now - self.at >= self.EVERY
+                                           or now - self.since >= self.SETTLE))):
+            self.step, self.at, self.due = step, now, False
+            return True
+        return False
+
+
 class LookPainter:
     def __init__(self, world, refresh=30):
         """refresh: how many paint() calls between energy percentile
@@ -155,6 +263,8 @@ class LookPainter:
         self.glassy = False                         # did the last picture show glass (spec GLASS G5)?
         self._calls = 0
         self._sized = None                          # (alive row, bond table) the body sizes on the card were made from
+        self.size_clock = SizeClock()               # when they are worked out again (not every picture: too slow)
+        self.size_step = None                       # the step they were made from, for the guide; None = not yet
         self._elo = self._ehi = None                # not read yet
         d = world.device
         p = world.p
@@ -189,6 +299,7 @@ class LookPainter:
             ent(16, wgpu.BufferBindingType.storage),
             ent(17, wgpu.BufferBindingType.read_only_storage),
             ent(18, wgpu.BufferBindingType.storage),
+            ent(19, wgpu.BufferBindingType.read_only_storage),
         ])
         self.bgl = bgl
         pl = d.create_pipeline_layout(bind_group_layouts=[bgl])
@@ -203,7 +314,7 @@ class LookPainter:
         st = wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_SRC | wgpu.BufferUsage.COPY_DST
         self.lp_buf = d.create_buffer(size=80, usage=(wgpu.BufferUsage.UNIFORM
                                                        | wgpu.BufferUsage.COPY_DST))
-        self.uq_buf = d.create_buffer(size=112, usage=(wgpu.BufferUsage.UNIFORM
+        self.uq_buf = d.create_buffer(size=128, usage=(wgpu.BufferUsage.UNIFORM
                                                        | wgpu.BufferUsage.COPY_DST))
         self.count_size = 4 * (4 * S + 1)          # bond counter, then count and colour sums of the squares (L6)
         self.counts_buf = d.create_buffer(size=self.count_size, usage=st)
@@ -239,6 +350,7 @@ class LookPainter:
         p = world.p
         forest = getattr(world, "forest", None)
         cover = forest.rig.cover[forest.rig.cur] if forest is not None else self._dummy
+        trees = self._tree_table(world)     # the new trees' own table, read on the card; nothing is read back
         # spec LOOK L2: the ground table is built on the CPU from the map and
         # rebuilt whenever the map object changes.
         if world.terrain is not self._terr_obj:
@@ -252,7 +364,7 @@ class LookPainter:
                 data=kinds.astype(np.uint32), usage=wgpu.BufferUsage.STORAGE)
         self._bg = world.device.create_bind_group(layout=self.bgl, entries=[
             e(0, self.lp_buf, 80),
-            e(1, self.uq_buf, 112),
+            e(1, self.uq_buf, 128),
             e(2, world.parts_buf, world.parts_size),
             e(3, world.fld.nq_buf, 12 * p.S),
             e(4, self.frames_buf, self.frames_size),
@@ -272,7 +384,17 @@ class LookPainter:
             e(16, self.mended_buf, 8 * p.capacity),
             e(17, self._widths(world), 4 * p.capacity if self._widths(world) is not self._dummy else 16),
             e(18, self.shown_buf, 16 + 4 * p.capacity),
+            e(19, trees, 4 * len(tr.ROWS) * p.S if trees is not self._dummy else 16),
         ])
+
+    def _tree_table(self, world):
+        """The new trees' table on the card (tree_world.TreeWorld.T, tree_ref.ROWS
+        by square), or the dummy in a world with today's trees or none. The
+        painter only reads it, in look.wgsl; looking never changes the world."""
+        forest = getattr(world, "forest", None)
+        if forest is not None and getattr(world.p, "tree_rules", 0) and hasattr(forest, "T"):
+            return forest.T
+        return self._dummy
 
     def _widths(self, world):
         """spec GLASS: the size of every brain, where brains can differ (brain v2)."""
@@ -331,15 +453,27 @@ class LookPainter:
         else:
             self._elo, self._ehi = 0.0, 0.0
 
-    def _write_sizes(self):
-        """spec LOOK L5: colour "size" classes from the current bond table,
-        uploaded as one u32 per slot. Without bonds everybody is alone."""
+    def forget_sizes(self):
+        """Work the body sizes out at the next size-colour picture, however
+        soon: the colour was just switched on, or the world went back."""
+        self.size_clock.forget()
+
+    def _write_sizes(self, now=None):
+        """spec LOOK L5: colour "size" classes from the bond table, uploaded
+        as one u32 per slot. Without bonds everybody is alone. Reading the
+        table back and counting the bodies is too slow for every picture, so
+        SizeClock says when: about once a second while the world runs, and
+        exactly once it stands still. Between workings-out the classes on
+        the card stay, and size_step says which step they are from."""
         world = self.world
+        if not self.size_clock.advance(time.monotonic() if now is None else now, world.t):
+            return
+        self.size_step = int(world.t)
         row = np.frombuffer(world.device.queue.read_buffer(world.parts_buf, 4 * gc.ROW_ALIVE * self.cap, 4 * self.cap), np.uint32)
         bond = world.bonds() if world.bond_on else None
         same = self._sized is not None and np.array_equal(row, self._sized[0]) and (
             bond is self._sized[1] if bond is None or self._sized[1] is None else np.array_equal(bond, self._sized[1]))
-        if same:                                    # a paused world: the classes on the card still hold
+        if same:                                    # nothing moved: the classes on the card still hold
             return
         self._sized = (row, bond)
         alive = row == 1
@@ -364,7 +498,7 @@ class LookPainter:
             self._cloud_image = self.image_buf
             self._cloud_bg = d.create_bind_group(layout=self._cloud_pipe.get_bind_group_layout(0), entries=[
                 {"binding": b, "resource": {"buffer": buf, "offset": 0, "size": size}} for b, buf, size in (
-                    (0, self.lp_buf, 80), (1, self.uq_buf, 112), (2, self.frames_buf, self.frames_size), (3, self._sky_buf, self._sky_buf.size),
+                    (0, self.lp_buf, 80), (1, self.uq_buf, 128), (2, self.frames_buf, self.frames_size), (3, self._sky_buf, self._sky_buf.size),
                     (4, self.image_buf, self.image_size))])
         words = sky_numbers(p.cloud_seed, p.clouds, sky_step, p.day_steps, opacity)
         d.queue.write_buffer(self._sky_buf, 0, words.astype(np.float32).tobytes())
@@ -403,7 +537,7 @@ class LookPainter:
         self._sync_group(world)
 
         mode = 1 if colour == "size" else 0
-        if mode == 1:
+        if mode == 1 and creatures:     # hidden creatures need no sizes worked out
             self._write_sizes()
 
         self._calls += 1
@@ -433,16 +567,19 @@ class LookPainter:
                             1 if world.bgene_seed is not None else 0,
                             1 if world.forest is not None else 0,
                             1 if world.bgene_seed is not None and not world.bond_shut else 0], np.uint32).tobytes()
+        new_trees = 1 if self._tree_table(world) is not self._dummy else 0
         if not far and (self._elo is None or self._calls % self.refresh == 0):   # the shader needs the sizes first
-            world.device.queue.write_buffer(self.uq_buf, 0, np.frombuffer(uq_head + uq_tail + bytes(32), np.uint8))
+            world.device.queue.write_buffer(self.uq_buf, 0, np.frombuffer(uq_head + uq_tail + bytes(48), np.uint8))
             self._refresh_energy()
         now = int(world.t)
         if self._seen_t is not None and now < self._seen_t:         # the world went back in time: forget what was seen
             enc0 = world.device.create_command_encoder(); enc0.clear_buffer(self.mended_buf); world.device.queue.submit([enc0.finish()])
             self._seen_t = None
         passed = 0 if self._seen_t is None else now - self._seen_t
+        # new_trees and the fruit's dropping size (2 * u quanta, fruit_ripe) ride at the end of the uniform
         uq_end = (np.array([self._elo or 0.0, self._ehi or 0.0, sq_px, brain_units(p)], np.float32).tobytes()
-                  + np.array([0, passed], np.uint32).tobytes() + np.array([p.split_q, p.day_steps], np.float32).tobytes())
+                  + np.array([new_trees, passed], np.uint32).tobytes() + np.array([p.split_q, p.day_steps], np.float32).tobytes()
+                  + np.array([2.0 * tr.unit(p) if new_trees else 0.0, 0.0, 0.0, 0.0], np.float32).tobytes())
         world.device.queue.write_buffer(self.uq_buf, 0,
                                         np.frombuffer(uq_head + uq_tail + uq_end, np.uint8))
 
@@ -513,7 +650,8 @@ class LookPainter:
         switched on) or the current forest cover changed."""
         forest = getattr(world, "forest", None)
         key = (world.bond_buf, world.bgene_buf, world.bond_on, world.bgene_seed is None,
-               forest.rig.cover[forest.rig.cur] if forest is not None else None, world.terrain)
+               forest.rig.cover[forest.rig.cur] if forest is not None else None, world.terrain,
+               self._tree_table(world))
         if self._bg_key is None or any(a is not b for a, b in zip(key, self._bg_key)):
             self._bg_key = key
             self._make_group(world)

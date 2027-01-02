@@ -77,6 +77,7 @@ def fake(world=None, **kw):
     v.world = world
     v.params = world.p if world is not None else types.SimpleNamespace(N=N, F=4, bp_on=1)
     v.px, v.view, v.look, v.quality, v.shapes, v.creatures = 2, "net", "world", False, True, True
+    v.look_painter = None
     v.zoom, v.cx, v.cy, v.yaw, v.pitch = 1.0, 0.5, 0.5, 60.0, 20.0
     v.picture_sun = np.array([1.0, 0.0, 0.0])
     v.card_gen, v.pending_card, v.card_found, v.card, v.card_watch, v.next_card_t = 0, None, None, None, None, 0.0
