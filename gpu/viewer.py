@@ -1077,6 +1077,16 @@ class Viewer:
         if self.rewind_on:
             self.next_snap = self.world.t + SNAP_EVERY
 
+    @property
+    def status_msg(self):
+        """The last message. Each one is counted, so that the same words said again are shown again."""
+        return self._status_msg
+
+    @status_msg.setter
+    def status_msg(self, text):
+        self._status_msg = text
+        self.status_n = getattr(self, "status_n", 0) + 1
+
     def rewind_reach(self):
         """spec OPEN O7: how many steps rewind can go back now, or None while it is off."""
         if not self.rewind_on:
@@ -2775,6 +2785,11 @@ def run_gui(v):
         """The sentence on top, and under it the last message. Nothing is touched while nothing changed."""
         text, wide = details.top_line(v.top_facts()), root.winfo_width()
         said, bad = message_now()
+        now = time.monotonic()
+        if (said, bad, v.status_n) != show_top.news:
+            show_top.news, show_top.since = (said, bad, v.status_n), now
+        if details.over(said, bad, now - show_top.since):
+            said = ""                       # good news goes by itself; Details keeps it under Latest
         if (text, said, bad, wide) == show_top.shown:
             return
         show_top.shown = (text, said, bad, wide)
@@ -2785,7 +2800,8 @@ def run_gui(v):
                 notice.pack(side="top", fill="x", after=topbar)
         elif notice.winfo_manager():
             notice.pack_forget()
-    show_top.shown = None
+    show_top.shown = show_top.news = None
+    show_top.since = 0.0
 
     details_win = [None]   # the Details window, one at a time; while it is closed none of its text is made
     details_cells = {}     # (group, name) -> the label of its value
@@ -4161,6 +4177,13 @@ def run_gui(v):
         want("a failed save is shown, in red", notice.winfo_manager() == "pack" and notice.cget("text") == v.status_msg and notice.cget("bg") == "#b00000")
         v.status_msg = "saved a.kin"; show_top()
         want("a save is shown, not in red", notice.cget("text") == "saved a.kin" and notice.cget("bg") != "#b00000")
+        show_top.since -= details.GOOD_NEWS_S; show_top()
+        want("good news goes by itself", not notice.winfo_manager() and message_now()[0] == "saved a.kin")
+        v.status_msg = "saved a.kin"; show_top()
+        want("the same news again is shown again", notice.winfo_manager() == "pack")
+        v.status_msg = "SAVE FAILED: OSError: disk full"; show_top(); show_top.since -= 3600; show_top()
+        want("a failure stays", notice.winfo_manager() == "pack" and notice.cget("text") == v.status_msg)
+        v.status_msg = "saved a.kin"; show_top()
         v.details_facts = lambda text: made.append(1) or kept_facts(text)
         for _ in range(3):
             loop.words_due = True; time.sleep(0.02); root.update()

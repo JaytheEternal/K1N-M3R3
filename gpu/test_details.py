@@ -73,6 +73,12 @@ check("nor is one with FAILED at its start", details.message("saving FAILED_run.
 check("a failed new world stays in sight beside a save", details.message("saving a.kin...", "", "no room"),
       ("NEW WORLD FAILED: no room   saving a.kin...", True))
 
+# ---- how long a message stays
+for text, bad, seconds, want in (("saved a.kin", False, 7.9, False), ("saved a.kin", False, 8, True), ("SAVE FAILED: OSError: disk full", True, 9999, False),
+                                 ("saving a.kin...", False, 9999, False), ("saving a.kin... Kinmere closes when it is done", False, 9999, False),
+                                 ("loading...", False, 9999, False), ("opening a new world of size 64...", False, 9999, False)):
+    check(f"after {seconds} s: {text}", details.over(text, bad, seconds), want)
+
 # ---- Details: the groups, word for word
 FACTS = dict(step=12900, clock="day 4 of year 1, 00:00", sun=6000.0, N=128, capacity=450000, headroom=37, alive=373623,
              ledger=dict(births=41, deaths=39, error=0), paused=False, speed=50, steps_s=49.84, pictures_s=59.7, painter="gpu",
