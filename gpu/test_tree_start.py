@@ -168,6 +168,25 @@ def copies():
     check("the folder keeps the %d used last" % tree_start.KEEP, len(os.listdir(folder)) == tree_start.KEEP)
     made()                                          # the first one is long gone: back in the folder now
     check("fewer founders, less room: the copy fits", made(n0=1000, capacity=10000)[1]["copy"] is True)
+    # Kinmere in a place that can't be written to: the copies go to the spare folder, and are found there. A plain file in the
+    # way stands for such a place, as it refuses a folder on every system and for every user.
+    kept = tree_start.OWN, tree_start.SPARE, tree_start.FOLDER
+    shut = os.path.join(tempfile.mkdtemp(), "shut")
+    open(shut, "w").close()
+    spare = os.path.join(tempfile.mkdtemp(), "Kinmere", "tree-starts")
+    try:
+        tree_start.OWN = tree_start.FOLDER = os.path.join(shut, "tree-starts")
+        tree_start.SPARE = spare
+        first, second = tree_start.settle(world()), tree_start.settle(world())
+        check("own folder can't be written to: grown once, then taken from the spare one",
+              not first["copy"] and second["copy"] and len(os.listdir(spare)) == 1)
+        check("a folder that was asked for by name has no spare", tree_start.settle(world(), folder=os.path.join(shut, "x"))["copy"] is False)
+        tree_start.OWN = tree_start.FOLDER = os.path.join(tempfile.mkdtemp(), "tree-starts")
+        tree_start.SPARE = os.path.join(tempfile.mkdtemp(), "spare")
+        check("own folder can be written to: the copy lies there and the spare one is never made",
+              not tree_start.settle(world())["copy"] and len(os.listdir(tree_start.OWN)) == 1 and not os.path.exists(tree_start.SPARE))
+    finally:
+        tree_start.OWN, tree_start.SPARE, tree_start.FOLDER = kept
     # every setting counts unless it is on the short list of those that can't touch the trees
     fields = {f.name for f in dataclasses.fields(gc.GlobeParams) if f.init}
     check("the settings left out are real ones", set(tree_start.NOT_THE_TREES) <= fields)

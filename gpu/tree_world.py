@@ -14,12 +14,13 @@ import tree_ref as tr
 STATE = ("ttab", "tcatch", "tcover", "ttick")   # everything that lasts: saves, rewind and the tests go by this list
 COUNTS = ("store", "captured", "moved", "fruit", "rot", "living", "births", "sprouts", "deaths_soil", "deaths_debt", "overflow")
 WORDS = 10 + len(tr.ROWS) + 3                   # numbers a square: today's forest rig, the rows, caught light, who, gift
-PASSES = ("give", "total_up", "choose", "ground", "live", "shade", "settle")
+PASSES = ("give", "total_up", "rows_up", "choose", "ground", "live", "shade", "settle")
+EVERY_STEP = ("give", "total_up", "rows_up")     # these never change the table T
 
 
 def table_bytes(N):
     """the small tables that a world size needs once"""
-    return 4 * (54 + 1025 + N + 1) + 8 * len(COUNTS) + 144
+    return 4 * (54 + 1025 + N + 1) + 8 * (len(COUNTS) + 1) + 144
 
 
 class TreeWorld:
@@ -40,7 +41,9 @@ class TreeWorld:
         rw = u.STORAGE | u.COPY_SRC | u.COPY_DST
         self.T = device.create_buffer(size=4 * len(tr.ROWS) * S, usage=rw)
         self.caught, self.who, self.gift = (device.create_buffer(size=4 * S, usage=rw) for _ in range(3))
-        self.sums = device.create_buffer(size=8 * len(COUNTS), usage=rw)
+        self.sums = device.create_buffer(size=8 * (len(COUNTS) + 1), usage=rw)   # COUNTS, then what the table T holds
+        self.totals = self.sums                  # the name a ForestWorld has for it
+        self.in_rows, self.asked = None, False   # the energy in the table T as last counted, None = not known; do the sums hold a step's answer
         self.params = device.create_buffer(size=144, usage=u.UNIFORM | u.COPY_DST)
         words = np.concatenate([tab.axes.ravel(), tab.first, tab.edge]).astype(np.int32)
         self.tab = device.create_buffer_with_data(data=words, usage=u.STORAGE)
@@ -48,7 +51,7 @@ class TreeWorld:
         self.fixed = [p.N, tab.stride, tab.per_square, top & 0xFFFFFFFF, top >> 32]
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "trees.wgsl")) as f:
             module = device.create_shader_module(code=f.read())
-        uses = dict(give=(0, 1, 2, 3, 6, 7, 8, 14), total_up=(0, 1, 2, 14), choose=(0, 1, 3, 4, 5, 9, 11),
+        uses = dict(give=(0, 1, 2, 3, 6, 7, 8, 14), total_up=(0, 2, 14), rows_up=(0, 1, 14), choose=(0, 1, 3, 4, 5, 9, 11),
                     ground=(0, 1, 3, 4, 5, 6, 8, 9, 10, 14), live=(0, 1, 2, 3, 6, 8, 14), shade=(0, 1, 12, 13),
                     settle=(0, 1, 2, 3, 4, 5, 6, 8, 9, 14))
         self.pipe, self.bg = {}, ({}, {})
@@ -94,6 +97,7 @@ class TreeWorld:
         self.queue.write_buffer(self.T, 0, np.ascontiguousarray(d["ttab"], np.uint32))
         self.queue.write_buffer(self.caught, 0, np.ascontiguousarray(d["tcatch"], np.uint32))
         self.tick_no = int(d["ttick"])
+        self.in_rows, self.asked = None, False
 
     def row(self, r):
         return np.frombuffer(self.queue.read_buffer(self.T, 4 * r * self.S, 4 * self.S), np.uint32).copy()
@@ -131,11 +135,17 @@ class TreeWorld:
                 sv = gc.sun_vector(self.p, t + self.n.every * tr.TICK // 2)
             names.append("settle")
         self.queue.write_buffer(self.params, 0, self.words(sv, bool(names)))
-        self.queue.write_buffer(self.sums, 0, np.zeros(len(COUNTS), np.uint64))
         self.tick_no += bool(names)
-        self.passes(cp, c, names + ["give", "total_up"])
+        if names:
+            self.passes(cp, c, names)            # the table changes, so it has to be counted again
+        count = self.in_rows is None
+        self.queue.write_buffer(self.sums, 0, np.array([0] * len(COUNTS) + [0 if count else self.in_rows], np.uint64))
+        self.passes(cp, c, ["rows_up"] * count + ["give", "total_up"])
+        self.in_rows, self.asked = None, True    # not known until this step's answer is read
 
     def passes(self, cp, c, names):
+        if any(name not in EVERY_STEP for name in names):
+            self.in_rows, self.asked = None, False
         for name in names:
             cp.set_pipeline(self.pipe[name])
             cp.set_bind_group(0, self.bg[c][name])
@@ -143,7 +153,15 @@ class TreeWorld:
 
     def read_totals(self):
         """The counts of this step. store: all the energy trees and heaps hold; drip and dumped: today's names for fruit and rot."""
-        d = dict(zip(COUNTS, (int(x) for x in np.frombuffer(self.queue.read_buffer(self.sums), np.uint64))))
+        return self.totals_of(np.frombuffer(self.queue.read_buffer(self.sums), np.uint64))
+
+    def totals_of(self, sums):
+        """read_totals() from a copy of the sums that was read already"""
+        sums = [int(x) for x in sums]
+        d = dict(zip(COUNTS, sums))
+        d["store"] += sums[-1]
+        if self.asked:
+            self.in_rows = sums[-1]
         d["overflow"] = d["overflow"] != 0
         return dict(d, drip=d["fruit"], dumped=d["rot"])
 

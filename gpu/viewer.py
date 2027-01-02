@@ -19,6 +19,7 @@ import memory_need
 import rewind_card
 import snap_globe as sg
 import body_stats
+import clouds
 import details
 import study
 import viewer_style
@@ -33,6 +34,7 @@ import painter
 import readout
 import recipe
 import saves_folder
+import senses
 import terrain
 
 # (steps per tick, max real steps per second or None). The first 5 are SLOW levels (Owner 12/9: x1 too fast to watch).
@@ -60,7 +62,7 @@ KEYS = [
     ("Sim", "n", "new world", ("n",)),
     ("View", "v", "net / map / sphere", ("v",)),
     ("View", "w", "look: the world / the data (film colours or measuring colours)", ("w",)),
-    ("View", "l", "world look: Quality on / off (solid creatures that turn to glass close up, tiny trees, seen from above until you come close; hills, tree height, soft edges, the air and the light on a creature are only decoration)", ("l",)),
+    ("View", "l", "world look: Quality on / off (solid creatures that turn to glass close up, tiny trees, seen from above until you come close; hills, soft edges, the air and the light on a creature are only decoration, and tree height is too unless the world has the new trees, whose height and fruit are real)", ("l",)),
     ("View", "a", "world look: hide / show the creatures and their bonds (they live on)", ("a",)),
     ("View", "x", "world look: colour by way of life / by body size", ("x",)),
     ("View", "c", "data look: creature symbols on / off", ("c",)),
@@ -618,7 +620,7 @@ class Viewer:
         self.card_fallback = False
         self.lock = threading.Lock()
         self.running = True
-        self.pending = None          # GlobeParams of a requested new world (worker builds it)
+        self.pending = None          # (GlobeParams, kind, switches to start on) of a requested new world (worker builds it)
         self.rebuild_error = None    # message of the last failed rebuild, else None
         self.rebuilds = 0            # successful rebuilds so far
         self.pending_save = None     # path the worker should save to (spec v0.4 V4B)
@@ -745,11 +747,13 @@ class Viewer:
             return "sun must be 0 or more"
         return None
 
-    def request_new_world(self, p, kind="plain"):
+    def request_new_world(self, p, kind="plain", switches=()):
         """Ask the worker thread to replace the world with one built from p (safe from the GUI).
+        switches: switches of the new world to throw on at step 0, before its first step and
+        before its first rewind point, so it starts with them on and going back keeps them.
         The message line says so at once, before the work starts."""
         self.status_msg = f"opening a new world of size {p.N}..."
-        self.pending = (p, kind)
+        self.pending = (p, kind, tuple(switches))
 
     def brain_room(self, p):
         """Most places a world with these settings may have, or None when the brain tables
@@ -880,9 +884,11 @@ class Viewer:
             self.latest = None
         pygc.collect()
 
-    def build(self, p, world=None, kind="plain"):
+    def build(self, p, world=None, kind="plain", switches=()):
         """spec OPEN O2: everything that can fail, before the old world is dropped: the world, its picture
-        and a NEW Snap ring with its first snapshot. On error the text goes to self.rebuild_error."""
+        and a NEW Snap ring with its first snapshot. On error the text goes to self.rebuild_error.
+        switches are thrown on a world built here (never on one handed in, as a load is), at step 0
+        and before the first snapshot: the record writes them down, so a rerun and a rewind agree."""
         self.rebuild_error = None
         try:
             if world is None:
@@ -890,6 +896,10 @@ class Viewer:
                 if err is not None:
                     raise ValueError(err)
                 world = recipe.new(kind, p, self.args.world, progress=self.forest_grows)
+                offered = [s["key"] for s in recipe.switches(world)]
+                for key in switches:
+                    if key in offered:      # a switch this world cannot have is left alone
+                        recipe.flip(world, key, True)
             pnt = (painter.GpuPainter(world, refresh=self.painter.refresh if self.painter else 1)
                    if self.painter_name == "gpu" else None)
             seen = (look.LookPainter(world, refresh=self.look_painter.refresh if self.look_painter else 1)
@@ -956,7 +966,7 @@ class Viewer:
         self.status_msg = f"LOAD FAILED: {err}. A small new world is open instead"
         return True
 
-    def rebuild(self, p, world=None, close_first=False, kind="plain"):
+    def rebuild(self, p, world=None, close_first=False, kind="plain", switches=()):
         """Worker thread only. Build a new world from p, then swap world, painter and snapshots at once.
         spec OPEN O2: on any error the open world stays the same object, unchanged, and the message goes to
         self.rebuild_error."""
@@ -964,7 +974,7 @@ class Viewer:
         self.open_failure = (None, False)
         if close_first:
             self.drop_world()              # spec OPEN O5: closed first, so its memory comes back
-        built = self.build(p, world, kind)
+        built = self.build(p, world, kind, switches)
         if built is None:
             pygc.collect()                 # spec OPEN O5b: nothing half built stays referenced
             err = self.rebuild_error
@@ -1113,6 +1123,8 @@ class Viewer:
         if t is not None:
             self.free_click_copies()        # copies of pictures from before the rewind are gone
             self.turn_t = None              # the sun jumped: the turn goes on from here
+            if self.look_painter is not None:
+                self.look_painter.forget_sizes()   # body sizes of the world before the rewind are gone too
         if t is None:
             self.status_msg = "nothing older to rewind to"
             return False
@@ -1793,6 +1805,21 @@ class Viewer:
             return None
         return dict(step=self.step, day_steps=int(w.p.day_steps), paused=self.paused, alive=self.alive_now(), before=self.before)
 
+    def title_facts(self):
+        """Window thread: what the window title is made from (details.window_title), or None
+        while no world is open. Numbers already to hand only: nothing of the world is read."""
+        w = self.world
+        if w is None:
+            return None
+        record = getattr(w, "record", None)
+        kind = ((record or {}).get("start") or {}).get("kind") or \
+            ("lowlands" if getattr(w, "terrain", None) is not None else "plain")
+        return dict(kind=kind, N=w.p.N, seed=w.p.seed, step=self.step,
+                    day_steps=int(w.p.day_steps), paused=self.paused, alive=self.alive_now())
+
+    def window_title(self):
+        return details.window_title(self.title_facts())
+
     def details_facts(self, message):
         """Window thread, and only while the Details window is open: what it shows (details.groups). It reads what the
         worker left ready and never the world's tables."""
@@ -1839,9 +1866,17 @@ class Viewer:
         """What the Quality switch costs on this PC, as far as it has been seen (spec QUALITY Q7)."""
         return ",  ".join("%s %.0f ms a picture" % (name, self.paint_ms[q]) for q, name in ((True, "on"), (False, "off")) if q in self.paint_ms)
 
-    def toggle_colour(self):
-        self.colour = "size" if self.colour == "way" else "way"
+    def colour_to(self, name):
+        """Colour by "way" of life or by body "size". Switching to size works
+        the sizes out at once for the first picture, however soon after the
+        last working-out: they are only let lag while they stay on."""
+        self.colour = name
+        if name == "size" and self.look_painter is not None:
+            self.look_painter.forget_sizes()
         self.draw_now = True
+
+    def toggle_colour(self):
+        self.colour_to("size" if self.colour == "way" else "way")
 
     def turn(self, dx, dy):
         """Drag the sphere by dx, dy screen pixels (spec LOOK L12): it always turns, more slowly the closer you look.
@@ -1868,6 +1903,9 @@ class Viewer:
         else:
             rows = [(c, "alone" if n == "alone" else "group of two" if n == "pair" else "group of " + n)
                     for c, n in zip(bond_run.SIZE_COLORS, bond_run.SIZE_NAMES)]
+            if not self.paused and getattr(lp, "size_step", None) is not None:
+                # steady words while the world runs: a line that came and went with every working-out would blink
+                rows.append((None, "body sizes are counted about once a second"))
             if self.quality and not lp.far:         # the shapes still tell the way of life
                 rows.append((None, "shape:  " + "   ".join("%s %s" % (self.sign(n), n) for n in bp_terrain.FILM_NAMES)))
         if self.quality and lp.glassy:              # spec GLASS G4, G9
@@ -1890,7 +1928,8 @@ class Viewer:
         low = getattr(w, "terrain", None) is not None and self.lowlands_here(w)
         rows.append((None, "dark ground = night or lowland" if low else "dark ground = night"))
         if self.quality:
-            rows.append((None, "hills and tree height are only for looks"))
+            shown = getattr(w, "forest", None) is not None and self.forest > 0
+            rows += look.tree_legend(bool(getattr(w.p, "tree_rules", 0)), shown)
         return rows
 
     def cloud_words(self, w):
@@ -2199,7 +2238,7 @@ class Viewer:
             self.guard(self.run_card_request, request)
         if self.pending is not None and not getattr(self, "closing", False):
             wish, self.pending = self.pending, None
-            p, kind = wish
+            p, kind, switches = wish if len(wish) == 3 else (*wish, ())
             close = self.take_close(wish)
             room_limit = self.brain_room(p)    # checked before anything is asked or closed:
             if room_limit is not None and p.capacity > room_limit:   # it never costs the open world
@@ -2221,7 +2260,7 @@ class Viewer:
                                  "NEW WORLD FAILED")
                 return
             self.status_msg = f"opening a new world of size {p.N}..."
-            if self.guard(lambda: self.rebuild(p, close_first=close, kind=kind)):
+            if self.guard(lambda: self.rebuild(p, close_first=close, kind=kind, switches=switches)):
                 self.last_error = ""           # old failure messages are gone
                 self.rebuild_error = None
                 self.status_msg = (f"new world of size {p.N} is ready and paused; "
@@ -2503,10 +2542,26 @@ def base_params(v, kind):
     return recipe.lowlands_params() if kind == "lowlands" else v.first_params
 
 
-def params_from_text(v, N, start, cap, sun, seed, smell=None, kind="plain", trees=False):
+def compass_can(p, gpu=True):
+    """Could a new world with these settings start with the compass on? The
+    same asking as recipe.switches, before the world exists: the graphics
+    card, second-generation brains, no blind walk, sense pairs that pair."""
+    if not gpu or not (getattr(p, "brains", 0) and getattr(p, "brain_v2", 0)) \
+            or getattr(p, "brain_walk", 0):
+        return False
+    try:
+        senses.check_pairs(p)
+    except ValueError:
+        return False
+    return True
+
+
+def params_from_text(v, N, start, cap, sun, seed, smell=None, kind="plain", trees=False, clouds_on=None):
     """New-world panel texts -> (GlobeParams, None), or (None, error message). Commas are allowed.
     smell = the food smell (taxis_gain) text; None keeps the current world's value.
-    trees = a lowlands world starts with the trees that inherit their shape."""
+    trees = a lowlands world starts with the trees that inherit their shape.
+    clouds_on = drifting clouds from the first step, in the settings themselves, so a
+    new forest settles under that sky; None keeps the settings as they were."""
     try:
         p = recipe.lowlands_params() if kind == "lowlands" else base_params(v, kind)
         room = int(cap.replace(",", ""))
@@ -2536,6 +2591,15 @@ def params_from_text(v, N, start, cap, sun, seed, smell=None, kind="plain", tree
             tree_ref.Numbers(p)
         except ValueError as e:
             return None, str(e)
+    if clouds_on is not None:
+        if clouds_on:
+            # the sky a world would get from the World menu switch (recipe.flip):
+            # its own seed and strength if it has them, else the world's seed
+            p = dataclasses.replace(p, clouds=clouds.DRIFT) if p.cloud_strength16 else \
+                dataclasses.replace(p, clouds=clouds.DRIFT, cloud_seed=p.seed,
+                                    cloud_strength16=clouds.STRENGTH16)
+        else:
+            p = dataclasses.replace(p, clouds=clouds.OFF)   # seed and strength stay, for switching on later
     room_limit = v.brain_room(p) if hasattr(v, "brain_room") else None
     if room_limit is not None and p.capacity > room_limit:
         return None, (f"cap is more than {room_limit:,} places, "
@@ -2600,7 +2664,7 @@ def run_gui(v):
             v.px = max(1, min((w - 560) // (4 * v.args.N),
                               (h - 200) // (3 * v.args.N)))
     root = v.root
-    root.title("K1N-M3R3 live viewer")
+    root.title(v.window_title())
     look_folder = None if getattr(v.args, "menutest", False) else own_folder("saves")   # the self-test remembers nothing
     skin = viewer_style.Skin(root, viewer_style.load(look_folder) if look_folder else viewer_style.MODERN)
     x0, y0, sw, sh = free_screen(root)
@@ -2743,10 +2807,18 @@ def run_gui(v):
         return details.message(saving_text(), v.status_msg, v.rebuild_error)   # the save is read once: it may end at any moment
 
     def show_top():
-        """The sentence on top, and under it the last message. Nothing is touched while nothing changed."""
+        """The sentence on top, and under it the last message. Nothing is touched while nothing changed.
+        The window title follows the world too, looked at once a second and set only when it changed,
+        so a running world never makes the title bar churn."""
         text, wide = details.top_line(v.top_facts()), root.winfo_width()
         said, bad = message_now()
         now = time.monotonic()
+        if now - show_top.title_t >= 1.0:
+            show_top.title_t = now
+            title = v.window_title()
+            if title != show_top.title:
+                show_top.title = title
+                root.title(title)
         if (said, bad, v.status_n) != show_top.news:
             show_top.news, show_top.since = (said, bad, v.status_n), now
         if details.over(said, bad, now - show_top.since):
@@ -2763,6 +2835,7 @@ def run_gui(v):
             notice.pack_forget()
     show_top.shown = show_top.news = None
     show_top.since = 0.0
+    show_top.title, show_top.title_t = None, 0.0
 
     details_win = [None]   # the Details window, one at a time; while it is closed none of its text is made
     details_cells = {}     # (group, name) -> the label of its value
@@ -3036,14 +3109,36 @@ def run_gui(v):
             smell_btns.append(b)
         ents.append(smell_ent)   # params_from_text reads it as its 6th text
         v.smell_entry, v.smell_picks = smell_ent, smell_btns   # for the menu self-test
-        trees = tk.IntVar(top, value=0)
+        # A new world starts with these on; untick any of them before Create to start
+        # without it. Only this window says so: saved worlds and script worlds are as they were.
+        trees = tk.IntVar(top, value=1)
         tbox = tk.Checkbutton(top, text=NEW_TREES, variable=trees, command=lambda: update_info(), anchor="w")
         v.trees_var = trees   # for the menu self-test
+        switch_box = tk.Frame(top)
+        switch_box.grid(row=8, column=0, columnspan=2, sticky="w", padx=6, pady=(6, 0))
+        compass_var = tk.IntVar(top, value=1)
+        compass_box = tk.Checkbutton(switch_box, text="Same directions everywhere (east and north)",
+                                     variable=compass_var, command=lambda: update_info(), anchor="w")
+        compass_box.pack(anchor="w")
+        clouds_var = tk.IntVar(top, value=1)
+        clouds_box = tk.Checkbutton(switch_box, text="Drifting clouds",
+                                    variable=clouds_var, command=lambda: update_info(), anchor="w")
+        clouds_box.pack(anchor="w")
+        v.compass_var, v.clouds_var = compass_var, clouds_var   # for the menu self-test
+        v.compass_box, v.clouds_box = compass_box, clouds_box
         info = tk.Label(top, text="", anchor="w", justify="left")
-        info.grid(row=8, column=0, columnspan=2, sticky="w", padx=6)
+        info.grid(row=9, column=0, columnspan=2, sticky="w", padx=6)
+
+        def panel_params():
+            return params_from_text(v, *[ent.get() for ent in ents], kind=kind.get(), trees=trees.get(),
+                                    clouds_on=bool(clouds_var.get()) if there else None)
 
         def update_info(*_):
-            q, err = params_from_text(v, *[ent.get() for ent in ents], kind=kind.get(), trees=trees.get())
+            q, err = panel_params()
+            # A choice this kind of world cannot have is greyed, never silently dropped:
+            # the compass needs second-generation brains, drifting clouds the graphics card.
+            compass_box.configure(state="normal" if not err and compass_can(q, there) else "disabled")
+            clouds_box.configure(state="normal" if there else "disabled")
             hint = ""
             if not err and lowered[0]:
                 hint = ("\nroom lowered to {:,} places: the brain tables hold at most "
@@ -3056,11 +3151,12 @@ def run_gui(v):
             if getattr(v, "closing", False):        # the window only waits for a save now
                 return "break"
             rescale()                               # Return pressed while still in the N box
-            q, err = params_from_text(v, *[ent.get() for ent in ents], kind=kind.get(), trees=trees.get())
+            q, err = panel_params()
             if err:
                 update_info()
                 return "break"
-            v.request_new_world(q, kind.get())
+            switches = ("compass",) if compass_var.get() and compass_can(q, there) else ()
+            v.request_new_world(q, kind.get(), switches)
             top.destroy()
             return "break"
 
@@ -3119,7 +3215,7 @@ def run_gui(v):
             tv.trace_add("write", sync_slider)
             ents[k]._kin_var = tv
         btns = tk.Frame(top)
-        btns.grid(row=9, column=0, columnspan=2, pady=6)
+        btns.grid(row=10, column=0, columnspan=2, pady=6)
         tk.Button(btns, text="Create", width=10, command=create).pack(side="left", padx=4)
         tk.Button(btns, text="Cancel", width=10, command=cancel).pack(side="left", padx=4)
         top.bind("<Return>", create)
@@ -3725,8 +3821,7 @@ def run_gui(v):
 
     def set_colour():
         loop.words_due = True
-        v.colour = mvars["colour"].get()
-        v.draw_now = True
+        v.colour_to(mvars["colour"].get())
 
     def menu_forest():
         loop.words_due = True
@@ -4088,13 +4183,23 @@ def run_gui(v):
             want("a planet of 32 takes its share", [e.get() for e in boxes[:4]] == ["32", "62", "62500", "375"])
             q, err = params_from_text(v, *[e.get() for e in boxes[:5]], "0", kind="lowlands")
             want("lowlands settings from the boxes", err is None and q == recipe.lowlands_params(32, seed=q.seed) and str(q.seed) == boxes[4].get())
-            want("the new trees can be chosen, and start off", v.trees_var.get() == 0 and q.tree_rules == 0 and params_from_text(
+            want("the new trees start ticked, and can be unticked", v.trees_var.get() == 1 and q.tree_rules == 0 and params_from_text(
                 v, *[e.get() for e in boxes[:5]], "0", kind="lowlands", trees=True)[0] == dataclasses.replace(q, tree_rules=1))
+            want("the compass and drifting clouds start ticked", v.compass_var.get() == 1 and v.clouds_var.get() == 1
+                 and str(v.compass_box.cget("state")) == "normal" and str(v.clouds_box.cget("state")) == "normal"
+                 and compass_can(q, True))
+            want("drifting clouds reach the settings, and unticking takes them out", params_from_text(
+                v, *[e.get() for e in boxes[:5]], "0", kind="lowlands", clouds_on=True)[0] ==
+                dataclasses.replace(q, clouds=clouds.DRIFT, cloud_seed=q.seed, cloud_strength16=clouds.STRENGTH16)
+                and params_from_text(v, *[e.get() for e in boxes[:5]], "0", kind="lowlands", clouds_on=False)[0].clouds == clouds.OFF
+                and q.clouds == clouds.OFF)   # the settings themselves still start with clouds off
             want("the memory line counts genes and bonds", need_text(memory_need.world_bytes(q, True, True)) in need_line(q, v, "lowlands"))
             want("an odd room gets one place more", params_from_text(v, "32", "5", "1001", "10", "1")[0].capacity == 1002)
             want("too small for lowlands", params_from_text(v, "8", "5", "100", "10", "1", kind="lowlands")[0] is None)
             v.kind_var.set("plain")
             v.set_kind()
+            want("a plain world greys the compass, which it cannot have",
+                 str(v.compass_box.cget("state")) == "disabled" and str(v.clouds_box.cget("state")) == "normal")
         ends = menubar.nametowidget(menubar.entrycget("World", "menu"))
         want("the World menu lists the switches", [ends.entrycget(i, "label") for i in range(len(recipe.switches(v.world)))] ==
              [x["name"] for x in recipe.switches(v.world)] and ends.entrycget("end", "label") == recipe.words(v.world.record))
@@ -4212,6 +4317,9 @@ def run_gui(v):
         v.paused = True
         show_top()
         want("the sentence on top", top_says.cget("text") == details.top_line(v.top_facts()) and "paused" in top_says.cget("text"))
+        show_top.title_t -= 2.0; show_top()   # the title is looked at once a second
+        want("the window title names the world, its day and that it is paused",
+             root.title() == v.window_title() and "day" in root.title() and root.title().endswith("paused"))
         kept_msg, kept_facts, made = v.status_msg, v.details_facts, []
         v.status_msg = "SAVE FAILED: OSError: disk full"; show_top()
         want("a failed save is shown, in red", notice.winfo_manager() == "pack" and notice.cget("text") == v.status_msg and notice.cget("bg") == "#b00000")

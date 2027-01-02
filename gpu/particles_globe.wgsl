@@ -166,6 +166,8 @@ const ROW_A: u32 = 7u;              // w rows start at ROW_A + F, gr rows at ROW
 
 var<workgroup> wa: array<u64, 256>;
 var<workgroup> wv: array<vec2<u32>, 256>;
+var<workgroup> wv2: array<vec2<u32>, 256>;
+var<workgroup> wt: array<vec2<u64>, 256>;
 
 // ------------------------------------------------------------------ helpers
 
@@ -470,36 +472,52 @@ fn walk_unpack(w: u32) -> vec2<i64> {
 }
 
 // Workgroup sum of v (all 256 invocations must call it, in uniform control flow).
-fn reduce_add(li: u32, v: u64) -> u64 {
+fn reduce_add(li: u32, v: u64) -> u64 {   // the sum over the workgroup, for thread 0 only: sixteen sums of sixteen, then the sum of those
     wa[li] = v;
     workgroupBarrier();
-    for (var s = 128u; s > 0u; s = s >> 1u) {
-        if (li < s) {
-            wa[li] = wa[li] + wa[li + s];
-        }
-        workgroupBarrier();
+    var sum = v;
+    if (li < 16u) {
+        sum = wa[li * 16u];
+        for (var k = 1u; k < 16u; k = k + 1u) { sum = sum + wa[li * 16u + k]; }
+        wa[li * 16u] = sum;
     }
-    let r = wa[0];
     workgroupBarrier();
-    return r;
+    if (li == 0u) {
+        for (var k = 1u; k < 16u; k = k + 1u) { sum = sum + wa[k * 16u]; }
+    }
+    workgroupBarrier();   // the next sum of the same pass may use the places again
+    return sum;
 }
 
-// Inclusive workgroup prefix sum of v (Hillis-Steele; uniform control flow only).
+fn reduce_two(li: u32, v: vec2<u64>) -> vec2<u64> {   // the sum over the workgroup, for thread 0 only: sixteen sums of sixteen, then the sum of those
+    wt[li] = v;
+    workgroupBarrier();
+    var sum = v;
+    if (li < 16u) {
+        sum = wt[li * 16u];
+        for (var k = 1u; k < 16u; k = k + 1u) { sum = sum + wt[li * 16u + k]; }
+        wt[li * 16u] = sum;
+    }
+    workgroupBarrier();
+    if (li == 0u) {
+        for (var k = 1u; k < 16u; k = k + 1u) { sum = sum + wt[k * 16u]; }
+    }
+    workgroupBarrier();   // the next sum of the same pass may use the places again
+    return sum;
+}
+
+// Inclusive workgroup prefix sum of v, in rows of sixteen: first within the row, then the rows before it (uniform control flow only).
 fn scan256(li: u32, v: vec2<u32>) -> vec2<u32> {
     wv[li] = v;
     workgroupBarrier();
-    for (var off = 1u; off < 256u; off = off << 1u) {
-        var t = wv[li];
-        if (li >= off) {
-            t = t + wv[li - off];
-        }
-        workgroupBarrier();
-        wv[li] = t;
-        workgroupBarrier();
-    }
-    let r = wv[li];
+    let row = li & 240u;
+    var run = v;
+    for (var k = row; k < li; k = k + 1u) { run = run + wv[k]; }
+    wv2[li] = run;
     workgroupBarrier();
-    return r;
+    for (var k = 15u; k < row; k = k + 16u) { run = run + wv2[k]; }
+    workgroupBarrier();
+    return run;
 }
 
 // wc.mutate16 for one child: rows r0..r0+F-1 of parent i -> same rows of child j (columns sum to 65536).
@@ -628,17 +646,24 @@ fn p_grant(@builtin(global_invocation_id) gid: vec3<u32>,
     if (li == 0u) {
         atomicAdd(&T.absorbed, s);
     }
-    let sp = reduce_add(li, pz);   // spec PZ P5 (uniform control flow, like the call above)
-    if (li == 0u && sp != 0lu) {
-        atomicAdd(&T.poisoned, sp);
+    // The sums below are made only where the dials (the same for every thread) let their numbers be other than 0.
+    if (CH.pf16 != 0u && CH.words != 0u) {   // spec PZ P5 (uniform control flow, like the call above)
+        let sp = reduce_add(li, pz);
+        if (li == 0u && sp != 0lu) {
+            atomicAdd(&T.poisoned, sp);
+        }
     }
-    let sh = reduce_add(li, hl);   // spec SA M8 (uniform control flow, like the calls above)
-    if (li == 0u && sh != 0lu) {
-        atomicAdd(&T.harm, sh);
+    if (CH.tox != 0u || CH.bp != 0u) {   // spec SA M8 (uniform control flow, like the calls above)
+        let sh = reduce_add(li, hl);
+        if (li == 0u && sh != 0lu) {
+            atomicAdd(&T.harm, sh);
+        }
     }
-    let su = reduce_add(li, tu);
-    if (li == 0u && su != 0lu) {
-        atomicAdd(&T.toxused, su);
+    if (CH.tox != 0u) {
+        let su = reduce_add(li, tu);
+        if (li == 0u && su != 0lu) {
+            atomicAdd(&T.toxused, su);
+        }
     }
     if (CH.glog != 0u) {   // F3-lite (spec BP-1 v1.7, report only): food and harm received per guild label
         var gl = 5u;
@@ -726,17 +751,18 @@ fn p_write(@builtin(global_invocation_id) gid: vec3<u32>,
     if (li == 0u) {
         atomicAdd(&T.written, s);
     }
-    let sm = reduce_add(li, mk);   // spec SA M8
-    if (li == 0u && sm != 0lu) {
-        atomicAdd(&T.made, sm);
+    if (CH.tox != 0u) {
+        let sm = reduce_add(li, mk);   // spec SA M8
+        if (li == 0u && sm != 0lu) {
+            atomicAdd(&T.made, sm);
+        }
     }
-    let sc1 = reduce_add(li, s1);   // spec TR1 (uniform control flow, like the calls above)
-    if (li == 0u) {
-        atomicAdd(&T.sent1, sc1);
-    }
-    let sc3 = reduce_add(li, s3);   // spec TR1 (uniform control flow, like the calls above)
-    if (li == 0u) {
-        atomicAdd(&T.sent3, sc3);
+    if (PS.carry16 != 0u) {
+        let sc = reduce_two(li, vec2<u64>(s1, s3));   // spec TR1 (uniform control flow, like the calls above)
+        if (li == 0u) {
+            atomicAdd(&T.sent1, sc.x);
+            atomicAdd(&T.sent3, sc.y);
+        }
     }
 }
 
@@ -1367,21 +1393,24 @@ fn p_move_death(@builtin(global_invocation_id) gid: vec3<u32>,
         }
         parts[ix(ROW_E, i)] = u32(e);
     }
-    let s_paid = reduce_add(li, paid);
-    let s_det = reduce_add(li, det);
-    let s_dead = reduce_add(li, dead);
-    let s_tc = reduce_add(li, tcs);   // spec SA M5 (report only)
-    if (li == 0u && s_tc != 0lu) {
-        atomicAdd(&T.tolcost, s_tc);
-    }
-    let s_upu = reduce_add(li, upu);   // spec BV2 v2 (V11): upkeep sum over payers (report only)
-    if (li == 0u && PP.bc_u != 0u && s_upu != 0lu) {
-        atomicAdd(&T.brainup, s_upu);
-    }
+    // nobody pays more than it has, so 256 payments stay below 2^40: the deaths are counted above bit 48 of the same sum
+    let s_pd = reduce_two(li, vec2<u64>(paid + (dead << 48u), det));
     if (li == 0u) {
-        atomicAdd(&T.metabolism, s_paid);
-        atomicAdd(&T.detritus, s_det);
-        atomicAdd(&T.deaths, s_dead);
+        atomicAdd(&T.metabolism, s_pd.x & 281474976710655lu);
+        atomicAdd(&T.deaths, s_pd.x >> 48u);
+        atomicAdd(&T.detritus, s_pd.y);
+    }
+    if (CH.tox != 0u) {
+        let s_tc = reduce_add(li, tcs);   // spec SA M5 (report only)
+        if (li == 0u && s_tc != 0lu) {
+            atomicAdd(&T.tolcost, s_tc);
+        }
+    }
+    if (PP.bc_u != 0u) {
+        let s_upu = reduce_add(li, upu);   // spec BV2 v2 (V11): upkeep sum over payers (report only)
+        if (li == 0u && s_upu != 0lu) {
+            atomicAdd(&T.brainup, s_upu);
+        }
     }
     if (CH.glog != 0u) {   // F3-lite (spec BP-1 v1.7, report only): deaths per guild label
         var gl = 5u;
@@ -1449,11 +1478,10 @@ fn b_clear(@builtin(global_invocation_id) gid: vec3<u32>,
             }
         }
     }
-    let sd = reduce_add(li, died);
-    let ss = reduce_add(li, snap);
-    if (li == 0u) {
-        atomicAdd(&T.bdied, sd);
-        atomicAdd(&T.bsnap, ss);
+    let sd = reduce_add(li, died + (snap << 32u));   // at most six each: two counts in one sum
+    if (li == 0u && sd != 0lu) {
+        atomicAdd(&T.bdied, sd & M64);
+        atomicAdd(&T.bsnap, sd >> 32u);
     }
 }
 
@@ -1631,11 +1659,10 @@ fn sum_parts(@builtin(global_invocation_id) gid: vec3<u32>,
         ev = u64(parts[ix(ROW_E, i)]);
         al = 1lu;
     }
-    let s_e = reduce_add(li, ev);
-    let s_al = reduce_add(li, al);
+    let s = reduce_add(li, ev + (al << 48u));   // 256 energies stay below 2^40: the living are counted above bit 48
     if (li == 0u) {
-        atomicAdd(&T.parts_sum, s_e);
-        atomicAdd(&T.n_alive, s_al);
+        atomicAdd(&T.parts_sum, s & 281474976710655lu);
+        atomicAdd(&T.n_alive, s >> 48u);
     }
 }
 

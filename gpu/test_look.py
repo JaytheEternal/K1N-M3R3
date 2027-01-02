@@ -188,7 +188,8 @@ def part_far(look):
     T = np.full((CAP, 6), NONE, np.uint32)
     T[7, 0], T[8, 0] = 8, 7
     w.set_bonds(table=T)
-    check(same(lp.paint("net", 1, SUN, colour="size"), far(w, "size"), squares(w, "net", 1)), "L5 body sizes follow the bonds at once")
+    lp.forget_sizes()       # sizes are worked out about once a second, not every picture (test_size_clock.py)
+    check(same(lp.paint("net", 1, SUN, colour="size"), far(w, "size"), squares(w, "net", 1)), "L5 body sizes follow the bonds when worked out again")
 
 
 def part_near(look):

@@ -36,6 +36,19 @@ def top_line(f):
     return text + (f", {grown}." if grown else ".")
 
 
+def window_title(f):
+    """The window's title: which world this is, and where it has got to.
+    f: kind, N, seed, step, day_steps, paused, alive (None: not counted
+    yet), or None while no world is open. Made from numbers the viewer
+    already has, so it costs no reading of the world."""
+    if f is None:
+        return "Kinmere: no world open"
+    day, _time = clock(f["step"], f["day_steps"])
+    alive = "" if f["alive"] is None else f", {f['alive']:,} alive"
+    return (f"Kinmere: {f['kind']} world, size {f['N']:,}, seed {f['seed']:,}, "
+            f"day {day:,}{alive}, {'paused' if f['paused'] else 'running'}")
+
+
 def rest(sentences):
     """The readout without what the top line already says: the day, the number alive and its change."""
     n = 2

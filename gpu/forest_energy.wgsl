@@ -13,9 +13,40 @@ struct FETotals { store: atomic<u64>, captured: atomic<u64>, drip: atomic<u64>, 
 @group(0) @binding(4) var<storage, read_write> store: array<u32>;   // tree store per square
 @group(0) @binding(5) var<storage, read_write> T: FETotals;
 @group(0) @binding(6) var<storage, read> tm: array<u32>;   // spec TR1: terrain.pack word per square; read only when FE.terr_on
-@compute @workgroup_size(64) fn forest_energy(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let sq = gid.x;
-    if (sq >= FE.S) { return; }
+
+var<workgroup> part: array<vec4<u64>, 256>;
+
+fn add_up(li: u32, v: vec4<u64>) -> vec4<u64> {   // the sum over the workgroup, for thread 0 only: sixteen sums of sixteen, then the sum of those
+    part[li] = v;
+    workgroupBarrier();
+    var sum = v;
+    if (li < 16u) {
+        sum = part[li * 16u];
+        for (var k = 1u; k < 16u; k = k + 1u) { sum = sum + part[li * 16u + k]; }
+        part[li * 16u] = sum;
+    }
+    workgroupBarrier();
+    if (li == 0u) {
+        for (var k = 1u; k < 16u; k = k + 1u) { sum = sum + part[k * 16u]; }
+    }
+    workgroupBarrier();   // the next sum of the same pass may use the places again
+    return sum;
+}
+
+@compute @workgroup_size(256) fn forest_energy(@builtin(global_invocation_id) gid: vec3<u32>,
+                                               @builtin(local_invocation_index) li: u32) {
+    var count = vec4<u64>(0lu, 0lu, 0lu, 0lu);
+    if (gid.x < FE.S) { count = one_square(gid.x); }
+    let all = add_up(li, count);   // one addition to each total for 256 squares, not for every square
+    if (li == 0u) {
+        if (all.x != 0lu) { atomicAdd(&T.store, all.x); }
+        if (all.y != 0lu) { atomicAdd(&T.captured, all.y); }
+        if (all.z != 0lu) { atomicAdd(&T.drip, all.z); }
+        if (all.w != 0lu) { atomicAdd(&T.dumped, all.w); }
+    }
+}
+
+fn one_square(sq: u32) -> vec4<u64> {   // -> stored, captured, drip, dumped
     var ss = FE.ss16;   // spec TR1: with the map on, the split share comes from the map word
     if (FE.terr_on != 0u) {
         ss = tm[sq] & 0x1ffffu;
@@ -81,8 +112,5 @@ struct FETotals { store: atomic<u64>, captured: atomic<u64>, drip: atomic<u64>, 
     field[sq] = u32(f0n & 4294967295lu);
     field[FE.S + sq] = u32(f1n & 4294967295lu);
     store[sq] = u32(st3 & 4294967295lu);
-    atomicAdd(&T.store, st3 & 4294967295lu);             // the value actually stored
-    atomicAdd(&T.captured, cap);
-    atomicAdd(&T.drip, drip);
-    atomicAdd(&T.dumped, dump);
+    return vec4<u64>(st3 & 4294967295lu, cap, drip, dump);   // the first: the value actually stored
 }

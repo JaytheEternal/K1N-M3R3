@@ -87,7 +87,7 @@ def main():
     # Room for 900,000 goes on as before.
     v = stub(keep)
     built = []
-    v.rebuild = lambda p, close_first=False, kind="plain": built.append(p) or True
+    v.rebuild = lambda p, close_first=False, kind="plain", switches=(): built.append(p) or True
     v.request_new_world(dataclasses.replace(recipe.lowlands_params(200),
                                             capacity=900000), "lowlands")
     v.run_pending()
@@ -100,7 +100,7 @@ def main():
         keep = fake_world()
         v = stub(keep)
         small = fake_world(32, 1000)
-        v.build = lambda p, world=None, kind="plain": setattr(
+        v.build = lambda p, world=None, kind="plain", switches=(): setattr(
             v, "rebuild_error", "AssertionError: brain table needs more than 4 blocks") or None
         v.drop_world = lambda: setattr(v, "world", None)
         v.open_small = lambda err: setattr(v, "world", small) or True
@@ -126,7 +126,7 @@ def main():
     v.run_pending()
     v.error_box = None                     # the window showed it
     new = fake_world(200, 900000)
-    v.build = lambda p, world=None, kind="plain": (new, None, None, None)
+    v.build = lambda p, world=None, kind="plain", switches=(): (new, None, None, None)
     v.after_swap = lambda p: setattr(v, "paused", True)
     v.request_new_world(dataclasses.replace(recipe.lowlands_params(200),
                                             capacity=900000), "lowlands")
@@ -169,6 +169,99 @@ def main():
           "messagebox.showerror" in src
           and "showerror" not in inspect.getsource(viewer.Viewer.run_pending)
           and "showerror" not in inspect.getsource(viewer.Viewer.open_failed))
+
+    # 11. The New world window starts with the compass, drifting clouds and
+    # (lowlands) the new trees ticked. Only the window says so: the settings
+    # themselves, saved worlds and script worlds start as they always did.
+    v = stub(fake_world())
+    q, err = viewer.params_from_text(v, "32", "62", "62,500", "375", "7", kind="lowlands")
+    check("without the window's choices the settings start as before",
+          err is None and q.tree_rules == 0 and q.clouds == viewer.clouds.OFF)
+    q2, err = viewer.params_from_text(v, "32", "62", "62,500", "375", "7",
+                                      kind="lowlands", trees=True, clouds_on=True)
+    check("ticked: new trees, and drifting clouds in the settings from step 0",
+          err is None and q2.tree_rules == 1 and q2.clouds == viewer.clouds.DRIFT
+          and q2.cloud_seed == 7 and q2.cloud_strength16 == viewer.clouds.STRENGTH16)
+    q3, err = viewer.params_from_text(v, "32", "62", "62,500", "375", "7",
+                                      kind="lowlands", clouds_on=False)
+    check("unticked clouds: off from step 0", err is None and q3.clouds == viewer.clouds.OFF)
+    v.first_params = dataclasses.replace(recipe.lowlands_params(32), brains=0, brain_v2=0,
+                                         clouds=viewer.clouds.DRIFT, cloud_seed=9,
+                                         cloud_strength16=123)
+    off, _ = viewer.params_from_text(v, "32", "62", "62,500", "375", "7", clouds_on=False)
+    on, _ = viewer.params_from_text(v, "32", "62", "62,500", "375", "7", clouds_on=True)
+    check("a sky the settings already carry is kept, on or off",
+          off.clouds == viewer.clouds.OFF and (off.cloud_seed, off.cloud_strength16) == (9, 123)
+          and on.clouds == viewer.clouds.DRIFT and (on.cloud_seed, on.cloud_strength16) == (9, 123))
+    low = recipe.lowlands_params(32)
+    check("the compass can start on a lowlands world, and only where it can be had",
+          viewer.compass_can(low, True) and not viewer.compass_can(low, False)
+          and not viewer.compass_can(dataclasses.replace(low, brain_v2=0), True)
+          and not viewer.compass_can(dataclasses.replace(low, brain_walk=1), True))
+
+    # The ticked compass reaches the worker, and is thrown on at step 0,
+    # before the first rewind point. Bodies take room is not touched.
+    v = stub(fake_world())
+    got = []
+    v.rebuild = lambda p, close_first=False, kind="plain", switches=(): got.append(switches) or True
+    v.request_new_world(recipe.lowlands_params(32), "lowlands", ("compass",))
+    v.run_pending()
+    check("the window's switches reach the worker", got == [("compass",)], str(got))
+    order, fake = [], fake_world(32, 1000)
+    kept = recipe.new, recipe.switches, recipe.flip, viewer.rewind_card.CardHistory
+    try:
+        recipe.new = lambda kind, p, device, progress=None: order.append("new") or fake
+        recipe.switches = lambda w: [dict(key="compass", name="compass", on=False),
+                                     dict(key="spacing", name="spacing", on=False)]
+        recipe.flip = lambda w, key, on: order.append((key, on)) or True
+
+        class FakeHistory:
+            on = True
+
+            def take(self, w):
+                order.append("snapshot")
+        viewer.rewind_card.CardHistory = lambda keep: FakeHistory()
+        v = stub(fake_world(), painter_name="cpu", painter=None, look_painter=None,
+                 rewind_on=True)
+        built = v.build(fake.p, kind="lowlands", switches=("compass",))
+        check("the compass is on before the first rewind point, spacing untouched",
+              built is not None and built[0] is fake
+              and order == ["new", ("compass", True), "snapshot"], str(order))
+        order.clear()
+        v.build(fake.p, world=fake, switches=("compass",))   # a load: handed in, never switched
+        check("a world handed in (a save) gets no switches thrown",
+              order == ["snapshot"], str(order))
+    finally:
+        recipe.new, recipe.switches, recipe.flip, viewer.rewind_card.CardHistory = kept
+
+    # Colour by body size: while the world runs the guide says that the sizes lag, in
+    # words that stay the same when they catch up (a line that comes and goes blinks).
+    v = stub(fake_world(), look="world", colour="size", creatures=True,
+             quality=False, forest=0.5)
+    v.world.t, v.world.bond_on, v.world.terrain, v.paused = 9000, False, None, False
+    v.world.p = dataclasses.replace(v.world.p, clouds=0)
+    v.look_painter = types.SimpleNamespace(far=False, glassy=False, size_step=8500)
+    rows = v.legend()
+    check("running: the guide says the sizes are counted about once a second",
+          any("once a second" in text for _c, text in rows), str(rows))
+    v.look_painter.size_step = 9000
+    check("the same guide when they have just caught up", v.legend() == rows)
+    v.paused = True
+    check("paused: no lag note",
+          not any("once a second" in text for _c, text in v.legend()))
+    v.paused = False
+    v.colour, v.look_painter.size_step = "way", 8500
+    check("colour by way of life carries no size note",
+          not any("once a second" in text for _c, text in v.legend()))
+
+    # The window title names the world and where it has got to.
+    v.world.record = dict(start=dict(kind="lowlands"))
+    v.world.p = dataclasses.replace(v.world.p, N=64, seed=2, day_steps=4300)
+    v.step, v.paused = 8600, True
+    v.ledger, v.readings = dict(n_alive=12345), collections.deque()
+    check("the window title", v.window_title() ==
+          "Kinmere: lowlands world, size 64, seed 2, day 3, 12,345 alive, paused",
+          v.window_title())
 
     print("NEW WORLD FAILED", len(BAD)) if BAD else print("NEW WORLD OK")
     return 1 if BAD else 0

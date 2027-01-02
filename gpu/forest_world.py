@@ -91,7 +91,7 @@ class ForestWorld:
         self._prepare()
         cp.set_pipeline(self.pipe)
         cp.set_bind_group(0, self.bg[c][self.rig.cur])
-        cp.dispatch_workgroups((self.S + 63) // 64, 1, 1)
+        cp.dispatch_workgroups((self.S + 255) // 256, 1, 1)
 
     def energy_step(self, c):
         self._prepare()
@@ -99,14 +99,16 @@ class ForestWorld:
         cp = enc.begin_compute_pass()
         cp.set_pipeline(self.pipe)
         cp.set_bind_group(0, self.bg[c][self.rig.cur])
-        cp.dispatch_workgroups((self.S + 63) // 64, 1, 1)
+        cp.dispatch_workgroups((self.S + 255) // 256, 1, 1)
         cp.end()
         self.queue.submit([enc.finish()])
         return self.read_totals()
 
     def read_totals(self):
-        raw = np.frombuffer(self.device.queue.read_buffer(self.totals),
-                            dtype=np.uint64).copy()
+        return self.totals_of(np.frombuffer(self.queue.read_buffer(self.totals), np.uint64))
+
+    def totals_of(self, raw):
+        """read_totals() from a copy of the totals that was read already"""
         return dict(store=int(raw[0]), captured=int(raw[1]), drip=int(raw[2]),
                     dumped=int(raw[3]), overflow=bool(raw[4] != 0))
 
