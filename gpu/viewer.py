@@ -19,6 +19,7 @@ import memory_need
 import rewind_card
 import snap_globe as sg
 import body_stats
+import details
 import frame_meter
 import picture_face
 import card_face
@@ -68,6 +69,7 @@ KEYS = [
     ("View", "t", "what is happening, in words: on / off", ("t",)),
     ("View", "k", "hide / show the picture (the world runs on)", ("k",)),
     ("View", "i", "fps counter: small / with details / off", ("i",)),
+    ("View", "m", "the Details window: every number, in groups (m again or Esc closes it)", ("m",)),
     ("Move", "mouse wheel", "zoom at the mouse", ()),
     ("Move", "[  ]", "zoom out / in (also Page Down / Page Up)",
      ("[", "]", "PageUp", "PageDown", "Prior", "Next")),
@@ -84,7 +86,7 @@ KEYS = [
 ]
 GROUPS = ["Sim", "View", "Move", "File", "Help"]
 BAR = [("SPACE", "play / pause"), ("+  -", "speed"), ("b", "rewind"), ("n", "new world"),
-       ("v", "view"), ("r", "rotation on / off"), ("F1", "all controls")]          # the everyday keys under the sim (spec v0.4.1 D3)
+       ("v", "view"), ("r", "rotation on / off"), ("m", "details"), ("F1", "all controls")]          # the everyday keys under the sim (spec v0.4.1 D3)
 GLASS_KEY = [("nucleus", "its shape and colour: the way of life"), ("body", "bigger = more energy"),
              ("arm", "one real bond; wide = more sharing"), ("violet threads", "brain size, one thread for every 4 units; a world without brains has none"),
              ("gold flecks", "it nearly starved and recovered while you watched in this look; they fade within a day"),
@@ -621,7 +623,7 @@ class Viewer:
         self.save_failed = False     # the last save failed
         self.close_box_open = False  # the close-anyway box is open
         self.pending_load = None     # path the worker should load from
-        self.status_msg = ""         # last save / load result, shown in the status line
+        self.status_msg = ""         # last save / load result, shown in the message line
         self.snaps = rewind_card.CardHistory(keep=SNAP_KEEP)   # rewind points, on the graphics card when they fit
         self.pending_rewind = False  # set by key b; the worker rewinds
         self.pending_history = None  # spec OPEN O7: True / False the worker switches rewind history to (None: none)
@@ -659,6 +661,7 @@ class Viewer:
         self.show_readout = True     # spec RECIPE B7: key t
         self.readings = collections.deque(maxlen=400)   # what the readout was made from, oldest first
         self.readout = []            # its sentences
+        self.before = None           # the older reading they compare with; the top line uses it too
         self.next_reading = 0.0
         self.last_error = ""         # spec OPEN O3: the last error of a step or a picture, and when it came
         self.error_t = 0.0
@@ -740,7 +743,7 @@ class Viewer:
 
     def request_new_world(self, p, kind="plain"):
         """Ask the worker thread to replace the world with one built from p (safe from the GUI).
-        The status line says so at once, before the work starts."""
+        The message line says so at once, before the work starts."""
         self.status_msg = f"opening a new world of size {p.N}..."
         self.pending = (p, kind)
 
@@ -768,7 +771,7 @@ class Viewer:
         return "No world is open now."
 
     def open_failed(self, headline, reason, prefix, small=False):
-        """A new world or a load failed: one plain status line, and one message box the
+        """A new world or a load failed: one plain message line, and one message box the
         window shows (error_box, as question does it; the worker never opens it)."""
         reason = plain_sentence(reason)
         now = self.world_now_text(small)
@@ -1074,12 +1077,12 @@ class Viewer:
         if self.rewind_on:
             self.next_snap = self.world.t + SNAP_EVERY
 
-    def rewind_text(self):
-        """spec OPEN O7: the status line, 'rewind 300 steps' or 'rewind off'."""
+    def rewind_reach(self):
+        """spec OPEN O7: how many steps rewind can go back now, or None while it is off."""
         if not self.rewind_on:
-            return "rewind off"
+            return None
         w, snaps = self.world, self.snaps   # the worker may be between two worlds
-        return "rewind %d steps" % (snaps.reach(w) if w is not None and snaps is not None else 0)
+        return int(snaps.reach(w)) if w is not None and snaps is not None else 0
 
     def rewind(self):
         """Worker thread only. Go back to the newest snapshot older than now (spec v0.4 D4-D6)."""
@@ -1119,6 +1122,7 @@ class Viewer:
 
     def forget_readings(self):
         self.readings.clear()
+        self.before = None
         self.readout, self.next_reading = [], 0.0
 
     def read_world(self):
@@ -1151,7 +1155,8 @@ class Viewer:
         told = [x for x in self.readings if 4 * x["step"] >= day]
         old = [x for x in told if now["step"] - x["step"] >= day][-1:] or [x for x in told[:1] if 8 * (now["step"] - x["step"]) >= day]
         self.readings.append(now)
-        self.readout = readout.sentences(now, old[0] if old else None)
+        self.before = old[0] if old else None
+        self.readout = readout.sentences(now, self.before)
         t1 = time.perf_counter()
         self.next_reading = t1 + max(2.0, 50.0 * (t1 - t0))
 
@@ -1751,10 +1756,30 @@ class Viewer:
         if found is not None and generation == getattr(self, "fly_gen", 0):
             self.fly_found = (generation,) + found
 
-    def alive_text(self):
-        """The number alive for the status line: the last step's, or for a world that has not run yet the last reading's."""
+    def alive_now(self):
+        """The number alive: the last step's, or for a world that has not run yet the last reading's. None before both."""
         L, seen = self.ledger, self.readings
-        return "%d" % L["n_alive"] if L else "%d" % seen[-1]["alive"] if seen else "?"
+        return int(L["n_alive"]) if L else int(seen[-1]["alive"]) if seen else None
+
+    def top_facts(self):
+        """Window thread: what the sentence on top is made from (details.top_line), or None while no world is open."""
+        w = self.world
+        if w is None:
+            return None
+        return dict(step=self.step, day_steps=int(w.p.day_steps), paused=self.paused, alive=self.alive_now(), before=self.before)
+
+    def details_facts(self, message):
+        """Window thread, and only while the Details window is open: what it shows (details.groups). It reads what the
+        worker left ready and never the world's tables."""
+        w, L, h = self.world, self.ledger, self._headroom
+        p = self.params
+        return dict(step=self.step, clock=gc.sim_clock(self.step, getattr(w, "p", p)), sun=p.sun_total, N=p.N, capacity=p.capacity,
+                    headroom=h[1] if h else None, alive=self.alive_now(),
+                    ledger={k: int(L[k]) for k in ("births", "deaths", "error")} if L else None,
+                    paused=self.paused, speed=self.rate_cap, steps_s=self.last_sps,
+                    pictures_s=None if self.hidden or self.minimized else self.last_pps, painter=self.painter_name,
+                    rewind=self.rewind_reach(), look=self.look, colour=self.colour, hue=self.hue, zoom=self.zoom, dim=self.dim,
+                    view=self.view, rotating=self.auto_rotate, message=message)
 
     def toggle_view(self):
         self.cancel_fly()                   # changing view stops a flight; the held ground is kept for the return
@@ -1803,12 +1828,6 @@ class Viewer:
             self.pitch = max(-89.0, min(89.0, self.pitch + dy * 0.3 / self.zoom))
         if not getattr(self, "auto_rotate", False):
             self.hold_ground()
-
-    def look_text(self):
-        """The look for the status line."""
-        if self.look == "data":
-            return f"data look, hue {self.hue}"
-        return "world look, colour by " + ("way of life" if self.colour == "way" else "body size")
 
     def legend(self):
         """The guide under the picture (spec LOOK L11): (colour or None, text) for what the picture shows now."""
@@ -2131,11 +2150,6 @@ class Viewer:
                 return 0.0
             wait.append(0.01 if self.pic_rate is None and self.paused else self.picture_due() - time.perf_counter())
         return max(0.0, min(wait))
-
-    def pictures_text(self):
-        if self.hidden or self.minimized:
-            return "picture hidden"
-        return f"pictures/s {self.last_pps:.0f}"
 
     def stopped(self, e):
         """spec OPEN O3: pause the world and say why. The same error again and again is said once."""
@@ -2623,8 +2637,6 @@ def run_gui(v):
     root.minsize(min(800, sw), min(500, sh - title))
     root.geometry(f"{ww}x{hh}+{x0 + (sw - ww) // 2}+{y0 + max(0, sh - title - hh) // 2}")
 
-    stats = tk.Label(root, text="", anchor="w", font=("TkDefaultFont", 9), bg=BG, fg="#dddddd")
-    stats.pack(side="bottom", fill="x")
     keybar = tk.Frame(root, bg=BG)                   # everyday keys as key-caps (spec v0.4.1 D3)
     for shown, what in BAR:
         tk.Label(keybar, text=shown, **CAP).pack(side="left", padx=(12, 4), pady=2)
@@ -2686,6 +2698,15 @@ def run_gui(v):
                 bar.pack_forget()
     show_legend.rows = None
 
+    topbar = tk.Frame(root, bg=BG)                   # one plain sentence, and the button of the Details window
+    topbar.pack(side="top", fill="x")
+    details_btn = tk.Button(topbar, text="Details", command=lambda: act("m"), takefocus=0, bg="#3c3c3c", fg="white",
+                            activebackground="#505050", activeforeground="white", bd=1, padx=10, font=("TkDefaultFont", 10))
+    details_btn.pack(side="right", padx=12, pady=6)
+    top_says = tk.Label(topbar, text="", anchor="w", justify="left", bg=BG, fg="white", font=("TkDefaultFont", 13))
+    top_says.pack(side="left", fill="x", expand=True, padx=(12, 0), pady=6)
+    notice = tk.Label(root, text="", anchor="w", justify="left", fg="white", padx=12, pady=4,
+                      font=("TkDefaultFont", 11))    # "saved", a failed save and the like (packed only while there is one)
     main = tk.Frame(root)
     main.pack(side="top", fill="both", expand=True)
     # The readout is a Text, not a Label, so that one sentence of it can be a link: only the
@@ -2711,8 +2732,8 @@ def run_gui(v):
     says.configure(state="disabled")
 
     def show_says():
-        """The readout above the picture (spec RECIPE B7)."""
-        before, link, after = split_readout(v.readout) if v.show_readout else ("", "", "")
+        """The readout above the picture (spec RECIPE B7), without what the sentence on top says already."""
+        before, link, after = split_readout(details.rest(v.readout)) if v.show_readout else ("", "", "")
         text = before + link + after
         if text and not says.winfo_manager():
             says.pack(side="top", fill="x", before=main)
@@ -2741,6 +2762,90 @@ def run_gui(v):
         if not text and says.winfo_manager():
             says.pack_forget()
     show_says.shown = ("", 0)
+
+    def message_now():
+        return details.message(saving_text(), v.status_msg, v.rebuild_error)   # the save is read once: it may end at any moment
+
+    def show_top():
+        """The sentence on top, and under it the last message. Nothing is touched while nothing changed."""
+        text, wide = details.top_line(v.top_facts()), root.winfo_width()
+        said, bad = message_now()
+        if (text, said, bad, wide) == show_top.shown:
+            return
+        show_top.shown = (text, said, bad, wide)
+        top_says.configure(text=text, wraplength=max(200, wide - details_btn.winfo_reqwidth() - 48))
+        if said:
+            notice.configure(text=said, bg="#b00000" if bad else "#2f4f3a", wraplength=max(200, wide - 30))
+            if not notice.winfo_manager():
+                notice.pack(side="top", fill="x", after=topbar)
+        elif notice.winfo_manager():
+            notice.pack_forget()
+    show_top.shown = None
+
+    details_win = [None]   # the Details window, one at a time; while it is closed none of its text is made
+    details_cells = {}     # (group, name) -> the label of its value
+    details_names = [None]
+
+    def toggle_details():
+        """Key m, the button, View -> Details: open or close it. The world runs on meanwhile."""
+        if details_open():
+            details_win[0].destroy()
+            details_win[0] = None
+            return
+        top = tk.Toplevel(root, background=BG)
+        top.title("Details")
+        top.transient(root)
+        top.resizable(False, False)
+        details_win[0], details_names[0] = top, None
+        show_details()
+
+    def details_open():
+        return details_win[0] is not None and bool(details_win[0].winfo_exists())
+
+    def show_details():
+        """Only while the window is open. Labels are made anew only when the list of names changes."""
+        top = details_win[0]
+        blocks = details.groups(v.details_facts(message_now()[0]))
+        names_now = [(group, [name for name, _ in rows]) for group, rows in blocks]
+        if names_now != details_names[0]:
+            first, details_names[0] = details_names[0] is None, names_now
+            details_cells.clear()
+            for old in top.winfo_children():
+                old.destroy()
+            frames = []
+            for group, rows in blocks:
+                f = tk.Frame(top, bg=BG)
+                tk.Label(f, text=group, bg=BG, fg="white", font=("TkDefaultFont", 11, "bold"), anchor="w").grid(
+                    row=0, column=0, columnspan=2, sticky="w", padx=14, pady=(8, 2))
+                for row, (name, _) in enumerate(rows, 1):
+                    tk.Label(f, text=name, bg=BG, fg=DIM, anchor="w").grid(row=row, column=0, sticky="nw", padx=(14, 12), pady=1)
+                    cell = tk.Label(f, text="", bg=BG, fg="white", anchor="w", justify="left", wraplength=300)
+                    cell.grid(row=row, column=1, sticky="w", padx=(0, 14), pady=1)
+                    details_cells[group, name] = cell
+                f.grid_columnconfigure(0, minsize=170)
+                f.grid_columnconfigure(1, minsize=330)   # so that a changing number never moves the window's edge
+                frames.append(f)
+            top.update_idletasks()
+            two = sum(f.winfo_reqheight() for f in frames) + 60 > free_screen(root)[3]   # a low screen gets two columns
+            for i, f in enumerate(frames):
+                col = int(two and i >= 2)
+                f.grid(row=i - 2 * col, column=col, sticky="nw", pady=(0, 6))
+            top.update_idletasks()
+            if first:   # at the right, under the message line, so that "saved" or a failed save stays in sight
+                x = root.winfo_rootx() + root.winfo_width() - top.winfo_reqwidth() - 24
+                y = root.winfo_rooty() + topbar.winfo_height() + notice.winfo_reqheight() + 12
+            else:
+                x, y = top.winfo_x(), top.winfo_y()
+            left, above, wide, high = free_screen(root)
+            if not (left <= root.winfo_rootx() + root.winfo_width() // 2 < left + wide and above <= root.winfo_rooty() < above + high):
+                left, above, wide, high = x, y, 9999, 9999      # the viewer is on another screen: Details stays there with it
+            fit = (max(left, min(x, left + wide - top.winfo_reqwidth())), max(above, min(y, above + high - top.winfo_reqheight() - 40)))
+            if first or fit != (x, y):          # 40: the window's own title bar; a window the user moved stays put
+                top.geometry("+%d+%d" % fit)
+        for group, rows in blocks:
+            for name, value in rows:
+                if details_cells[group, name].cget("text") != value:
+                    details_cells[group, name].configure(text=value)
     banner = tk.Label(root, text="", anchor="w", bg="#b00000", fg="white", padx=12, pady=4,
                       font=("TkDefaultFont", 10, "bold"))   # spec CF1 G3 (packed only after an overflow)
 
@@ -3022,7 +3127,7 @@ def run_gui(v):
             v.closing = False
             return
         if not v.closing:                   # first ask: wait for the save, loop looks each time round
-            v.closing = True                # saving_text() says so in the status line
+            v.closing = True                # saving_text() says so in the message line
             loop.words_due = True
             return
         if getattr(v, "close_box_open", False):
@@ -3119,7 +3224,7 @@ def run_gui(v):
     v.last_draw = time.monotonic()
 
     def saving_text():
-        """The status line while a save waits or runs, whatever else would write there."""
+        """The message line while a save waits or runs, whatever else would write there."""
         path = v.pending_save or getattr(v, "saving", None)   # in this order: the worker sets saving before it clears the other
         if not path:
             return ""
@@ -3283,24 +3388,9 @@ def run_gui(v):
                             fps_rest.pack(side="top", anchor="e")
                     elif fps_rest.winfo_manager():
                         fps_rest.pack_forget()
-            L = v.ledger or {"n_alive": 0, "births": 0, "deaths": 0, "error": 0.0}
-            pause = " | PAUSED" if v.paused else ""
-            extra = f" | ground x{v.dim:g}" if v.dim != 1.0 else ""
-            if v.view == "sphere" and v.auto_rotate:
-                extra += " | rotating"
-            p_now = getattr(v.world, "p", v.params)   # no world for a moment while another one opens
-            busy = saving_text()                       # read once: the save may end at any moment
-            stats.configure(text=(f"step {v.step} = {gc.sim_clock(v.step, p_now)} | alive {v.alive_text()} | "
-                                  f"steps/s {v.last_sps:.1f} | {v.pictures_text()} | births {int(L['births'])} "
-                                  f"deaths {int(L['deaths'])} | energy error {L['error']:g} | "
-                                  f"speed {v.speed_label()}{pause} | zoom x{v.zoom:.1f}{extra} | "
-                                  f"{v.look_text()} | painter {v.painter_name} | world N{v.params.N} "
-                                  f"sun {v.params.sun_total:g} cap {v.params.capacity:,}"
-                                  + (f" | {v.headroom_text()}" if v.headroom_text() else "")
-                                  + f" | {v.rewind_text()}"          # spec OPEN O7: how far back it goes
-                                  + (f" | NEW WORLD FAILED: {v.rebuild_error}" if v.rebuild_error else "")
-                                  + (f" | {busy}" if busy
-                                     else f" | {v.status_msg}" if v.status_msg else "")))
+            show_top()
+            if details_open():                  # a closed window costs this one look
+                show_details()
             free = not getattr(v, "close_box_open", False)   # never two boxes at a time
             q = v.question if free else None       # spec OPEN O4: a yes / no box, asked once per question
             if q:
@@ -3328,11 +3418,14 @@ def run_gui(v):
     loop.words_t, loop.words_due = 0.0, True   # the words are due at once, then at most 10 times a second
 
     def on_key(e):
-        if e.widget.winfo_toplevel() is not root:
+        where = e.widget.winfo_toplevel()
+        if where is not root and where is not details_win[0]:
             return
         loop.words_due = True               # the words at once after a key
         if e.keysym == "Escape":
-            if v.card or v.pending_card is not None:
+            if where is details_win[0]:
+                toggle_details()
+            elif v.card or v.pending_card is not None:
                 v.close_card()              # Escape closes the card; without one it still quits
             else:
                 on_close()
@@ -3401,6 +3494,8 @@ def run_gui(v):
             v.hidden = not v.hidden
         elif k == "i":
             v.fps_mode = {"small": "details", "details": "off", "off": "small"}[v.fps_mode]
+        elif k == "m":
+            toggle_details()
         elif k == "n":
             open_new_world()
         elif k == "b":
@@ -3464,7 +3559,7 @@ def run_gui(v):
              "hue": tk.StringVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True),
              "quality": tk.BooleanVar(), "bare": tk.BooleanVar(), "look": tk.StringVar(), "colour": tk.StringVar(), "forest": tk.IntVar(), "clouds": tk.IntVar(),
              "readout": tk.BooleanVar(), "hidden": tk.BooleanVar(), "pictures": tk.IntVar(), "fps": tk.StringVar(),
-             "rewind": tk.BooleanVar()}   # spec OPEN O7: the Keep rewind history check mark
+             "rewind": tk.BooleanVar(), "details": tk.BooleanVar()}   # spec OPEN O7: the Keep rewind history check mark
 
     def sync_switches():
         """The World menu (spec RECIPE B4, B6): one line per switch of the open world, made anew when the list changes."""
@@ -3526,6 +3621,7 @@ def run_gui(v):
         mvars["hidden"].set(v.hidden)
         mvars["fps"].set(v.fps_mode)
         mvars["readout"].set(v.show_readout)
+        mvars["details"].set(details_open())
         sync_switches()
         sync_skies()
         mvars["look"].set(v.look)
@@ -3611,7 +3707,7 @@ def run_gui(v):
         """View -> Show bottom bars (spec v0.4.1 D4): hide / show the keys bar and the symbols guide."""
         loop.words_due = True
         if mvars["bars"].get():
-            keybar.pack(side="bottom", fill="x", after=stats)
+            keybar.pack(side="bottom", fill="x", before=topbar)
             legend_lbl.pack(side="bottom", fill="x", after=keybar)
         else:
             keybar.pack_forget()
@@ -3739,6 +3835,7 @@ def run_gui(v):
         fps_menu.add_radiobutton(label=label, variable=mvars["fps"], value=mode, command=set_fps)
     m.add_cascade(label="FPS counter", menu=fps_menu, accelerator="I")
     m.add_checkbutton(label="Readout", accelerator="T", variable=mvars["readout"], command=lambda: act("t"))
+    m.add_checkbutton(label="Details", accelerator="M", variable=mvars["details"], command=lambda: act("m"))
     m.add_checkbutton(label="Hide picture", accelerator="K", variable=mvars["hidden"], command=lambda: act("k"))
     m.add_checkbutton(label="Show bottom bars", variable=mvars["bars"], command=set_bars)
     menubar.add_cascade(label="View", menu=m)
@@ -3986,7 +4083,7 @@ def run_gui(v):
                     v.auto_rotate, v.shapes, v.show_readout, v.fps_mode, v.zoom, v.cx, v.cy, v.yaw, v.pending_rewind, v.status_msg,
                     getattr(v, "follow", False),
                     panel[0] is not None and panel[0].winfo_exists(),
-                    controls[0] is not None and controls[0].winfo_exists())
+                    controls[0] is not None and controls[0].winfo_exists(), details_open())
         for g, shown, what, codes in KEYS:
             for code in codes:
                 if code in ("w", "l", "a") and v.painter_name != "gpu":   # there is only one look without a GPU world
@@ -4008,6 +4105,8 @@ def run_gui(v):
                     panel[0].destroy()
                 if controls[0] is not None and controls[0].winfo_exists():
                     open_controls()
+                if details_open():
+                    toggle_details()
         # proof 2: every key do_key handles has a row in KEYS, and every KEYS code is handled
         import inspect, re
         src = inspect.getsource(do_key)
@@ -4036,12 +4135,38 @@ def run_gui(v):
         click("View", "Show bottom bars")
         root.update_idletasks()
         want("bars hidden", not keybar.winfo_manager() and not legend_lbl.winfo_manager()
-             and stats.winfo_manager() == "pack")
+             and topbar.winfo_manager() == "pack")
         click("View", "Show bottom bars")
         root.update_idletasks()
         order = root.pack_slaves()
         want("bars back in order", keybar.winfo_manager() == "pack" and legend_lbl.winfo_manager() == "pack"
-             and order.index(stats) < order.index(keybar) < order.index(legend_lbl) < order.index(main))
+             and order.index(keybar) < order.index(legend_lbl) < order.index(topbar) < order.index(main))
+        # the sentence on top, the message line and the Details window
+        v.paused = True
+        show_top()
+        want("the sentence on top", top_says.cget("text") == details.top_line(v.top_facts()) and "paused" in top_says.cget("text"))
+        kept_msg, kept_facts, made = v.status_msg, v.details_facts, []
+        v.status_msg = "SAVE FAILED: OSError: disk full"; show_top()
+        want("a failed save is shown, in red", notice.winfo_manager() == "pack" and notice.cget("text") == v.status_msg and notice.cget("bg") == "#b00000")
+        v.status_msg = "saved a.kin"; show_top()
+        want("a save is shown, not in red", notice.cget("text") == "saved a.kin" and notice.cget("bg") != "#b00000")
+        v.details_facts = lambda text: made.append(1) or kept_facts(text)
+        for _ in range(3):
+            loop.words_due = True; time.sleep(0.02); root.update()
+        want("a closed Details window makes no text", not details_open() and not made)
+        details_btn.invoke()
+        want("the button opens Details", details_open() and mvars["details"].get() and len(made) == 1)
+        shown_now = {(g_, n_): cell.cget("text") for (g_, n_), cell in details_cells.items()}
+        want("Details shows every row", shown_now == {(g_, n_): x_ for g_, rows_ in details.groups(kept_facts("saved a.kin")) for n_, x_ in rows_})
+        v.zoom = 7.5; loop.words_due = True; time.sleep(0.02); root.update()
+        want("Details follows the viewer", details_cells["The picture", "Zoom"].cget("text") == "7.5 times")
+        v.view = "sphere"; show_details()
+        want("Details gains a row on the globe", ("The picture", "Turns by itself") in details_cells)
+        want("Details fits the screen", details_win[0].winfo_reqheight() <= free_screen(root)[3] and details_win[0].winfo_reqwidth() <= free_screen(root)[2])
+        click("View", "Details"); want("the menu closes Details", not details_open() and not mvars["details"].get())
+        v.details_facts, v.status_msg = kept_facts, ""; v.view = "net"; v.reset_view(); show_top()
+        want("no message, no message line", not notice.winfo_manager())
+        v.status_msg = kept_msg
         want("the creature card lies on the picture, not inside it", card_panel.master is main)
         v.menutest_ok = not fails
         print("MENUTEST OK" if not fails else f"MENUTEST FAIL {fails}")
