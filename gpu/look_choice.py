@@ -64,8 +64,9 @@ def save(folder, look):
         pass                                              # then Kinmere asks again next time
 
 
-def ask(lines, good, on_open=None):
-    """The window. (quality, remember), or None when it was closed. on_open(root, controls) lets a test press the buttons."""
+def ask(lines, good, on_open=None, dress=None):
+    """The window. (quality, remember), or None when it was closed. on_open(root, controls) lets a test press the buttons.
+    dress(root) paints it in the look of the viewer's window (viewer_style.py)."""
     import tkinter as tk
     bg, dim = "#1e1e1e", "#a0a0a0"
     root = tk.Tk()
@@ -100,6 +101,7 @@ def ask(lines, good, on_open=None):
 
     tk.Button(root, text="Start", command=start, width=14, font=("TkDefaultFont", 11)).pack(anchor="e")
     root.bind("<Return>", start)
+    painted = dress(root) if dress else None              # kept until the window closes, and its fonts with it
     root.update_idletasks()
     root.geometry("+%d+%d" % ((root.winfo_screenwidth() - root.winfo_reqwidth()) // 2, (root.winfo_screenheight() - root.winfo_reqheight()) // 3))
     root.lift()

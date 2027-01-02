@@ -20,6 +20,8 @@ import rewind_card
 import snap_globe as sg
 import body_stats
 import details
+import study
+import viewer_style
 import frame_meter
 import picture_face
 import card_face
@@ -1160,7 +1162,7 @@ class Viewer:
     def refresh_readout(self):
         """Worker thread only: a new reading when one is due (B7)."""
         t0 = time.perf_counter()
-        if not self.show_readout or t0 < self.next_reading:
+        if not (self.show_readout or getattr(self, "also_read", False)) or t0 < self.next_reading:   # also_read: the other tab shows it
             return
         if self.readings and self.readings[-1]["step"] == self.world.t and self.readings[-1]["shut"] == bool(getattr(self.world, "bond_shut", False)):
             self.next_reading = t0 + 0.2            # a paused world: nothing new to read
@@ -2581,68 +2583,6 @@ def need_line(q, v, kind="plain"):
     return line
 
 
-# ---------------------------------------------------------------- graphs
-
-def _chart(canvas, x0, y0, w, h, title, series):
-    canvas.create_text(x0 + 6, y0 + 2, text=title, fill="white", anchor="nw",
-                       font=("TkDefaultFont", 8))
-    top = y0 + 14
-    bot = y0 + h - 14
-    vals = [v for _, data in series for v in data]
-    if not vals:
-        return
-    lo, hi = min(vals), max(vals)
-    if hi == lo:
-        hi = lo + 1
-    pad = (hi - lo) * 0.05
-    lo -= pad
-    hi += pad
-    n = max(len(data) for _, data in series)
-    span = max(n - 1, 1)
-
-    def X(i):
-        return x0 + w * i / span
-
-    def Y(v):
-        return bot - (bot - top) * (v - lo) / (hi - lo)
-
-    for color, data in series:
-        pts = []
-        for i, v in enumerate(data):
-            pts.extend([X(i), Y(v)])
-        if len(pts) >= 4:
-            canvas.create_line(*pts, fill=color)
-    canvas.create_text(x0 + 6, bot + 3, text=f"min {lo:g}", fill="#999999",
-                       anchor="nw", font=("TkDefaultFont", 7))
-    canvas.create_text(x0 + w - 6, bot + 3, text=f"max {hi:g}", fill="#999999",
-                       anchor="ne", font=("TkDefaultFont", 7))
-
-
-def draw_graphs(canvas, v):
-    canvas.delete("all")
-    hist = list(v.HISTORY)
-    sps = [s[1] for s in list(v.SAMPLES)]
-    w = canvas.winfo_width() or 520
-    h = canvas.winfo_height() or 600
-    sec = h / 4.0
-    if hist:
-        alive = [row[1] for row in hist]
-        births = [row[2] for row in hist]
-        deaths = [row[3] for row in hist]
-        sun = [row[4] for row in hist]
-        decay = [row[5] for row in hist]
-        metab = [row[6] for row in hist]
-    else:
-        alive = births = deaths = sun = decay = metab = []
-    _chart(canvas, 6, 0, w - 12, sec, "creatures alive", [("white", alive)])
-    _chart(canvas, 6, sec, w - 12, sec, "births (green) vs deaths (red) per step",
-           [("green", births), ("red", deaths)])
-    _chart(canvas, 6, 2 * sec, w - 12, sec,
-           "energy per step: sun in (yellow), decay out (brown), metabolism out (blue)",
-           [("yellow", sun), ("brown", decay), ("blue", metab)])
-    _chart(canvas, 6, 3 * sec, w - 12, sec, "speed (steps/s)", [("cyan", sps)])
-
-
 # ---------------------------------------------------------------- gui
 
 def run_gui(v):
@@ -2652,7 +2592,6 @@ def run_gui(v):
     except Exception:
         pass
     import tkinter as tk
-    import tkinter.font as tkfont
     from tkinter import messagebox   # spec OPEN O4: the question of a tight card as a yes / no box
     if v.root is None:
         v.root = tk.Tk()
@@ -2662,6 +2601,8 @@ def run_gui(v):
                               (h - 200) // (3 * v.args.N)))
     root = v.root
     root.title("K1N-M3R3 live viewer")
+    look_folder = None if getattr(v.args, "menutest", False) else own_folder("saves")   # the self-test remembers nothing
+    skin = viewer_style.Skin(root, viewer_style.load(look_folder) if look_folder else viewer_style.MODERN)
     x0, y0, sw, sh = free_screen(root)
     title = 70                                       # title bar and menu come on top of the size asked for
     ww, hh = int(sw * 0.9), min(int(sh * 0.95), sh - title)
@@ -2698,7 +2639,7 @@ def run_gui(v):
     names = tk.Frame(legend_lbl, bg=BG)
     names.pack(side="left", fill="x")
 
-    small, big = tkfont.Font(root, font=("TkDefaultFont", 8)), tkfont.Font(root, font=("TkDefaultFont", 10))
+    small, big = skin.font(8), skin.signs
 
     def show_legend():
         """Draws the guide again only when it or the window's width changed; the slider is there when forests can be seen."""
@@ -2719,9 +2660,11 @@ def run_gui(v):
                     line.pack(side="top", anchor="w")
                 used += wide
                 if c is not None:
-                    tk.Label(line, text=sign, bg=BG, fg="#%02x%02x%02x" % tuple(int(q) for q in c),
-                             font=("TkDefaultFont", 10)).pack(side="left")
+                    tk.Label(line, text=sign, bg=skin.t["sign_bg"], fg="#%02x%02x%02x" % tuple(int(q) for q in c),
+                             font=big).pack(side="left")
                 tk.Label(line, text=text, bg=BG, fg=DIM, font=("TkDefaultFont", 8)).pack(side="left", padx=(0, 10))
+            skin.forget_gone()
+            skin.dress(names)
         for bar, there in bars:
             if there and not bar.winfo_manager():
                 bar.pack(side="right", before=names)
@@ -2731,6 +2674,8 @@ def run_gui(v):
 
     topbar = tk.Frame(root, bg=BG)                   # one plain sentence, and the button of the Details window
     topbar.pack(side="top", fill="x")
+    tabs = viewer_style.Tabs(topbar, skin, (("watch", "Watch"), ("study", "Study")), lambda name: set_tab(name))
+    tabs.widget.pack(side="left", padx=(12, 4), pady=(6, 0), anchor="s")
     details_btn = tk.Button(topbar, text="Details", command=lambda: act("m"), takefocus=0, bg="#3c3c3c", fg="white",
                             activebackground="#505050", activeforeground="white", bd=1, padx=10, font=("TkDefaultFont", 10))
     details_btn.pack(side="right", padx=12, pady=6)
@@ -2809,7 +2754,7 @@ def run_gui(v):
         if (text, said, bad, wide) == show_top.shown:
             return
         show_top.shown = (text, said, bad, wide)
-        top_says.configure(text=text, wraplength=max(200, wide - details_btn.winfo_reqwidth() - 48))
+        top_says.configure(text=text, wraplength=max(200, wide - details_btn.winfo_reqwidth() - tabs.widget.winfo_reqwidth() - 72))
         if said:
             notice.configure(text=said, bg="#b00000" if bad else "#2f4f3a", wraplength=max(200, wide - 30))
             if not notice.winfo_manager():
@@ -2840,10 +2785,15 @@ def run_gui(v):
     def details_open():
         return details_win[0] is not None and bool(details_win[0].winfo_exists())
 
-    def show_details():
+    def details_now():
+        """The words of every detail. Made only for what shows them: the Details window and the Study tab."""
+        return details.groups(v.details_facts(message_now()[0]))
+
+    def show_details(blocks=None):
         """Only while the window is open. Labels are made anew only when the list of names changes."""
         top = details_win[0]
-        blocks = details.groups(v.details_facts(message_now()[0]))
+        if blocks is None:
+            blocks = details_now()
         names_now = [(group, [name for name, _ in rows]) for group, rows in blocks]
         if names_now != details_names[0]:
             first, details_names[0] = details_names[0] is None, names_now
@@ -2863,6 +2813,7 @@ def run_gui(v):
                 f.grid_columnconfigure(0, minsize=170)
                 f.grid_columnconfigure(1, minsize=330)   # so that a changing number never moves the window's edge
                 frames.append(f)
+            skin.dress(top)
             top.update_idletasks()
             two = sum(f.winfo_reqheight() for f in frames) + 60 > free_screen(root)[3]   # a low screen gets two columns
             for i, f in enumerate(frames):
@@ -2925,6 +2876,7 @@ def run_gui(v):
                            fg="white", bd=0, activebackground=BG, activeforeground="white", padx=4)
     follow_btn.pack(anchor="e")
     card_panel.place_forget()
+    study_list = study.DetailsList(main, skin)   # the Study tab's numbers, beside the picture
     fps_panel = tk.Frame(main, bg=BG, bd=0)   # a tight dark plate over the picture's top right corner
     fps_line = tk.Label(fps_panel, text="", anchor="e", justify="right", bg=BG, fg=DIM,
                         font=("TkDefaultFont", 10, "bold"), padx=2, pady=2)
@@ -2936,22 +2888,46 @@ def run_gui(v):
     meter = frame_meter.FrameMeter()        # pictures that reached the screen; the window thread only
 
     def refresh_graphs():
-        draw_graphs(gcanvas, v)
+        study.draw(gcanvas, v, skin)
 
     def apply_layout(w, h):
-        """Graphs right if window is wider than 1.3x height, else below."""
+        """Graphs right if window is wider than 1.3x height, else below. The Study tab has the Details list at the left."""
         side = "right" if w > 1.3 * h else "bottom"
-        gcanvas.pack_forget()
-        pic.pack_forget()
+        gap = skin.t["gap"]
+        for widget in (study_list.frame, gcanvas, pic):
+            widget.pack_forget()
+        if v.tab == "study":
+            study_list.size(max(250, min(340, int(w * 0.25))))
+            study_list.frame.pack(side="left", fill="y", padx=(0, gap))
         if v.show_graphs:
             if side == "right":
                 gcanvas.configure(width=max(1, int(w * 0.28)), height=1)
-                gcanvas.pack(side="right", fill="y")
+                gcanvas.pack(side="right", fill="y", padx=(gap, 0))
             else:
                 gcanvas.configure(width=1, height=max(1, int(h * 0.30)))
-                gcanvas.pack(side="bottom", fill="x")
+                gcanvas.pack(side="bottom", fill="x", pady=(gap, 0))
         pic.pack(side="top", fill="both", expand=True)
 
+    # Two tabs over one window: Watch is the planet with the sentence on top, Study has the numbers, the readout and the
+    # graphs around it. Keys g and t switch the graphs and the readout of the tab that is open; each tab remembers its own.
+    shows = {"watch": dict(graphs=False, says=False), "study": dict(graphs=True, says=True)}
+
+    def set_tab(name):
+        if name == v.tab:
+            return
+        shows[v.tab] = dict(graphs=v.show_graphs, says=v.show_readout)
+        open_tab(name)
+        loop.words_due, v.last_draw = True, 0.0   # words and graphs at once
+        if name == "study":
+            study_list.show(details_now())
+        apply_layout(root.winfo_width(), root.winfo_height())
+
+    def open_tab(name):
+        other = shows["study" if name == "watch" else "watch"]
+        v.tab, v.show_graphs, v.show_readout, v.also_read = name, shows[name]["graphs"], shows[name]["says"], other["says"]
+        tabs.show(name)
+
+    open_tab("watch")
     apply_layout(ww, hh)
 
     def on_configure(e):
@@ -3441,8 +3417,12 @@ def run_gui(v):
                     elif fps_rest.winfo_manager():
                         fps_rest.pack_forget()
             show_top()
-            if details_open():                  # a closed window costs this one look
-                show_details()
+            if details_open() or v.tab == "study":   # a closed window, and a tab that isn't open, cost this one look
+                blocks = details_now()               # made once, however many places show it
+                if details_open():
+                    show_details(blocks)
+                if v.tab == "study":
+                    study_list.show(blocks)
             free = not getattr(v, "close_box_open", False)   # never two boxes at a time
             q = v.question if free else None       # spec OPEN O4: a yes / no box, asked once per question
             if q:
@@ -3552,6 +3532,8 @@ def run_gui(v):
             toggle_details()
         elif k == "n":
             open_new_world()
+            if panel[0] is not None and panel[0].winfo_exists():
+                skin.follow(panel[0])
         elif k == "b":
             if not getattr(v, "closing", False):
                 v.pending_rewind = True
@@ -3613,7 +3595,7 @@ def run_gui(v):
              "hue": tk.StringVar(), "dim": tk.DoubleVar(), "bars": tk.BooleanVar(value=True),
              "quality": tk.BooleanVar(), "bare": tk.BooleanVar(), "look": tk.StringVar(), "colour": tk.StringVar(), "forest": tk.IntVar(), "clouds": tk.IntVar(),
              "readout": tk.BooleanVar(), "hidden": tk.BooleanVar(), "pictures": tk.IntVar(), "fps": tk.StringVar(),
-             "rewind": tk.BooleanVar(), "details": tk.BooleanVar()}   # spec OPEN O7: the Keep rewind history check mark
+             "rewind": tk.BooleanVar(), "details": tk.BooleanVar(), "tab": tk.StringVar(), "old": tk.BooleanVar()}   # spec OPEN O7: the Keep rewind history check mark
 
     def sync_switches():
         """The World menu (spec RECIPE B4, B6): one line per switch of the open world, made anew when the list changes."""
@@ -3676,6 +3658,8 @@ def run_gui(v):
         mvars["fps"].set(v.fps_mode)
         mvars["readout"].set(v.show_readout)
         mvars["details"].set(details_open())
+        mvars["tab"].set(v.tab)
+        mvars["old"].set(skin.name == viewer_style.OLD)
         sync_switches()
         sync_skies()
         mvars["look"].set(v.look)
@@ -3705,6 +3689,21 @@ def run_gui(v):
         loop.words_due = True               # the words at once after a menu choice
         do_key(k)
         sync_menu()
+
+    def set_old():
+        """View -> 1995 look: the other look at once, and again at the next start."""
+        name = viewer_style.OLD if mvars["old"].get() else viewer_style.MODERN
+        skin.look(name)
+        if look_folder and not viewer_style.save(look_folder, name):
+            v.status_msg = "the look is changed, but it could not be remembered for the next start"
+
+    def new_look():
+        """After skin.look: what is measured or drawn by hand is made anew."""
+        show_legend.rows, show_says.shown, show_top.shown = None, ("", 0), None
+        details_names[0] = study_list.names = []
+        loop.words_due, v.last_draw = True, 0.0
+        apply_layout(root.winfo_width(), root.winfo_height())
+    skin.after_look.append(new_look)
 
     def set_fps():
         loop.words_due = True
@@ -3800,10 +3799,12 @@ def run_gui(v):
                 cap.grid(row=row, column=0, sticky="e", padx=(18, 6), pady=1)
                 tk.Label(f, text=what, bg=BG, fg=DIM, anchor="w", justify="left", wraplength=wrap).grid(row=row, column=1, sticky="w", padx=(0, 14))
             frames.append(f)
+        skin.dress(top)
         top.update_idletasks()
         left = max(f.grid_bbox(0, 1)[2] for f in frames)
         for f in frames:
             f.grid_columnconfigure(0, minsize=left)
+            f.grid_columnconfigure(1, weight=1)
         top.update_idletasks()
         tall = [f.winfo_reqheight() for f in frames]
         cols = [frames]
@@ -3813,7 +3814,7 @@ def run_gui(v):
         for col, stack in enumerate(cols):
             high = 0
             for f in stack:
-                f.grid(row=0, column=col, sticky="nw", pady=(high, 8))
+                f.grid(row=0, column=col, sticky="new", pady=(high, 8))
                 high += f.winfo_reqheight()
         top.bind("<F1>", lambda e: open_controls())
         top.bind("<Escape>", lambda e: open_controls())
@@ -3845,6 +3846,9 @@ def run_gui(v):
     menubar.add_cascade(label="Sim", menu=m)
     menubar.add_cascade(label="World", menu=world_menu)
     m = tk.Menu(menubar, tearoff=0)
+    for name, text in (("watch", "Watch tab"), ("study", "Study tab")):
+        m.add_radiobutton(label=text, variable=mvars["tab"], value=name, command=lambda name=name: (set_tab(name), sync_menu()))
+    m.add_separator()
     for name in ("net", "map", "sphere"):
         m.add_radiobutton(label=name.capitalize(), accelerator="V", variable=mvars["view"],
                           value=name, command=set_view)
@@ -3892,6 +3896,8 @@ def run_gui(v):
     m.add_checkbutton(label="Details", accelerator="M", variable=mvars["details"], command=lambda: act("m"))
     m.add_checkbutton(label="Hide picture", accelerator="K", variable=mvars["hidden"], command=lambda: act("k"))
     m.add_checkbutton(label="Show bottom bars", variable=mvars["bars"], command=set_bars)
+    m.add_separator()
+    m.add_checkbutton(label="1995 look", variable=mvars["old"], command=set_old)
     menubar.add_cascade(label="View", menu=m)
     view_menu = m
     m = tk.Menu(menubar, tearoff=0)
@@ -3901,6 +3907,11 @@ def run_gui(v):
         root.nametowidget(menubar.entrycget(i, "menu")).configure(postcommand=sync_menu)
     root.config(menu=menubar)
     sync_menu()
+    skin.keep(pic, gcanvas, notice, banner, fps_panel)   # the picture, the graphs, and lines whose colour says something
+    skin.part("desk", main)
+    skin.part("bar", keybar, legend_lbl, topbar)
+    skin.part("well", top_says)
+    skin.dress(root)
 
     def menu_test():
         """--menutest: click every menu item by code and check the viewer state (window hidden)."""
@@ -4234,6 +4245,10 @@ def run_gui(v):
         want("no message, no message line", not notice.winfo_manager())
         v.status_msg = kept_msg
         want("the creature card lies on the picture, not inside it", card_panel.master is main)
+        import tabs_check
+        tabs_check.run(want, v=v, root=root, main=main, pic=pic, face=face, tabs=tabs, skin=skin, shows=shows, mvars=mvars, click=click,
+                       do_key=do_key, study_list=study_list, gcanvas=gcanvas, details_now=details_now, says=says, topbar=topbar,
+                       refresh_graphs=refresh_graphs, show_says=show_says, panel=panel, set_tab=set_tab, loop=loop)
         v.menutest_ok = not fails
         print("MENUTEST OK" if not fails else f"MENUTEST FAIL {fails}")
         on_close()
@@ -4596,7 +4611,8 @@ def choose_look(v):
         ms = look_choice.measure(v)
         name = v.device_name() or ""
         own = [r[1] for r in memory_need.cards() if " ".join(r[0].lower().split()) == " ".join(name.lower().split())]
-        got = look_choice.ask(look_choice.words(name, own[0] if own else None, ms), look_choice.advice(ms))
+        got = look_choice.ask(look_choice.words(name, own[0] if own else None, ms), look_choice.advice(ms),
+                              dress=lambda root: viewer_style.dress_start(root, folder))
         if got is None:
             return False
         v.quality = got[0]
