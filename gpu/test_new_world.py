@@ -234,22 +234,25 @@ def main():
     finally:
         recipe.new, recipe.switches, recipe.flip, viewer.rewind_card.CardHistory = kept
 
-    # Colour by body size: the guide says which step the sizes are from
-    # while they lag, and says nothing once they have caught up.
+    # Colour by body size: while the world runs the guide says that the sizes lag, in
+    # words that stay the same when they catch up (a line that comes and goes blinks).
     v = stub(fake_world(), look="world", colour="size", creatures=True,
              quality=False, forest=0.5)
-    v.world.t, v.world.bond_on, v.world.terrain = 9000, False, None
+    v.world.t, v.world.bond_on, v.world.terrain, v.paused = 9000, False, None, False
     v.world.p = dataclasses.replace(v.world.p, clouds=0)
     v.look_painter = types.SimpleNamespace(far=False, glassy=False, size_step=8500)
-    rows = [text for _c, text in v.legend()]
-    check("the guide says the sizes lag, and from which step",
-          any("body sizes from step 8,500" in text for text in rows), str(rows))
+    rows = v.legend()
+    check("running: the guide says the sizes are counted about once a second",
+          any("once a second" in text for _c, text in rows), str(rows))
     v.look_painter.size_step = 9000
-    check("caught up: no lag note",
-          not any("catch up" in text for _c, text in v.legend()))
+    check("the same guide when they have just caught up", v.legend() == rows)
+    v.paused = True
+    check("paused: no lag note",
+          not any("once a second" in text for _c, text in v.legend()))
+    v.paused = False
     v.colour, v.look_painter.size_step = "way", 8500
     check("colour by way of life carries no size note",
-          not any("catch up" in text for _c, text in v.legend()))
+          not any("once a second" in text for _c, text in v.legend()))
 
     # The window title names the world and where it has got to.
     v.world.record = dict(start=dict(kind="lowlands"))

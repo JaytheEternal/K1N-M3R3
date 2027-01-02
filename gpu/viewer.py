@@ -1903,9 +1903,9 @@ class Viewer:
         else:
             rows = [(c, "alone" if n == "alone" else "group of two" if n == "pair" else "group of " + n)
                     for c, n in zip(bond_run.SIZE_COLORS, bond_run.SIZE_NAMES)]
-            size_step = getattr(lp, "size_step", None)
-            if size_step is not None and size_step != int(w.t):   # worked out about once a second, not every picture
-                rows.append((None, "colours show body sizes from step {:,} (they catch up about once a second)".format(size_step)))
+            if not self.paused and getattr(lp, "size_step", None) is not None:
+                # steady words while the world runs: a line that came and went with every working-out would blink
+                rows.append((None, "body sizes are counted about once a second"))
             if self.quality and not lp.far:         # the shapes still tell the way of life
                 rows.append((None, "shape:  " + "   ".join("%s %s" % (self.sign(n), n) for n in bp_terrain.FILM_NAMES)))
         if self.quality and lp.glassy:              # spec GLASS G4, G9

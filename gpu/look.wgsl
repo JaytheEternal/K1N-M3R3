@@ -981,10 +981,10 @@ fn tree(s: u32) -> Tree {
   if (uq.new_trees == 1u) {
     // The world's own numbers (tree_ref.ROWS: height row 1 in squares * 65536, 0 to 6; fruit pot row 3 in quanta;
     // W row 12, /65536). The same sums as look.tree_tall_squares, tree_crown_squares and fruit_ripe: drawn height
-    // in proportion to real height, with a floor so a seedling shows; the crown grows with height too; ripe is
+    // rises with real height, most of it in the low trees, with a floor so a seedling shows; the crown grows with height too; ripe is
     // the pot against its dropping size, 2 * u * W.
     let h = clamp(f32(tree_buf[uq.S + s]) / 65536.0, 0.0, 6.0);
-    t.tall = uq.sq_px * max(0.22, 0.55 * h) * up_;
+    t.tall = uq.sq_px * max(0.22, 3.3 * (1.0 - exp(-h / 1.6)) / (1.0 - exp(-6.0 / 1.6))) * up_;
     t.crown = CROWN * (0.45 + 0.55 * h / 6.0);
     let pot = f32(tree_buf[3u * uq.S + s]);
     let drop = uq.fruit_drop * f32(tree_buf[12u * uq.S + s]) / 65536.0;
@@ -1038,7 +1038,7 @@ fn fruit_count(t: Tree) -> u32 {
 fn fruit_at(t: Tree, p: vec2<f32>) -> bool {
   if (t.ripe <= 0.0 || t.tall < 8.0) { return false; }
   let q = tree_at(t, p);
-  let r = max(1.2, uq.sq_px * (0.03 + 0.05 * t.ripe));
+  let r = max(1.2, min(uq.sq_px * (0.03 + 0.05 * t.ripe), 0.06 * t.tall));
   let seed = i32(t.face * 997.0);
   for (var k = 0u; k < 7u; k = k + 1u) {
     if (k >= fruit_count(t)) { break; }
@@ -1053,7 +1053,7 @@ fn fruit_at(t: Tree, p: vec2<f32>) -> bool {
 // The same fruit seen from above, in the crown: c is crown_at's answer (squares from the middle).
 fn fruit_in_crown(t: Tree, c: vec3<f32>) -> bool {
   if (t.ripe <= 0.0) { return false; }
-  let r = 0.05 + 0.05 * t.ripe;
+  let r = min(0.05 + 0.05 * t.ripe, 0.2 * t.crown);   // a small crown gets smaller dots
   let seed = i32(t.face * 997.0);
   for (var k = 0u; k < 7u; k = k + 1u) {
     if (k >= fruit_count(t)) { break; }

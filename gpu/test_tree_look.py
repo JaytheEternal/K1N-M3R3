@@ -35,17 +35,13 @@ def near(a, b):
 
 def main():
     g = 65536
-    # height: in proportion to the real height (0 to 6 squares), with a floor
+    # height: rises with the real height (0 to 6 squares), most of it in the low trees, with a floor
     check("a seedling still shows", near(look.tree_tall_squares(0), look.TREE_FLOOR))
-    check("one square tall stands 0.55 squares", near(look.tree_tall_squares(g), 0.55))
-    check("three squares stand 1.65", near(look.tree_tall_squares(3 * g), 1.65))
+    check("a settled forest's usual tree (0.8) can be seen", 1.2 < look.tree_tall_squares(int(0.8 * g)) < 1.5)
     check("the tallest tree (6) stands 3.3, near the old decoration's 3.2",
           near(look.tree_tall_squares(6 * g), 3.3))
-    check("twice as tall really is twice as tall in the picture",
-          near(look.tree_tall_squares(6 * g) / look.tree_tall_squares(3 * g), 2.0)
-          and near(look.tree_tall_squares(2 * g) / look.tree_tall_squares(g), 2.0))
     hs = [look.tree_tall_squares(h) for h in range(0, 6 * g + 1, g // 16)]
-    check("taller never stands shorter", all(a <= b for a, b in zip(hs, hs[1:])))
+    check("taller always stands taller above the floor", all(a < b or b == look.TREE_FLOOR for a, b in zip(hs, hs[1:])))
     check("past the top is held at the top", near(look.tree_tall_squares(99 * g), 3.3))
 
     # crown from above: grows with height, never leaves its own square
@@ -75,6 +71,7 @@ def main():
     check("ripe fruit shows seven dots", look.fruit_dots(1.0) == 7)
     ds = [look.fruit_dots(r / 20) for r in range(21)]
     check("dots never go away as fruit ripens", all(a <= b for a, b in zip(ds, ds[1:])))
+    check("a low tree gets smaller dots", look.fruit_dot_radius(80, 1.0, 0.5) < look.fruit_dot_radius(80, 1.0))
     check("a dot is never under 1.2 pixels", look.fruit_dot_radius(16, 0.01) >= 1.2)
     check("dots grow with ripeness and with the square",
           look.fruit_dot_radius(36, 1.0) > look.fruit_dot_radius(36, 0.2) > 0
@@ -102,9 +99,9 @@ def main():
           and "tree_buf[uq.S + s]" in wgsl and "tree_buf[3u * uq.S + s]" in wgsl
           and "tree_buf[12u * uq.S + s]" in wgsl)
     check("the shader's sums are the pure ones above",
-          all(x in wgsl for x in ("max(0.22, 0.55 * h)", "0.45 + 0.55 * h / 6.0",
+          all(x in wgsl for x in ("max(0.22, 3.3 * (1.0 - exp(-h / 1.6)) / (1.0 - exp(-6.0 / 1.6)))", "0.45 + 0.55 * h / 6.0",
                                   "min(1.0, pot / drop)", "1u + u32(6.0 * min(1.0, t.ripe))",
-                                  "max(1.2, uq.sq_px * (0.03 + 0.05 * t.ripe))",
+                                  "max(1.2, min(uq.sq_px * (0.03 + 0.05 * t.ripe), 0.06 * t.tall))",
                                   "vec3<f32>(255.0, 170.0, 40.0)")))
     check("today's trees keep their decoration height in the shader",
           "1.7 + 1.5 * hash3(id + 37)" in wgsl and "uq.new_trees == 1u" in wgsl)

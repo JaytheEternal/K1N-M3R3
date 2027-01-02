@@ -34,18 +34,19 @@ CLOUD = (225, 230, 238)                             # spec CLOUDS D: the dot in 
 FOREST, BOND = (22, 70, 38), (235, 235, 225)        # spec LOOK L4, L8; the same numbers stand in look.wgsl
 FRUIT = (255, 170, 40)                              # ripe fruit on a new tree; the same numbers stand in look.wgsl
 TREE_FLOOR = 0.22                                   # squares: the shortest a new tree is drawn, so a seedling still shows
-TREE_SCALE = 0.55                                   # drawn squares for each real square of height (0 to 6, tree_ref.TOP16)
+TREE_TOP, TREE_BEND = 3.3, 1.6                      # squares: the tallest tree (6, tree_ref.TOP16) as drawn; the smaller the bend, the taller low trees stand
 
 
 def tree_tall_squares(height16):
     """How tall a new tree stands in the picture, in squares, from its real height
-    (tree_ref.HEIGHT: squares * 65536, 0 to 6). In proportion, 0.55 drawn squares
-    to one real square, so the tallest tree (6) stands 3.3 squares, about as tall
-    as the tallest decoration tree of the old forest (3.2); below about 0.4 squares
-    the floor holds it at TREE_FLOOR so a seedling does not vanish. The same sums
+    (tree_ref.HEIGHT: squares * 65536, 0 to 6). A taller tree always stands taller,
+    but not in proportion: a settled forest is about 0.8 squares high on average and
+    hardly reaches 2.5, so the low heights get most of the room. 0.8 squares are drawn
+    as 1.3 and the tallest tree (6) as 3.3, about as tall as the tallest decoration
+    tree of the old forest (3.2). TREE_FLOOR keeps a seedling in sight. The same sums
     stand in look.wgsl (tree()). Pure: no graphics card."""
     h = min(max(float(height16) / 65536.0, 0.0), 6.0)
-    return max(TREE_FLOOR, TREE_SCALE * h)
+    return max(TREE_FLOOR, TREE_TOP * (1.0 - math.exp(-h / TREE_BEND)) / (1.0 - math.exp(-6.0 / TREE_BEND)))
 
 
 def tree_crown_squares(height16):
@@ -80,12 +81,12 @@ def fruit_dots(ripe):
     return min(7, 1 + int(6.0 * min(1.0, float(ripe))))
 
 
-def fruit_dot_radius(sq_px, ripe):
+def fruit_dot_radius(sq_px, ripe, tall=3.3):
     """The radius of one fruit dot on the screen, in pixels: it grows with the
-    square and with ripeness, and never below 1.2 pixels, so ripe fruit is
-    visible as soon as the trees themselves are. The same sums stand in
-    look.wgsl (fruit_at). Pure."""
-    return max(1.2, float(sq_px) * (0.03 + 0.05 * min(1.0, max(0.0, float(ripe)))))
+    square and with ripeness, is never more than 0.06 of the tree's drawn height
+    (tall, in squares), so fruit doesn't cover a low tree, and never below 1.2
+    pixels. The same sums stand in look.wgsl (fruit_at). Pure."""
+    return max(1.2, float(sq_px) * min(0.03 + 0.05 * min(1.0, max(0.0, float(ripe))), 0.06 * float(tall)))
 
 
 def tree_legend(new_trees, forest_shown):
@@ -97,7 +98,7 @@ def tree_legend(new_trees, forest_shown):
     if not forest_shown:
         return [(None, "hills are only for looks; tree height is real (the forest slider is off)")]
     return [(FRUIT, "orange dots: fruit on the tree, more and bigger as it ripens"),
-            (None, "hills are only for looks; taller trees really are taller")]
+            (None, "hills are only for looks; taller trees really are taller, heights not to scale")]
 
 
 def tree_slices(sq_px):
@@ -217,7 +218,7 @@ class SizeClock:
     Working them out reads the bond table back from the card and counts the
     bodies on the processor, which is far too slow to do for every picture.
     While the world runs they are worked out at most once a second, so the
-    colours can lag a little; the guide says which step they are from. A
+    colours can lag a little; the guide says so while it runs. A
     world that stands still (paused, or stepped by hand) catches up within
     SETTLE seconds, and the first picture, a rewind and forget() (the colour
     was just switched on) work them out at once. The time and the step are
