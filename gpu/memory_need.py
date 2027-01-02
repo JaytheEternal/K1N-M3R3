@@ -28,7 +28,8 @@ def world_bytes(p, genes=False, bonds=False):
     ground = 8 * F * S + 76 * S + 8 * F * S + 4 * S + 16 * S   # fields twice, maps, requests, square colours, compass table
     ground += 4 * S * (int(np.any(layers == senses.CROWD)) + int(np.any(layers == senses.TREES)))
     if p.forests:
-        ground += FOREST_WORDS * 4 * S
+        import tree_world
+        ground += 4 * S * (tree_world.WORDS if p.tree_rules else FOREST_WORDS) + (tree_world.table_bytes(p.N) if p.tree_rules else 0)
     place = 4 * p.NROWS + 8 + 4 + 4 + 12              # creatures, two lists, families, painter
     if p.chem_k or p.chem_preset or p.tox_on:
         place += 4 * cw.genome_words(F)

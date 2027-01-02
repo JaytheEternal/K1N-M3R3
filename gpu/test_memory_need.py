@@ -34,6 +34,7 @@ for name, make, genes, bonds in (
         ("no genes, no bonds", lambda: full_world.world(genes=False), False, False),
         ("no bonds", lambda: full_world.world(bonds=False), True, False),
         ("bigger study world", lambda: full_world.world(N=64, capacity=200000), True, True),
+        ("the new trees", lambda: full_world.world(tree_rules=1), True, True),
         ("small, no brains", small, False, False),
         ("small, old brains", lambda: small(brains=1), False, False),
         ("60,000 old brains", lambda: small(N=64, n0=500, capacity=60000, brains=1, brain_H=64), False, False)):

@@ -94,6 +94,8 @@ GLASS_KEY = [("nucleus", "its shape and colour: the way of life"), ("body", "big
 SYMBOLS = [("circle", "eats food"), ("triangle", "detritus"), ("diamond", "chemicals"),
            ("square", "mixed diet"), ("size", "energy"), ("white tick", "heading"),
            ("centre dot", "gives off (green food, brown detritus, blue chemicals, grey mix)")]
+NEW_TREES = "New trees: they inherit height, fruit and seeds"
+TREES_HINT = "\nThe forest grows alone for %g days first. That takes a while, but only the first time for these settings."
 LOWLANDS_HINT = "Dark lowlands, grassland, dry plains and forests. Creatures can tie bonds.\nBased on the bonding study; a world to watch, not study evidence."
 BG = "#1e1e1e"                                       # bottom bars + Controls window background
 DIM = "#a0a0a0"                                      # description text
@@ -885,7 +887,7 @@ class Viewer:
                 err = self.validate(p)
                 if err is not None:
                     raise ValueError(err)
-                world = recipe.new(kind, p, self.args.world)
+                world = recipe.new(kind, p, self.args.world, progress=self.forest_grows)
             pnt = (painter.GpuPainter(world, refresh=self.painter.refresh if self.painter else 1)
                    if self.painter_name == "gpu" else None)
             seen = (look.LookPainter(world, refresh=self.look_painter.refresh if self.look_painter else 1)
@@ -897,6 +899,12 @@ class Viewer:
             self.rebuild_error = plain_error(e)
             return None
         return world, pnt, seen, snaps
+
+    def forest_grows(self, done, ticks):
+        """A new world with the new trees lets its forest settle first (tree_start.py): the message line counts the days."""
+        if not getattr(self, "running", True):
+            raise RuntimeError("Kinmere closes")
+        self.status_msg = f"its forest grows up first: day {done // 100} of {ticks // 100}. Only the first time for these settings"
 
     def after_swap(self, p):
         """spec OPEN B2: the fields of a freshly swapped world, set once the new one is in place."""
@@ -2493,9 +2501,10 @@ def base_params(v, kind):
     return recipe.lowlands_params() if kind == "lowlands" else v.first_params
 
 
-def params_from_text(v, N, start, cap, sun, seed, smell=None, kind="plain"):
+def params_from_text(v, N, start, cap, sun, seed, smell=None, kind="plain", trees=False):
     """New-world panel texts -> (GlobeParams, None), or (None, error message). Commas are allowed.
-    smell = the food smell (taxis_gain) text; None keeps the current world's value."""
+    smell = the food smell (taxis_gain) text; None keeps the current world's value.
+    trees = a lowlands world starts with the trees that inherit their shape."""
     try:
         p = recipe.lowlands_params() if kind == "lowlands" else base_params(v, kind)
         room = int(cap.replace(",", ""))
@@ -2518,6 +2527,13 @@ def params_from_text(v, N, start, cap, sun, seed, smell=None, kind="plain"):
     err = v.validate(p)
     if err:
         return None, err
+    if trees and kind == "lowlands":
+        import tree_ref
+        p = dataclasses.replace(p, tree_rules=1)
+        try:
+            tree_ref.Numbers(p)
+        except ValueError as e:
+            return None, str(e)
     room_limit = v.brain_room(p) if hasattr(v, "brain_room") else None
     if room_limit is not None and p.capacity > room_limit:
         return None, (f"cap is more than {room_limit:,} places, "
@@ -3044,16 +3060,19 @@ def run_gui(v):
             smell_btns.append(b)
         ents.append(smell_ent)   # params_from_text reads it as its 6th text
         v.smell_entry, v.smell_picks = smell_ent, smell_btns   # for the menu self-test
+        trees = tk.IntVar(top, value=0)
+        tbox = tk.Checkbutton(top, text=NEW_TREES, variable=trees, command=lambda: update_info(), anchor="w")
+        v.trees_var = trees   # for the menu self-test
         info = tk.Label(top, text="", anchor="w", justify="left")
         info.grid(row=8, column=0, columnspan=2, sticky="w", padx=6)
 
         def update_info(*_):
-            q, err = params_from_text(v, *[ent.get() for ent in ents], kind=kind.get())
+            q, err = params_from_text(v, *[ent.get() for ent in ents], kind=kind.get(), trees=trees.get())
             hint = ""
             if not err and lowered[0]:
                 hint = ("\nroom lowered to {:,} places: the brain tables hold at most "
                         "that many".format(q.capacity))
-            info.configure(text=err if err else need_line(q, v, kind.get()) + hint + "\n" + (LOWLANDS_HINT if kind.get() == "lowlands" else
+            info.configure(text=err if err else need_line(q, v, kind.get()) + hint + "\n" + (LOWLANDS_HINT + (TREES_HINT % q.tree_settle if q.tree_rules else "") if kind.get() == "lowlands" else
                                                                            smell_text(q.taxis_gain, q.brains)),
                            fg="red" if err else "black")
 
@@ -3061,7 +3080,7 @@ def run_gui(v):
             if getattr(v, "closing", False):        # the window only waits for a save now
                 return "break"
             rescale()                               # Return pressed while still in the N box
-            q, err = params_from_text(v, *[ent.get() for ent in ents], kind=kind.get())
+            q, err = params_from_text(v, *[ent.get() for ent in ents], kind=kind.get(), trees=trees.get())
             if err:
                 update_info()
                 return "break"
@@ -3080,13 +3099,22 @@ def run_gui(v):
                 ent.insert(0, str(text))
             update_info()
 
+        def show_row():
+            """Food smell is for plain worlds, the new trees are for lowlands: they share one row."""
+            plain = kind.get() == "plain"
+            (sbox.grid if plain else sbox.grid_remove)()
+            if plain:
+                tbox.grid_remove()
+            else:
+                tbox.grid(row=7, column=0, columnspan=2, sticky="w", padx=6, pady=(6, 0))
+
         def set_kind():
             """The boxes take on what fits this kind; food smell is a part of plain worlds only."""
             q = base_params(v, kind.get())
             smell_ent.delete(0, "end")
             smell_ent.insert(0, f"{q.taxis_gain:g}")
             fill(q)
-            (sbox.grid if kind.get() == "plain" else sbox.grid_remove)()
+            show_row()
 
         def rescale(*_):
             """A lowlands planet of another size: the same sunlight, founders and room per square. Only when N itself was
@@ -3120,8 +3148,7 @@ def run_gui(v):
         tk.Button(btns, text="Cancel", width=10, command=cancel).pack(side="left", padx=4)
         top.bind("<Return>", create)
         top.bind("<Escape>", cancel)
-        if kind.get() == "lowlands":
-            sbox.grid_remove()
+        show_row()
         update_info()
         sync_slider()
         ents[0].focus_set()
@@ -4050,6 +4077,8 @@ def run_gui(v):
             want("a planet of 32 takes its share", [e.get() for e in boxes[:4]] == ["32", "62", "62500", "375"])
             q, err = params_from_text(v, *[e.get() for e in boxes[:5]], "0", kind="lowlands")
             want("lowlands settings from the boxes", err is None and q == recipe.lowlands_params(32, seed=q.seed) and str(q.seed) == boxes[4].get())
+            want("the new trees can be chosen, and start off", v.trees_var.get() == 0 and q.tree_rules == 0 and params_from_text(
+                v, *[e.get() for e in boxes[:5]], "0", kind="lowlands", trees=True)[0] == dataclasses.replace(q, tree_rules=1))
             want("the memory line counts genes and bonds", need_text(memory_need.world_bytes(q, True, True)) in need_line(q, v, "lowlands"))
             want("an odd room gets one place more", params_from_text(v, "32", "5", "1001", "10", "1")[0].capacity == 1002)
             want("too small for lowlands", params_from_text(v, "8", "5", "100", "10", "1", kind="lowlands")[0] is None)

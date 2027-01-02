@@ -6,6 +6,7 @@ import dataclasses
 import json
 
 import clouds
+import globe_cpu as gc
 
 RULES = "0.3.6"       # the version whose beginnings and switches this file describes
 STUDY_MUT = 0.005     # how much diets change from parent to child in the study worlds
@@ -14,7 +15,7 @@ LOWLANDS = dict(genes=True, bonds=True)   # what a new lowlands world has from i
 
 
 def _settings(p):
-    return dict((f.name, getattr(p, f.name)) for f in dataclasses.fields(p) if f.init)
+    return gc.settings_of(p)
 
 
 # ---------------------------------------------------------------- beginnings
@@ -31,9 +32,11 @@ def lowlands_params(N=64, seed=1, n0=None, capacity=None, sun=None):
                                sun_total=6000.0 * part if sun is None else sun)
 
 
-def new(kind, p, device="gpu"):
-    """A fresh world at step 0 with its record. plain: only the settings. lowlands: the study's map, body genes and bonds, and
-    four kinds of founders in equal numbers, one per food (the study let them in one after the other, over 8 days)."""
+def new(kind, p, device="gpu", progress=None):
+    """A fresh world at step 0 with its record. plain: only the settings. lowlands: the study's map, body genes and bonds, and four
+    kinds of founders in equal numbers, one per food (the study let them in one after the other, over 8 days).
+    With the new trees its forest has settled for tree_settle days (tree_start.py). That takes a while the first time;
+    progress(done, all) hears how far it is."""
     import savegame
     if kind not in KINDS:
         raise ValueError("unknown kind of world %r" % (kind,))
@@ -47,6 +50,9 @@ def new(kind, p, device="gpu"):
         w.set_terrain(terrain.build(w.p, w.geom, w.K, regions=True, sham=False, natural=True), 32768)
         w.set_bgenes(p.seed)
         w.set_bonds()
+    if p.tree_rules:   # last, so the forest settles under the world's own map and sky
+        import tree_start
+        w.settled = tree_start.settle(w, progress=progress)
     w.record = dict(rules=RULES, start=dict(kind=kind, settings=_settings(p)), changes=[])
     return w
 
@@ -62,6 +68,8 @@ def switches(w):
         out.append(dict(key="diets", name="Diets can change from parent to child", on=w.p.mut_sigma > 0))
     if hasattr(w, "family") and w.p.clouds != clouds.FROZEN:   # spec CLOUDS A9: a frozen sky is for studies only
         out.append(dict(key="clouds", name="Drifting clouds", on=w.p.clouds == clouds.DRIFT))
+    if getattr(w.p, "tree_rules", 0):   # only worlds that began with the new trees
+        out.append(dict(key="tree_shade", name="Trees shade the open ground", on=w.p.tree_ground_shade == 1))
     if hasattr(w, "set_spacing") and getattr(w.p, "brain_walk", 0) == 0:   # spec SPACING C5: only a room-taking world
         out.append(dict(key="spacing", name="Bodies take room", on=w.spacing > 0))
     if hasattr(w, "set_compass") and getattr(w, "scr_ok", False) \
@@ -92,6 +100,8 @@ def _apply(w, key, value):
             w.set_spacing(0)
         else:
             w.set_spacing(*value)
+    elif key == "tree_shade":
+        w.set_ground_shade(bool(value))
     elif key == "compass":   # spec GLOBE-DIRECTIONS: a plain bool
         w.set_compass(bool(value))
     else:
@@ -134,7 +144,7 @@ def _good_value(key, value):
     if key == "spacing":
         return value is False or (type(value) is list and len(value) == 3 and all(type(x) is int for x in value)
                                   and 1 <= value[0] <= 16 and 0 <= value[1] <= 10923 and 0 <= value[2] <= 2)
-    if key == "compass":
+    if key in ("compass", "tree_shade"):
         return type(value) is bool
     if key != "clouds":
         return type(value) in (bool, float, int)
@@ -176,7 +186,7 @@ def rerun(record, until, device="gpu", each=None):
     check(record)
     if record["start"] is None:
         raise ValueError("this world's beginning was not written down, so it can only be run on from the save itself")
-    w = new(record["start"]["kind"], gc.GlobeParams(**record["start"]["settings"]), device)
+    w = new(record["start"]["kind"], gc.params_of(record["start"]["settings"]), device)
     todo = list(record["changes"])
     while True:
         while todo and todo[0][0] == w.t:
