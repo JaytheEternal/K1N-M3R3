@@ -65,8 +65,24 @@ struct Totals {
 
 const U32_MAX: u64 = 4294967295lu;
 
-var<workgroup> wsum: array<u64, 256>;
-var<workgroup> wout: array<u64, 256>;
+var<workgroup> wsum: array<vec2<u64>, 256>;
+
+fn sum_two(li: u32, v: vec2<u64>) -> vec2<u64> {   // the sum over the workgroup, for thread 0 only: sixteen sums of sixteen, then the sum of those
+    wsum[li] = v;
+    workgroupBarrier();
+    var sum = v;
+    if (li < 16u) {
+        sum = wsum[li * 16u];
+        for (var k = 1u; k < 16u; k = k + 1u) { sum = sum + wsum[li * 16u + k]; }
+        wsum[li * 16u] = sum;
+    }
+    workgroupBarrier();
+    if (li == 0u) {
+        for (var k = 1u; k < 16u; k = k + 1u) { sum = sum + wsum[k * 16u]; }
+    }
+    workgroupBarrier();   // the next sum of the same pass may use the places again
+    return sum;
+}
 
 // PCG hash (Jarzynski & Olano 2020). Same as pcg() in field_cpu.py, bit for bit.
 fn pcg(v: u32) -> u32 {
@@ -138,16 +154,9 @@ fn sun_planet(@builtin(global_invocation_id) gid: vec3<u32>,
             src[3u * P.s + sq] = u32(a3 & U32_MAX);
         }
     }
-    wsum[li] = light;
-    workgroupBarrier();
-    for (var st = 128u; st > 0u; st = st >> 1u) {
-        if (li < st) {
-            wsum[li] = wsum[li] + wsum[li + st];
-        }
-        workgroupBarrier();
-    }
-    if (li == 0u) {
-        atomicAdd(&T.sunin, wsum[0]);
+    let all = sum_two(li, vec2<u64>(light, 0lu));
+    if (li == 0u && all.x != 0lu) {
+        atomicAdd(&T.sunin, all.x);
     }
 }
 
@@ -204,19 +213,10 @@ fn diffuse_decay_globe(@builtin(global_invocation_id) gid: vec3<u32>,
         keep = nf32 - outq;
         dst[i] = u32(keep);
     }
-    wsum[li] = keep;
-    wout[li] = outq;
-    workgroupBarrier();
-    for (var st = 128u; st > 0u; st = st >> 1u) {
-        if (li < st) {
-            wsum[li] = wsum[li] + wsum[li + st];
-            wout[li] = wout[li] + wout[li + st];
-        }
-        workgroupBarrier();
-    }
+    let all = sum_two(li, vec2<u64>(keep, outq));
     if (li == 0u) {
-        atomicAdd(&T.total, wsum[0]);
-        atomicAdd(&T.decay, wout[0]);
+        atomicAdd(&T.total, all.x);
+        atomicAdd(&T.decay, all.y);
     }
 }
 

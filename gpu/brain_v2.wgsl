@@ -209,8 +209,20 @@ fn randomize(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgro
     }
 }
 
-// ---- think: one workgroup of 64 threads per slot. Inner loops stop at h, so an h=16 slot does h=16 work.
-@compute @workgroup_size(64)
+// The same word, for a brain whose block c and first word b are already known.
+fn wrow(c: u32, b: u32, i: u32) -> u32 {
+    switch c {
+        case 0u: { return W0[b + i]; }
+        case 1u: { return W1[b + i]; }
+        case 2u: { return W2[b + i]; }
+        default: { return W3[b + i]; }
+    }
+}
+
+// ---- think: one workgroup of 32 threads per slot, one for each place of the widest brain.
+// Inner loops stop at h, so an h=16 slot does h=16 work. Four senses that are all 0 add 0 whatever their weights
+// are, so those weights are not read: most of the 64 sense slots have no row in the sense table.
+@compute @workgroup_size(32)
 fn think(@builtin(workgroup_id) wid: vec3<u32>, @builtin(num_workgroups) nwg: vec3<u32>,
          @builtin(local_invocation_index) j: u32) {
     let k = wid.x + wid.y * nwg.x;
@@ -219,28 +231,29 @@ fn think(@builtin(workgroup_id) wid: vec3<u32>, @builtin(num_workgroups) nwg: ve
     }
     let s = select(LIST[2u * k], k, P.mode == 1u);
     let row = select(k, s, P.mode == 2u);                    // mode 2: the k-th LIVING slot; X and OUT stay per slot
-    if (j < I) {
-        xi[j] = bitcast<i32>(X[row * I + j]);
-    }
-    if (j < HMAX) {
-        hi[j] = bitcast<i32>(HS[s * HMAX + j]);
-    }
+    let c = s / P.per;
+    let b = (s - c * P.per) * BW;
+    let h = i32(wrow(c, b, OFF_H));
+    xi[j] = bitcast<i32>(X[row * I + j]);
+    xi[HMAX + j] = bitcast<i32>(X[row * I + HMAX + j]);
+    hi[j] = bitcast<i32>(HS[s * HMAX + j]);
     if (j == 0u) {
-        HV[s] = wget(s, OFF_H);                              // the world upkeep step reads h back
+        HV[s] = bitcast<u32>(h);                             // the world upkeep step reads h back
     }
     workgroupBarrier();
     let r = select(0, 256, P.rnd == 1u);
-    let h = i32(wget(s, OFF_H));
-    if (j < HMAX) {
+    {
         var m2 = 0;
         if (i32(j) < h) {
-            var acc = bitcast<i32>(wget(s, OFF_BH + j));
+            var acc = bitcast<i32>(wrow(c, b, OFF_BH + j));
             for (var q = 0u; q < I / 4u; q++) {
-                acc = acc + dot4(wget(s, OFF_WIN + q * HMAX + j), xi[4u * q], xi[4u * q + 1u],
-                                 xi[4u * q + 2u], xi[4u * q + 3u]);
+                let x = vec4<i32>(xi[4u * q], xi[4u * q + 1u], xi[4u * q + 2u], xi[4u * q + 3u]);
+                if ((x.x | x.y | x.z | x.w) != 0) {
+                    acc = acc + dot4(wrow(c, b, OFF_WIN + q * HMAX + j), x.x, x.y, x.z, x.w);
+                }
             }
             for (var q = 0u; q < u32(h / 4); q++) {
-                acc = acc + dot4(wget(s, OFF_WHH + q * HMAX + j), hi[4u * q], hi[4u * q + 1u],
+                acc = acc + dot4(wrow(c, b, OFF_WHH + q * HMAX + j), hi[4u * q], hi[4u * q + 1u],
                                  hi[4u * q + 2u], hi[4u * q + 3u]);
             }
             let a = clamp((acc + r) >> SHIFT, -127, 127);
@@ -256,19 +269,19 @@ fn think(@builtin(workgroup_id) wid: vec3<u32>, @builtin(num_workgroups) nwg: ve
         hni[j] = m2;
     }
     workgroupBarrier();
-    if (j < HMAX) {
-        HS[s * HMAX + j] = bitcast<u32>(hni[j]);
-    }
+    HS[s * HMAX + j] = bitcast<u32>(hni[j]);
     if (j < O) {
-        var acc = bitcast<i32>(wget(s, OFF_BO + j));
+        var acc = bitcast<i32>(wrow(c, b, OFF_BO + j));
         for (var q = 0u; q < u32(h / 4); q++) {
-            acc = acc + dot4(wget(s, OFF_WOUT + q * O + j), hni[4u * q], hni[4u * q + 1u],
+            acc = acc + dot4(wrow(c, b, OFF_WOUT + q * O + j), hni[4u * q], hni[4u * q + 1u],
                              hni[4u * q + 2u], hni[4u * q + 3u]);
         }
         if (j < 8u && P.rmul != 0u) {
             for (var q = 0u; q < I / 4u; q++) {
-                acc = acc + i32(P.rmul) * dot4(wget(s, OFF_WR + q * R + j), xi[4u * q], xi[4u * q + 1u],
-                                               xi[4u * q + 2u], xi[4u * q + 3u]);
+                let x = vec4<i32>(xi[4u * q], xi[4u * q + 1u], xi[4u * q + 2u], xi[4u * q + 3u]);
+                if ((x.x | x.y | x.z | x.w) != 0) {
+                    acc = acc + i32(P.rmul) * dot4(wrow(c, b, OFF_WR + q * R + j), x.x, x.y, x.z, x.w);
+                }
             }
         }
         OUT[row * O + j] = bitcast<u32>(clamp((acc + r) >> SHIFT, -127, 127));

@@ -1,6 +1,6 @@
 // trees.wgsl -- trees that inherit their shape (tree_rules = 1), on the graphics card. Equals tree_ref.py bit for bit.
 // Same names and the same order as TreeRef there; the rules are explained there and not again here.
-// Once a step: give, total_up. Every 43 steps, before give: choose, ground, (every tree_every ticks: live, shade), settle.
+// Once a step: give, total_up. Every 43 steps, before give: choose, ground, (every tree_every ticks: live, shade), settle, rows_up.
 // Sums: one 64-bit atomic for each workgroup and number.
 
 struct Params {          // first the words of tree_ref.Numbers.NAMES, in that order
@@ -15,7 +15,7 @@ struct Params {          // first the words of tree_ref.Numbers.NAMES, in that o
 
 struct Totals {
     store: atomic<u64>, captured: atomic<u64>, moved: atomic<u64>, fruit: atomic<u64>, rot: atomic<u64>, living: atomic<u64>,
-    births: atomic<u64>, sprouts: atomic<u64>, deaths_soil: atomic<u64>, deaths_debt: atomic<u64>, overflow: atomic<u64>,
+    births: atomic<u64>, sprouts: atomic<u64>, deaths_soil: atomic<u64>, deaths_debt: atomic<u64>, overflow: atomic<u64>, rows: atomic<u64>,
 }
 
 @group(0) @binding(0) var<uniform> P: Params;
@@ -44,15 +44,40 @@ const ONE20: u64 = 1048576lu;
 const ONE30: u64 = 1073741824lu;
 
 var<workgroup> part: array<vec4<u64>, 256>;
+var<workgroup> pair: array<vec2<u64>, 256>;
 
-fn add_up(li: u32, v: vec4<u64>) -> vec4<u64> {   // the sum over the workgroup, right for li = 0 only
+fn add_up(li: u32, v: vec4<u64>) -> vec4<u64> {   // the sum over the workgroup, for thread 0 only: sixteen sums of sixteen, then the sum of those
     part[li] = v;
     workgroupBarrier();
-    for (var st = 128u; st > 0u; st = st >> 1u) {
-        if (li < st) { part[li] = part[li] + part[li + st]; }
-        workgroupBarrier();
+    var sum = v;
+    if (li < 16u) {
+        sum = part[li * 16u];
+        for (var k = 1u; k < 16u; k = k + 1u) { sum = sum + part[li * 16u + k]; }
+        part[li * 16u] = sum;
     }
-    return part[li];
+    workgroupBarrier();
+    if (li == 0u) {
+        for (var k = 1u; k < 16u; k = k + 1u) { sum = sum + part[k * 16u]; }
+    }
+    workgroupBarrier();   // the next sum of the same pass may use the places again
+    return sum;
+}
+
+fn add_two(li: u32, v: vec2<u64>) -> vec2<u64> {   // the sum over the workgroup, for thread 0 only: sixteen sums of sixteen, then the sum of those
+    pair[li] = v;
+    workgroupBarrier();
+    var sum = v;
+    if (li < 16u) {
+        sum = pair[li * 16u];
+        for (var k = 1u; k < 16u; k = k + 1u) { sum = sum + pair[li * 16u + k]; }
+        pair[li * 16u] = sum;
+    }
+    workgroupBarrier();
+    if (li == 0u) {
+        for (var k = 1u; k < 16u; k = k + 1u) { sum = sum + pair[k * 16u]; }
+    }
+    workgroupBarrier();   // the next sum of the same pass may use the places again
+    return sum;
 }
 
 fn pcg(v: u32) -> u32 {
@@ -106,9 +131,10 @@ fn fell(sq: u32) -> u64 {
 @compute @workgroup_size(256)
 fn give(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_index) li: u32) {
     let sq = gid.x;
-    var count = vec4<u64>(0lu, 0lu, 0lu, 0lu);
-    if (sq < P.s) {
-        let light = u64(lt[sq]);
+    var count = vec2<u64>(0lu, 0lu);
+    var light = 0lu;
+    if (sq < P.s) { light = u64(lt[sq]); }
+    if (light != 0lu) {   // at night there is nothing to share out
         let tree = cover[sq] == TREE;
         let by = T[BY * P.s + sq];
         var blocked = false;
@@ -132,24 +158,33 @@ fn give(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
         if (away != 0lu) {
             if (u64(atomicAdd(&caught[by], u32(away))) + away > FULL) { atomicOr(&sums.overflow, 1lu); }
         }
-        count = vec4<u64>(taken, away, 0lu, 0lu);
+        count = vec2<u64>(taken, away);
     }
-    let all = add_up(li, count);
-    if (li == 0u) {
+    let all = add_two(li, count);
+    if (li == 0u && all.x != 0lu) {
         atomicAdd(&sums.captured, all.x);
         atomicAdd(&sums.moved, all.y);
     }
 }
 
+// What the trees and the heaps hold is counted in two parts, because the table T changes on a tick only: total_up counts the light
+// caught since the last live pass, every step; rows_up counts the table, after a tick and whenever the host doesn't know the sum.
 @compute @workgroup_size(256)
 fn total_up(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_index) li: u32) {
     let sq = gid.x;
-    var count = vec4<u64>(0lu, 0lu, 0lu, 0lu);
-    if (sq < P.s) {
-        count.x = row(STORE, sq) + row(POT, sq) + row(SEEDS, sq) + row(WOOD, sq) + row(HEAP, sq) + u64(atomicLoad(&caught[sq]));
-    }
-    let all = add_up(li, count);
-    if (li == 0u) { atomicAdd(&sums.store, all.x); }
+    var count = vec2<u64>(0lu, 0lu);
+    if (sq < P.s) { count.x = u64(atomicLoad(&caught[sq])); }
+    let all = add_two(li, count);
+    if (li == 0u && all.x != 0lu) { atomicAdd(&sums.store, all.x); }
+}
+
+@compute @workgroup_size(256)
+fn rows_up(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_index) li: u32) {
+    let sq = gid.x;
+    var count = vec2<u64>(0lu, 0lu);
+    if (sq < P.s) { count.x = row(STORE, sq) + row(POT, sq) + row(SEEDS, sq) + row(WOOD, sq) + row(HEAP, sq); }
+    let all = add_two(li, count);
+    if (li == 0u) { atomicAdd(&sums.rows, all.x); }
 }
 
 // ---------------------------------------------------------------- every 43 steps

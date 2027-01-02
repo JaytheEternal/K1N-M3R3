@@ -52,6 +52,7 @@ const SMAX: i64 = 16384li;          // most a creature is shoved after one small
 const TOP: i64 = 2147483647li;      // most that press can hold
 
 var<workgroup> wscan: array<u32, 256>;
+var<workgroup> wscan2: array<u32, 256>;
 
 fn ix(r: u32, i: u32) -> u32 {
     return r * SP.cap + i;
@@ -147,6 +148,25 @@ fn scale_v(v: i64, vm: i64, s: u64) -> i64 {
     return q;
 }
 
+// floor(e * 65536 / all) for e <= all < 2^33, all >= 1: a quick guess in floating point, then put right in whole
+// numbers, so the answer is exact whatever the guess was.
+fn share16(e: u64, all: u64) -> u32 {
+    let n = e << 16u;
+    var q = min(u32(f32(u32(e >> 1u)) / f32(max(u32(all >> 1u), 1u)) * 65536.0), 65536u);
+    for (var round = 0u; round < 2u && u64(q) * all > n; round = round + 1u) { q = q - 1u; }
+    for (var round = 0u; round < 2u && u64(q + 1u) * all <= n; round = round + 1u) { q = q + 1u; }
+    if (u64(q) * all > n || u64(q + 1u) * all <= n) { return u32(n / all); }   // the guess was farther off: the long way
+    return q;
+}
+
+// the shove on one axis: this long, and away from the other creature
+fn toward(d: i64, long: u32) -> i64 {
+    if (d > 0li) {
+        return -u2i(long);
+    }
+    return u2i(long);
+}
+
 // spacing.py limit(): the vector (x, y), shortened to `most` if it is longer. The 2^30 step comes first,
 // or the squares pass 2^63 in a huge pile.
 fn limit_vec(x0: i64, y0: i64, most: i64) -> vec2<i64> {
@@ -157,11 +177,8 @@ fn limit_vec(x0: i64, y0: i64, most: i64) -> vec2<i64> {
         y = y / 65536li;
     }
     let s2 = x * x + y * y;
-    var s = isqrt64(u64(s2));
-    if (s < 1lu) {
-        s = 1lu;
-    }
-    if (s2 > most * most) {
+    if (s2 > most * most) {   // the root is worked out only for a vector that is too long; s2 is then at least 1, and so is s
+        let s = isqrt64(u64(s2));
         x = scale_v(x, most, s);
         y = scale_v(y, most, s);
     }
@@ -254,6 +271,14 @@ fn go(i: u32, mx: i64, my: i64) {
     let x = u2i(parts[ix(ROW_PX, i)]) + mx;
     let y = u2i(parts[ix(ROW_PY, i)]) + my;
     let base = i * 6u;
+    let L = u2i(SP.l);
+    if (x >= 0li && x < L && y >= 0li && y < L) {   // no cube edge in the way: nothing turns
+        parts[ix(ROW_PX, i)] = u32(x);
+        parts[ix(ROW_PY, i)] = u32(y);
+        state[base + 2u] = state[base + 2u] + mx;
+        state[base + 3u] = state[base + 3u] + my;
+        return;
+    }
     let rw = cross(f, x, y, state[base + 0u], state[base + 1u]);
     let ra = cross(f, x, y, state[base + 2u] + mx, state[base + 3u] + my);
     let rt = cross(f, x, y, state[base + 4u], state[base + 5u]);
@@ -323,22 +348,18 @@ fn floor_div32(x: i64) -> i64 {
     return -((-x + 32767li) / 32768li);
 }
 
-// Inclusive workgroup prefix sum of v (Hillis-Steele; uniform control flow only).
+// Inclusive workgroup prefix sum of v, in rows of sixteen: first within the row, then the rows before it.
 fn scan256(li: u32, v: u32) -> u32 {
     wscan[li] = v;
     workgroupBarrier();
-    for (var off = 1u; off < 256u; off = off << 1u) {
-        var t = wscan[li];
-        if (li >= off) {
-            t = t + wscan[li - off];
-        }
-        workgroupBarrier();
-        wscan[li] = t;
-        workgroupBarrier();
-    }
-    let r = wscan[li];
+    let row = li & 240u;
+    var run = v;
+    for (var k = row; k < li; k = k + 1u) { run = run + wscan[k]; }
+    wscan2[li] = run;
     workgroupBarrier();
-    return r;
+    for (var k = 15u; k < row; k = k + 16u) { run = run + wscan2[k]; }
+    workgroupBarrier();
+    return run;
 }
 
 // Once per step, after p_move_death: W is the wanted speed it left in the speed row, A and touch start
@@ -358,8 +379,7 @@ fn sp_init(@builtin(global_invocation_id) gid: vec3<u32>) {
         state[base + 0u] = vget(parts[ix(ROW_VX, i)]);
         state[base + 1u] = vget(parts[ix(ROW_VY, i)]);
         let e = u64(parts[ix(ROW_E, i)]);
-        let r = isqrt64((e * u64(SP.r16) * u64(SP.r16)) >> 20u);
-        rad[i] = u32(min(r, 32767lu));
+        rad[i] = min(isqrt_near((e * u64(SP.r16) * u64(SP.r16)) >> 20u), 32767u);
         atomicMax(&rmax, rad[i]);
     } else {
         state[base + 0u] = 0li;
@@ -381,10 +401,20 @@ fn sp_move(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     let base = i * 6u;
+    let wx = state[base + 0u];
+    let wy = state[base + 1u];
+    if (max(iabs(wx), iabs(wy)) < 134217728li) {   // 2^27: times 16 still fits 32 bits, where dividing is much faster
+        let n = i32(SP.small);
+        let k = i32(SP.k);
+        let x = i32(wx);
+        let y = i32(wy);
+        go(i, i64((x * (k + 1)) / n - (x * k) / n), i64((y * (k + 1)) / n - (y * k) / n));
+        return;
+    }
     let n = u2i(SP.small);
     let k = u2i(SP.k);
-    let mx = (state[base + 0u] * (k + 1li)) / n - (state[base + 0u] * k) / n;
-    let my = (state[base + 1u] * (k + 1li)) / n - (state[base + 1u] * k) / n;
+    let mx = (wx * (k + 1li)) / n - (wx * k) / n;
+    let my = (wy * (k + 1li)) / n - (wy * k) / n;
     go(i, mx, my);
 }
 
@@ -562,8 +592,8 @@ fn sp_shove(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
             var dx = i64(nx);
             var dy = i64(ny);
-            var d = i64(isqrt_near(d2));
-            if (d == 0li) {
+            var d = isqrt_near(d2);
+            if (d == 0u) {
                 // The very same spot: D points from the lower slot to the higher one, on the second
                 // axis instead of the first when (slot i + slot j + t + k) is odd (spec A4).
                 let sign = select(-1li, 1li, i < j);
@@ -572,16 +602,17 @@ fn sp_shove(@builtin(global_invocation_id) gid: vec3<u32>) {
                 } else {
                     dx = sign;
                 }
-                d = 1li;
+                d = 1u;
             }
-            let gap = max(i64(rr) - d, 0li);
+            let gap = u32(max(rr - i32(d), 0));
             // The distance was tested first; only now divide. The two energies are added in u64.
             let ej = u64(records[base + 4u]);
-            let share = i64((ej << 16u) / (ei + ej));
-            let give = gap * share;
-            sx = sx + (-dx * give) / (131072li * d);
-            sy = sy + (-dy * give) / (131072li * d);
-            pr = pr + give / 131072li;
+            let give = u64(gap) * u64(share16(ej, ei + ej));   // below 2^32, as gap is at most 65534 and the share 65536
+            // (dx * give) / (131072 * d), cut toward zero: first by 2^17, then by d. |dx| is below 2^16, so after the
+            // first cut the number fits 32 bits, where dividing is much faster; two cuts give the same as one.
+            sx = sx + toward(dx, u32((u64(iabs(dx)) * give) >> 17u) / d);
+            sy = sy + toward(dy, u32((u64(iabs(dy)) * give) >> 17u) / d);
+            pr = pr + i64(give >> 17u);
         }
     }
     let lim = limit_vec(sx, sy, SMAX);

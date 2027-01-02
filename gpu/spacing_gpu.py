@@ -78,7 +78,7 @@ class Spacing:
 
     def _write_params(self, t, small, r16, vmax=None):
         p = self.world.p
-        for k in range(MAX_SMALL):
+        for k in range(small):           # the passes of one step use the first `small` of them
             self.queue.write_buffer(self.params_bufs[k], 0, np.array(
                 [self.cap, self.side, self.nbins, p.L, p.vmax16 if vmax is None else vmax,
                  t, small, r16, k, self.pgx, self.bin_blocks, self.bgx, 0, 0, 0, 0], dtype=np.uint32))

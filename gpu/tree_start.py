@@ -18,7 +18,9 @@ import tree_ref as tr
 import tree_world
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FOLDER = os.path.join(HERE, "tree-starts")       # stored copies. Not in the repo; safe to delete at any time
+OWN = os.path.join(HERE, "tree-starts")          # stored copies. Not in the repo; safe to delete at any time
+SPARE = os.path.join(os.path.expanduser("~"), "Documents", "Kinmere", "tree-starts")   # where Kinmere lies in a place that can't be written to
+FOLDER = OWN                                     # where settle() stores by itself; "" = nowhere
 KEEP = 8                                         # so many copies stay, the ones used last
 BATCH = 50                                       # tree ticks sent to the card at once
 RULES = ("tree_start.py", "tree_world.py", "tree_ref.py", "tall_trees.py", "trees.wgsl", "forest_ref.py", "forest_gpu.py", "forest.wgsl",
@@ -170,7 +172,7 @@ def read_copy(path, key, S):
 
 
 def write_copy(path, key, d):
-    """Store the tables; quietly does without when the disk says no."""
+    """Store the tables -> True; False when the disk says no."""
     part = "%s.%d.part" % (path, os.getpid())
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -178,27 +180,37 @@ def write_copy(path, key, d):
             d = dict(d, ttick=np.array(d["ttick"], np.int64))
             np.savez_compressed(f, key=np.array(key), seal=np.array(_seal(key, d)), **d)
         os.replace(part, path)
-        old = sorted((x for x in os.scandir(os.path.dirname(path)) if x.name.startswith("forest-") and x.name.endswith(".npz")),
-                     key=lambda x: x.stat().st_mtime, reverse=True)
-        for x in old[KEEP:]:
-            os.remove(x.path)
     except OSError:
         try:
             os.remove(part)
         except OSError:
             pass
+        return False
+    try:
+        old = sorted((x for x in os.scandir(os.path.dirname(path)) if x.name.startswith("forest-") and x.name.endswith(".npz")),
+                     key=lambda x: x.stat().st_mtime, reverse=True)
+        for x in old[KEEP:]:
+            os.remove(x.path)
+    except OSError:                              # an old copy too many does no harm
+        pass
+    return True
 
 
 def settle(w, folder=None, progress=None):
     """Give a new world (step 0, its map already set) its settled forest. folder: where copies are stored, FOLDER when None; "" = none.
+    Kinmere's own folder can lie where nobody may write, as under Program Files; its copies then go to SPARE, and are looked for there too.
     -> dict(days, copy = taken from a stored copy, seconds); None when there is nothing to settle."""
     n = tr.settle_ticks(w.p) if w.p.tree_rules else 0
     if n == 0:
         return None
     t0, folder = time.perf_counter(), FOLDER if folder is None else folder
     key = fingerprint(w) if folder else None
-    path = os.path.join(folder, "forest-%s.npz" % key[:32]) if key else None
-    d = read_copy(path, key, w.p.S) if key else None
+    paths = [os.path.join(x, "forest-%s.npz" % key[:32]) for x in ((OWN, SPARE) if folder == OWN else (folder,))] if key else []
+    d = None
+    for path in paths:
+        d = read_copy(path, key, w.p.S)
+        if d is not None:
+            break
     if d is not None:
         w.set_tree_tables(d)
         try:
@@ -208,5 +220,6 @@ def settle(w, folder=None, progress=None):
     else:
         grow(w, progress=progress)
         if key:
-            write_copy(path, key, w.tree_tables())
+            tables = w.tree_tables()
+            any(write_copy(path, key, tables) for path in paths)   # the first place that takes it
     return dict(days=n / tr.TICKS_DAY, copy=d is not None, seconds=time.perf_counter() - t0)

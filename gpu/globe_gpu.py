@@ -280,12 +280,18 @@ class FieldRig:
                            np.uint32).tobytes())
 
     def step(self, t, K, add1=0, add3=0):
+        enc = self.device.create_command_encoder()
+        self.encode(enc, t, K, add1, add3)
+        self.device.queue.submit([enc.finish()])
+        return self.totals_of(np.frombuffer(self.device.queue.read_buffer(self.totals_buf), dtype=np.uint64))
+
+    def encode(self, enc, t, K, add1=0, add3=0):
+        """The field's part of a step into the command encoder enc, which the caller sends off. The other field buffer is the
+        current one from here on."""
         sx, sy, sz = gc.sun_vector(self.p, t)
         key = fc.step_key(self.p.seed, t)
         self.queue.write_buffer(
             self.step_buf, 0, self._step_bytes(sx, sy, sz, key, K, add1, add3))
-
-        enc = self.device.create_command_encoder()
         enc.clear_buffer(self.totals_buf)
         c = self.cur
         cp = enc.begin_compute_pass()
@@ -298,18 +304,15 @@ class FieldRig:
         cp.set_bind_group(0, self.bg_diff[c])
         cp.dispatch_workgroups(self.groups_x, self.groups_y, 1)
         cp.end()
-        self.device.queue.submit([enc.finish()])
+        self.cur = 1 - c
 
-        totals = np.frombuffer(
-            self.device.queue.read_buffer(self.totals_buf), dtype=np.uint64)
-        out = {
+    def totals_of(self, totals):
+        return {
             "total": int(totals[0]),
             "decay": int(totals[1]),
             "sunin": int(totals[2]),
             "overflow": bool(totals[3] != 0),
         }
-        self.cur = 1 - c
-        return out
 
     def hash(self, key):
         """dst[i] = pcg(i ^ key); returns uint32 array of length n_vals.
@@ -1321,6 +1324,27 @@ class GpuGlobe:
                np.frombuffer(self.device.queue.read_buffer(self.slist_buf, 0, 4 * n), np.uint32).copy())
         return lst, n
 
+    def _send_and_read(self, enc, bufs):
+        """Send the work in enc and wait for it once -> the contents of these small buffers after it, each as uint64."""
+        size = sum(b.size for b in bufs)
+        if getattr(self, "count_buf", None) is None or self.count_buf.size != size:
+            self.count_buf = self.device.create_buffer(size=size, usage=wgpu.BufferUsage.COPY_DST | wgpu.BufferUsage.MAP_READ)
+        at = 0
+        for b in bufs:
+            enc.copy_buffer_to_buffer(b, 0, self.count_buf, at, b.size)
+            at += b.size
+        self.device.queue.submit([enc.finish()])
+        self.count_buf.map_sync("READ")
+        try:
+            raw = np.frombuffer(bytes(self.count_buf.read_mapped()), np.uint64)
+        finally:
+            self.count_buf.unmap()
+        out, at = [], 0
+        for b in bufs:
+            out.append(raw[at:at + b.size // 8])
+            at += b.size // 8
+        return out
+
     def step(self):
         if getattr(self, "compass", 0) and self.p.brain_walk:
             raise ValueError("step: the compass refuses the blind walk (brain_walk is on)")
@@ -1346,8 +1370,10 @@ class GpuGlobe:
             self.pool1 -= add1 * self.n_sink
             self.pool3 -= add3 * self.n_sink
         self._fresh_clouds()   # spec CLOUDS A3
-        Lf = self.fld.step(t, self.K, add1, add3)
-        Fo = self.forest.read_totals() if self.forest is not None else None   # spec FC
+        # The whole step is one list of work for the card, sent once, and its counts come back in one piece at the end: every
+        # extra sending and waiting leaves the card idle. Nothing the host writes for the creatures is read by the field or the trees.
+        enc = self.device.create_command_encoder()
+        self.fld.encode(enc, t, self.K, add1, add3)
         key = fc.step_key(self.p.seed ^ self.p.luck, t)   # spec CLOUDS A10: luck = other dice for the creatures only
         self._write_pstep(key, t)
         if self.brains is not None:
@@ -1358,7 +1384,6 @@ class GpuGlobe:
             else:
                 self.brains.prepare_think_all()
 
-        enc = self.device.create_command_encoder()
         enc.clear_buffer(self.ptot_buf)
         if self.use_crowd:   # spec BV2 v2: the crowd pass starts from zero (p_crowd adds the living slots)
             enc.clear_buffer(self.crowd_buf)
@@ -1419,9 +1444,11 @@ class GpuGlobe:
         cp.dispatch_workgroups(self.cgx, self.cgy, 1)
 
         cp.end()
-        self.device.queue.submit([enc.finish()])
-
-        pt = np.frombuffer(self.device.queue.read_buffer(self.ptot_buf), dtype=np.uint64)
+        counts = [self.fld.totals_buf, self.ptot_buf] + ([self.forest.totals] if self.forest is not None else [])
+        raw = self._send_and_read(enc, counts)
+        Lf = self.fld.totals_of(raw[0])
+        Fo = self.forest.totals_of(raw[2]) if self.forest is not None else None   # spec FC
+        pt = raw[1]
         absorbed, written, metabolism, detritus, deaths, births, field_sum, parts_sum, \
             n_alive, ov, _ns, _nf, poisoned, births_a, births_b, harm, toxused, made, tolcost, brainup, \
             sent1, sent3, bmade, bdied, bsnap, bfull = [int(x) for x in pt]   # spec BV2 v2: brainup; spec TR1:
