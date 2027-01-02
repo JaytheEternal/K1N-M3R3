@@ -18,7 +18,9 @@ def load(out, T):
     runs = {}
     for j in ra.plan(T):
         if os.path.isfile(os.path.join(out, j["name"], "done.json")):
-            runs[j["name"]] = ra.lines_of(out, j["name"])
+            days = ra.lines_of(out, j["name"])
+            if days[-1]["day"] >= j["days"]:
+                runs[j["name"]] = days
     return runs
 
 
@@ -48,18 +50,29 @@ def rare(days, where="globe"):
     return over(days, *LATE, lambda d: d[where].get("rare") or 0.0)
 
 
+def peak(days):
+    """the highest share of the marked type in any 10-day line of the same days"""
+    return max(d["globe"].get("rare") or 0.0 for d in days if LATE[0] <= d["day"] <= LATE[1])
+
+
+def age(d):
+    """mean age at death, both causes"""
+    n = [d["deaths_soil"], d["deaths_debt"]]
+    return sum(k * (d["age_at_death_" + c] or 0) for k, c in zip(n, ("soil", "debt"))) / sum(n) if sum(n) else None
+
+
 def f(x, n=3):
     return "-" if x is None else f"{x:.{n}f}"
 
 
 def question1(runs, bad, alone):
     print("\n1. Does a mix last? Share of the rare type, days 150 to 200 after it was added")
-    neutral = [rare(d) for n, d in runs.items() if n.startswith("neutral") and not bad[n]]
+    neutral = [peak(d) for n, d in runs.items() if n.startswith("neutral") and not bad[n]]
     if len(neutral) < 6:
         print(f"   only {len(neutral)} of 6 neutral runs can be read: no verdicts yet")
         return
     bar = max(0.10, max(neutral))
-    print(f"   neutral: {' '.join(f(x) for x in neutral)}; bar {bar:.3f}")
+    print(f"   neutral, highest in those days: {' '.join(f(x) for x in neutral)}; bar {bar:.3f}")
     lasts = {}
     for kind, at in (("invade-A", "k"), ("invade-B", "k (shown only)"), ("invade-half", "k/2"), ("invade-double", "2k")):
         rises, whole, side = {}, True, {b: True for b in ra.fa.BANDS}
@@ -70,7 +83,7 @@ def question1(runs, bad, alone):
                 whole = False
                 break
             x = [rare(runs[n]) for n in names]
-            marks = ["can't live alone" if alone[n] else "broken" if bad[n] else "rises" if v > bar else "no" for n, v in zip(names, x)]
+            marks = ["broken" if bad[n] else "can't live alone" if alone[n] else "rises" if v > bar else "no" for n, v in zip(names, x)]
             print(f"   {kind:14}{way:9} {' '.join(f(v) for v in x)}   {', '.join(marks)}   "
                   f"cover at the end {' '.join(f(runs[n][-1]['globe']['cover']) for n in names)}")
             rises[way] = marks
@@ -78,13 +91,15 @@ def question1(runs, bad, alone):
                 side[b] &= all(0.10 <= rare(runs[n], b) <= 0.90 for n in names)
         if not whole:
             continue
+        for way, common in (("tallrare", "low"), ("lowrare", "tall")):
+            n = rises[way].count("can't live alone")
+            if n:
+                print(f"   {kind}: the {common} type CAN'T LIVE ALONE in {n} of 3 seeds; not counted as a rise of the other")
+                rises[way] = ["no" if m == "can't live alone" else m for m in rises[way]]
         flat = rises["tallrare"] + rises["lowrare"]
         one = {w: set(m) for w, m in rises.items()}
         if "broken" in flat:
             verdict = "can't be read: a run is broken"
-        elif "can't live alone" in flat:
-            who = [c for w, c in (("tallrare", "low"), ("lowrare", "tall")) if "can't live alone" in one[w]]
-            verdict = f"the {' and the '.join(who)} type can't live alone in every seed: no rise counted there"
         elif any(len(m) > 1 for m in one.values()):
             verdict = "not settled: the seeds disagree"
         elif one["tallrare"] == one["lowrare"] == {"rises"}:
@@ -118,16 +133,18 @@ def main():
 
     ok = {n: d for n, d in runs.items() if not bad[n]}
     H = lambda n, a=EVOLVED, p="mean": over(ok[n], *a, lambda d: (d["globe"]["H"] or {}).get(p)) if n in ok else None
-    print("\n2. What evolves? H over days 600 to 800 (mean, 10, 50, 90 % points), mean H of the last line; no rule")
+    print("\n2. What evolves? H over days 600 to 800 (mean, 10, 50, 90 % points), then the same on day 1000; no rule")
     for n in ok:
         if ok[n][-1]["day"] >= 1000:
             last = ok[n][-1]["globe"]["H"]
-            print(f"   {n:18} {' '.join(f(H(n, p=p), 2) for p in ('mean', 'p10', 'p50', 'p90'))}   day 1000: {f(last and last['mean'], 2)}   "
+            print(f"   {n:18} {' '.join(f(H(n, p=p), 2) for p in ('mean', 'p10', 'p50', 'p90'))}   day 1000: {' '.join(f(last and last[p], 2) for p in ('mean', 'p10', 'p50', 'p90'))}   "
                   f"cover {f(over(ok[n], *EVOLVED, lambda d: d['globe']['cover']))}")
     for n in ok:
         if n.startswith(("main", "luck")):
             b = [over(ok[n], *EVOLVED, lambda d: d["globe"]["H"] and d["globe"]["H"]["bins"][i]) or 0 for i in range(24)]
-            print(f"   {n:18} bins of 0.25, % of trees: {' '.join(f'{100 * x / max(sum(b), 1):.0f}' for x in b)}")
+            last = ok[n][-1]["globe"]["H"]
+            for when, v in (("days 600 to 800", b), ("day 1000", last["bins"] if last else [0] * 24)):
+                print(f"   {n:12} {when:15} bins of 0.25, % of trees: {' '.join(f'{100 * x / max(sum(v), 1):.0f}' for x in v)}")
 
     def pairs(a, b, seeds):
         x = [(H(f"{a}-seed{s}"), H(f"{b}-seed{s}")) for s in seeds]
@@ -146,12 +163,12 @@ def main():
     mid = json.load(open(path, encoding="utf-8")) if os.path.isfile(path) else {}
     print(f"   {ra.pair(k / 2)['tall']:.1f} (by the income table), {f(mid.get('tall'), 2)} (evolved in main), {ra.pair(2 * k)['tall']:.1f} (by the income table)")
 
-    print("\n6. Soil rule: mean H, cover, age at death by soil, days 600 to 800")
+    print("\n6. Soil rule: mean H, cover, mean age at death, days 600 to 800")
     for s in ra.TWO:
         for a in ("main", "soilfixed"):
             n = f"{a}-seed{s}"
             if n in ok:
-                print(f"   {n:18} {f(H(n), 2)}  {f(over(ok[n], *EVOLVED, lambda d: d['globe']['cover']))}  {f(over(ok[n], *EVOLVED, lambda d: d['age_at_death_soil']), 2)}")
+                print(f"   {n:18} {f(H(n), 2)}  {f(over(ok[n], *EVOLVED, lambda d: d['globe']['cover']))}  {f(over(ok[n], *EVOLVED, age), 2)}")
 
     print("\n7. Check of the code: F in main, days 800 to 1,000, should be below 0.05")
     for s in ra.SIX:

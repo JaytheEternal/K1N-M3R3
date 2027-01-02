@@ -216,9 +216,9 @@ def test8(b):
         os.makedirs(out)
         shutil.copyfile(os.path.join(b.out, "forest400-seed1.npz"), os.path.join(out, "forest400-seed1.npz"))
         c = b.cfg(start="two:0.5:3", mutation=False, rare_day=10)
-        if run == "stopped":                                              # goes on from the save of day 10, just before the rare type
-            fa.run(out, "r", c, 20, b.globe, stop_tick=1337, say=QUIET)
-        fa.run(out, "r", c, 20, b.globe, say=QUIET)
+        if run == "stopped":                                              # goes on from the save of day 20, after the rare type came in
+            fa.run(out, "r", c, 30, b.globe, stop_tick=2337, say=QUIET)
+        fa.run(out, "r", c, 30, b.globe, say=QUIET)
         got.append([open(os.path.join(out, "r", f), "rb").read() for f in ("settings.json", "days.jsonl", "save.npz")])
     shutil.rmtree(base, ignore_errors=True)
     return not any(bad) and got[0] == got[1], "; ".join(text) + f"; stopped and continued {got[0] == got[1]}"

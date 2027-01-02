@@ -58,5 +58,6 @@
 - A turned tree keeps its stores, seeds, age and ground. Cut wood goes to the heap. A lower one grows from its own income.
 - "While alone" is read on days 50 to 100: every start dips in its first weeks, and the first 50 days are never read.
 - `neutral` runs are made at price k and height T only; their bar is used at all three prices.
-- If a common type can't live alone in even one seed, no verdict is given for that pair, only that sentence.
+- If a common type can't live alone, the seeds are named and the run counts as no rise, as the page says; the verdict still follows from the table.
+- The bar is the highest share a neutral run shows in any single 10-day line of those days (not its mean): the stricter reading of "reaches".
 - `read_runs.py` was tried on made-up runs that should give a mix, a takeover and "can't live alone": each came out.
