@@ -42,7 +42,7 @@ and double-click `Kinmere.exe`. Nothing needs to be installed. A small world ope
 card can't run Kinmere, a message says what is missing. The program isn't signed, so Windows may warn you the first time.
 
 Useful keys: `space` pauses, the mouse turns the globe and zooms in, `L` switches the look, `A` hides the creatures, `B` goes back in
-time, `P` saves a picture.
+time, `P` saves a picture, `M` opens the Details window with every number.
 
 ## Requirements
 
