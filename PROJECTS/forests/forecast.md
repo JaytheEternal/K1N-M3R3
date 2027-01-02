@@ -69,3 +69,5 @@ Checked again from `income.csv`: the prices between which a low and a tall heigh
 
 **Starting now,** because nothing in the answer touches them: main 6, luck 6, start 4, noshade 3, soilfixed 2 = 21 runs.
 **Waiting for the Owner's yes,** as they change the agreed runs and reading: the common type settles alone for 100 days before the rare one is added (`invade-A`, `invade-B`, `neutral`); 12 invasion runs at k/2 and 2k in place of the 6 long `price` runs; and the four lines of part E in the answer's section 3.
+
+**The Owner said yes to both changes** (1/1/2027, 7:04 PM ET), before any short run and before any result was read. Spec parts C, D and E say so now; all 51 runs go in one batch.

@@ -1,4 +1,4 @@
-# run_all.py -- the 45 runs of spec-FOREST-ALONE.md, part D. Processor only. The same line starts and continues them:
+# run_all.py -- the 51 runs of spec-FOREST-ALONE.md, part D. Processor only. The same line starts and continues them:
 #   python -B run_all.py --out FOLDER --k K --e0 E0 --q0 Q0 --target T
 # While it runs, FOLDER/cores.txt holds how many runs go at once. Change the number at any time: 0 = pause, 4 = go on with four.
 # A run that is stopped loses at most 10 days: it goes on from its last save. Stopping this program stops its runs too.
@@ -17,7 +17,7 @@ sys.dont_write_bytecode = True
 import forest_alone as fa                       # sets the thread counts before numpy comes in
 
 SIX, THREE, TWO = (1, 7, 8, 11, 12, 13), (1, 7, 8), (1, 7)
-LONG, SHORT, MUT_OFF = 1000, 200, 800
+LONG, SHORT, MUT_OFF, ALONE = 1000, 300, 800, 100      # ALONE: days of the common type by itself
 MOST = 6                                        # never more than half of the PC's 12 threads
 
 
@@ -31,17 +31,16 @@ def plan(T, tiny=False):
             jobs.append(dict(name=f"{kind}{tag}-seed{s}", kind=kind, seed=s, days=days, run=run, more=more))
     add("main", SIX, LONG, mutation_off_day=MUT_OFF)
     add("luck", SIX, LONG, mutation_off_day=MUT_OFF, luck=True)
-    for kind, n in (("invade-A", 1), ("invade-B", 3)):
-        add(kind, THREE, SHORT, n, "-tallrare", mutation=False, rare="tall")
-        add(kind, THREE, SHORT, n + 1, "-lowrare", mutation=False, rare="low")
-    add("neutral", SIX, SHORT, 5, mutation=False, start=f"two:{T}:{T}")
+    alone = 10 if tiny else ALONE
+    for kind, n, kt in (("invade-A", 1, 1.0), ("invade-B", 3, 1.0), ("invade-half", 6, 0.5), ("invade-double", 8, 2.0)):
+        add(kind, THREE, SHORT, n, "-tallrare", mutation=False, rare_day=alone, rare="tall", k_times=kt)
+        add(kind, THREE, SHORT, n + 1, "-lowrare", mutation=False, rare_day=alone, rare="low", k_times=kt)
+    add("neutral", SIX, SHORT, 5, mutation=False, rare_day=alone, start=f"two:{T}:{T}")
     add("start", TWO, LONG, tag="-low", mutation_off_day=MUT_OFF, start="all:0.5")
     add("start", TWO, LONG, tag="-tall", mutation_off_day=MUT_OFF, start="all:5")
-    add("price", THREE, LONG, tag="-half", mutation_off_day=MUT_OFF, k_times=0.5)
-    add("price", THREE, LONG, tag="-double", mutation_off_day=MUT_OFF, k_times=2.0)
     add("noshade", THREE, LONG, mutation_off_day=MUT_OFF, shade=False)
     add("soilfixed", TWO, LONG, mutation_off_day=MUT_OFF, soil_rule="fixed")
-    assert len(jobs) == 45
+    assert len(jobs) == 51
     if tiny:
         jobs = [dict(j, days=20) for j in jobs if j["seed"] == 1]
     return jobs
@@ -69,6 +68,20 @@ def types_A(out, jobs, tiny):
     return d
 
 
+def pair(k):
+    """Claude-Null's rule (answer 47): among heights 0 to 5, the low and tall pair whose smaller advantage when rare is the largest"""
+    import csv
+    sums = {}
+    with open(os.path.join(fa.HERE, "income.csv"), encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            if float(r["through"]) == 0.5:
+                sums.setdefault((int(r["others"]), int(r["own"])), []).append(float(r["income"]))
+    inc = {x: sum(v) / len(v) for x, v in sums.items()}
+    best = max((min(inc[a, b] - inc[a, a] - k * (b * b - a * a), k * (b * b - a * a) - inc[b, b] + inc[b, a]), a, b)
+               for a in range(6) for b in range(a + 1, 6))
+    return dict(low=float(best[1]), tall=float(best[2]))
+
+
 def config(job, out, jobs, price, tiny):
     m = dict(job["more"])
     k = price["k"] * m.pop("k_times", 1.0)
@@ -76,6 +89,8 @@ def config(job, out, jobs, price, tiny):
     if rare:
         T = price["target"]
         t = types_A(out, jobs, tiny) if job["kind"] == "invade-A" else dict(low=T / 2, tall=3 * T / 2)
+        if job["kind"] in ("invade-half", "invade-double"):
+            t = pair(k)
         other = "low" if rare == "tall" else "tall"
         m["start"] = f"two:{t[rare]}:{t[other]}"
     return fa.settings(job["seed"], job["run"], k, price["e0"], price["q0"], **m)

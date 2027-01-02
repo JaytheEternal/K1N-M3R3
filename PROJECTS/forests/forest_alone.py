@@ -6,6 +6,7 @@
 #                   --start all:0.5        every H = 0.5, the other traits as in mixed
 #                   --start two:RARE:COMMON  a random 5 % have H = RARE, the rest H = COMMON; F = W = 0, C = 0.5, Z = 0
 #                                          (two:2:2 is a neutral run: the marked 5 % differ in nothing)
+# --rare-day 100 (only with two:) the common type is alone until then; then a random 5 % of trees and free squares turn rare
 # Switches: --shade off, --soil-rule fixed, --mutation off, --mutation-off-day 800, --luck on
 # In FOLDER: forest400-seed<seed>.npz (made once, reused) and <name>/ with settings.json, days.jsonl (a line every 10 days), save.npz
 import os
@@ -124,9 +125,13 @@ def forest400(out, seed, globe):
 # ------------------------------------------------------------------ the settings of a run
 
 def settings(seed, run, k, E0, Q0, shade=True, soil_rule="half", mutation=True, mutation_off_day=None, luck=False,
-             start="mixed", all_q0=False):
+             start="mixed", all_q0=False, rare_day=None):
     """all_q0 is for test 1 only: every tree counts as q = Q0."""
     d = dict(locals())
+    if rare_day is None:
+        del d["rare_day"]                                                 # older runs go on with the settings they began with
+    elif not start.startswith("two:") or rare_day % WRITE_DAYS or rare_day <= 0:
+        raise ValueError(f"rare_day goes with a start of two types and is a multiple of {WRITE_DAYS}")
     if not (k >= 0 and E0 > 0 and Q0 > 0):
         raise ValueError("k must be 0 or more, E0 and Q0 above 0")
     if soil_rule not in ("half", "fixed"):
@@ -166,9 +171,8 @@ class World:
         if kind == "all":
             self.traits[:, 0] = v[0]
         elif kind == "two":
-            for part in (np.flatnonzero(self.tree), np.flatnonzero(~self.tree)):
-                n = int(round(0.05 * len(part)))
-                self.rare[part[np.argsort(mark[part], kind="stable")[:n]]] = True
+            if cfg.get("rare_day") is None:
+                self.rare = self.marked(mark)
             self.traits[:] = (0, 0, 0.5, 0, 0)
             self.traits[:, 0] = np.where(self.rare, v[0], v[1])
         self.founder = np.arange(S)
@@ -189,6 +193,27 @@ class World:
         self.sum["start_stores"], self.sum["start_wood"] = float(self.s.sum()), float(self.w.sum())
         self.worst_light = 0.0                                            # largest error of the light book in any update
         self.new_period()
+
+    def marked(self, mark):
+        """an exact 5 % of the trees and of the free squares, by the lowest throws"""
+        on = np.zeros(S, bool)
+        for part in (np.flatnonzero(self.tree), np.flatnonzero(~self.tree)):
+            n = int(round(0.05 * len(part)))
+            on[part[np.argsort(mark[part], kind="stable")[:n]]] = True
+        return on
+
+    def add_rare(self):
+        """The marked 5 % turn into the rare type. One that is taller now is cut to its new height (the wood goes to the heap);
+        one that is lower has to grow and pay for it. Stores, seeds, age and ground stay."""
+        self.rare = self.marked(self.rng.random(S))
+        H = parse_start(self.cfg["start"])[1][0]
+        self.traits[self.rare, 0] = self.grow[self.rare] = H
+        i = np.flatnonzero(self.rare & self.tree & (self.h > H))
+        wood = self.cfg["k"] * H ** 2
+        cut = float((self.w[i] - wood).sum())
+        self.h[i], self.w[i] = H, wood
+        self.sum["heap"] += cut
+        self.sum["heap_wood"] += cut
 
     def new_period(self):
         """what the next 10-day line counts from"""
@@ -261,6 +286,8 @@ class World:
     def tick(self):
         """Who dies and who is born is settled first, all from the state before the tick. -> (born, parents; -1 = rare sprout)"""
         cfg, rng, E0, Q0 = self.cfg, self.rng, self.cfg["E0"], self.cfg["Q0"]
+        if self.t == cfg.get("rare_day", -1) * TICKS_DAY:
+            self.add_rare()
         tree0, soil0 = self.tree.copy(), self.soil
         u = rng.random(S)                                                 # one throw per square, as in forest_ref
         dying = np.flatnonzero(tree0 & (soil0 < DIE) & (u < P_DIE))
@@ -485,6 +512,7 @@ def main():
     ap.add_argument("--soil-rule", choices=("half", "fixed"), default="half")
     ap.add_argument("--mutation", choices=("on", "off"), default="on")
     ap.add_argument("--mutation-off-day", type=int)
+    ap.add_argument("--rare-day", type=int)
     ap.add_argument("--luck", choices=("on", "off"), default="off")
     o = ap.parse_args()
     out = out_folder(o.out)
@@ -492,7 +520,7 @@ def main():
     a = time.time()
     try:
         cfg = settings(o.seed, o.run, o.k, o.e0, o.q0, o.shade == "on", o.soil_rule, o.mutation == "on", o.mutation_off_day,
-                       o.luck == "on", o.start)
+                       o.luck == "on", o.start, rare_day=o.rare_day)
         w = run(out, o.name or f"run{o.run}-seed{o.seed}", cfg, o.days)
     except ValueError as e:
         sys.exit(f"Stopped: {e}")

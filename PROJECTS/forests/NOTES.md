@@ -52,3 +52,11 @@
 - Tried with one 20-day run of every kind, seed 1: all 13 ended, books closed.
 - Mutation stops at day 800 in every long run, not only in main and luck, so that they differ from main in one thing only.
 - Gemini's review (`PROJECTS/reviews/gemini-98e1c79-*.md`): three small things put right; the saves it asks about are written beside their name and then swapped (`save_npz`, `write_text`), and a continued run cuts half lines away.
+
+**The rare type added later (`--rare-day`) and the reading (`read_runs.py`)**
+- Day 100's line and save come just before the rare type does; the marks are drawn then, an exact 5 % of trees and of free squares.
+- A turned tree keeps its stores, seeds, age and ground. Cut wood goes to the heap. A lower one grows from its own income.
+- "While alone" is read on days 50 to 100: every start dips in its first weeks, and the first 50 days are never read.
+- `neutral` runs are made at price k and height T only; their bar is used at all three prices.
+- If a common type can't live alone in even one seed, no verdict is given for that pair, only that sentence.
+- `read_runs.py` was tried on made-up runs that should give a mix, a takeover and "can't live alone": each came out.

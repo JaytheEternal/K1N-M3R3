@@ -189,18 +189,53 @@ def test7(b):
                                         f"another run number gives something else: {differs}")
 
 
+def test8(b):
+    """the rare type comes in later: 5 %, books close, same files after a stop"""
+    bad, text = [], []
+    for start, H in (("two:3:0.5", 3.0), ("two:0.5:3", 0.5)):
+        w = b.world(start=start, mutation=False, rare_day=10)
+        while w.t < 10 * fa.TICKS_DAY:
+            w.tick()
+        early, trees, wood = int(w.rare.sum()), int(w.tree.sum()), float(w.w.sum())
+        w.add_rare()
+        r = w.rare & w.tree
+        share = r.sum() / trees
+        ok = early == 0 and abs(share - 0.05) < 0.5 / trees + 1e-9 and (w.traits[w.rare, 0] == H).all() and (w.h <= w.grow).all()
+        ok = ok and ((w.w.sum() < wood) == (H < 3)) and w.wood_book() < 1e-9
+        w = b.world(start=start, mutation=False, rare_day=10)
+        for _ in range(12 * fa.TICKS_DAY):
+            w.tick()
+        ok = ok and w.energy_book() < 1e-6 and w.wood_book() < 1e-6 and w.rare.any()
+        bad.append(not ok)
+        text.append(f"{start}: marked before {early}, then {share:.4f} of {trees} trees; books off by {w.energy_book():.0e} and {w.wood_book():.0e}")
+    base = os.path.join(b.out, "test8-scratch")
+    shutil.rmtree(base, ignore_errors=True)
+    got = []
+    for run in ("one", "stopped"):
+        out = os.path.join(base, run)
+        os.makedirs(out)
+        shutil.copyfile(os.path.join(b.out, "forest400-seed1.npz"), os.path.join(out, "forest400-seed1.npz"))
+        c = b.cfg(start="two:0.5:3", mutation=False, rare_day=10)
+        if run == "stopped":                                              # goes on from the save of day 10, just before the rare type
+            fa.run(out, "r", c, 20, b.globe, stop_tick=1337, say=QUIET)
+        fa.run(out, "r", c, 20, b.globe, say=QUIET)
+        got.append([open(os.path.join(out, "r", f), "rb").read() for f in ("settings.json", "days.jsonl", "save.npz")])
+    shutil.rmtree(base, ignore_errors=True)
+    return not any(bad) and got[0] == got[1], "; ".join(text) + f"; stopped and continued {got[0] == got[1]}"
+
+
 def main():
     ap = argparse.ArgumentParser(allow_abbrev=False)
     ap.add_argument("--out")
-    ap.add_argument("--only", default="1,2,3,4,5,6,7")
+    ap.add_argument("--only", default="1,2,3,4,5,6,7,8")
     ap.add_argument("--k", type=float, default=0.24)
     ap.add_argument("--e0", type=float, default=1.0)
     ap.add_argument("--q0", type=float, default=0.5)
     o = ap.parse_args()
-    tests = (test1, test2, test3, test4, test5, test6, test7)
+    tests = (test1, test2, test3, test4, test5, test6, test7, test8)
     only = [int(x) if x.strip().isdigit() else 0 for x in o.only.split(",")]
-    if not all(1 <= x <= 7 for x in only):
-        sys.exit("--only takes numbers from 1 to 7, such as 1,4")
+    if not all(1 <= x <= 8 for x in only):
+        sys.exit("--only takes numbers from 1 to 8, such as 1,4")
     b = Bench(fa.out_folder(o.out), o.k, o.e0, o.q0)
     fa.low_priority()
     a = time.time()

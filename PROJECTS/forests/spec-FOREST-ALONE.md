@@ -57,11 +57,12 @@ On the forest of day 400, seeds 1, 7, 8. Heights only, no costs, nothing grows o
 - **Slope b** = mean over others' height 1, 2, 3 of (income at own + 1 less income at own - 1) / 2, `through` 0.5.
 - **Price:** for a target height T, `k = b / (2 T)`. Try T = 2, then 1.5, then 1. Take the first for which a forest all of height T keeps at least a quarter: `1 - k T² / income(T, T) >= 0.25` (straight line between whole heights). None: stop.
 - **Q0** = `(income(T, T) - k T²) / ln 2`: the seed level of an ordinary tree.
-- **Forecasts** in `forecast.md`, before any run: the best height at k is T, at k/2 it is 2T, at 2k it is T/2; for each, whether such a forest can pay (k T² below income). Commit this file first.
+- **Forecasts** in `forecast.md`, before any run. ~~The best height at k is T, at k/2 it is 2T, at 2k it is T/2~~ (struck 1/1/2027: wrong, see answer 47 and `forecast.md`). Now: the tall type gets lower as the price rises, about 5, 4, 2 at k/2, k, 2k.
 
 **Stop here.** A Claude thread checks the table before the runs start.
 
 ## D. Step 2: the runs
+**Changed on 1/1/2027 after Claude-Null's answer 47, agreed by the Owner, before any short run:** the common type settles alone for 100 days first, and 12 invasion runs at k/2 and 2k stand in place of the 6 long price runs. 51 runs.
 "Mixed" start: H and Z even between 0 and 6; F, C, W even between 0 and 1.
 
 | Name | Runs | Days | What differs |
@@ -69,15 +70,17 @@ On the forest of day 400, seeds 1, 7, 8. Heights only, no costs, nothing grows o
 | main | 6 (seeds 1, 7, 8, 11, 12, 13) | 1,000 | mixed start; mutation off from day 800 |
 | luck | 6, same seeds | 1,000 | as main, `luck` on |
 | start | 4 (seeds 1, 7) | 1,000 | all H = 0.5, or all H = 5 |
-| price | 6 (seeds 1, 7, 8) | 1,000 | k/2, or 2k |
 | noshade | 3 (seeds 1, 7, 8) | 1,000 | `shade` off |
 | soilfixed | 2 (seeds 1, 7) | 1,000 | `soil_rule` fixed |
-| invade-A | 6 (seeds 1, 7, 8, both ways) | 200 | low and tall type from `main`, see below |
-| invade-B | 6, same | 200 | low = T/2, tall = 3T/2 |
-| neutral | 6 (seeds 1, 7, 8, 11, 12, 13) | 200 | all H = T, 5 % marked |
+| invade-A | 6 (seeds 1, 7, 8, both ways) | 300 | low and tall type from `main`, see below |
+| invade-B | 6, same | 300 | low = T/2, tall = 3T/2 |
+| invade-half | 6, same | 300 | k/2, low 1, tall 5 |
+| invade-double | 6, same | 300 | 2k, low 0, tall 2 |
+| neutral | 6 (seeds 1, 7, 8, 11, 12, 13) | 300 | all H = T, 5 % marked |
 
-*Invasion runs:* no mutation; F = W = 0, C = 0.5. Two types that differ only in H. A random 5 % of the trees, and of the remembered squares, are the rare type. Both ways: tall rare among low, and low rare among tall.
+*Invasion runs:* no mutation; F = W = 0, C = 0.5. Two types that differ only in H. All trees and remembered squares start as the common type and live alone for 100 days. Then a random 5 % of the trees, and of the remembered squares, turn into the rare type, and days count from there. A turned tree that is too tall is cut to its new height (wood to the heap); one that is too low grows and pays for it. `neutral` runs the same way. Both ways: tall rare among low, and low rare among tall.
 *Types of invade-A,* fixed by this rule and not by eye: low = the 10 % point, tall = the 90 % point of H over the living trees of the six `main` runs, mean of days 600 to 800. If they lie less than 1 square apart: their middle minus and plus 0.75, kept between 0 and 6.
+*Types at k/2 and 2k,* from `income.csv` by rule: among heights 0 to 5 the pair whose smaller advantage when rare is the largest. Tall's advantage = income(low, tall) - income(low, low) - k (tall² - low²); low's = k (tall² - low²) - income(tall, tall) + income(tall, low); the first height is the others'.
 
 Order: main, luck, invade-A, invade-B, neutral, then the rest. Write every 10 days; a stopped run starts again from its last save. Estimate: about 10 minutes for a long run and 2 for a short one on one core, so about 1.5 hours on four cores. Time 10 days first. If a long run would take over 25 minutes, stop and say so.
 **On the Owner's PC:** low priority, at most half the cores, nothing on drive C (temp files too).
@@ -87,15 +90,16 @@ Order: main, luck, invade-A, invade-B, neutral, then the rest. Write every 10 da
 ## E. Reading, fixed now
 **Broken, don't read:** forests on less than 5 % or more than 60 % of squares at any time after day 50, or a failed book check.
 
-**1. Does a mix last? (the main question)** Judged by `invade-A` only.
-- A type *rises from rare* if its share, mean of days 150 to 200, is above the bar in all three seeds. Bar = the larger of 10 % and the highest share any `neutral` run reaches in the same days.
+**1. Does a mix last? (the main question)** Judged by `invade-A`, and by `invade-half` and `invade-double` for other prices.
+- A type *rises from rare* if its share, mean of days 150 to 200 after it was added, is above the bar in all three seeds. Bar = the larger of 10 % and the highest share any `neutral` run reaches in the same days.
 
 | Result | Meaning |
 |---|---|
-| Both types rise | **A mix lasts** |
+| Both types rise | **A mix lasts at this price.** Plain "a mix lasts" only if both also rise at k/2 or 2k |
 | Only one rises | That type takes over |
 | Neither rises | Whoever is there first stays |
 | Seeds disagree | Not settled |
+| The common type falls below 5 % of squares while alone (days 50 to 100) | **It can't live alone:** say so, and don't count that run as a rise |
 
 - If both rise, look at the bands: a mix *side by side* needs one band in which both hold at least 10 % in all six runs. Otherwise it is *two places*, and we say so.
 - `invade-B` is shown beside it and can't overrule it.
@@ -103,7 +107,7 @@ Order: main, luck, invade-A, invade-B, neutral, then the rest. Write every 10 da
 **2. What evolves?** From `main`, days 600 to 800, beside `luck`: mean H, its points and its bins; the same after mutation stops (day 1,000). No rule here. A narrow gap alone proves nothing, and the spread of Z is not a yardstick.
 **3. Does shade cause height?** Mean H of `main` above `noshade` by at least 0.5 in all three shared seeds.
 **4. Does the start matter?** Low and tall starts end within 0.5 square of each other (mean H, days 600 to 800) in both seeds: no.
-**5. Price:** mean H against the forecasts. Shown, not judged.
+**5. Price:** the tall type gets lower as the price rises: about 5, 4, 2. Shown, not judged. How tall trees are comes from the price and is never a finding.
 **6. Soil rule:** `soilfixed` beside `main`, same seeds: mean H, cover, age at death.
 **7. Fruit:** without carriers F should fall below 0.05 by days 800 to 1,000. This checks the code; it is not a finding.
 
