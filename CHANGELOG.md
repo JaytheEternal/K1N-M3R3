@@ -7,6 +7,7 @@ Plain words, newest version first. Add a line in the same commit as each merged 
 **The world**
 - The daily gene files now save every living creature's full diet, not only its way of life, so later readings can ask finer questions. (1/1)
 - "Same directions everywhere (east and north)", a switch in the World menu: brains sense and push east and north instead of along the sides of the cube face they stand on, so a steady lean no longer walks back into the edges where those sides turn. Off is exactly the world as it was. (1/1)
+- New trees, a choice when you make a new lowlands world: each tree inherits its height, how much fruit it gives and how many seeds it makes, and shades the squares around it. Dead wood and failed seeds rot on their own square, half of them a day. "Trees shade the open ground" is a switch in the World menu. Saves and rewind keep everything. Without the choice a world is exactly as it was. (1/2)
 - Drifting clouds, a switch in the World menu: soft patches of shade travel round the globe in four days and change shape on the way. Less light falls under them, so less food grows there. The sun is 1.32 times stronger while clouds are on, so the planet gets as much light as before in the long run. Off is exactly the world as it was. (12/29)
 
 **Viewer**

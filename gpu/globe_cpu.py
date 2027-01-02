@@ -105,6 +105,27 @@ class GlobeParams:
     cloud_seed: int = 0        # spec CLOUDS: the dice of the cloud table (0..2**32-1)
     cloud_strength16: int = 0  # spec CLOUDS: the sun's strength with clouds /65536 (0..16*65536)
     luck: int = 0              # spec CLOUDS: extra dice key for everything after the decay (0..2**32-1)
+    # The new trees (tree_ref.py). Everything below counts only with tree_rules 1; energy is in u (half an average square's light in a day).
+    tree_rules: int = 0             # 0 = today's trees, 1 = trees that inherit height, fruit and seeds; chosen when a world starts (needs forests 1)
+    tree_ground_shade: int = 1      # 1 = a tree also takes half the light of the open ground in its shadow; a switch
+    tree_k: float = 0.186109        # price: wood of a tree = k * height^2. k, e0 and q0 belong together
+    tree_e0: float = 1.016091       # usual light of a tree in a day
+    tree_q0: float = 1.074          # usual seeds of a tree
+    tree_through: float = 0.5       # share of the light a shaded tree still gets
+    tree_living: float = 0.8        # living costs a day, as a share of the wood
+    tree_night: float = 0.75        # days of living costs a tree keeps in store
+    tree_soil_grow: float = 0.8     # no seedling below this soil
+    tree_soil_die: float = 0.3      # trees may die below this soil
+    tree_p_die: float = 0.02        # chance to die there, per tick of 43 steps
+    tree_soil_use: float = 0.0025   # share of the soil a tree uses up per tick
+    tree_soil_half: int = 1         # 1 = half of that goes with the light the tree has had lately, 0 = the same for every tree
+    tree_spread: float = 0.08       # chance of a seedling on the best ground with plenty of seeds around, per tick
+    tree_sprout: float = 1e-6       # chance of a rare sprout without a parent, per tick
+    tree_noise: float = 0.05        # size of a change at birth, in squares of height (the traits from 0 to 1: a sixth)
+    tree_seed_half: float = 1.0     # days in which half the seeds fail
+    tree_seed_take: float = 1 / 64  # share of its parent's seeds that a sprouting seed takes along as energy (at most 0.25)
+    tree_heap_half: float = 1.0     # days in which half of a heap of dead wood and failed seeds rots
+    tree_every: int = 5             # ticks between two looks at light, costs, growth and shadows
 
     def __post_init__(self):
         assert self.brain_senses in (0, 1, 2), "brain_senses must be 0, 1 or 2"
@@ -174,6 +195,16 @@ class GlobeParams:
             assert self.F == 4, "sun_split16 needs F == 4"
         if self.bp_on:
             assert self.F == 4 and self.tox_on == 0 and self.poison_f16 == 0, "bp_on needs F == 4, tox_on 0, poison_f16 0"
+        assert self.tree_rules in (0, 1), "tree_rules must be 0 or 1"
+        if self.tree_rules:
+            assert self.forests == 1, "tree_rules 1 needs forests 1"
+            assert self.tree_ground_shade in (0, 1) and self.tree_soil_half in (0, 1), "tree_ground_shade and tree_soil_half must be 0 or 1"
+            assert 1 <= self.tree_every <= 50, "tree_every must be 1..50"
+            assert 0 <= self.tree_through <= 1 and 0 <= self.tree_living <= 10 and 0 <= self.tree_night <= 10
+            assert 0 < self.tree_soil_die <= self.tree_soil_grow <= 1 and 0 <= self.tree_soil_use <= 0.1
+            assert 0 <= self.tree_p_die <= 0.99 and 0 <= self.tree_spread <= 0.5 and 0 <= self.tree_sprout <= 0.1
+            assert 0 <= self.tree_noise <= 1 and 0 <= self.tree_seed_take <= 0.25
+            assert self.tree_seed_half > 0 and self.tree_heap_half > 0
         if self.chem_preset != 0:
             assert self.F >= 4 and self.mut_sigma == 0.0, "chem_preset needs F >= 4 and mut_sigma 0"
         assert 1 <= self.capacity <= 16000000
@@ -207,6 +238,13 @@ class GlobeParams:
         assert self.brain_jump >= 0, "brain_jump must be >= 0"
         assert 0 <= self.brain_grow16 <= 65536, "brain_grow16 must be 0..65536"
         assert 0 <= self.brain_bc16 <= 16384, "brain_bc16 must be 0..16384"
+
+
+def settings_of(p):
+    """The settings as they are written into saves and records. The tree settings stay out while today's trees stand,
+    so the files of those worlds keep every byte."""
+    return {f.name: getattr(p, f.name) for f in dataclasses.fields(p)
+            if f.init and (p.tree_rules or not f.name.startswith("tree_"))}
 
 
 ROW_PU = 0
@@ -337,7 +375,11 @@ def clouds_settings(w, mode, seed, strength16):
             strength16 = clouds.STRENGTH16
         else:
             strength16 = clouds.strength_frozen(p, w.geom, w.K, w.light_mult(), seed)
-    return dataclasses.replace(p, clouds=mode, cloud_seed=seed, cloud_strength16=strength16)
+    p = dataclasses.replace(p, clouds=mode, cloud_seed=seed, cloud_strength16=strength16)
+    if p.tree_rules:
+        import tree_ref
+        tree_ref.light_fits(p, int(w.light_mult().max()))              # refuses a sun too strong for the new trees
+    return p
 
 
 class CpuGlobe:

@@ -43,7 +43,9 @@ def state(w):
         d["weights"], d["memories"] = w.brains.get_state()
         living = np.flatnonzero(d["parts"][gc.ROW_ALIVE] == 1)
         d["living_weights"] = d["weights"][living]
-    if w.forest is not None:
+    if w.p.tree_rules:
+        d.update(w.tree_tables())
+    elif w.forest is not None:
         d["cover"], d["soil"] = w.forest.cover_soil()
         d["store"], d["tick"] = w.forest.get_store(), w.forest.tick_no
     d.update(land=w.terrain is not None, carry=w.carry16, pool1=int(w.pool1), pool3=int(w.pool3))

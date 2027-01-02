@@ -6,6 +6,7 @@ import dataclasses
 import json
 
 import clouds
+import globe_cpu as gc
 
 RULES = "0.3.6"       # the version whose beginnings and switches this file describes
 STUDY_MUT = 0.005     # how much diets change from parent to child in the study worlds
@@ -14,7 +15,7 @@ LOWLANDS = dict(genes=True, bonds=True)   # what a new lowlands world has from i
 
 
 def _settings(p):
-    return dict((f.name, getattr(p, f.name)) for f in dataclasses.fields(p) if f.init)
+    return gc.settings_of(p)
 
 
 # ---------------------------------------------------------------- beginnings
@@ -62,6 +63,8 @@ def switches(w):
         out.append(dict(key="diets", name="Diets can change from parent to child", on=w.p.mut_sigma > 0))
     if hasattr(w, "family") and w.p.clouds != clouds.FROZEN:   # spec CLOUDS A9: a frozen sky is for studies only
         out.append(dict(key="clouds", name="Drifting clouds", on=w.p.clouds == clouds.DRIFT))
+    if getattr(w.p, "tree_rules", 0):   # only worlds that began with the new trees
+        out.append(dict(key="tree_shade", name="Trees shade the open ground", on=w.p.tree_ground_shade == 1))
     if hasattr(w, "set_spacing") and getattr(w.p, "brain_walk", 0) == 0:   # spec SPACING C5: only a room-taking world
         out.append(dict(key="spacing", name="Bodies take room", on=w.spacing > 0))
     if hasattr(w, "set_compass") and getattr(w, "scr_ok", False) \
@@ -92,6 +95,8 @@ def _apply(w, key, value):
             w.set_spacing(0)
         else:
             w.set_spacing(*value)
+    elif key == "tree_shade":
+        w.set_ground_shade(bool(value))
     elif key == "compass":   # spec GLOBE-DIRECTIONS: a plain bool
         w.set_compass(bool(value))
     else:
@@ -134,7 +139,7 @@ def _good_value(key, value):
     if key == "spacing":
         return value is False or (type(value) is list and len(value) == 3 and all(type(x) is int for x in value)
                                   and 1 <= value[0] <= 16 and 0 <= value[1] <= 10923 and 0 <= value[2] <= 2)
-    if key == "compass":
+    if key in ("compass", "tree_shade"):
         return type(value) is bool
     if key != "clouds":
         return type(value) in (bool, float, int)

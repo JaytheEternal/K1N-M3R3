@@ -17,6 +17,8 @@ import brain_v2   # spec BV2 v2
 import senses   # spec FP1 S1
 import compass   # spec GLOBE-DIRECTIONS
 import forest_world as fw   # spec FC
+import tree_world   # the new trees (tree_rules 1)
+import tree_ref
 import chem_world as cw   # spec CH1
 import clouds   # spec CLOUDS
 import terrain   # spec TR1 (pack only; terrain never imports globe_gpu)
@@ -346,7 +348,8 @@ class GpuGlobe:
         self.device = self.fld.device
         self.queue = self.fld.queue
         self.device_name = self.fld.device_name
-        self.forest = fw.ForestWorld(self.device, p, self.geom, self.fld) if p.forests else None   # spec FC
+        Trees = tree_world.TreeWorld if p.tree_rules else fw.ForestWorld
+        self.forest = Trees(self.device, p, self.geom, self.fld) if p.forests else None   # spec FC
         self.fld.forest = self.forest
 
         cap = p.capacity
@@ -935,8 +938,27 @@ class GpuGlobe:
         """Spec FE-a: a loaded forest world's cover, soil, fruit store and tick count (savegame.load calls it)."""
         if self.forest is None:
             raise ValueError("this world has forests switched off")
+        if self.p.tree_rules:
+            raise ValueError("this world has the new trees: use set_tree_tables")
         self.forest.set_state(cover, soil, store, tick_no)
         self._total = self._recompute_total()
+
+    def tree_tables(self):
+        """Every table of the new trees that lasts (tree_world.STATE), or None in a world without them."""
+        return self.forest.tables() if self.p.tree_rules else None
+
+    def set_tree_tables(self, d):
+        """Put tree_tables() of the same world back."""
+        if not self.p.tree_rules:
+            raise ValueError("this world has today's trees")
+        self.forest.put_tables(d)
+        self._total = self._recompute_total()
+
+    def set_ground_shade(self, on):
+        """A switch for a running world: do trees take half the light of the open ground in their shadow?"""
+        if not self.p.tree_rules:
+            raise ValueError("ground shade needs the new trees")
+        self.put_settings(dataclasses.replace(self.p, tree_ground_shade=int(bool(on))))
 
     def light(self):
         """Spec FP1 S3: the sunlight each square got in the last step (after the weather multiplier), uint32 (S,)."""
@@ -952,6 +974,8 @@ class GpuGlobe:
         a = np.asarray(arr)
         assert a.shape == (self.p.S,) and a.dtype.kind in "ui", "light multiplier: one whole number per square"
         assert int(a.min()) >= 0 and int(a.max()) <= 16 * 65536, "light multiplier must be 0..16x (0..1048576)"
+        if self.p.tree_rules:
+            tree_ref.light_fits(self.p, int(a.max()))                  # refuses a sun too strong for the new trees
         self.queue.write_buffer(self.fld.mult_buf, 0, np.ascontiguousarray(a, np.uint32))
 
     def _fresh_clouds(self):
@@ -1030,11 +1054,13 @@ class GpuGlobe:
             return
         allowed = {"bp_link", "bp_hz16", "bp_noimm", "mut_sigma", "brain_scramble", "brain_pull",
                    "brain_nogate", "brain_grow16", "brain_bc16", "brain_walk", "brain_walk_q",
-                   "clouds", "cloud_seed", "cloud_strength16"}   # spec CLOUDS A1: luck is not a switch
+                   "clouds", "cloud_seed", "cloud_strength16", "tree_ground_shade"}   # spec CLOUDS A1: luck is not a switch
         for f in dataclasses.fields(self.p):
             if f.init and getattr(self.p, f.name) != getattr(p, f.name) and f.name not in allowed:
                 raise ValueError("put_settings: " + f.name + " differs; it is not a switch (spec REWIND R3)")
         self.p = p
+        if p.tree_rules:
+            self.forest.n.ground_shade = p.tree_ground_shade
         self.scr = bool(self.scr_ok and p.brain_scramble)   # spec BV2 v2 V6: as set_brain_scramble does
         if self.brains is not None and self.p.brain_v2:   # spec BV2 V11: the kernel reads the object's field
             self.brains.grow16 = p.brain_grow16
@@ -1422,6 +1448,7 @@ class GpuGlobe:
                                           self.p.brain_jump16, self.p.brain_jump)
             else:
                 self.brains.mutate_listed(births, key, self.p.brain_rate16, self.p.brain_size)
+        living = Fo["living"] if self.p.tree_rules else 0   # the new trees' living costs leave the world
         total_after = field_sum + parts_sum + (Fo["store"] if Fo is not None else 0) \
             + self.pool1 + self.pool3   # spec FC; spec TR1: the pools hold energy of this world
         overflow = bool(Lf["overflow"]) or bool(ov != 0) or (Fo is not None and Fo["overflow"])   # spec FC
@@ -1439,7 +1466,7 @@ class GpuGlobe:
             "metabolism_out": metabolism,
             "total_after": total_after,
             "error": total_after - (total_before + Lf["sunin"] - Lf["decay"] - metabolism - poisoned
-                                    - harm - toxused - made),   # spec PZ P5, spec SA M8
+                                    - harm - toxused - made - living),   # spec PZ P5, spec SA M8
             "overflow": overflow,
             "absorbed": absorbed,
             "written": written,
@@ -1458,6 +1485,8 @@ class GpuGlobe:
             "tolcost": tolcost,       # spec SA M5: tolerance running cost (report only: inside metabolism_out)
             "forest": Fo,   # spec FC (None when forests are off)
         }
+        if self.p.tree_rules:
+            out["tree_living_out"] = living
         if self.bond_on:   # spec BOND P7: the bond counts, only when bonds are on (today's keys unchanged)
             out["bonds_made"] = bmade
             out["bonds_died"] = bdied

@@ -184,6 +184,8 @@ def card_tables(world):
                     (cap, world.bgene_buf.size // (4 * cap)), np.uint32))
     if world.bond_on:
         out.append(("bonds", world.bond_buf, (cap, 6), np.uint32))
+    if getattr(world.p, "tree_rules", 0):
+        out += [("tree_" + name, buf, shape, np.uint32) for name, buf, shape in world.forest.buffers()]
     return out
 
 

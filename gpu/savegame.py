@@ -2,7 +2,6 @@
 # the settings (as JSON text), the step number, the creatures table, the ground fields and the graph history.
 # The sim has no hidden random state, so a loaded world continues EXACTLY as the original would have.
 
-import dataclasses
 import json
 import os
 
@@ -16,6 +15,7 @@ FORMAT = 1            # worlds without brains (unchanged since v0.4)
 FORMAT_BRAINS = 2     # worlds with brains: + the living creatures' brains and memories (spec v0.5 V5D1)
 FORMAT_BRAINS_V2 = 3  # worlds with brain v2 (spec BV2 v2 (4)(a))
 FOREST_KEYS = ("fcover", "fsoil", "fstore", "ftick")   # spec FE-a: forest state (forest worlds only)
+TREE_KEYS = ("ttab", "tcatch", "tcover", "ttick")   # = tree_world.STATE: worlds with the new trees only (tree_rules 1)
 TERRAIN_KEYS = ("tmap", "tlight", "tcarry", "tpool1", "tpool3")   # spec TR1: terrain state (terrain worlds only)
 
 
@@ -37,7 +37,7 @@ def pack(world, history=()):
     if getattr(world.p, "chem_k", 0) or getattr(world.p, "chem_preset", 0) or getattr(world.p, "chem_scramble", 0) or getattr(world.p, "poison_f16", 0) or getattr(world.p, "tox_on", 0):   # spec CH1, CH1b, PZ, SA
         raise ValueError("saving a chemistry world is not supported yet (spec CH1)")
     p = world.p
-    settings = {f.name: getattr(p, f.name) for f in dataclasses.fields(p) if f.init}
+    settings = gc.settings_of(p)
     hist = np.array([tuple(float(x) for x in row) for row in history],
                     dtype=np.float64).reshape(-1, 8)
     parts = world.get_parts()
@@ -63,7 +63,9 @@ def pack(world, history=()):
                          bmem=HS[order].astype(np.int8))
     if hasattr(world, "family"):   # spec LS1 F2: family IDs of the living creatures, slots ascending
         extra["fam"] = world.family()[np.flatnonzero(parts[gc.ROW_ALIVE] == 1)].astype(np.uint32)
-    if getattr(p, "forests", 0):   # spec FE-a
+    if p.tree_rules:   # the new trees: every table of tree_world.STATE
+        extra.update((k, np.asarray(v)) for k, v in world.tree_tables().items())
+    elif getattr(p, "forests", 0):   # spec FE-a
         fcover, fsoil = world.forest.cover_soil()
         extra.update(fcover=fcover.astype(np.uint32), fsoil=fsoil.astype(np.uint32),
                      fstore=world.forest.get_store().astype(np.uint32),
@@ -162,6 +164,7 @@ def load(path, kind="gpu"):
             hist = z["history"]
             fam = z["fam"] if "fam" in z.files else None   # spec LS1 F2: absent in saves made before LS1
             fst = dict((k, z[k]) for k in FOREST_KEYS if k in z.files)   # spec FE-a
+            trees = dict((k, z[k]) for k in TREE_KEYS if k in z.files)   # absent = today's trees
             tkeys = dict((k, z[k]) for k in TERRAIN_KEYS if k in z.files)   # spec TR1: absent = no terrain
             gkeys = dict((k, z[k]) for k in ("bgen", "bline", "bseed", "bdial") if k in z.files)   # spec GENES
             record = json.loads(str(z["record"])) if "record" in z.files else None   # spec RECIPE: absent in older saves
@@ -187,7 +190,19 @@ def load(path, kind="gpu"):
         recipe.check(record)
     if parts.shape != (p.NROWS, p.capacity) or field.shape != (p.F, p.S):
         raise ValueError("save file sizes do not match its settings")
-    if getattr(p, "forests", 0):   # spec FE-a
+    if trees and not p.tree_rules:
+        raise ValueError("save file holds new trees but its settings have them switched off")
+    if p.tree_rules:
+        import tree_world
+        try:
+            tree_world.check(trees, p.S)
+            if int(trees["ttick"]) != (t + tree_world.tr.TICK - 1) // tree_world.tr.TICK:   # a tick at step 0, 43, 86, ...
+                raise ValueError("the trees' clock does not fit the step")
+        except ValueError as e:
+            raise ValueError(f"save file: {e}")
+        if fst:
+            raise ValueError("save file holds two kinds of trees")
+    elif getattr(p, "forests", 0):   # spec FE-a
         if len(fst) != len(FOREST_KEYS):
             raise ValueError("save file has forests switched on but holds no forest state")
         if any(fst[k].shape != (p.S,) for k in FOREST_KEYS[:3]) or fst["ftick"].shape != ():
@@ -275,6 +290,8 @@ def load(path, kind="gpu"):
                           int(tkeys["tcarry"]))
         world.pool1 = int(tkeys["tpool1"])
         world.pool3 = int(tkeys["tpool3"])
+    if trees:
+        world.set_tree_tables(trees)
     if fst:   # spec FE-a: before set_field / set_parts (they recompute the energy total, which includes the store)
         world.set_forest_state(fst["fcover"], fst["fsoil"], fst["fstore"], int(fst["ftick"]))
     world.set_field(field.astype(np.uint32))

@@ -86,7 +86,13 @@ class Snap:
                 self._put("family", world.family())
             self._put("light_mult", world.light_mult())
             self._put("slot_words", world.slot_words())
-            if world.forest is not None:
+            if getattr(world.p, "tree_rules", 0):   # the new trees: every table of tree_world.STATE
+                for name, a in world.forest.tables(skip=[n[5:] for n in defer if n.startswith("tree_")]).items():
+                    if name == "ttick":
+                        self.plain["ttick"] = a
+                    else:
+                        self._put("tree_" + name, a, a.ndim - 1)
+            elif world.forest is not None:
                 cover, soil = world.forest.cover_soil()
                 self._put("cover", cover)
                 self._put("soil", soil)
@@ -180,6 +186,8 @@ class Snap:
                 world.clear_terrain()
             world.set_light_mult(self.get("light_mult"))
             world.pool1, world.pool3 = self.plain["pool1"], self.plain["pool3"]
+            if "ttick" in self.plain:
+                world.set_tree_tables(dict({n: self.get("tree_" + n) for n in ("ttab", "tcatch", "tcover")}, ttick=self.plain["ttick"]))
             if "tick" in self.plain:
                 world.set_forest_state(self.get("cover"), self.get("soil"), self.get("store"), self.plain["tick"])
         world.set_field(self.get("field"))
@@ -250,6 +258,9 @@ class Snaps:
                         np.uint32, 0))
         if world.bond_on:
             out.append(("bonds", world.bond_buf, (cap, 6), np.uint32, 0))
+        if getattr(world.p, "tree_rules", 0):
+            buf = world.forest.T
+            out.append(("tree_ttab", buf, (buf.size // (4 * world.p.S), world.p.S), np.uint32, 1))
         return out
 
     def copy_bytes(self, world):
