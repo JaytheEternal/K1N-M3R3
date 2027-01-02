@@ -44,3 +44,9 @@
 - `test_by_hand.py` works out part B again tree by tree: the formulas the seven tests don't check by number.
 - `fine_steps.py` gives the income of small height steps, for `forecast.md`.
 - A stopped run now goes on under Windows too; the days file was replaced while still open.
+
+**All runs (`run_all.py`)**
+- Dice: the long runs all have run number 0, so a seed shares its dice between main, luck, noshade and the others until the first different birth. Each kind and direction of the short runs has its own number.
+- Types of `invade-A`: the 10 % and 90 % points of each main run's 10-day lines, days 600 to 800, and then the plain mean over lines and runs (not one pool of all trees).
+- `cores.txt` in the output folder says how many runs go at once; 0 pauses. A run set aside goes on from its last save and ends with the same files (tried: same bytes).
+- Tried with one 20-day run of every kind, seed 1: all 13 ended, books closed.

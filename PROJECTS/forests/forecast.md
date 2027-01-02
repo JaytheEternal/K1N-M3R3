@@ -61,3 +61,11 @@ These tables are for one day's income of a few odd trees among equal ones. They 
 ## 4. Open before any run
 
 Whether to keep the rule's price, change the rule, or keep the price and change the forecasts. That changes the test, so it is Jay's choice.
+
+## 5. After Claude-Null's answer 47, still before any run (1/1/2027, evening)
+
+`reviews/47-price-of-wood_answer_claude_science.md`. No price is neutral about height, so **k = 0.186109, E0 = 1.016091 and Q0 = 1.074 stay as they are** and are no longer provisional. Part 2's best heights are wrong and are not used: the slope rule looked at whole squares, and a child differs by 0.05. Typical heights come from the price and are never a finding.
+Checked again from `income.csv`: the prices between which a low and a tall height each win when rare (five pairs), and the pairs his rule picks: 1 and 5 at k/2, 0 and 4 at k, 0 and 2 at 2k. All agree.
+
+**Starting now,** because nothing in the answer touches them: main 6, luck 6, start 4, noshade 3, soilfixed 2 = 21 runs.
+**Waiting for the Owner's yes,** as they change the agreed runs and reading: the common type settles alone for 100 days before the rare one is added (`invade-A`, `invade-B`, `neutral`); 12 invasion runs at k/2 and 2k in place of the 6 long `price` runs; and the four lines of part E in the answer's section 3.

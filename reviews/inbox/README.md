@@ -11,9 +11,9 @@ Folder: <KINMERE>/reviews/inbox/ (main checkout from 12/16; Claude-Project rules
 - Small calculations on the Owner's machine are fine as before; please do not edit code or data files.
 
 ## OPEN
-- 47-price-of-wood.md (1/1): the price of wood for the trees-alone runs. Work from the note and the files it names, blind.
 
 ## DONE
+- 47 (1/1): the price of wood. No price is neutral about height; keep k. Two heights come from the shade, at nearly every price. Two changes: the common type settles alone for 100 days before the rare one is added, and the main question at three prices. His numbers checked again, they agree.
 - 46 (1/1): naming and showing kinds of creatures. One crowd sliding over a line: show the diet first, the label second; two questions (which land's food, how much waste) instead of five labels; main chart = the crowd over days, labels with a band for other cuts, families; colours that slide with the diet; grass and plains eaters nearly alike for red- and green-blind viewers; save all four shares daily. -> reviews/46-naming-creatures_answer_claude_science.md
 - 45 (1/1): trees that inherit traits, before the build. Three changes first: upkeep with height squared (in proportion, the chosen price decides the outcome), soil use half fixed and half in step with income, and a mix read by invasion from rare (a trait without effect spreads to a gap of about 5 by itself). Warm-up at least 400 days: Claude repeated cover 0.33 and tree life 4.8 days on 3 seeds; the other starred numbers are not checked. -> reviews/45-evolving-forests_answer_claude_science.md
 - 42 (12/31): bodies that take up room, a blind question before the build. Workable, but it is two changes in one: room and a slower, cheaper life; wants a brake control first (today's world with lower v_damp), touch tested against borrowed touch, and bonds and shoves-paid-one-step-later settled
