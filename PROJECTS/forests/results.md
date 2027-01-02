@@ -54,3 +54,12 @@ Rule in `longer.md`, committed before the start; table in `longer.txt`. **The fi
 - So day 300 was too early for this pair. The low type, at 7 to 12 % then, needed far longer.
 - It speaks for this pair at this price only. At half and double price other pairs were tested, for 300 days, and the low type stood at 98 to 100 %, so "a mix lasts" in general is not shown.
 - No neutral run goes to day 1,000, so chance over that time was not measured.
+
+**Where they stand** (looked at afterwards, not part of `longer.md`). Tall share by latitude, days 900 to 1,000:
+
+| Start | below 20° | 20 to 45° | above 45° |
+|---|---|---|---|
+| tall began at 5 % | 0.07 0.09 0.06 | 0.63 0.64 0.56 | 1.0 1.0 0.99 |
+| tall began at 95 % | 0.25 0.47 0.25 | 0.79 0.87 0.75 | 1.0 1.0 1.0 |
+
+The split is mostly by place: nearly all tall towards the poles, mostly low near the equator when the tall type began rare. Only between 20 and 45 degrees do both hold at least 10 % in all six runs, which the page's band rule calls side by side. That band is wide, so it can also hold a border between two places; it was not looked at more finely.
