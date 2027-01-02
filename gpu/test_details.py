@@ -69,6 +69,7 @@ for text in ("SAVE FAILED: OSError: disk full", "LOAD FAILED: x.kin is not a sav
              "the card could not show its picture; showing it the usual way (x)", "fast picture failed; showing it the plain way"):
     check("a problem: " + text[:24], details.message("", text, None), (text, True))
 check("a file name with FAILED in it is no problem", details.message("", "saved at 5: FAILED.kin", None)[1], False)
+check("nor is one with FAILED at its start", details.message("saving FAILED_run.kin...", "", None)[1], False)
 check("a failed new world stays in sight beside a save", details.message("saving a.kin...", "", "no room"),
       ("NEW WORLD FAILED: no room   saving a.kin...", True))
 
@@ -114,6 +115,7 @@ for name, change, row in ONE:
 check("data look and its hue", [flat(look="data", hue="family")["The picture", n] for n in ("Look", "Hue")], ["the data", "family"])
 check("one step a second", flat(speed=1)["This computer", "Speed asked for"], "1 step a second")
 check("an energy error says so", flat(ledger=dict(births=1, deaths=1, error=-3000))["This computer", "Energy error"], "-3,000 (it should be 0)")
+check("a small energy error is not rounded away", flat(ledger=dict(births=1, deaths=1, error=0.25))["This computer", "Energy error"], "0.25 (it should be 0)")
 blank = flat(ledger=None, alive=None, headroom=None, message="", view="net")
 check("before the first step no number is made up", [blank["The creatures", n] for n in ("Alive now", "Born in the last step", "Died in the last step")]
       + [blank["This computer", "Energy error"]], ["not counted yet"] + ["no step has run yet"] * 3)

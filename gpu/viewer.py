@@ -1759,7 +1759,12 @@ class Viewer:
     def alive_now(self):
         """The number alive: the last step's, or for a world that has not run yet the last reading's. None before both."""
         L, seen = self.ledger, self.readings
-        return int(L["n_alive"]) if L else int(seen[-1]["alive"]) if seen else None
+        if L:
+            return int(L["n_alive"])
+        try:
+            return int(seen[-1]["alive"])
+        except IndexError:                  # no reading yet, or the worker threw them away this very moment
+            return None
 
     def top_facts(self):
         """Window thread: what the sentence on top is made from (details.top_line), or None while no world is open."""
@@ -1775,7 +1780,7 @@ class Viewer:
         p = self.params
         return dict(step=self.step, clock=gc.sim_clock(self.step, getattr(w, "p", p)), sun=p.sun_total, N=p.N, capacity=p.capacity,
                     headroom=h[1] if h else None, alive=self.alive_now(),
-                    ledger={k: int(L[k]) for k in ("births", "deaths", "error")} if L else None,
+                    ledger=dict(births=int(L["births"]), deaths=int(L["deaths"]), error=L["error"]) if L else None,   # the error is never rounded
                     paused=self.paused, speed=self.rate_cap, steps_s=self.last_sps,
                     pictures_s=None if self.hidden or self.minimized else self.last_pps, painter=self.painter_name,
                     rewind=self.rewind_reach(), look=self.look, colour=self.colour, hue=self.hue, zoom=self.zoom, dim=self.dim,
@@ -2793,6 +2798,7 @@ def run_gui(v):
             details_win[0] = None
             return
         top = tk.Toplevel(root, background=BG)
+        top.withdraw()                      # shown once it is filled and in its place
         top.title("Details")
         top.transient(root)
         top.resizable(False, False)
@@ -2837,11 +2843,14 @@ def run_gui(v):
             else:
                 x, y = top.winfo_x(), top.winfo_y()
             left, above, wide, high = free_screen(root)
-            if not (left <= root.winfo_rootx() + root.winfo_width() // 2 < left + wide and above <= root.winfo_rooty() < above + high):
-                left, above, wide, high = x, y, 9999, 9999      # the viewer is on another screen: Details stays there with it
+            mx, my = (root.winfo_rootx() + root.winfo_width() // 2, root.winfo_rooty()) if first else (x + top.winfo_reqwidth() // 2, y)
+            if not (left <= mx < left + wide and above <= my < above + high):
+                left, above, wide, high = x, y, 9999, 9999      # on another screen: Details stays there
             fit = (max(left, min(x, left + wide - top.winfo_reqwidth())), max(above, min(y, above + high - top.winfo_reqheight() - 40)))
             if first or fit != (x, y):          # 40: the window's own title bar; a window the user moved stays put
                 top.geometry("+%d+%d" % fit)
+            if first:
+                top.deiconify()
         for group, rows in blocks:
             for name, value in rows:
                 if details_cells[group, name].cget("text") != value:
@@ -3426,7 +3435,9 @@ def run_gui(v):
             if where is details_win[0]:
                 toggle_details()
             elif v.card or v.pending_card is not None:
-                v.close_card()              # Escape closes the card; without one it still quits
+                v.close_card()              # Escape closes the card, then Details; without either it still quits
+            elif details_open():
+                toggle_details()
             else:
                 on_close()
             return
@@ -4164,6 +4175,9 @@ def run_gui(v):
         want("Details gains a row on the globe", ("The picture", "Turns by itself") in details_cells)
         want("Details fits the screen", details_win[0].winfo_reqheight() <= free_screen(root)[3] and details_win[0].winfo_reqwidth() <= free_screen(root)[2])
         click("View", "Details"); want("the menu closes Details", not details_open() and not mvars["details"].get())
+        v.close_card()                      # an open card would be closed first
+        do_key("m"); on_key(argparse.Namespace(widget=root, keysym="Escape", char=""))
+        want("Escape in the viewer closes Details, not Kinmere", not details_open() and not v.closing)
         v.details_facts, v.status_msg = kept_facts, ""; v.view = "net"; v.reset_view(); show_top()
         want("no message, no message line", not notice.winfo_manager())
         v.status_msg = kept_msg

@@ -50,7 +50,7 @@ def message(busy, status, new_world_error):
     parts = [f"NEW WORLD FAILED: {new_world_error}"] if new_world_error else []
     parts += [busy or status] if busy or status else []
     shown = busy or status
-    bad = bool(new_world_error) or "FAILED" in shown.split(":")[0] or shown.startswith(("STOPPED", "not saved")) \
+    bad = bool(new_world_error) or shown.split(":")[0].endswith("FAILED") or shown.startswith(("STOPPED", "not saved")) \
         or shown.startswith(("fast picture failed", "the card could not"))
     return "   ".join(parts), bad
 
