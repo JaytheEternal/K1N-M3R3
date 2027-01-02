@@ -1,0 +1,7 @@
+   invade-A-tallrare-seed1    tall share 0.521   ok   every 100 days: 0.29 0.34 0.38 0.44 0.47 0.51 0.53 0.52 0.53
+   invade-A-tallrare-seed7    tall share 0.533   ok   every 100 days: 0.24 0.33 0.38 0.41 0.46 0.48 0.48 0.54 0.56
+   invade-A-tallrare-seed8    tall share 0.489   ok   every 100 days: 0.22 0.28 0.35 0.39 0.42 0.43 0.44 0.48 0.50
+   invade-A-lowrare-seed1     tall share 0.653   ok   every 100 days: 0.92 0.87 0.83 0.80 0.79 0.74 0.69 0.67 0.64
+   invade-A-lowrare-seed7     tall share 0.763   ok   every 100 days: 0.97 0.91 0.90 0.86 0.87 0.85 0.83 0.76 0.76
+   invade-A-lowrare-seed8     tall share 0.630   ok   every 100 days: 0.94 0.88 0.86 0.82 0.75 0.73 0.71 0.65 0.61
+both hold to day 1,000 from both starts, but the two starts have not met

@@ -37,3 +37,20 @@ Fruit without carriers falls to 0.035 to 0.039 in all six: below 0.05, as it sho
 
 ## How long a forest needs to settle (seen by eye, no rule)
 Ground cover: 100 to 150 days. Mean height: about 300 days from a mixed start; from all at 5, more than 1,000.
+
+---
+
+# Added test: the close pair to day 1,000 (decided after the results above were seen)
+Rule in `longer.md`, committed before the start; table in `longer.txt`. **The first verdict above stays as it is.** The Owner bet on the short trees before anyone read it.
+
+**By this rule: both types hold to day 1,000 from both starts, but the two starts have not met.** Share of the tall type (1.38) against the low one (0.22), mean of days 900 to 1,000, seeds 1, 7, 8:
+
+| Start | Tall share | Mean |
+|---|---|---|
+| tall began at 5 % | 0.52 0.53 0.49 | 0.51 |
+| tall began at 95 % | 0.65 0.76 0.63 | 0.68 |
+
+- Each type climbs when it is rare, in all six runs, from both sides towards a tall share somewhere between a half and two thirds. The starts lie 17 points apart; the rule wanted less than 15. They were still closing in at the end.
+- So day 300 was too early for this pair. The low type, at 7 to 12 % then, needed far longer.
+- It speaks for this pair at this price only. At half and double price other pairs were tested, for 300 days, and the low type stood at 98 to 100 %, so "a mix lasts" in general is not shown.
+- No neutral run goes to day 1,000, so chance over that time was not measured.
