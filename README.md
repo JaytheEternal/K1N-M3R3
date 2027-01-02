@@ -41,6 +41,8 @@ The [releases page](https://github.com/JaytheEternal/K1N-M3R3/releases) has a zi
 and double-click `Kinmere.exe`. Nothing needs to be installed. A small world opens on the turning globe, already running. If your graphics
 card can't run Kinmere, a message says what is missing. The program isn't signed, so Windows may warn you the first time.
 
+The window has two tabs: Watch is the planet, Study adds every number and the graphs. "1995 look" in the View menu turns the clock back.
+
 Useful keys: `space` pauses, the mouse turns the globe and zooms in, `L` switches the look, `A` hides the creatures, `B` goes back in
 time, `P` saves a picture, `M` opens the Details window with every number.
 

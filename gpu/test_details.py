@@ -132,8 +132,8 @@ check("rows without a fact are left out", [k for k in base if k not in blank],
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "viewer.py"), encoding="utf-8") as f:
     src = f.read()
 check("one place makes the Details text", (src.count("details.groups(v.details_facts("), src.count("def details_facts(")), (1, 1))
-check("the window's round asks first whether it is open", "if details_open():                  # a closed window costs this one look\n"
-      "                show_details()\n" in src, True)
+check("the window's round asks first whether it is open", "if details_open() or v.tab == \"study\":   # a closed window, and a tab that isn't open, cost this one look\n"
+      "                blocks = details_now()" in src, True)
 
 print("DETAILS OK" if not FAILS else f"DETAILS FAILED {FAILS}")
 raise SystemExit(1 if FAILS else 0)
