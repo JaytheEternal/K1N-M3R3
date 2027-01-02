@@ -77,7 +77,7 @@ def config(job, out, jobs, price, tiny):
         T = price["target"]
         t = types_A(out, jobs, tiny) if job["kind"] == "invade-A" else dict(low=T / 2, tall=3 * T / 2)
         other = "low" if rare == "tall" else "tall"
-        m["start"] = f"two:{t[rare]:.4f}:{t[other]:.4f}"
+        m["start"] = f"two:{t[rare]}:{t[other]}"
     return fa.settings(job["seed"], job["run"], k, price["e0"], price["q0"], **m)
 
 
@@ -97,6 +97,7 @@ def child(out, text):
         w = fa.run(out, d["name"], d["cfg"], d["days"])
         fa.write_text(os.path.join(out, d["name"], "done.json"), json.dumps(dict(day=w.t // fa.TICKS_DAY, last_part_seconds=round(time.time() - a),
                       energy_book=w.energy_book(), wood_book=w.wood_book(), light_book=w.worst_light)) + "\n")
+    sys.stdout.flush()
     os._exit(0)                                 # the watching thread still hangs on the pipe
 
 
@@ -179,7 +180,9 @@ def main():
 
     forests = [dict(name=f"forest400-seed{s}", forest=s) for s in dict.fromkeys(j["seed"] for j in jobs)]
     there = lambda s: os.path.isfile(os.path.join(out, f"forest400-seed{s}.npz"))
-    going, failed, want = [], set(), cores(out, o.cores) or 0
+    going, failed, want = [], set(), cores(out, o.cores)
+    if want is None:                            # cores.txt holds no number
+        want = max(0, min(MOST, o.cores))
     say(f"start: {sum(map(done, jobs))} of {len(jobs)} done, {want} at once, price {text.strip()}")
     while True:
         for g in going[:]:

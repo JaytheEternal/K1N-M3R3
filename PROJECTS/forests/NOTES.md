@@ -50,3 +50,5 @@
 - Types of `invade-A`: the 10 % and 90 % points of each main run's 10-day lines, days 600 to 800, and then the plain mean over lines and runs (not one pool of all trees).
 - `cores.txt` in the output folder says how many runs go at once; 0 pauses. A run set aside goes on from its last save and ends with the same files (tried: same bytes).
 - Tried with one 20-day run of every kind, seed 1: all 13 ended, books closed.
+- Mutation stops at day 800 in every long run, not only in main and luck, so that they differ from main in one thing only.
+- Gemini's review (`PROJECTS/reviews/gemini-98e1c79-*.md`): three small things put right; the saves it asks about are written beside their name and then swapped (`save_npz`, `write_text`), and a continued run cuts half lines away.
