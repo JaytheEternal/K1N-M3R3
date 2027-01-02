@@ -55,6 +55,15 @@ def message(busy, status, new_world_error):
     return "   ".join(parts), bad
 
 
+GOOD_NEWS_S = 8     # seconds a message without a problem stays
+
+
+def over(text, bad, seconds):
+    """Whether the message line has shown this long enough. A problem stays until something newer replaces it, and
+    work that still goes on ("saving a.kin...", "loading...") until it is done."""
+    return not bad and "..." not in text and seconds >= GOOD_NEWS_S
+
+
 def _steps(n):
     return f"{n:,} step" if n == 1 else f"{n:,} steps"
 
